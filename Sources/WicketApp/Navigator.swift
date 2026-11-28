@@ -1613,6 +1613,8 @@ final class Navigator {
       AgentPresentation(agent, $0, actionProblem: actionProblem)
     }
   }
+  /// Settings is the screen in front, not one an agent conversation covers.
+  var showsSettings: Bool { command?.id == "settings" && conversation == nil }
   /// A long question's header shows all of it, or two lines again.
   func toggleQuestion() {
     conversation?.expanded.toggle()

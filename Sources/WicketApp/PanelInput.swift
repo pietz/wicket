@@ -87,10 +87,14 @@ final class PanelInput: Speech {
   func edit(field name: String, to value: String) {
     navigator.setField(name, to: value)
   }
-  /// The panel drew a screen that no longer takes speech.
+  /// The panel drew a screen that no longer takes speech. Arriving at Settings stops listening that began
+  /// elsewhere (a hotkey or link opens it over a listening panel); the mic there still dictates on demand.
   func screensChanged() {
-    if speaking && !offersVoice { stop(.busy) }
+    let settings = navigator.showsSettings
+    if speaking && (!offersVoice || settings && !inSettings) { stop(.busy) }
+    inSettings = settings
   }
+  @ObservationIgnored private var inSettings = false
   /// Quitting: give capture the same bounded wait to close as a reopen.
   func finish() async {
     stop(.quit)
