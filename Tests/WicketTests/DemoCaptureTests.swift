@@ -44,7 +44,6 @@ private let demoTurns: [(question: String, answer: String)] = [
     ### Largest folders
     <row icon="photo.on.rectangle" title="Photos Library" subtitle="Pictures" value="286 GB"/>
     <row icon="film" title="Final Cut projects" subtitle="Movies" value="131 GB"/>
-    <row icon="arrow.down.circle" title="Downloads" subtitle="412 files older than a year" value="38 GB"/>
     """
   ),
   (
@@ -79,10 +78,12 @@ private func installDemoStocks(in folder: URL) throws {
     case "$(cat)" in
     *'"input":"AAPL"'*)
       cat <<'PAGE'
+    # $284.15
+    Apple Inc. · AAPL <badge label="+1.2% today" tone="positive"/>
     <columns>
-    <card icon="apple.logo">
-    ## $284.15
-    Apple Inc. <badge label="+1.2% today" tone="positive"/>
+    <card icon="chart.line.uptrend.xyaxis">
+    ## Key figures
+    <row label="Open" value="281.02"/>
     <row label="Day range" value="280.40 – 285.10"/>
     <row label="52 weeks" value="201.50 – 291.40"/>
     <row label="Market cap" value="$4.2T"/>
