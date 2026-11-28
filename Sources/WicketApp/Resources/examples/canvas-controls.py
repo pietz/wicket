@@ -55,7 +55,7 @@ body = f"""{status}
 <field name="opacity"/>
 <field name="period"/>
 
-<row title="Name Chart…" subtitle="Set the title and target" run="edit?view=form" disclosure="true"/>
+<row id="name-chart" title="Name Chart…" subtitle="Set the title and target" run="edit?view=form" disclosure="true"/>
 
 </card>
 

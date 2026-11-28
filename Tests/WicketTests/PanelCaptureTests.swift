@@ -35,6 +35,11 @@ private let controlStates = [
 private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
   "settings-root-search": ["transparency", "Appearance"],
+  "settings-launcher-match": ["Blur", "Settings", "Appearance"],
+  "settings-launcher-landing": ["Appearance", "Blur", "Transparency"],
+  "settings-general-filter": ["launch at login", "General", "Launch at Login"],
+  "settings-agent-search-landing": ["Agent History", "Saved runs", "Clear History"],
+  "settings-agent-filter-back": ["Agent History", "Saved runs", "Clear History"],
   "settings-general": [
     "General", "Open Wicket", "Launch at Login", "Open Config Folder", "Updates", "Turn Off",
   ],
@@ -49,14 +54,17 @@ private let settingsPanelText = [
   "settings-agent-history": [
     "Agent History", "Saved runs", "Clear History", "Claude Code", "claude auth login",
   ],
-  "settings-agent-confirm": ["Clear agent history", "Deletes every saved run", "Clear History", "Cancel"],
+  "settings-agent-confirm": [
+    "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
+  ],
   "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%", "Selected result"],
   "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
+  "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
   "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Left Half"],
   "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
-  "settings-extension-local": ["Weather", "Local copy", "Default city", "Enabled"],
+  "settings-extension-local": ["Extensions", "Weather", "Local copy", "Default city", "Enabled"],
   "settings-text-editing": ["Windows", "Gap (points)", "Save"],
   "settings-text-invalid": ["Windows", "Gap", "Enter a number from 0 to 200"],
   "settings-config-broken": ["Config needs attention", "Open Config Folder", "Ask agent"],
@@ -1191,11 +1199,14 @@ private func reportedExtensions() throws -> URL {
     let navigator = model.navigator
     let section =
       switch state {
-      case "settings-general", "settings-general-larger", "settings-general-recording": "general"
+      case "settings-general", "settings-general-larger", "settings-general-recording",
+        "settings-general-filter":
+        "general"
       case "settings-voice": "voice"
-      case "settings-agent", "settings-agent-history", "settings-agent-confirm": "agent"
+      case "settings-agent", "settings-agent-history", "settings-agent-confirm", "settings-agent-filter-back":
+        "agent"
       case "settings-appearance": "appearance"
-      case "settings-extensions", "settings-extensions-filter": "extensions"
+      case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
       case "settings-extension-broken": "extensions/site-status"
       case "settings-extension-local": "extensions/weather"
       case "settings-extension-window", "settings-extension-off", "settings-text-editing",
@@ -1203,8 +1214,18 @@ private func reportedExtensions() throws -> URL {
         "extensions/window"
       default: ""
       }
-    navigator.go(SettingsCommand.address(section))
+    if !state.hasPrefix("settings-launcher-") { navigator.go(SettingsCommand.address(section)) }
     switch state {
+    case "settings-launcher-match", "settings-launcher-landing":
+      navigator.input = "blur"
+      await navigator.settled()
+      if state == "settings-launcher-landing" { navigator.run() }
+    case "settings-general-filter":
+      navigator.input = "launch at login"
+    case "settings-agent-search-landing":
+      navigator.input = "clear history"
+      navigator.run()
+      await model.store.discovery?.value
     case "settings-voice":
       navigator.select(navigator.results.first { $0.row.title == "Listen when Wicket opens" }?.id)
     case "settings-agent", "settings-agent-history", "settings-agent-confirm":
@@ -1213,13 +1234,35 @@ private func reportedExtensions() throws -> URL {
         let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
         if state == "settings-agent-confirm" {
           navigator.runRow(clear)
-          navigator.move(1)
         } else {
           navigator.select(clear.id)
         }
       }
+    case "settings-agent-filter-back":
+      await model.store.discovery?.value
+      let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
+      let turn = navigator.pageTurn
+      navigator.select(clear.id)
+      if let renderer = controller?.renderer {
+        #expect(await eventually { (renderer.positions[turn] ?? 0) > 0 })
+      }
+      navigator.input = "model"
+      navigator.run()
+      #expect(navigator.selectedTarget == "#field:model")
+      #expect(navigator.escape() && navigator.escape())
+      #expect(navigator.pageTurn == turn && navigator.selection == clear.id)
     case "settings-root-search": navigator.input = "transparency"
     case "settings-extensions-filter": navigator.input = "window"
+    case "settings-extensions-back":
+      let weather = try #require(navigator.results.first { $0.row.title == "Weather" })
+      let turn = navigator.pageTurn
+      navigator.select(weather.id)
+      if let renderer = controller?.renderer {
+        #expect(await eventually { (renderer.positions["list:" + turn] ?? 0) > 0 })
+      }
+      navigator.run()
+      #expect(navigator.viewTitle == "Extensions › Weather" && navigator.escape())
+      #expect(navigator.pageTurn == turn && navigator.selection == weather.id)
     case "settings-general-recording":
       if let controller {
         controller.recorder.record(nil, in: controller.panel, store: model.store, pausing: { _ in })
@@ -1583,6 +1626,17 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-agent-confirm":
     #expect(model.navigator.page?.confirmation?.destructive == true)
     #expect(model.agentHistory?.runs.count == 1)
+    #expect(model.navigator.selectedTarget == ConfirmationContent.target(false))
+  case "settings-launcher-match":
+    #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Blur")
+  case "settings-launcher-landing":
+    #expect(model.navigator.selectedTarget == "#field:blurRadius")
+  case "settings-general-filter":
+    #expect(model.navigator.results.map(\.row.title) == ["Launch at Login"])
+  case "settings-agent-search-landing":
+    #expect(model.navigator.selectedTarget == "#row:clear-history")
+  case "settings-extension-local":
+    #expect(model.navigator.viewTitle == "Extensions › Weather")
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
   case _ where state.hasPrefix("settings-"):

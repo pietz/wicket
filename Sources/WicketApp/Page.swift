@@ -8,9 +8,9 @@ import Foundation
 /// page holds can never run anything by itself. An item with neither is only shown, and a `<card>` is
 /// only a box: it keeps its icon and nothing else. Every tag keeps only the attributes its kind shows.
 ///
-/// Ids follow reading order (`#0`, `#1`, …), so a streamed reply keeps them: text only grows at its
+/// Unnamed targets follow reading order (`#0`, `#1`, …), so a streamed reply keeps their ids: text only grows at its
 /// end, an item or code block becomes a target only once it is complete, and nothing after an
-/// unfinished item exists yet. A JSON item keeps its own id, so a selection follows it across updates;
+/// unfinished item exists yet. A named tag uses its own namespace. A JSON item keeps its own id, so a selection follows it across updates;
 /// one that starts with `#` gets another, so it never meets a body target's.
 struct Page: Equatable, Sendable {
   /// Markdown and tags for the renderer, each item self-closing and each container's opening tag
@@ -38,7 +38,12 @@ struct Page: Equatable, Sendable {
       let title = allowed ? confirmation.allow : confirmation.decline
       return Row(
         id: ConfirmationContent.target(allowed), title: title,
-        actions: [.init(.decideConfirmation(allowed), title: title)])
+        actions: [
+          .init(
+            .decideConfirmation(allowed), title: title,
+            tone: allowed && confirmation.destructive ? .destructive : nil)
+        ],
+        tone: allowed && confirmation.destructive ? .destructive : nil)
     }
   }
 
@@ -66,6 +71,7 @@ struct Page: Equatable, Sendable {
     var fields: [String: Control] = [:]
     let controls = runs && !streaming && copies ? preparedControls : []
     let byName = Dictionary(uniqueKeysWithValues: controls.map { ($0.name, $0) })
+    var namedRows: Set<String> = []
     var cursor = 0
     // Most replies have no tag or code fence: they skip Markdown's parse.
     let reading =
@@ -74,7 +80,7 @@ struct Page: Equatable, Sendable {
       ? AnswerMarkdown.read(body, streaming: streaming) : nil
     /// The tag whose content is being read, with how deep its own kind nests in it.
     var open: (tag: AnswerMarkdown.Tag, depth: Int, copiesBody: Bool)?
-    func nextID() -> String { "#\(targets.count - fields.count)" }
+    func nextID() -> String { "#\(targets.count - fields.count - namedRows.count)" }
     func placeControl(_ field: Control) -> String {
       fields[field.name] = field
       targets.append(
@@ -87,7 +93,11 @@ struct Page: Equatable, Sendable {
     /// no detail: what it holds is dropped.
     func place(_ name: String, _ values: [(String, String)], detail: String?) -> String {
       guard Self.actionable.contains(name) else { return Self.tag(name, nil, values, icon: nil, close: true) }
-      switch Self.item(name, values, detail: detail, id: nextID(), runs: runs) {
+      let named = values.first { $0.0 == "id" }.flatMap { _, id in
+        id.wholeMatch(of: /[A-Za-z0-9_.-]{1,64}/) != nil ? "#row:" + id : nil
+      }
+      let id = named.flatMap { namedRows.contains($0) ? nil : $0 }
+      switch Self.item(name, values, detail: detail, id: id ?? nextID(), named: id != nil, runs: runs) {
       case .dropped: return ""
       case .shown: return Self.tag(name, nil, values, icon: Self.symbol(values), close: true)
       case .target(var row):
@@ -97,6 +107,7 @@ struct Page: Equatable, Sendable {
           row.actions = actions
           row.icon = Self.symbol(values)
         }
+        if let id { namedRows.insert(id) }
         targets.append(row)
         return Self.tag(
           name, row.id, Self.disclosure(row, values),
@@ -341,7 +352,8 @@ struct Page: Equatable, Sendable {
     case dropped
   }
   private static func item(
-    _ name: String, _ values: [(String, String)], detail: String?, id: String, runs: Bool
+    _ name: String, _ values: [(String, String)], detail: String?, id: String, named addressable: Bool,
+    runs: Bool
   ) -> Kind {
     func value(_ key: String) -> String? { values.first { $0.0 == key }?.1 }
     let title = value("title")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -353,10 +365,10 @@ struct Page: Equatable, Sendable {
     case .one(let action, let primary):
       (named, beforeDetail) = (action, primary || value("action-first") == "true")
     }
-    if named == nil, detail == nil { return .shown }
+    if !addressable, named == nil, detail == nil { return .shown }
     guard !title.isEmpty else { return .dropped }
     // An unknown symbol would draw nothing; the action's own icon is the fallback.
-    let icon = symbol(values) ?? named?.symbol ?? "text.page"
+    let icon = symbol(values) ?? named?.symbol ?? (detail == nil ? nil : "text.page")
     let tone = value("tone").flatMap(ActionTone.init)
     named?.tone = tone
     var actions = named.map { [$0] } ?? []

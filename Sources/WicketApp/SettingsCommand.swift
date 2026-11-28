@@ -6,10 +6,17 @@ import ServiceManagement
 /// The in-panel preferences, backed by the configuration store and extension catalog.
 @MainActor final class SettingsCommand: HostCommand {
   nonisolated static let title = "Settings"
-  nonisolated static let row = Ranking.host("settings", title, icon: "gearshape", keywords: ["preferences"])
+  nonisolated static let row: Result = {
+    var address = Address(id: "settings")
+    address.keepsPreviousScreen = true
+    return Result(
+      provider: "settings",
+      row: Row(
+        id: "open", title: title, icon: "gearshape", actions: [.run(address)], keywords: ["preferences"]))
+  }()
   nonisolated static let descriptor = CommandDescriptor(
     name: title, fields: [.init(name: "query", type: .text, placeholder: "Search Settings…")],
-    submits: false, asksAbout: true)
+    submits: false, restoresUnfilteredView: true, asksAbout: true)
 
   let id = "settings"
   let store: ConfigurationStore
@@ -37,14 +44,12 @@ import ServiceManagement
 
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool { true }
 
-  static func address(_ section: String, back: String? = nil) -> Address {
-    Address(id: "settings", input: "", fields: location(section, back: back), link: true)
-  }
-
-  private static func location(_ section: String, back: String? = nil) -> [String: String] {
-    var fields = ["section": section]
-    fields["parent"] = back.map { $0.isEmpty ? "root" : $0 }
-    return fields
+  nonisolated static func address(
+    _ section: String, focus: String? = nil, keepingPrevious: Bool = false
+  ) -> Address {
+    var address = Address(id: "settings", input: section.isEmpty ? nil : section, focus: focus, link: true)
+    address.keepsPreviousScreen = keepingPrevious
+    return address
   }
 
   private static func extensionSection(_ id: String) -> String {
@@ -58,8 +63,8 @@ import ServiceManagement
     return builtins[name] != nil || name.hasPrefix("extension:") ? name : "extension:" + name
   }
 
-  static func extensionAddress(_ id: String, back: String? = nil) -> Address {
-    address(extensionSection(id), back: back)
+  static func extensionAddress(_ id: String, keepingPrevious: Bool = false) -> Address {
+    address(extensionSection(id), keepingPrevious: keepingPrevious)
   }
 
   private var directory: CommandDirectory { .init(extensions: extensions, hosts: [], store: store) }
@@ -71,13 +76,16 @@ import ServiceManagement
     var address = address
     if address.fields == nil && address.action == nil || !address.link && origin != id {
       if let input = address.input, let destination = SettingsListDestination(path: input),
+        address.focus == nil,
         !input.hasPrefix("extensions/")
           || extensions.commands["extension:" + destination.folder]?.manifest.settings
             .contains(where: { $0.list?.name == destination.setting }) == true
       {
         return .effect(.settingsList(destination))
       }
-      address = Self.address(address.input ?? "")
+      address.fields = ["section": address.input ?? ""]
+      address.input = ""
+      address.link = true
     }
     if address.fields?["section"] == "agent", address.link {
       store.discoverOptions()
@@ -85,15 +93,11 @@ import ServiceManagement
     return .open(address)
   }
 
-  func back(from view: ProviderView) -> Address? {
-    view.back.map { Address(input: "", fields: $0, link: true) }
-  }
-
   func refreshesAfterDataChange() -> Bool { !writing }
 
   func rootActions(for result: Result) -> [RowAction] {
-    extensions.ids.contains(result.provider)
-      ? [.run(Self.extensionAddress(result.provider), title: "Settings…")] : []
+    guard Self.builtins[result.provider] != nil || extensions.ids.contains(result.provider) else { return [] }
+    return [.run(Self.extensionAddress(result.provider, keepingPrevious: true), title: "Settings…")]
   }
 
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
@@ -101,14 +105,9 @@ import ServiceManagement
       let value = Field.number(change.value)
     else { return view(for: request) }
     return appearance(
-      back: Self.back(to: request.fields["parent"]),
       preview: .init(
         transparency: change.name == "transparency" ? value : config.transparency,
         blurRadius: change.name == "blurRadius" ? value : config.blurRadius))
-  }
-
-  private static func back(to parent: String?) -> [String: String]? {
-    parent.map { location($0, back: $0 == "extensions" ? "" : nil) }
   }
 
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? {
@@ -130,7 +129,6 @@ import ServiceManagement
 
   private func makeView(for request: ProviderRequest) -> ProviderView {
     let section = request.fields["section"] ?? ""
-    let parent = request.fields["parent"]
     if let problem = store.problem { return brokenConfig(problem) }
     if request.submitted, let action = request.action {
       writing = true
@@ -138,30 +136,38 @@ import ServiceManagement
       apply(action, section: section, fields: request.fields)
     }
 
-    let query = request.input
-    if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      let candidates = section == "extensions" ? extensionRows() : rootRows() + searchRows()
-      let matches = SearchIndex(candidates).matches(query)
-      let items =
-        matches.isEmpty
-        ? [Row(id: "ask", title: "Ask agent", subtitle: query, icon: "sparkles", actions: [.send(query)])]
-        : matches
-      return ProviderView(
-        items: items, back: Self.location(section, back: parent),
-        title: section == "extensions" ? "Extensions" : Self.title)
-    }
-
-    let back = Self.back(to: parent)
+    let view: ProviderView
     switch section {
-    case "", "root": return ProviderView(items: rootRows(), title: Self.title)
-    case "general": return general(back: back)
-    case "appearance": return appearance(back: back)
-    case "extensions": return ProviderView(items: extensionRows(), back: back, title: "Extensions")
-    case "voice": return voice(back: back)
-    case "agent": return agent(back: back)
-    default:
-      return extensionPage(Self.source(in: section) ?? "", back: back)
+    case "", "root": view = ProviderView(items: rootRows(), title: Self.title)
+    case "general": view = general()
+    case "appearance": view = appearance()
+    case "extensions": view = ProviderView(items: extensionRows(), title: "Extensions")
+    case "voice": view = voice()
+    case "agent": view = agent()
+    default: view = extensionPage(Self.source(in: section) ?? "")
     }
+    let query = request.input
+    guard !query.allSatisfy(\.isWhitespace) else { return view }
+    let candidates: [Row]
+    if let body = view.body {
+      let page = Page(body: body, runs: true, controls: view.pageControls(), hostActions: view.hostActions)
+      candidates = page.targets.compactMap { target in
+        guard target.id.hasPrefix("#field:") || target.id.hasPrefix("#row:") else { return nil }
+        let focus = String(target.id.dropFirst())
+        let alias = Self.settings.first { $0.section == section && $0.focus == focus }?.title
+        return Self.searchRow(
+          alias ?? target.title, section: section, subtitle: target.subtitle ?? view.title, focus: focus,
+          tone: target.tone)
+      }
+    } else {
+      candidates = view.items + (section.isEmpty || section == "root" ? searchRows() : [])
+    }
+    let matches = SearchIndex(candidates).matches(query)
+    let items =
+      matches.isEmpty
+      ? [Row(id: "ask", title: "Ask agent", subtitle: query, icon: "sparkles", actions: [.send(query)])]
+      : matches
+    return ProviderView(items: items, title: view.title)
   }
 
   private func apply(_ action: String, section: String, fields: [String: String]) {
@@ -269,24 +275,24 @@ import ServiceManagement
     let rows: [(String, String, String, String, RowAction)] = [
       (
         "general", "General", config.hotkey.symbols + (login == .enabled ? " · Opens at login" : ""),
-        "gearshape", .run(Self.address("general", back: ""), title: "Open")
+        "gearshape", .run(Self.address("general", keepingPrevious: true), title: "Open")
       ),
       (
         "appearance", "Appearance",
         "\(config.appearance.rawValue.capitalized) · \(config.textSize.rawValue.capitalized) text",
-        "circle.lefthalf.filled", .run(Self.address("appearance", back: ""), title: "Open")
+        "circle.lefthalf.filled", .run(Self.address("appearance", keepingPrevious: true), title: "Open")
       ),
       (
         "voice", "Voice", config.voice.listenOnOpen ? "Listens when Wicket opens" : "Listens on demand",
-        "waveform", .run(Self.address("voice", back: ""), title: "Open")
+        "waveform", .run(Self.address("voice", keepingPrevious: true), title: "Open")
       ),
       (
         "agent", "Agent", config.agent.agent.title + agentStatus, "sparkles",
-        .run(Self.address("agent", back: ""), title: "Open")
+        .run(Self.address("agent", keepingPrevious: true), title: "Open")
       ),
       (
         "extensions", "Extensions", "\(enabled) on · \(sources.count - enabled) off", "puzzlepiece.extension",
-        .run(Self.address("extensions", back: ""), title: "Open")
+        .run(Self.address("extensions", keepingPrevious: true), title: "Open")
       ),
     ]
     let problems =
@@ -294,49 +300,95 @@ import ServiceManagement
         [
           row(
             "hotkey-problem", "Hotkey needs attention", $0, icon: "exclamationmark.triangle",
-            action: .run(Self.address("general", back: ""), title: "Open"))
+            action: .run(Self.address("general", keepingPrevious: true), title: "Open"))
         ]
       } ?? []
     return problems + rows.map { row($0.0, $0.1, $0.2, icon: $0.3, action: $0.4) }
   }
 
+  private nonisolated static let settings: [(section: String, title: String, focus: String)] = [
+    ("general", "Open Wicket", "row:launcher-hotkey"),
+    ("general", "Launch at Login", "field:launchAtLogin"),
+    ("general", "Only show results when typing", "field:resultsOnlyWhenTyping"),
+    ("general", "Open Config Folder", "row:config-folder"),
+    ("general", "Check for updates automatically", "field:automaticChecks"),
+    ("general", "Check for Updates", "row:updates"),
+    ("appearance", "Transparency", "field:transparency"),
+    ("appearance", "Blur", "field:blurRadius"),
+    ("appearance", "Text size", "field:textSize"),
+    ("voice", "Listen when Wicket opens", "field:listenOnOpen"),
+    ("voice", "Microphone Permission", "row:microphone-permission"),
+    ("voice", "Open Microphone Settings", "row:microphone-settings"),
+    ("agent", "Model", "field:model"),
+    ("agent", "Reasoning effort", "field:effort"),
+    ("agent", "Permission mode", "field:mode"),
+    ("agent", "Speed", "field:speed"),
+    ("agent", "Stream answers", "field:streamAnswers"),
+    ("agent", "Return to search after", "field:answerRetention"),
+    ("agent", "CLI Sign-in", "row:cli-sign-in"),
+    ("agent", "Agent History", "row:saved-runs"),
+    ("agent", "Clear History", "row:clear-history"),
+  ]
+
+  private nonisolated static func searchRow(
+    _ title: String, section: String, subtitle: String?, focus: String, tone: ActionTone? = nil
+  ) -> Row {
+    Row(
+      id: section + "/" + focus, title: title, subtitle: subtitle, icon: "gearshape",
+      actions: [.run(address(section, focus: focus, keepingPrevious: true), title: "Open")], tone: tone)
+  }
+
+  // Settings rows compete with regular root results only for full names, never for partial typing.
+  // Keep extension-defined labels and settings that depend on services inside Settings search.
+  private nonisolated static let rootIndex = SearchIndex(
+    settings.compactMap { section, title, focus in
+      switch focus {
+      case "field:automaticChecks", "row:updates", "field:speed", "row:saved-runs", "row:clear-history":
+        return nil
+      default:
+        return searchRow(title, section: section, subtitle: "Settings › " + section.capitalized, focus: focus)
+      }
+    })
+
+  func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] {
+    guard !query.scalars.isEmpty, store.problem == nil else { return [] }
+    return Self.rootIndex.scored(query).filter { $0.quality?.tier == 2 }
+  }
+
   private func searchRows() -> [Row] {
-    func settings(_ section: String, _ titles: [String]) -> [Row] {
-      titles.map { title in
-        row(
-          section + "/" + title, title, section.capitalized, icon: "gearshape",
-          action: .run(Self.address(section, back: ""), title: "Open"))
+    let core = Self.settings.compactMap { section, title, focus -> Row? in
+      switch focus {
+      case "field:automaticChecks" where automaticChecks == nil, "row:updates" where automaticChecks == nil:
+        return nil
+      case "field:speed" where !AgentOptions.offersFast(config.agent, models: store.models): return nil
+      case "row:saved-runs" where runs == nil: return nil
+      case "row:clear-history" where runs?.canClear != true: return nil
+      default:
+        return Self.searchRow(
+          title, section: section, subtitle: section.capitalized, focus: focus,
+          tone: focus == "row:clear-history" ? .destructive : nil)
       }
     }
-    let general = ["Open Wicket", "Launch at Login", "Only show results when typing", "Open Config Folder"]
-    let updates = automaticChecks == nil ? [] : ["Check for updates automatically", "Check for Updates"]
-    let lists = extensions.commands.values.sorted { $0.manifest.name < $1.manifest.name }.flatMap { command in
-      command.manifest.settings.map { setting in
-        let action: RowAction
+    let options = extensions.commands.values.sorted { $0.manifest.name < $1.manifest.name }.flatMap {
+      command in
+      command.manifest.settings.compactMap { setting -> Row? in
+        let focus: String
         let title: String
+        let id = Self.settingID(setting.name)
         switch setting {
         case .field(let field):
-          action = .run(Self.extensionAddress(command.id, back: "extensions"), title: "Open")
+          if field.type == .choice, availableChoices(field)?.isEmpty == true { return nil }
+          focus = "field:" + id
           title = field.label ?? field.title
         case .entries(let list):
-          action = .init(
-            .editList(folder: command.folder.lastPathComponent, setting: list.name), title: "Open")
+          focus = "row:" + id
           title = list.description.components(separatedBy: " — ")[0]
         }
-        return row(
-          "\(command.id)/\(setting.name)", title, command.manifest.name, icon: "gearshape", action: action)
+        return Self.searchRow(
+          title, section: Self.extensionSection(command.id), subtitle: command.manifest.name, focus: focus)
       }
     }
-    return settings("general", general + updates)
-      + settings("appearance", ["Transparency", "Blur", "Text size"])
-      + settings("voice", ["Listen when Wicket opens", "Microphone Permission", "Open Microphone Settings"])
-      + settings(
-        "agent",
-        [
-          "Model", "Reasoning effort", "Permission mode", "Speed", "Stream answers", "Return to search after",
-          "CLI Sign-in", AgentHistory.title, "Clear History",
-        ])
-      + extensionRows() + lists
+    return core + extensionRows() + options
   }
 
   private static let builtins = [
@@ -368,7 +420,7 @@ import ServiceManagement
       var row = Row(
         id: id, title: title(id), subtitle: status, icon: icon ?? "puzzlepiece.extension",
         actions: [
-          .run(Self.extensionAddress(id, back: "extensions"), title: "Open"),
+          .run(Self.extensionAddress(id, keepingPrevious: true), title: "Open"),
           .run(
             toggleSource(id, enabled: !source.enabled), title: source.enabled ? "Turn Off" : "Turn On"),
         ], keywords: [Address(id: id).extensionName ?? id])
@@ -388,8 +440,8 @@ import ServiceManagement
     return address
   }
 
-  private func general(back: [String: String]?) -> ProviderView {
-    var page = SettingsPage(title: "General", back: back)
+  private func general() -> ProviderView {
+    var page = SettingsPage(title: "General")
     let login = loginStatus()
     let loginDetail =
       loginProblem ?? (login == .requiresApproval ? "Waiting for approval in Login Items." : nil)
@@ -401,14 +453,15 @@ import ServiceManagement
     page.card(
       hotkey(nil, title: "Open Wicket", keys: config.hotkey, problem: store.hotkeyProblem, page: &page),
       page.field(loginField),
-      login == .requiresApproval ? page.row("Open Login Items", action: .init(.loginItems)) : "",
+      login == .requiresApproval
+        ? page.row("Open Login Items", id: "login-items", action: .init(.loginItems)) : "",
       page.field(typing))
     if let automaticChecks {
       page.heading("Updates")
       page.card(
         page.field(toggle("automaticChecks", "Check for updates automatically", automaticChecks())),
         page.row(
-          version.map { "Version \($0)" } ?? "Check for Updates…",
+          version.map { "Version \($0)" } ?? "Check for Updates…", id: "updates",
           value: version == nil ? nil : "Check for Updates…",
           action: .init(.checkForUpdates, title: "Check for Updates…")))
     } else if let version {
@@ -429,12 +482,13 @@ import ServiceManagement
       }
       page.card(rows)
     }
-    page.card(page.row("Open Config Folder", icon: "folder", action: .open(configFolder)))
+    page.card(
+      page.row("Open Config Folder", id: "config-folder", icon: "folder", action: .open(configFolder)))
     return page.view
   }
 
-  private func appearance(back: [String: String]?, preview: PaletteSurfaceStyle? = nil) -> ProviderView {
-    var page = SettingsPage(title: "Appearance", back: back)
+  private func appearance(preview: PaletteSurfaceStyle? = nil) -> ProviderView {
+    var page = SettingsPage(title: "Appearance")
     let modes = Configuration.Appearance.allCases.map {
       Field.Option($0.rawValue, label: $0.rawValue.capitalized)
     }
@@ -494,8 +548,8 @@ import ServiceManagement
     return field
   }
 
-  private func voice(back: [String: String]?) -> ProviderView {
-    var page = SettingsPage(title: "Voice", back: back)
+  private func voice() -> ProviderView {
+    var page = SettingsPage(title: "Voice")
     page.card(
       page.field(
         toggle(
@@ -511,9 +565,9 @@ import ServiceManagement
       }
     page.heading("Microphone")
     page.card(
-      page.row("Permission", value: status),
+      page.row("Permission", id: "microphone-permission", value: status),
       page.row(
-        "Open Microphone Settings", icon: "mic",
+        "Open Microphone Settings", id: "microphone-settings", icon: "mic",
         action: .open(
           URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)))
     page.paragraph(
@@ -523,8 +577,8 @@ import ServiceManagement
     return page.view
   }
 
-  private func agent(back: [String: String]?) -> ProviderView {
-    var page = SettingsPage(title: "Agent", back: back)
+  private func agent() -> ProviderView {
+    var page = SettingsPage(title: "Agent")
     let settings = config.agent
     let agents = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
     page.card(
@@ -542,7 +596,7 @@ import ServiceManagement
     if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
     page.card(page.field(answerRetention(settings.answerRetention)))
     let (status, hint, icon) = agentStatus(settings.agent)
-    page.card(page.row(status, subtitle: hint, icon: icon))
+    page.card(page.row(status, id: "cli-sign-in", subtitle: hint, icon: icon))
     if let runs {
       page.heading(AgentHistory.title)
       page.paragraph(
@@ -552,13 +606,13 @@ import ServiceManagement
         title: "Clear agent history?", body: "Deletes every saved run. This can’t be undone.",
         allow: "Clear History", decline: "Cancel", destructive: true)
       page.card(
-        page.row("Saved runs", value: String(runs.runs.count)),
+        page.row("Saved runs", id: "saved-runs", value: String(runs.runs.count)),
         page.row(
-          "Clear History…", icon: "trash",
+          "Clear History…", id: runs.canClear ? "clear-history" : nil, icon: "trash",
           action: runs.canClear
             ? .init(
               .confirm(content, then: .init(.clearAgentHistory)),
-              title: "Clear History…") : nil))
+              title: "Clear History…", tone: .destructive) : nil))
     }
     return page.view
   }
@@ -610,10 +664,10 @@ import ServiceManagement
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {
-    var page = SettingsPage(title: "Settings", back: nil)
+    var page = SettingsPage(title: "Settings")
     page.card(
       page.row("Config needs attention", subtitle: problem, icon: "exclamationmark.triangle"),
-      page.row("Open Config Folder", icon: "folder", action: .open(configFolder)),
+      page.row("Open Config Folder", id: "config-folder", icon: "folder", action: .open(configFolder)),
       page.row("Ask agent", icon: "sparkles", action: .init(.ask, title: "Ask agent")))
     return page.view
   }
@@ -623,8 +677,8 @@ import ServiceManagement
     return lines.first(where: { !$0.hasPrefix("/") }).map(String.init) ?? problem.message
   }
 
-  private func extensionPage(_ id: String, back: [String: String]?) -> ProviderView {
-    var page = SettingsPage(title: title(id).isEmpty ? "Extensions" : title(id), back: back)
+  private func extensionPage(_ id: String) -> ProviderView {
+    var page = SettingsPage(title: id.isEmpty ? "Extensions" : "Extensions › " + title(id))
     guard sources.contains(where: { $0.id == id }) else {
       page.card(page.row("Extension unavailable", subtitle: "This extension is no longer installed."))
       return page.view
@@ -637,7 +691,7 @@ import ServiceManagement
     if let problem = extensions.problems[id] {
       page.card(
         page.row(
-          "Needs repair", subtitle: problemSummary(problem), icon: "exclamationmark.triangle",
+          "Needs repair", id: "repair", subtitle: problemSummary(problem), icon: "exclamationmark.triangle",
           action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.message)))))
     } else if location?.shadowsBuiltIn == true {
       page.card(
@@ -653,9 +707,7 @@ import ServiceManagement
         let folder = command?.folder.lastPathComponent ?? ""
         let saved = field.savedSettingText(config.extensions[folder]?[field.name])
         if field.type == .choice {
-          field.options = field.availableOptions {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
-          }
+          field.options = availableChoices(field)
           if field.options?.isEmpty == true { continue }
           if let fallback = field.default, field.canonical(fallback) == nil { field.default = nil }
           field.optional = field.default == nil
@@ -671,7 +723,8 @@ import ServiceManagement
         let titles = list.description.components(separatedBy: " — ")
         controls.append(
           page.row(
-            titles[0], subtitle: titles.dropFirst().first, value: String(count),
+            titles[0], id: Self.settingID(list.name), subtitle: titles.dropFirst().first,
+            value: String(count),
             action: .init(.editList(folder: folder, setting: list.name), title: "Open")))
       }
     }
@@ -702,9 +755,13 @@ import ServiceManagement
       page.card(rows)
     }
     if let folder = location?.localFolder ?? command?.folder {
-      page.card(page.row("Show in Finder", icon: "folder", action: .reveal(folder)))
+      page.card(page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(folder)))
     }
     return page.view
+  }
+
+  private func availableChoices(_ field: Field) -> [Field.Option]? {
+    field.availableOptions { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
   }
 
   private func toggle(_ name: String, _ label: String, _ value: Bool, description: String? = nil) -> Field {
@@ -734,7 +791,8 @@ import ServiceManagement
         ? "Use ⌘, ⌃, ⌥ or an F-key" : canRemove ? "Press a shortcut · ⌫ removes" : "Press a shortcut"
     }
     return page.row(
-      title, subtitle: rejection ?? problem, value: value,
+      title, id: target.map { Self.settingID($0.description) } ?? "launcher-hotkey",
+      subtitle: rejection ?? problem, value: value,
       action: .init(.hotkey(target, record: true), title: "Record"),
       extra: canRemove ? [.init(.hotkey(target, record: false))] : [])
   }
@@ -743,13 +801,12 @@ import ServiceManagement
 /// Writes the same page primitives an extension speaks, with the host's actions attached in memory.
 private struct SettingsPage {
   let title: String
-  let back: [String: String]?
   var blocks: [String] = []
   var fields: [Field] = []
   var actions: [String: [RowAction]] = [:]
 
   var view: ProviderView {
-    var view = ProviderView(body: blocks.joined(separator: "\n\n"), back: back, fields: fields, title: title)
+    var view = ProviderView(body: blocks.joined(separator: "\n\n"), fields: fields, title: title)
     view.hostActions = actions
     return view
   }
@@ -767,14 +824,16 @@ private struct SettingsPage {
   }
 
   mutating func row(
-    _ title: String, subtitle: String? = nil, value: String? = nil, icon: String? = nil,
+    _ title: String, id: String? = nil, subtitle: String? = nil, value: String? = nil, icon: String? = nil,
     action: RowAction? = nil, extra: [RowAction] = []
   ) -> String {
     var attributes = [("title", title)]
+    if let id { attributes.append(("id", id)) }
     if let subtitle { attributes.append(("subtitle", subtitle)) }
     if let value { attributes.append(("value", value)) }
     if let icon { attributes.append(("icon", icon)) }
     if let action {
+      if let tone = action.tone { attributes.append(("tone", tone.rawValue)) }
       let key = "host-\(actions.count)"
       actions[key] = [action] + extra
       attributes.append(("run", key))

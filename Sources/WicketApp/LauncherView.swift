@@ -391,9 +391,13 @@ struct LauncherView: View {
         } else if shown.permissionPending {
           Text("⌘↩ Allow")
           Text("Esc Don't allow")
-        } else if shown.page?.confirmation != nil {
-          if let label = shown.returnLabel { Text("↩ " + label) }
-          Text("Esc Cancel")
+        } else if let confirmation = shown.page?.confirmation {
+          if shown.selectedTarget == ConfirmationContent.target(false) {
+            Text("↩ / Esc " + confirmation.decline)
+          } else {
+            if let label = shown.returnLabel { Text("↩ " + label) }
+            Text("Esc " + confirmation.decline)
+          }
         } else if shown.actionsTitle != nil {
           if let label = shown.returnLabel { Text("↩ " + label) }
           Text("esc Back")
@@ -515,8 +519,11 @@ struct LauncherView: View {
   }
   /// The native list: search results, a command's items, or the action panel's actions.
   private var list: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
+    let turn = shown.actionsTitle == nil ? "list:" + shown.pageTurn : ""
+    return ScrollViewReader { proxy in
+      ResultList(
+        turn: turn, ids: shown.rows.map(\.id), selection: shown.selection, renderer: renderer, proxy: proxy
+      ) {
         LazyVStack(spacing: 2) {
           if shown.rows.isEmpty {
             Text(shown.showsBusy ? "Running…" : shown.busy || shown.awaitsPattern ? " " : "No results")
@@ -526,10 +533,6 @@ struct LauncherView: View {
         }.padding(10)
       }
       .frame(height: PaletteLayout.listHeight(shown))
-      .onChange(of: shown.selection) { _, id in if let id { proxy.scrollTo(id) } }
-      .onChange(of: shown.rows.map(\.id)) { _, _ in
-        if let id = shown.selection { proxy.scrollTo(id) }
-      }
     }
   }
   private var pageContent: some View {
@@ -724,6 +727,41 @@ struct LauncherView: View {
     } else {
       Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(Ink.secondary)
     }
+  }
+}
+
+private struct ResultList<Content: View>: View {
+  let turn: String
+  let ids: [String]
+  let selection: String?
+  let renderer: NativePageRenderer
+  let proxy: ScrollViewProxy
+  @ViewBuilder let content: Content
+  @State private var position = ScrollPosition(edge: .top)
+  @State private var displayedTurn: String?
+
+  private struct Location: Equatable {
+    let turn: String
+    let ids: [String]
+    let selection: String?
+  }
+
+  var body: some View {
+    ScrollView { content }
+      .scrollPosition($position)
+      .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, offset in
+        if !turn.isEmpty, displayedTurn == turn { renderer.rememberScroll(offset, for: turn) }
+      }
+      .onChange(of: Location(turn: turn, ids: ids, selection: selection), initial: true) { _, location in
+        if displayedTurn != location.turn {
+          displayedTurn = location.turn
+          if let offset = renderer.positions[location.turn] {
+            position.scrollTo(y: offset)
+            return
+          }
+        }
+        if let id = location.selection { proxy.scrollTo(id) }
+      }
   }
 }
 

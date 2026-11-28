@@ -26,8 +26,8 @@ final class NativePageRenderer {
   @ObservationIgnored private var icons: [String: ExtensionIcons.Version] = [:]
   @ObservationIgnored private var appearance: NSAppearance?
   @ObservationIgnored private var measuredCap: Double = 0
-  /// Where a page was left, so going back to it returns there.
-  @ObservationIgnored var positions: [String: CGFloat] = [:]
+  /// Where a page or list was left, so going back to it returns there.
+  @ObservationIgnored private(set) var positions: [String: CGFloat] = [:]
   @ObservationIgnored private lazy var measurer = NSHostingController(rootView: AnyView(EmptyView()))
 
   init(open: @escaping @MainActor (URL) -> Void = { _ in }) {
@@ -55,12 +55,16 @@ final class NativePageRenderer {
       })
   }
 
+  func rememberScroll(_ offset: CGFloat, for turn: String) {
+    if positions.count >= 32, positions[turn] == nil { positions.removeAll() }
+    positions[turn] = offset
+  }
+
   func update(
     _ page: Page, turn: String, streaming: Bool = false, width: CGFloat = PaletteLayout.pageWidth,
     textSize: Configuration.TextSize = .medium, appearance: NSAppearance = .currentDrawing()
   ) {
     let reset = turn != renderedTurn
-    if reset, positions.count > 16 { positions.removeAll() }
     let changed = source != page || self.streaming != streaming || reset
     let sizeChanged =
       self.width != width || self.textSize != textSize
@@ -137,7 +141,7 @@ struct NativePageView: View {
       }
       .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { old, new in
         guard displayedTurn == renderer.renderedTurn else { return }
-        renderer.positions[displayedTurn] = new.contentOffset.y
+        renderer.rememberScroll(new.contentOffset.y, for: displayedTurn)
         // Layout growth doesn't change where the user chose to read.
         if userIsScrolling || old.contentSize == new.contentSize && old.contentOffset != new.contentOffset {
           followsTail = new.contentSize.height - new.visibleRect.maxY < 24
@@ -156,8 +160,11 @@ struct NativePageView: View {
           displayedTurn = location.turn
           let saved = renderer.positions[location.turn]
           followsTail = saved == nil
-          position.scrollTo(y: saved ?? 0)
-          if saved != nil { return }
+          if let saved {
+            position.scrollTo(y: saved)
+            return
+          }
+          if location.selection == nil { position.scrollTo(edge: .top) }
         }
         guard let id = location.selection else { return }
         // Build the containing block first if it is below the fold. TextKit then reveals its own range.
@@ -168,7 +175,7 @@ struct NativePageView: View {
           proxy.scrollTo(
             PageBlocks.id(segment.lowerBound, in: blocks, lazy: !renderer.document.hasTextFields))
           DispatchQueue.main.async { [weak renderer = renderer] in
-            guard renderer?.selected == id else { return }
+            guard renderer?.renderedTurn == location.turn, renderer?.selected == id else { return }
             proxy.scrollTo(id)
           }
         }

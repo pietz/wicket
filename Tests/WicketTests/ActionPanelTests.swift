@@ -35,18 +35,19 @@ private var two: [String: Any] {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let model = try await printing(two, in: root)
-  // An app or a file has no address of its own: only what it carries.
+  // Apps and Files offer source settings beside the row’s own actions.
   let file = URL(filePath: "/tmp/a.txt")
   let app = Result(provider: "apps", row: Row(id: "a", title: "A", actions: [.open(file)]))
-  #expect(model.navigator.actions(of: app) == [.open(file)])
+  #expect(model.navigator.actions(of: app).map(\.label) == ["Open", "Settings…"])
   let found = Result(provider: "files", row: Row(id: "f", title: "F", actions: [.open(file), .reveal(file)]))
-  #expect(model.navigator.actions(of: found).map(\.label) == ["Open", "Reveal in Finder"])
+  #expect(model.navigator.actions(of: found).map(\.label) == ["Open", "Reveal in Finder", "Settings…"])
   // An extension command row includes its Settings page and hotkey actions.
   model.navigator.input = "test"
   await model.navigator.settled()
   let command = try #require(model.navigator.results.first { $0.row.id == "command" })
   let target = HotkeyTarget(target: "extension:test")
-  let settingsAction = RowAction.run(SettingsCommand.extensionAddress("extension:test"), title: "Settings…")
+  let settingsAction = RowAction.run(
+    SettingsCommand.extensionAddress("extension:test", keepingPrevious: true), title: "Settings…")
   #expect(
     model.navigator.actions(of: command)
       == command.row.actions + [settingsAction, RowAction(.hotkey(target, record: true))])
@@ -273,5 +274,46 @@ func actionFirstJoinsOnReturnAndClickAndKeepsDetailsInCommandK(tag: String) asyn
   navigator.move(1)
   #expect(navigator.selected?.row.title == "Notes")
   #expect(navigator.returnAction?.label == "Show details")
+  await model.finish()
+}
+
+@MainActor @Test func settingsActionsOnRootRowsOpenTheSourceAndRestoreTheSelection() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let path = folder.appending(path: "Fixture.txt").path
+  let files = FilesProvider(
+    search: { _, _, _ in
+      AsyncStream { stream in
+        stream.yield([FileHit(path: path, isFolder: false)])
+        stream.finish()
+      }
+    }, home: folder.path, scopes: { [folder.path] }, debounce: .zero)
+  let clipboard = ClipboardHistory(
+    url: folder.appending(path: "clipboard-history.json"), pasteboard: FakePasteboard(), interval: nil)
+  let model = LauncherModel(
+    apps: { _ in
+      SearchIndex([Row(id: "fixture", title: "Fixture", actions: [.open(URL(filePath: path))])])
+    }, files: files, clipboard: clipboard, history: UsageHistory(url: folder.appending(path: "usage.json")),
+    folder: folder, bundled: nil)
+  model.store.update { $0.providers = [.init("clipboard", enabled: true)] }
+  _ = try extensionFolder(folder, name: "fixture", fields: ["name": "Fixture"])
+  await model.extensions.reload()
+
+  let navigator = model.navigator
+  for (query, source, title) in [
+    ("fixture", "apps", "Apps"), ("fixture", "files", "Files"),
+    ("fixture", "extension:fixture", "Fixture"), ("clipboard", "clipboard", "Clipboard"),
+  ] {
+    navigator.input = query
+    await navigator.settled()
+    let result = try #require(navigator.results.first { $0.provider == source })
+    navigator.select(result.id)
+    navigator.toggleActions()
+    let action = try #require(navigator.results.first { $0.row.title == "Settings…" })
+    navigator.runRow(action)
+    #expect(navigator.viewTitle == "Extensions › " + title)
+    #expect(navigator.escape())
+    #expect(navigator.command == nil && navigator.input == query && navigator.selection == result.id)
+  }
   await model.finish()
 }

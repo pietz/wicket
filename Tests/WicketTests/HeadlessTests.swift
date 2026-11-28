@@ -608,3 +608,15 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   let other = try await cli(root, ["--extension", "agenda"]).1["body"].string
   #expect(other?.hasPrefix("# Calendar not read\nThis is not an iCalendar file") == true)
 }
+
+@Test func headlessQueryReturnsTheSameFocusedSettingsLink() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let (status, output) = try await cli(root, ["--query", "blur"])
+  #expect(status == 0)
+  let entry = try #require(output["items"].array.first { $0["provider"].string == "settings" })
+  let row = entry["row"]
+  #expect(row["title"].string == "Blur")
+  let url = try #require(row["actions"].array.first?["url"].string.flatMap(URL.init(string:)))
+  #expect(Address(url: url) == SettingsCommand.address("appearance", focus: "field:blurRadius"))
+}

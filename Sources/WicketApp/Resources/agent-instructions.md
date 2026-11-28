@@ -66,7 +66,7 @@ Use text or rows for choices in agent answers. Interactive fields belong to exte
 
 Each item takes at most one action (run on Return, labelled by `action`):
 
-- `open`: `http`, `https`, `mailto`, `wicket://`, or an absolute/`~` path (apps, folders, documents; scripts/installers refused). A `wicket://` link opens a view unsubmitted.
+- `open`: `http`, `https`, `mailto`, `wicket://`, or an absolute/`~` path (apps, folders, documents; scripts/installers refused). A `wicket://` link opens a view unsubmitted. When pointing to a specific setting, use a focused link when you know the target, for example `wicket://settings?input=appearance&focus=field:blurRadius`.
 - `copy`: text to copy.
 - `copy-body`: copy the draft inside `<row title="Copy draft" copy-body="true">…</row>`.
 - `ask`: draft text placed in the follow-up field without sending. Each run of line breaks becomes one space in the draft. Name the row for the exact action (`Create event`, never `Yes`) and act only once sent.
