@@ -103,7 +103,7 @@ WICKET_CONFIG_DIR=/tmp/wicket-test /Applications/Wicket.app/Contents/MacOS/Wicke
 
 ## Configuration
 
-Type `settings` in the launcher to open its searchable Settings pages. The menu bar and ⌘, open the Settings window, with links to the launcher’s Voice and Agent pages. Settings live in `~/.config/wicket/config.json` and reload live; invalid edits keep the last good config and show the error (if broken at startup, the default hotkey opens Wicket on the error and extensions/hotkeys stay off until fixed). Global shortcuts require ⌘, ⌃, or ⌥ (or an F-key); letters with ⌘ or ⌘⇧ alone also need ⌃ or ⌥. Launch at login is in Settings ▸ General.
+Type `settings` to browse Settings in the launcher. Type on any Settings page to filter it, or type the full name of a common setting such as `blur` or `model` at the launcher root. Return opens the matching page with the setting selected. Esc restores the previous page and selection. On an extension, app, file, or Clipboard result, open ⌘K ▸ **Settings…** to jump to its settings. The menu bar and ⌘, open the Settings window, with links to the launcher’s Voice and Agent pages. Settings live in `~/.config/wicket/config.json` and reload live; invalid edits keep the last good config and show the error (if broken at startup, the default hotkey opens Wicket on the error and extensions/hotkeys stay off until fixed). Global shortcuts require ⌘, ⌃, or ⌥ (or an F-key); letters with ⌘ or ⌘⇧ alone also need ⌃ or ⌥. Launch at login is in Settings ▸ General.
 
 New `config.json` files store overrides. Settings removes an override when you return that setting to its default and keeps unrelated keys during an edit. Run `Wicket --settings` to see effective values.
 

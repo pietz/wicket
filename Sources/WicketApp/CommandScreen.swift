@@ -34,6 +34,8 @@ struct CommandDescriptor {
   let submits: Bool
   /// What Return sends there is a hidden run (`Address.hidden`).
   var hidden = false
+  /// Typing opens a filter over this view, which Escape or clearing the query leaves.
+  var restoresUnfilteredView = false
   /// A question asked from it goes with what it shows (`agentContext`).
   let asksAbout: Bool
 }
@@ -90,6 +92,7 @@ enum CommandOutcome {
   /// user's activation makes it submitted; every later request is a rerun.
   private(set) var next = Cause.address
   private var action: String?
+  private var pendingFocus: String?
   private var trigger: RuntimeRecord.Trigger = .command
   /// The item's run waiting for Return, kept beyond the request that shows the prompt.
   private(set) var promptedRun: Address?
@@ -168,6 +171,7 @@ enum CommandOutcome {
     }
     next = submitting ? .submission : .address
     self.trigger = trigger
+    pendingFocus = address.focus
     action = next == .submission ? address.action : nil
     self.replacingFields = replacingFields
     if replacingFields {
@@ -200,6 +204,9 @@ enum CommandOutcome {
   private func invalidDraft(overriddenBy fields: [String: String] = [:]) -> String? {
     page?.textFields.first(where: { $0.isDraft && $0.invalidText != nil && fields[$0.name] == nil })?.name
   }
+
+  /// Give the filtered list its own scroll position.
+  mutating func startFilter() { turn = UUID().uuidString }
 
   func keepsTurn(for request: CommandScreenRequest) -> Bool {
     request.fieldChange != nil
@@ -368,8 +375,18 @@ enum CommandOutcome {
     problem = nil
     stop()
     screen.rows = page == nil ? Ranking.order(view.items, provider: id, query: request.input) : []
+    let focusedID = pendingFocus.flatMap { focus -> String? in
+      if page != nil, focus.hasPrefix("field:") || focus.hasPrefix("row:") { return "#" + focus }
+      guard focus.hasPrefix("item:") else { return nil }
+      let item = String(focus.dropFirst("item:".count))
+      return page != nil && item.hasPrefix("#") ? "#" + item : item
+    }
+    pendingFocus = nil
     if Permissions.isGate(screen.rows) {
       screen.startSelectionOver()
+    } else if let focusedID, let row = (page?.targets ?? view.items).first(where: { $0.id == focusedID }) {
+      screen.select(
+        Selection(id: Result(provider: id, row: row).id, touched: true, reset: false), over: turn)
     } else if request.action != nil, !screen.selection(over: turn).touched,
       case .run(let address)? = screen.rows.first?.row.actions.first?.kind, address.action != nil
     {
@@ -378,6 +395,7 @@ enum CommandOutcome {
   }
   /// Its request failed: why, instead of a view.
   mutating func fail(_ problem: String, remembered: Bool) {
+    pendingFocus = nil
     if remembered { context = nil }
     if let fields = page?.fields, !fields.isEmpty {
       failedCanvasValues = canvasCleared ? [:] : fields.mapValues(\.value)

@@ -45,6 +45,43 @@ final class Navigator {
   private(set) var command: CommandScreen? {
     didSet { if command?.id != oldValue?.id { command?.screen.startSelectionOver() } }
   }
+  private enum BackStep {
+    case root(Screen, revealed: Bool)
+    case command(CommandScreen, filtering: Bool)
+  }
+  private var backSteps: [BackStep] = []
+
+  private func rememberScreen(filtering: Bool = false) {
+    if !filtering, let id = selection { current.pick(id) }
+    if let command {
+      backSteps.append(.command(command, filtering: filtering))
+    } else {
+      backSteps.append(.root(base, revealed: revealedRootList))
+    }
+  }
+
+  @discardableResult private func restoreScreen() -> Bool {
+    guard let step = backSteps.popLast() else { return false }
+    cancelWork()
+    pageTextEdit = nil
+    switch step {
+    case .root(let screen, let revealed):
+      command = nil
+      base = screen
+      revealedRootList = revealed
+      composedInput = input
+      sizeList(now: true)
+      publish()
+      refresh()
+    case .command(let previous, _):
+      // Re-read current settings while keeping the parent’s turn for its selection and scroll.
+      command = previous
+      command?.screen.select(previous.screen.selection(over: previous.turn), over: previous.turn)
+      refresh()
+    }
+    return true
+  }
+
   /// The agent's screen, open while its session is: the navigator opens both together and ends both
   /// together (`closeConversation`), quitting included (`finish`).
   private var conversation: AgentScreen?
@@ -69,7 +106,20 @@ final class Navigator {
       let newValue = value.singleLineInput
       let previous = input
       let changed = newValue != previous
-      if changed { finishFieldStep() }
+      if changed {
+        finishFieldStep()
+        if !conversing, arriving == nil, command?.descriptor?.restoresUnfilteredView == true {
+          if case .command(_, filtering: true) = backSteps.last {
+            if newValue.allSatisfy(\.isWhitespace) {
+              restoreScreen()
+              return
+            }
+          } else if previous.allSatisfy(\.isWhitespace), !newValue.allSatisfy(\.isWhitespace) {
+            rememberScreen(filtering: true)
+            command?.startFilter()
+          }
+        }
+      }
       if !conversing, command != nil { command?.input = newValue } else { screen.input = newValue }
       if changed {
         pendingReturn = nil
@@ -847,7 +897,9 @@ final class Navigator {
     if plan == .wait {
       if command != nil, current.picked, let row = selectedRow {
         // Markdown targets have positional IDs that a new page can give to another row.
-        let positional = page != nil && row.row.id.hasPrefix("#") && !row.row.id.hasPrefix("##")
+        let positional =
+          page != nil && row.row.id.hasPrefix("#") && !row.row.id.hasPrefix("##")
+          && !row.row.id.hasPrefix("#row:")
         pendingReturn = .picked(row, positional: positional)
       } else {
         pendingReturn = .automatic
@@ -1229,14 +1281,23 @@ final class Navigator {
     finishPageText()
     switch destination {
     case .agent: fill(address.input ?? (address.link ? "" : input))
-    case .root: arrive(nil, input: address.input ?? "", holding: holding)
+    case .root:
+      backSteps.removeAll()
+      arrive(nil, input: address.input ?? "", holding: holding)
     case .command(let behavior):
-      var state = commandState(for: behavior, itemHotkey: itemHotkey)
+      let keepsPrevious = address.keepsPreviousScreen && !conversing && surface?.isShown != false
+      var state =
+        keepsPrevious ? CommandScreen(behavior) : commandState(for: behavior, itemHotkey: itemHotkey)
       if let invalid = state.enter(
         address, submitted: submitted, replacingFields: replacingFields, trigger: trigger,
         draftingRun: draftingRun)
       {
         return rejectField(invalid, in: state)
+      }
+      if keepsPrevious {
+        rememberScreen()
+      } else if address.link || state.visit != command?.visit {
+        backSteps.removeAll()
       }
       guard state.visit == command?.visit, !conversing else {
         return arrive(state, holding: holding)
@@ -1339,10 +1400,13 @@ final class Navigator {
     case .ask: askAgent()
     case .detail(let markdown, let action): openDetail(markdown, action: action, from: result)
     case .confirm(let content, let action):
+      let page = Page(confirmation: content)
+      let cancel = Result(provider: conversing ? "answer" : command?.id ?? "", row: page.targets[0])
       screen.open(
         Detail(
-          page: Page(confirmation: content), base: baseTurn,
-          turn: pageTurn + ">" + UUID().uuidString, confirmedAction: action, origin: result))
+          page: page, base: baseTurn, turn: pageTurn + ">" + UUID().uuidString,
+          confirmedAction: action, origin: result,
+          selection: Selection(id: cancel.id, touched: true, reset: false)))
       draw()
     case .decideConfirmation(let allowed):
       guard let detail = openDetails.last, let followOn = detail.confirmedAction else { return true }
@@ -1431,6 +1495,7 @@ final class Navigator {
     // Hiding stops a running command, also under a conversation.
     cancelWork()
     if conversing { return }
+    backSteps.removeAll()
     command = nil
     input = ""
     sizeList(now: true)
@@ -1457,6 +1522,7 @@ final class Navigator {
       conversation = nil
       base.fill([:])
       base.startSelectionOver()
+      backSteps.removeAll()
       command = nil
       input = ""
     }
@@ -1522,6 +1588,7 @@ final class Navigator {
       if agent.busy { agent.cancel() } else { arrive(command, input: "", back: true) }
       return true
     }
+    if restoreScreen() { return true }
     if let command, let back = command.behavior.back(from: command.shown.view) {
       go(back, from: command.id)
       return true

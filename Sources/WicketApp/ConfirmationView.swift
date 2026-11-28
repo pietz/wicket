@@ -105,11 +105,19 @@ struct ConfirmationView: View {
         Button(content.decline) { decide(false) }
           .overlay { selectionRing(for: false) }
           .id(ConfirmationContent.target(false))
-        Button(content.allow, role: content.destructive ? .destructive : nil) { decide(true) }
-          .buttonStyle(.borderedProminent)
-          .tint(content.destructive ? Ink.destructive : nil)
-          .overlay { selectionRing(for: true) }
-          .id(ConfirmationContent.target(true))
+        Group {
+          if content.destructive {
+            Button(role: .destructive) {
+              decide(true)
+            } label: {
+              Text(content.allow).foregroundStyle(Ink.destructive)
+            }.buttonStyle(.bordered)
+          } else {
+            Button(content.allow) { decide(true) }.buttonStyle(.borderedProminent)
+          }
+        }
+        .overlay { selectionRing(for: true) }
+        .id(ConfirmationContent.target(true))
       }.controlSize(.regular)
     }.font(.system(size: 15 * scale)).padding(20)
       .frame(maxWidth: .infinity, alignment: .leading)

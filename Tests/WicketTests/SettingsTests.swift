@@ -843,8 +843,11 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.go(try #require(Address(url: URL(string: "wicket://settings")!)))
   navigator.input = "transparency"
   #expect(navigator.results.first?.row.title == "Transparency")
+  let searchTurn = navigator.pageTurn
+  let searchSelection = navigator.selection
   navigator.run()
   #expect(navigator.viewTitle == "Appearance" && navigator.input.isEmpty)
+  #expect(navigator.selectedTarget == "#field:transparency")
 
   let file = model.store.url
   let before = try Data(contentsOf: file)
@@ -855,7 +858,6 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(transparency.sliderLabel("0.3") == "30%")
   #expect(!blur.isText && blur.value == "3.7" && blur.sliderLabel(blur.value) == "3.7")
   #expect(!navigator.results.contains { $0.row.title == "Selected result" })
-  navigator.select(try #require(navigator.results.first { $0.row.id == transparency.id }).id)
   #expect(navigator.stepField(1))
   #expect(surface.presentation.surfaceStyle?.transparency == 0.7)
   #expect(surface.presentation.surfaceStyle?.blurRadius == 3.7)
@@ -869,6 +871,9 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.changeField(.init(name: "transparency", value: "0.9", phase: .preview), turn: turn)
   #expect(navigator.escape())
   #expect(navigator.viewTitle == "Settings" && surface.presentation.surfaceStyle == nil)
+  #expect(navigator.input == "transparency" && navigator.selection == searchSelection)
+  #expect(navigator.pageTurn == searchTurn)
+  #expect(navigator.escape() && navigator.input.isEmpty)
   #expect(try Configuration.load(at: file).transparency == 0.8)
 
   let extensions = try #require(navigator.results.first { $0.row.title == "Extensions" })
@@ -880,7 +885,8 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(navigator.results.first?.row.subtitle?.hasPrefix("Off") == true)
   #expect(navigator.input == "windows")
   navigator.run()
-  #expect(navigator.viewTitle == "Windows" && navigator.page?.fields["enabled"]?.value == "false")
+  #expect(
+    navigator.viewTitle == "Extensions › Windows" && navigator.page?.fields["enabled"]?.value == "false")
   let extensionTurn = navigator.pageTurn
   navigator.changeField(.init(name: "enabled", value: "true", phase: .commit), turn: extensionTurn)
   #expect(model.store.configuration.isEnabled("extension:window", extensions: model.extensions.ids))
@@ -894,15 +900,18 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   model.store.load()
   #expect(navigator.page?.fields[gap.name]?.value == "8")
   #expect(navigator.escape() && navigator.viewTitle == "Extensions")
+  #expect(navigator.input == "windows" && navigator.selection == windows.id)
+  #expect(navigator.escape() && navigator.viewTitle == "Extensions" && navigator.input.isEmpty)
   #expect(navigator.escape() && navigator.viewTitle == "Settings")
+  #expect(navigator.selection == extensions.id)
 
   navigator.go(try #require(Address(url: URL(string: "wicket://settings?input=extensions/window")!)))
-  #expect(navigator.viewTitle == "Windows" && navigator.input.isEmpty)
+  #expect(navigator.viewTitle == "Extensions › Windows" && navigator.input.isEmpty)
   #expect(navigator.escape() && navigator.command == nil)
   navigator.go(SettingsCommand.extensionAddress("extension:apps"))
-  #expect(navigator.viewTitle == "Local Apps")
+  #expect(navigator.viewTitle == "Extensions › Local Apps")
   navigator.go(SettingsCommand.extensionAddress("apps"))
-  #expect(navigator.viewTitle == "Apps")
+  #expect(navigator.viewTitle == "Extensions › Apps")
   await model.finish()
 }
 
@@ -1026,6 +1035,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(navigator.results.first?.row.title == "Microphone Permission")
   navigator.run()
   #expect(navigator.viewTitle == "Voice")
+  #expect(navigator.selectedTarget == "#row:microphone-permission")
   #expect(navigator.page?.source.contains("Not requested yet") == true)
   #expect(navigator.page?.fields["listenOnOpen"]?.value == "true")
   let turn = navigator.pageTurn
@@ -1131,17 +1141,18 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.runRow(clear)
   #expect(navigator.presentation.hidesSearch)
   #expect(navigator.results.map(\.row.title) == ["Cancel", "Clear History"])
+  #expect(clear.row.tone == .destructive)
+  #expect(navigator.results.last?.row.actions.first?.tone == .destructive)
+  #expect(navigator.selectedTarget == ConfirmationContent.target(false))
   let cancelled = navigator.pageTurn
   navigator.run()
-  #expect(runs.runs.count == 1)
-  #expect(navigator.escape() && navigator.viewTitle == "Agent")
+  #expect(runs.runs.count == 1 && navigator.viewTitle == "Agent" && navigator.selection == clear.id)
 
   navigator.runRow(clear)
   #expect(!navigator.clickTarget(ConfirmationContent.target(true), revision: cancelled))
   navigator.move(1)
-  #expect(navigator.presentation.returnLabel == "Cancel")
-  navigator.run()
-  #expect(runs.runs.count == 1 && navigator.viewTitle == "Agent")
+  #expect(navigator.presentation.returnLabel == "Clear History")
+  #expect(navigator.escape() && runs.runs.count == 1 && navigator.selection == clear.id)
 
   navigator.runRow(clear)
   #expect(navigator.clickTarget(ConfirmationContent.target(true), revision: navigator.pageTurn))
@@ -1150,4 +1161,73 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(!navigator.results.contains { $0.row.title == "Clear History…" })
   await model.finish()
   #expect(AgentHistory(url: historyFile).runs.isEmpty)
+}
+
+@MainActor @Test func panelSettingsRootMatchesAreExactAndRestoreTheRootSearch() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: nil)
+  model.store.discover = { _ in [] }
+  model.store.checkSignIn = { _ in .unknown }
+  let navigator = model.navigator
+  navigator.input = "blu"
+  #expect(!navigator.results.contains { $0.provider == "settings" && $0.row.title == "Blur" })
+  navigator.input = "blur"
+  let blur = try #require(navigator.results.first { $0.provider == "settings" && $0.row.title == "Blur" })
+  #expect(navigator.selected == blur && !navigator.awaitsPattern)
+  navigator.run()
+  #expect(navigator.viewTitle == "Appearance" && navigator.selectedTarget == "#field:blurRadius")
+  #expect(navigator.escape() && navigator.command == nil)
+  #expect(navigator.input == "blur" && navigator.selection == blur.id)
+
+  navigator.input = "model"
+  #expect(navigator.selected?.row.title == "Model")
+  navigator.run()
+  #expect(navigator.viewTitle == "Agent" && navigator.selectedTarget == "#field:model")
+  #expect(navigator.escape())
+  navigator.input = "preferences blur"
+  #expect(navigator.selected?.keywordArgument?.text == "blur")
+  navigator.run()
+  #expect(navigator.input == "blur" && navigator.results.first?.row.title == "Blur")
+  #expect(navigator.escape() && navigator.input == "preferences blur")
+  await model.finish()
+}
+
+@MainActor @Test func panelSettingsSectionFilterFindsItsOwnTargetsAndRestoresItsParent() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  model.settingsCommand.loginStatus = { .notRegistered }
+  await model.extensions.reload()
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.address("general", focus: "row:config-folder"))
+  let generalTurn = navigator.pageTurn
+  #expect(navigator.selectedTarget == "#row:config-folder")
+  navigator.input = "blur"
+  #expect(navigator.results.map(\.row.title) == ["Ask agent"])
+  navigator.input = "launch at login"
+  let login = try #require(navigator.selected)
+  #expect(login.row.title == "Launch at Login")
+  let filterTurn = navigator.pageTurn
+  navigator.run()
+  #expect(navigator.viewTitle == "General" && navigator.selectedTarget == "#field:launchAtLogin")
+  #expect(navigator.escape() && navigator.pageTurn == filterTurn && navigator.selection == login.id)
+  #expect(navigator.input == "launch at login")
+  #expect(navigator.escape() && navigator.pageTurn == generalTurn)
+  #expect(navigator.selectedTarget == "#row:config-folder" && navigator.input.isEmpty)
+  navigator.input = "login"
+  navigator.input = ""
+  #expect(navigator.pageTurn == generalTurn && navigator.selectedTarget == "#row:config-folder")
+
+  navigator.go(SettingsCommand.address(""))
+  navigator.input = "saved moves"
+  #expect(navigator.results.first?.row.title == "Saved Moves")
+  navigator.run()
+  #expect(navigator.viewTitle == "Extensions › Windows")
+  #expect(navigator.selected?.row.title == "Saved Moves")
+  navigator.input = "enabled"
+  #expect(navigator.results.map(\.row.title) == ["Enabled"])
+  navigator.run()
+  #expect(navigator.selectedTarget == "#field:enabled")
+  await model.finish()
 }

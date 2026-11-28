@@ -13,6 +13,7 @@ import Foundation
   func route(_ address: Address, from origin: String?) -> CommandRoute
   func back(from view: ProviderView) -> Address?
   func refreshesAfterDataChange() -> Bool
+  func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match]
   func rootActions(for result: Result) -> [RowAction]
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext?
   /// Whether it is listed at the root and can be opened now.
@@ -35,6 +36,7 @@ extension HostCommand {
   func route(_ address: Address, from origin: String?) -> CommandRoute { .open(address) }
   func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
   func refreshesAfterDataChange() -> Bool { false }
+  func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] { [] }
   func rootActions(for result: Result) -> [RowAction] { [] }
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { nil }
 }
@@ -55,7 +57,7 @@ enum CommandRoute {
     case command(any CommandScreenBehavior)
   }
   let extensions: ExtensionHost
-  /// The host commands this launcher answers; headless has none, but lists their rows all the same.
+  /// Hosts available to this launcher. Registered hosts can still have rows without local instances.
   let hosts: [any HostCommand]
   /// Whether a command is switched on is the configuration's.
   let store: ConfigurationStore
@@ -201,7 +203,7 @@ enum CommandRoute {
     case .run(let address):
       let otherTarget = address.extensionName != nil && address.targetID != owner
       if otherTarget || address.action != nil || address.hidden || address.input?.isEmpty == false
-        || address.fields?.isEmpty == false
+        || address.fields?.isEmpty == false || address.focus?.isEmpty == false
       {
         return action
       }

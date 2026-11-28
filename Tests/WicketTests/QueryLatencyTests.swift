@@ -121,6 +121,7 @@ func queryLatency() async throws {
   }
 
   for (query, provider, rowID) in [
+    ("blur", "settings", "appearance/field:blurRadius"),
     ("yt cats", "extension:links-search", "entry:searches/youtube"),
     ("wiki new york", "extension:links-search", "entry:searches/wiki"),
     ("how do curious cats find their way home", "agent", "ask"),

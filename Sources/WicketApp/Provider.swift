@@ -210,6 +210,10 @@ struct Address: Codable, Sendable, Equatable {
   var link = false
   /// In-memory actions can request that the current selection survive submission.
   var keepsSelection = false
+  /// A host navigation action keeps the screen it opened from for Escape.
+  var keepsPreviousScreen = false
+  /// An item or control to select when opening the destination.
+  var focus: String?
   /// The run's effect is its own feedback, such as a moved window: the panel hides at once and shows
   /// only for a failure or a view with something in it (`Navigator.runHidden`). A link never is.
   var hidden = false
@@ -218,14 +222,14 @@ struct Address: Codable, Sendable, Equatable {
 
   private enum CodingKeys: String, CodingKey {
     case extensionName = "extension"
-    case input, fields, action, hidden, promptIfEmpty
+    case input, fields, action, hidden, promptIfEmpty, focus
   }
   static let schemes = ["wicket", "wicket-dev"]
   static let reserved = ["agent", "settings", "clipboard", "history"]
 
   init(
     extensionName: String? = nil, input: String? = nil, fields: [String: String]? = nil,
-    action: String? = nil,
+    action: String? = nil, focus: String? = nil,
     link: Bool = false,
     hidden: Bool = false, promptIfEmpty: Bool = false
   ) {
@@ -233,6 +237,7 @@ struct Address: Codable, Sendable, Equatable {
     self.input = input
     self.fields = fields
     self.action = action
+    self.focus = focus
     self.link = link
     self.hidden = hidden
     self.promptIfEmpty = promptIfEmpty
@@ -244,6 +249,7 @@ struct Address: Codable, Sendable, Equatable {
       input: try c.decodeIfPresent(String.self, forKey: .input),
       fields: try c.decodeIfPresent([String: String].self, forKey: .fields),
       action: try c.decodeIfPresent(String.self, forKey: .action),
+      focus: try c.decodeIfPresent(String.self, forKey: .focus),
       hidden: try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false,
       promptIfEmpty: try c.decodeIfPresent(Bool.self, forKey: .promptIfEmpty) ?? false)
   }
@@ -253,22 +259,22 @@ struct Address: Codable, Sendable, Equatable {
     try c.encodeIfPresent(input, forKey: .input)
     try c.encodeIfPresent(fields, forKey: .fields)
     try c.encodeIfPresent(action, forKey: .action)
+    try c.encodeIfPresent(focus, forKey: .focus)
     if hidden { try c.encode(true, forKey: .hidden) }
     if promptIfEmpty { try c.encode(true, forKey: .promptIfEmpty) }
   }
   /// The address of an extension by its ID, `extension:weather`.
   init(
     id: String, input: String? = nil, fields: [String: String]? = nil, action: String? = nil,
+    focus: String? = nil,
     link: Bool = false,
     hidden: Bool = false
   ) {
     self.init(
       extensionName: id.hasPrefix("extension:") ? String(id.dropFirst("extension:".count)) : id,
-      input: input, fields: fields, action: action, link: link, hidden: hidden)
+      input: input, fields: fields, action: action, focus: focus, link: link, hidden: hidden)
   }
-  /// Parsed leniently: the target is the host or else the path, any query item but `input` is ignored and
-  /// the fields are never read, because a URL comes from outside the extension. Percent-encode the
-  /// input; `+` stays a plus.
+  /// Links may supply input and a selection but cannot set fields or submit an action.
   init?(url: URL) {
     guard let scheme = url.scheme?.lowercased(), Self.schemes.contains(scheme),
       let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
@@ -276,7 +282,8 @@ struct Address: Codable, Sendable, Equatable {
     let name = (parts.host ?? "").isEmpty ? parts.path.trimmingCharacters(in: ["/"]) : parts.host!
     self.init(
       extensionName: name,
-      input: parts.queryItems?.first { $0.name == "input" }?.value, link: true)
+      input: parts.queryItems?.first { $0.name == "input" }?.value,
+      focus: parts.queryItems?.first { $0.name == "focus" }?.value, link: true)
   }
 
   /// The host's name for the target: a reserved name, an extension ID, or nil for the root.
@@ -290,7 +297,10 @@ struct Address: Codable, Sendable, Equatable {
     var url = URLComponents()
     url.scheme = Self.schemes[0]
     url.encodedHost = (extensionName ?? "").addingPercentEncoding(withAllowedCharacters: .urlHostAllowed)
-    url.queryItems = input.map { [URLQueryItem(name: "input", value: $0)] }
+    let items = [("input", input), ("focus", focus)].compactMap { name, value in
+      value.map { URLQueryItem(name: name, value: $0) }
+    }
+    if !items.isEmpty { url.queryItems = items }
     return url
   }
 }

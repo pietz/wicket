@@ -816,7 +816,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   #expect(!controller.recorder.isRecording && controller.recorder.target == nil && pauses == [true, false])
   // A row without an address offers no hotkey.
   let app = Result(provider: "apps", row: Row(id: "x", title: "X", actions: [.copy("x")]))
-  #expect(model.navigator.actions(of: app) == [.copy("x")])
+  #expect(model.navigator.hotkeyTarget(of: app) == nil)
 }
 
 @MainActor @Test func aSavedLinkToARemovedCommandReportsTheSameProblemAcrossHotkeySurfaces() async throws {

@@ -29,7 +29,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   /// The previous file rows stay until the search for a new input ends.
   private var fileRows: [Row] = []
   private var fileMatches: [SearchIndex.Match] = []
-  private var itemRows: [Ranking.Names] = []
+  private var indexedNames: [Ranking.Names] = []
   private var patterns: [String: Ranking.Pattern] = [:]
   /// The pattern extensions whose regex matched the input; their answers are `patterns`.
   private var matchedPatterns: Set<String> = []
@@ -93,9 +93,9 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     patterns.removeAll()
     let active = configuration.sources(extensions: extensions.ids).filter(\.enabled)
     let query = SearchQuery(input)
-    // Extension items are in memory: matched once per input, not on every batch that recomposes.
+    // Extension items and host setting names are in memory, matched once per input.
     let keyword = KeywordQuery(input)
-    itemRows = active.compactMap { extensions.commands[$0.id] }.map { command in
+    indexedNames = active.compactMap { extensions.commands[$0.id] }.map { command in
       let exact = keyword.map { keyword in
         { (row: Row) in
           keyword.argument(
@@ -107,6 +107,9 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       }
       return Ranking.Names(
         provider: command.id, kind: .item, matches: command.rootItems(query, including: exact))
+    }
+    indexedNames += directory.hosts.map {
+      Ranking.Names(provider: $0.id, kind: .host, matches: $0.rootMatches(query))
     }
     // The previous file rows stay until the search for this input ends, so files do not vanish and
     // return on every keystroke; ranking drops those the new input no longer matches.
@@ -239,7 +242,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       [
         Ranking.Names(provider: AppsProvider.id, kind: .app, matches: appMatches),
         Ranking.Names(provider: "files", kind: .file, matches: fileMatches),
-      ] + itemRows
+      ] + indexedNames
     return Ranking.compose(
       query: query, names: names, patterns: patterns, running: runningPatterns,
       extensions: commands.mapValues(\.manifest),

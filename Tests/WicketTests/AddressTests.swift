@@ -511,3 +511,39 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   #expect(model.navigator.command == nil && model.navigator.actionProblem == "No extension named history")
   await model.finish()
 }
+
+@MainActor @Test func anAgentLinkCanSelectAControlOrNamedItemWithoutSubmitting() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let view = ProviderView(
+    body: #"<row id="status" title="Status" value="Ready"/>"#,
+    items: [Row(id: "#report & notes", title: "Report", actions: [.copy("Report")])],
+    fields: [.init(name: "grid", type: .bool, value: "true", action: .named("change"))])
+  let output = String(decoding: try JSONEncoder().encode(view), as: UTF8.self)
+  let program = try extensionFolder(
+    folder, name: "display",
+    script: "cat > log.jsonl\nprintf '%s' '\(output)'")
+  let model = LauncherModel.testing(in: folder, bundled: nil)
+  await model.extensions.reload()
+  let navigator = model.navigator
+  let text = #"<row title="Grid" open="wicket://display?focus=field:grid&action=change"/>"#
+  try await finishTurn(model, "Open Display", text)
+  let answer = try #require(navigator.results.first)
+  navigator.runRow(answer)
+  await navigator.settled()
+  #expect(navigator.selectedTarget == "#field:grid")
+  #expect(try requests(in: program).last?.submitted == false)
+  #expect(try requests(in: program).last?.action == nil)
+
+  for (focus, target) in [
+    ("row:status", "#row:status"), ("item:#report & notes", "##report & notes"), ("item:missing", nil),
+  ] {
+    let sent = Address(id: "extension:display", focus: focus, link: true)
+    let address = try #require(sent.linkComponents.url.flatMap(Address.init(url:)))
+    #expect(address == sent)
+    navigator.go(address)
+    await navigator.settled()
+    #expect(navigator.selectedTarget == target)
+  }
+  await model.finish()
+}
