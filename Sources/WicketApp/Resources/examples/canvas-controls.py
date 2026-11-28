@@ -14,7 +14,8 @@ if fields.get("view") == "form" and action != "save-chart":
             {"name": "title", "type": "text", "label": "Title", "placeholder": "Weekly activity",
              "value": fields.get("title", "")},
             {"name": "goal", "type": "number", "label": "Goal", "description": "Target per period",
-             "placeholder": "100", "min": 0, "max": 1000, "value": fields.get("goal", "")},
+             "placeholder": "100", "min": 0, "max": 1000, "value": fields.get("goal", ""),
+             "suggestions": [{"value": "100", "label": "Small goal"}, {"value": "500", "label": "Large goal"}]},
         ],
         "actions": [{"type": "run", "title": "Save", "action": "save-chart", "fields": {"view": "preview"}}],
     }))
@@ -47,16 +48,21 @@ categories, values = {
 }[period]
 body = f"""{status}
 
+<card>
+
 <field name="caption"/>
 <field name="grid"/>
 <field name="opacity"/>
 <field name="period"/>
 
+<row title="Name Chart…" subtitle="Set the title and target" run="edit?view=form" disclosure="true"/>
+
+</card>
+
 <chart labels="{categories}">
 <line values="{values}"/>
 </chart>
 
-<row title="Name Chart…" run="edit?view=form"/>
 <row title="Reset Preview…" tone="destructive" run="reset-preview" action="Reset Preview">
 Restore the original preview values.
 </row>"""

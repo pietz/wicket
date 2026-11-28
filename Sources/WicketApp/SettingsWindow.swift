@@ -906,7 +906,7 @@ private struct SettingControl: View {
   let field: Field
   @Binding var value: String?
   var editingEntry = false
-  private var label: String { field.title }
+  private var label: String { field.label ?? field.title }
   private var text: Binding<String> { Binding(get: { value ?? "" }, set: { value = $0 }) }
   private var choice: Binding<String?> {
     Binding(get: { value.flatMap { field.canonical($0) != nil ? $0 : nil } }, set: { value = $0 })
@@ -967,7 +967,20 @@ private struct SettingControl: View {
       case .text, .number:
         if editingEntry {
           LabeledContent(label) {
-            TextField("", text: text).accessibilityLabel(label).textFieldStyle(.roundedBorder)
+            HStack(spacing: 4) {
+              TextField("", text: text).accessibilityLabel(label).textFieldStyle(.roundedBorder)
+              if let suggestions = field.suggestions {
+                Menu {
+                  ForEach(suggestions, id: \.value) { suggestion in
+                    Button(suggestion.label) { value = field.canonical(suggestion.value) }
+                  }
+                } label: {
+                  Image(systemName: "chevron.down")
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("\(label) suggestions")
+              }
+            }
           }
         } else {
           TextField(label, text: text, prompt: field.default.map { Text($0) })

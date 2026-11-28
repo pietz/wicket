@@ -378,9 +378,9 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   model.navigator.input = "Settings"
   #expect(model.navigator.results.map(\.provider) == ["settings"])
   #expect(model.navigator.selected?.row.title == "Settings" && model.activateReturn())
-  #expect(surface.count(.settings) == 1 && !model.agent.active)
+  #expect(model.navigator.command?.id == "settings" && !model.agent.active)
   model.navigator.input = "unmatched sentence"
-  #expect(model.navigator.results.first?.provider == "agent")
+  #expect(model.navigator.results.first?.row.title == "Ask agent")
   await model.finish()
 }
 
@@ -822,4 +822,73 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
     #expect(updated.resultsOnlyWhenTyping && updated.transparency == 0.75)
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == file.url.path)
   }
+}
+
+@MainActor @Test func panelSettingsNavigateFilterAndWriteThroughConfigurationStore() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  model.settingsCommand.loginStatus = { .notRegistered }
+  try Configuration().save(at: model.store.url)
+  model.store.load()
+  _ = try extensionFolder(folder, name: "apps", fields: ["name": "Local Apps"])
+  await model.extensions.reload()
+  let surface = RecordingSurface()
+  let navigator = model.navigator
+  navigator.surface = surface
+
+  navigator.go(try #require(Address(url: URL(string: "wicket://settings")!)))
+  navigator.input = "transparency"
+  #expect(navigator.results.first?.row.title == "Transparency")
+  navigator.run()
+  #expect(navigator.viewTitle == "Appearance" && navigator.input.isEmpty)
+
+  let file = model.store.url
+  let before = try Data(contentsOf: file)
+  let turn = navigator.pageTurn
+  navigator.changeField(.init(name: "transparency", value: "0.7", phase: .preview), turn: turn)
+  #expect(model.store.glassPreview["transparency"] == 0.7)
+  #expect(model.store.configuration.transparency == 0.3)
+  #expect(try Data(contentsOf: file) == before)
+  navigator.changeField(.init(name: "transparency", value: "0.8", phase: .commit), turn: turn)
+  #expect(model.store.glassPreview.isEmpty)
+  #expect(try Configuration.load(at: file).transparency == 0.8)
+  navigator.changeField(.init(name: "transparency", value: "0.9", phase: .preview), turn: turn)
+  #expect(navigator.escape())
+  #expect(navigator.viewTitle == "Settings" && model.store.glassPreview.isEmpty)
+  #expect(try Configuration.load(at: file).transparency == 0.8)
+
+  let extensions = try #require(navigator.results.first { $0.row.title == "Extensions" })
+  navigator.runRow(extensions)
+  navigator.input = "windows"
+  let windows = try #require(navigator.results.first { $0.row.title == "Windows" })
+  let disable = try #require(windows.row.actions.last)
+  navigator.runRow(windows, action: disable)
+  #expect(navigator.results.first?.row.subtitle?.hasPrefix("Off") == true)
+  #expect(navigator.input == "windows")
+  navigator.run()
+  #expect(navigator.viewTitle == "Windows" && navigator.page?.fields["enabled"]?.value == "false")
+  let extensionTurn = navigator.pageTurn
+  navigator.changeField(.init(name: "enabled", value: "true", phase: .commit), turn: extensionTurn)
+  #expect(model.store.configuration.isEnabled("extension:window", extensions: model.extensions.ids))
+  let gap = try #require(navigator.page?.textFields.first)
+  navigator.focusPageText(gap.name, turn: extensionTurn)
+  navigator.editPageText(gap.name, to: "15.5", turn: extensionTurn)
+  navigator.run()
+  #expect(try Configuration.load(at: file).extensions["window"]?["gap"].string == "15.5")
+
+  try ConfigurationFile(url: file).set("gap", to: "8", forExtension: "window")
+  model.store.load()
+  #expect(navigator.page?.fields[gap.name]?.value == "8")
+  #expect(navigator.escape() && navigator.viewTitle == "Extensions")
+  #expect(navigator.escape() && navigator.viewTitle == "Settings")
+
+  navigator.go(try #require(Address(url: URL(string: "wicket://settings?input=extensions/window")!)))
+  #expect(navigator.viewTitle == "Windows" && navigator.input.isEmpty)
+  #expect(navigator.escape() && navigator.command == nil)
+  navigator.go(SettingsCommand.extensionAddress("extension:apps"))
+  #expect(navigator.viewTitle == "Local Apps")
+  navigator.go(SettingsCommand.extensionAddress("apps"))
+  #expect(navigator.viewTitle == "Apps")
+  await model.finish()
 }

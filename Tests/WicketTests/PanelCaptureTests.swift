@@ -31,6 +31,26 @@ private let controlStates = [
   "canvas-text-fields", "canvas-text-invalid", "canvas-form", "canvas-control-details",
 ]
 
+private let settingsPanelText = [
+  "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
+  "settings-root-search": ["transparency", "Appearance"],
+  "settings-general": ["General", "Open Wicket", "Launch at Login", "Open Config Folder", "Updates"],
+  "settings-general-recording": ["Press a shortcut", "Esc Cancel", "Launch at Login"],
+  "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "Selected result"],
+  "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
+  "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
+  "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Left Half"],
+  "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
+  "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
+  "settings-extension-local": ["Weather", "Local copy", "Default city", "Enabled"],
+  "settings-text-editing": ["Windows", "Gap (points)", "Save"],
+  "settings-text-invalid": ["Windows", "Gap", "Enter a number from 0 to 200"],
+  "settings-config-broken": ["Config needs attention", "Open Config Folder", "Ask agent"],
+  "settings-general-larger": ["General", "Open Wicket", "Launch at Login", "Open Config Folder"],
+  "settings-window-move-form": ["Add Window Move", "Coding", "Width", "66.67", "Height", "Save"],
+  "extension-grouped-card": ["Connection Preferences", "Server", "sync.example.com", "Port", "Diagnostics"],
+]
+
 private let states =
   [
     "empty", "apps", "actions", "math", "ask", "answer", "listening",
@@ -48,12 +68,11 @@ private let states =
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
-    "settings-general", "settings-voice", "settings-agent", "settings-extensions", "settings-window",
-    "settings-extension-shadow", "settings-extension-broken", "settings-extension-local",
+    "settings-voice", "settings-agent", "settings-window", "settings-extension-shadow",
     "settings-quicklinks", "settings-quicklinks-add", "settings-quicklinks-edit",
     "settings-quicklinks-search", "settings-window-add", "settings-window-invalid", "settings-error",
     "settings-conflict",
-  ] + transitions + ChartFixture.all.keys.sorted() + controlStates
+  ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
 
 /// Moments in the middle of a switch, recorded before the screens move to their own owners: each is
 /// drawn at its checkpoint, not once everything settled, so a broken transition cannot pass.
@@ -67,7 +86,7 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
-  if let text = transitionText[name] { return text }
+  if let text = transitionText[name] ?? settingsPanelText[name] { return text }
   if let chart = ChartFixture.all[name] { return chart.text }
   if name == "weather-keyword" { return ["weather", "Ask agent"] }
   if name == "weather-root" { return ["Berlin", "overcast", "Ask agent"] }
@@ -95,10 +114,6 @@ private func expectedText(_ name: String) -> [String] {
   if name == "weather-page" || name == "weather-default" {
     return ["Overcast", "Berlin, Germany", "Next hours", "Next days", "Wind"]
   }
-  if name.contains("settings-general") { return ["Text size", "Medium", "Open Wicket", "Launch at login"] }
-  if name.contains("settings-extensions") {
-    return ["Built in", "Clipboard", "Weather", "Windows", "Finds the apps on this Mac by name"]
-  }
   if name == "settings-window" {
     return ["Gap", "Saved Moves", "Coding layout", "Windows"]
   }
@@ -107,12 +122,6 @@ private func expectedText(_ name: String) -> [String] {
       "A local copy replaces the built-in version", "Use Built-in", "Ask Agent to Merge", "Show in Finder",
       "Based on 0.9.0", "Built-in is", "Default city", "Temperature unit", "Hotkeys",
     ]
-  }
-  if name == "settings-extension-broken" {
-    return ["Invalid wicket.json", "Show in Finder", "Move to Trash", "Ask Agent to Merge"]
-  }
-  if name == "settings-extension-local" {
-    return ["Site Status", "Settings", "Endpoint", "Hotkeys", "Show in Finder", "Move to Trash"]
   }
   if name == "settings-quicklinks" {
     return ["Quicklinks", "Bookmarks", "Wicket Docs", "Site Searches", "Search YouTube"]
@@ -370,7 +379,12 @@ private let installedAgent: Void = {
     self.folder = folder
   }
   func finish() async {
-    if let controller { await controller.finish() } else { await model.finish() }
+    if let controller {
+      controller.recorder.stop()
+      await controller.finish()
+    } else {
+      await model.finish()
+    }
     window?.close()
     try? FileManager.default.removeItem(at: folder)
   }
@@ -393,7 +407,12 @@ private let installedAgent: Void = {
     _ = NSApplication.shared
     let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let folder = try name.map(captureFolder) ?? scratch()
-    if state.hasPrefix("settings-") {
+    if settingsPanelText[state] != nil, state != "extension-grouped-card",
+      state != "settings-window-move-form"
+    {
+      return try await settingsPanel(state, folder: folder, appearance: appearance, draw: name != nil)
+    }
+    if state.hasPrefix("settings-"), state != "settings-window-move-form" {
       return try await settings(state, folder: folder, appearance: appearance)
     }
 
@@ -556,14 +575,28 @@ private let installedAgent: Void = {
         try await Task.sleep(for: .milliseconds(50))
       }
       return scenario
-    case _ where controlStates.contains(state):
+    case _
+    where controlStates.contains(state) || state == "extension-grouped-card"
+      || state == "settings-window-move-form":
       let response = try Data(contentsOf: fixtureURL("capture-page-controls.json"))
       let views = try JSONDecoder().decode([String: ProviderView].self, from: response)
-      let recorded = try #require(views[state])
+      var recorded = try #require(views[state == "settings-window-move-form" ? "canvas-form" : state])
+      if state == "settings-window-move-form" {
+        let manifest = try JSONDecoder().decode(
+          ExtensionManifest.self,
+          from: Data(contentsOf: bundledExtensions.appending(path: "window/wicket.json")))
+        let list = try #require(manifest.settings.compactMap(\.list).first)
+        let fields = list.editableFields.map { field in
+          var field = field
+          field.value = field.name == "width" ? "66.67" : codingMove[field.name]
+          return field
+        }
+        recorded = ProviderView(actions: recorded.actions, fields: fields, title: recorded.title)
+      }
       let wire = String(decoding: try JSONEncoder().encode(recorded), as: UTF8.self)
       _ = try extensionFolder(
         folder, name: "controls", script: "cat >/dev/null\ncat <<'PAGE'\n\(wire)\nPAGE",
-        fields: ["name": "Canvas Controls", "fields": []])
+        fields: ["name": state == "settings-window-move-form" ? "Windows" : "Canvas Controls", "fields": []])
       await model.extensions.reload()
       let navigator = model.navigator
       navigator.go(Address(id: "controls"))
@@ -1068,6 +1101,104 @@ private let installedAgent: Void = {
     }
   }
 
+  private static func settingsPanel(
+    _ state: String, folder: URL, appearance: NSAppearance?, draw: Bool
+  ) async throws -> Scenario {
+    try ExtensionHost.installFiles(in: folder)
+    let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+    model.settingsCommand.loginStatus = { .enabled }
+    model.settingsCommand.automaticChecks = { true }
+    model.settingsCommand.version = "0.10.0"
+    var initial = Configuration()
+    initial.voice.listenOnOpen = false
+    initial.textSize = state == "settings-general-larger" ? .larger : .medium
+    initial.hotkeys = [
+      .init(keys: try Shortcut("ctrl+option+left"), target: .init(target: "extension:window", item: "left")),
+      .init(
+        keys: try Shortcut("ctrl+option+right"), target: .init(target: "extension:window", item: "right")),
+    ]
+    initial.extensions["window"] = .object([
+      "gap": .string("8"), "moves": .array([.object(codingMove.mapValues(JSONValue.string))]),
+    ])
+    if state == "settings-extension-off" {
+      initial.providers.append(.init("extension:window", enabled: false))
+    }
+    try initial.save(at: model.store.url)
+    model.store.load()
+    if state == "settings-extension-broken" {
+      let local = try extensionFolder(folder, name: "site-status")
+      let manifest = """
+        {"name":"Site Status","contract":2,"command":["./main"],"unrecognized":true}
+        """
+      try Data(manifest.utf8).write(to: local.appending(path: "wicket.json"))
+    }
+    if state == "settings-extension-local" {
+      let local = folder.appending(path: "extensions/weather")
+      try FileManager.default.copyItem(at: bundledExtensions.appending(path: "weather"), to: local)
+      let manifest = local.appending(path: "wicket.json")
+      var json = try #require(
+        JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+      json["version"] = "0.9.0"
+      try JSONSerialization.data(withJSONObject: json).write(to: manifest)
+    }
+    await model.extensions.reload()
+    if state == "settings-config-broken" {
+      try Data("{".utf8).write(to: model.store.url, options: .atomic)
+      model.store.load()
+    }
+    var controller: PaletteController?
+    if draw {
+      let panel = CapturePanel()
+      panel.appearance = appearance
+      let drawing = PaletteController(
+        model: model, drawsGlass: false, panel: panel, transcriber: { FakeTranscriber() })
+      drawing.show(orderFront: false, listen: false)
+      controller = drawing
+    }
+    let navigator = model.navigator
+    let section =
+      switch state {
+      case "settings-general", "settings-general-larger", "settings-general-recording": "general"
+      case "settings-appearance": "appearance"
+      case "settings-extensions", "settings-extensions-filter": "extensions"
+      case "settings-extension-broken": "extensions/site-status"
+      case "settings-extension-local": "extensions/weather"
+      case "settings-extension-window", "settings-extension-off", "settings-text-editing",
+        "settings-text-invalid":
+        "extensions/window"
+      default: ""
+      }
+    navigator.go(SettingsCommand.address(section))
+    switch state {
+    case "settings-root-search": navigator.input = "transparency"
+    case "settings-extensions-filter": navigator.input = "window"
+    case "settings-general-recording":
+      if let controller {
+        controller.recorder.record(nil, in: controller.panel, store: model.store, pausing: { _ in })
+      } else {
+        model.settingsCommand.recording = .init(target: nil, rejected: false)
+        navigator.settingsChanged()
+      }
+    case "settings-appearance":
+      navigator.select(navigator.results.first { $0.row.title == "Selected result" }?.id)
+    case "settings-extension-off":
+      navigator.select(navigator.results.first { $0.row.title == "Enabled" }?.id)
+    case "settings-text-editing", "settings-text-invalid":
+      let field = try #require(navigator.page?.textFields.first)
+      let turn = navigator.pageTurn
+      navigator.focusPageText(field.name, turn: turn)
+      if state == "settings-text-invalid" {
+        navigator.editPageText(field.name, to: "250", turn: turn)
+        navigator.run()
+      }
+    default: break
+    }
+    return Scenario(
+      model: model, controller: controller, view: controller?.panel.contentView ?? NSView(), window: nil,
+      folder: folder
+    )
+  }
+
   private static func settings(_ state: String, folder: URL, appearance: NSAppearance?) async throws
     -> Scenario
   {
@@ -1090,7 +1221,7 @@ private let installedAgent: Void = {
         ])
       ]
     }
-    if state == "settings-extensions" || state == "settings-extension-shadow" {
+    if state == "settings-extension-shadow" {
       let local = folder.appending(path: "extensions/weather")
       try FileManager.default.copyItem(
         at: bundledExtensions.appending(path: "weather"), to: local)
@@ -1102,21 +1233,6 @@ private let installedAgent: Void = {
         try JSONSerialization.data(withJSONObject: json).write(to: manifest)
       }
       initial.providers.append(.init("extension:weather", enabled: false))
-    }
-    if state == "settings-extension-broken" {
-      let local = try extensionFolder(folder, name: "weather")
-      try Data("{".utf8).write(to: local.appending(path: "wicket.json"))
-    }
-    if state == "settings-extension-local" {
-      let local = try extensionFolder(
-        folder, name: "site-status",
-        fields: [
-          "name": "Site Status", "description": "Checks whether a website is responding.",
-          "icon": "site.png",
-          "settings": [["name": "endpoint", "type": "text", "description": "Endpoint"]],
-        ])
-      try FileManager.default.copyItem(
-        at: fixtureURL("image-icons/release.png"), to: local.appending(path: "site.png"))
     }
     let quicklinks = state.hasPrefix("settings-quicklinks")
     let bookmarks = [
@@ -1164,8 +1280,7 @@ private let installedAgent: Void = {
     let selected =
       switch state {
       case "settings-window": "extension:window"
-      case "settings-extension-shadow", "settings-extension-broken": "extension:weather"
-      case "settings-extension-local": "extension:site-status"
+      case "settings-extension-shadow": "extension:weather"
       default: quicklinks ? "extension:links-search" : "apps"
       }
     let pane = NSHostingView(
@@ -1418,6 +1533,19 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-quicklinks-add", "settings-quicklinks-edit", "settings-quicklinks-search",
     "settings-window-add", "settings-window-invalid":
     #expect(scenario.controller == nil && scenario.view.frame.width == 420)
+  case "settings-window-move-form":
+    #expect(model.navigator.presentation.hidesSearch)
+    #expect(
+      model.navigator.page?.fields["width"]?.definition.suggestions?.map(\.value)
+        == ["25", "33.33", "50", "66.67", "75", "100"])
+  case "extension-grouped-card":
+    #expect(model.navigator.page?.fields.count == 2)
+    #expect(model.navigator.results.contains { $0.row.title == "Diagnostics" })
+  case "settings-text-editing":
+    let field = try #require(model.navigator.page?.textFields.first)
+    #expect(field.value == "8" && model.navigator.focusedPageField == field.name)
+  case _ where settingsPanelText[state] != nil:
+    #expect(model.navigator.command?.id == "settings")
   case _ where state.hasPrefix("settings-"):
     #expect(scenario.controller == nil && scenario.view.frame.size == SettingsPane.size)
   case _ where state.hasPrefix("permission"): #expect(model.agent.permissions.count == 1)

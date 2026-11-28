@@ -186,7 +186,8 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   #expect(model.agent.active && !model.agent.busy && model.agent.question.isEmpty)
   // Settings.
   try await press("settings") { $0.provider == "settings" }
-  #expect(surface.count(.settings) == 1)
+  #expect(model.navigator.command?.id == "settings")
+  #expect(model.navigator.escape())
   // Ask agent sends the question.
   try await press("Where is the moon?") { $0.provider == "agent" }
   #expect(await eventually { fake.running })
@@ -454,7 +455,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
     folder: root, bundled: nil)
   await model.extensions.reload()
   let directory = CommandDirectory(
-    extensions: model.extensions, hosts: [clipboard, runs], store: model.store)
+    extensions: model.extensions, hosts: [model.settingsCommand, clipboard, runs], store: model.store)
   for (target, expected) in [
     (nil, "root"), ("agent", "agent"), ("settings", "settings"), ("history", "history"),
     ("clipboard", "clipboard"), ("extension:weather", "extension:weather"), ("extension:gone", "none"),
@@ -463,7 +464,6 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
       switch directory.destination(target) {
       case .root: "root"
       case .agent: "agent"
-      case .settings: "settings"
       case .command(let behavior): behavior.id
       case nil: "none"
       }

@@ -423,7 +423,9 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   #expect(page.targets.map(\.id) == ["#0"])
   // Closed it is a row: its content, and the rows in it, are not part of the page.
   #expect(
-    page.source == "<row target=\"#0\" title=\"Standup\" subtitle=\"09:30 · 15 min\" icon=\"link\"/>\nAfter.")
+    page.source
+      == "<row target=\"#0\" title=\"Standup\" subtitle=\"09:30 · 15 min\" disclosure=\"true\" icon=\"link\"/>\nAfter."
+  )
   let actions = page.targets[0].actions
   #expect(actions.first?.label == "Show details" && actions.last?.label == "Join in Meet")
   guard case .detail(let detail, let action) = actions[0].kind else {

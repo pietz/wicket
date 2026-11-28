@@ -42,7 +42,8 @@ struct Page: Equatable, Sendable {
   /// `copies`, as beside a list, which takes no clicks, code blocks are only shown.
   init(
     body: String, items: [Row] = [], runs: Bool, streaming: Bool = false, picture: URL? = nil,
-    copies: Bool = true, controls preparedControls: [Control] = [], iconScope: ExtensionIcons.Scope? = nil
+    copies: Bool = true, controls preparedControls: [Control] = [], iconScope: ExtensionIcons.Scope? = nil,
+    hostActions: [String: [RowAction]] = [:]
   ) {
     self.picture = picture
     let bytes = Array(body.utf8)
@@ -77,10 +78,16 @@ struct Page: Equatable, Sendable {
       switch Self.item(name, values, detail: detail, id: nextID(), runs: runs) {
       case .dropped: return ""
       case .shown: return Self.tag(name, nil, values, icon: Self.symbol(values), close: true)
-      case .target(let row):
+      case .target(var row):
+        if case .run(let address)? = row.actions.first?.kind, let key = address.action,
+          let actions = hostActions[key]
+        {
+          row.actions = actions
+          row.icon = Self.symbol(values)
+        }
         targets.append(row)
         return Self.tag(
-          name, row.id, values,
+          name, row.id, Self.disclosure(row, values),
           icon: name != "span" || values.contains(where: { Self.actionNames.contains($0.0) })
             ? row.icon : Self.symbol(values), close: true)
       }
@@ -196,7 +203,7 @@ struct Page: Equatable, Sendable {
         symbol = choice.symbol
         if !choice.paths.isEmpty { iconRequests[row.id] = .init(paths: choice.paths, scope: iconScope) }
       }
-      source += "\n\n" + Self.tag("row", handle, values, icon: symbol, close: true)
+      source += "\n\n" + Self.tag("row", handle, Self.disclosure(row, values), icon: symbol, close: true)
     }
     self.source = source
     self.targets = targets
@@ -229,7 +236,8 @@ struct Page: Equatable, Sendable {
 
   /// The slots each tag shows. Rows, tiles, and spans can be targets.
   static let slots: [String: Set<String>] = [
-    "row": ["label", "title", "subtitle", "value", "tone"], "tile": ["label", "title", "subtitle", "value"],
+    "row": ["label", "title", "subtitle", "value", "tone", "disclosure"],
+    "tile": ["label", "title", "subtitle", "value"],
     "span": ["label", "title", "subtitle", "value", "lane", "from", "to"],
     "timeline": ["lanes", "from", "to", "now", "now-lane"],
     "progress": ["label", "value", "percent"], "badge": ["label", "tone"], "columns": [], "card": [],
@@ -237,6 +245,16 @@ struct Page: Equatable, Sendable {
   ]
   private static let actionable: Set = ["row", "tile", "span"]
   private static let containers: Set = ["columns", "card", "timeline"]
+
+  private static func disclosure(_ row: Row, _ values: [(String, String)]) -> [(String, String)] {
+    guard !values.contains(where: { $0.0 == "disclosure" }) else { return values }
+    switch row.actions.first?.kind {
+    case .detail, .legacySettings, .editList: return values + [("disclosure", "true")]
+    case .run(let address) where address.link && address.targetID != "agent":
+      return values + [("disclosure", "true")]
+    default: return values
+    }
+  }
 
   /// The canonical tag the renderer gets: the target id, what its kind shows and the icon, never an
   /// action. An attribute the author called `target` is dropped.
@@ -261,7 +279,7 @@ struct Page: Equatable, Sendable {
   /// A value in the quotes it does not contain. A JSON title can contain both; its double quotes become
   /// typographic ones, as the instructions ask of the agent. Long values are cut: an item shows a line,
   /// and the renderer reads a tag of at most 4,096 bytes.
-  private static func quoted(_ value: String) -> String {
+  static func quoted(_ value: String) -> String {
     var value = String(value.replacingOccurrences(of: "\n", with: " ").prefix(300))
     if !value.contains("\"") { return "\"\(value)\"" }
     if !value.contains("'") { return "'\(value)'" }

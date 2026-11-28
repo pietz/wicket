@@ -64,6 +64,7 @@ struct ProviderView: Codable, Sendable, Equatable {
   /// Escape from this page reruns the same command with these field overrides.
   var back: [String: String]?
   let fields: [Field]?
+  var hostActions: [String: [RowAction]] = [:]
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
     guard let fields, !fields.isEmpty else { return [] }
     let reserved = Set(reservedFields.map(\.name))
@@ -160,6 +161,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var entryList: String? = nil
   /// Host only, never decoded: the original ID of an item displayed by the index.
   var indexedItemID: String? = nil
+  /// The extension whose assets a host list row can use.
+  var iconProvider: String? = nil
 
   init(
     id: String, title: String, subtitle: String? = nil, icon: String? = nil, actions: [RowAction],
@@ -315,7 +318,9 @@ struct RowAction: Codable, Sendable, Equatable {
     /// Host only, never decoded: copy or paste the clipboard history's image with this ID, read when it runs.
     case clip(String, paste: Bool)
     /// Host only, never decoded: record a row's hotkey (Set Hotkey…), or with `record` false remove it.
-    case hotkey(HotkeyTarget, record: Bool)
+    case hotkey(HotkeyTarget?, record: Bool)
+    case legacySettings(section: Int)
+    case loginItems
     /// Host only, never decoded: ask macOS for a permission, then replay the gated request.
     case grant(Permission, then: Address)
     case save(setting: String, values: [String: String])
@@ -420,7 +425,11 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode(paste, forKey: .paste)
     case .hotkey(let target, let record):
       try c.encode(record ? "setHotkey" : "removeHotkey", forKey: .type)
-      try c.encode(target.description, forKey: .text)
+      try c.encodeIfPresent(target?.description, forKey: .text)
+    case .legacySettings:
+      try c.encode("legacySettings", forKey: .type)
+    case .loginItems:
+      try c.encode("loginItems", forKey: .type)
     case .grant(let permission, _):
       try c.encode("grant", forKey: .type)
       try c.encode(permission.rawValue, forKey: .text)

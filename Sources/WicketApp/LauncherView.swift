@@ -19,6 +19,7 @@ struct SearchField: NSViewRepresentable {
   var onBlur: (() -> Void)?
   var accessibilityName: String? = nil
   var preservesEditing = false
+  var replacement = 0
   var register: (NSTextField) -> Void = { _ in }
   func makeCoordinator() -> Coordinator { Coordinator(text: text, edit: edit) }
   func makeNSView(context: Context) -> NSTextField {
@@ -53,9 +54,12 @@ struct SearchField: NSViewRepresentable {
     if field.font?.pointSize != size { field.font = .systemFont(ofSize: size) }
     field.placeholderString = placeholder
     field.setAccessibilityLabel(accessibilityName ?? placeholder)
-    if !preservesEditing || !focused || field.currentEditor() == nil {
+    if !preservesEditing || !focused || field.currentEditor() == nil
+      || context.coordinator.replacement != replacement
+    {
       context.coordinator.write(text, to: field)
     }
+    context.coordinator.replacement = replacement
     // Only a change takes the keys, so a button that Tab reached keeps them on later updates.
     if focused, !context.coordinator.focused, field.currentEditor() == nil, let window = field.window {
       window.makeFirstResponder(field)
@@ -97,6 +101,7 @@ struct SearchField: NSViewRepresentable {
     var edit: (InputEdit) -> Void
     var onBlur: (() -> Void)?
     var focused = false
+    var replacement = 0
     /// A write that waits for an input method's composition: the field's text without the marked part
     /// and where that part is in it, and what the field was to show.
     private var held: (from: String, marked: Int, to: String)?
@@ -292,49 +297,55 @@ struct LauncherView: View {
     let configuration = model.configuration
     return ZStack(alignment: .top) {
       VStack(spacing: PaletteLayout.gap) {
-        GlassSurface(
-          role: .pill, radius: 28, transparency: configuration.transparency,
-          blurRadius: configuration.blurRadius,
-          drawsGlass: drawsGlass
-        ).frame(height: PaletteLayout.search)
+        if !shown.hidesSearch {
+          GlassSurface(
+            role: .pill, radius: 28,
+            transparency: model.store.glassPreview["transparency"] ?? configuration.transparency,
+            blurRadius: model.store.glassPreview["blurRadius"] ?? configuration.blurRadius,
+            drawsGlass: drawsGlass
+          ).frame(height: PaletteLayout.search)
+        }
         if shown.showsCard {
           GlassSurface(
-            role: .card, radius: 22, transparency: configuration.transparency,
-            blurRadius: configuration.blurRadius,
+            role: .card, radius: 22,
+            transparency: model.store.glassPreview["transparency"] ?? configuration.transparency,
+            blurRadius: model.store.glassPreview["blurRadius"] ?? configuration.blurRadius,
             drawsGlass: drawsGlass
           ).frame(height: cardHeight)
         }
       }
       VStack(spacing: PaletteLayout.gap) {
-        HStack(spacing: 12) {
-          Image(systemName: agent != nil ? "sparkles" : "magnifyingglass").font(
-            .system(size: 19, weight: .medium)
-          ).foregroundStyle(Ink.secondary).frame(width: 24)
-          InputBar {
-            inputField
-            ForEach(navigator.fieldSlots, id: \.name) { fieldSlot($0) }
+        if !shown.hidesSearch {
+          HStack(spacing: 12) {
+            Image(systemName: agent != nil ? "sparkles" : "magnifyingglass").font(
+              .system(size: 19, weight: .medium)
+            ).foregroundStyle(Ink.secondary).frame(width: 24)
+            InputBar {
+              inputField
+              ForEach(navigator.fieldSlots, id: \.name) { fieldSlot($0) }
+            }
+            .frame(height: 30)
+            // The free space after the slots belongs to the input.
+            .contentShape(Rectangle())
+            .onTapGesture { navigator.focusedField = nil }
+            if let status = input.bluetoothHint ?? shown.pillStatus {
+              Text(status).font(.system(size: 12)).foregroundStyle(Ink.secondary)
+                .lineLimit(1).frame(maxWidth: PaletteLayout.width / 2, alignment: .trailing).fixedSize()
+                .help(status)
+            }
+            if input.offersVoice {
+              Button {
+                input.toggle()
+              } label: {
+                Image(systemName: input.voice?.state == .listening ? "mic.fill" : "mic")
+                  .font(.system(size: 18)).foregroundStyle(input.speaking ? Color.accentColor : Ink.secondary)
+              }.buttonStyle(.plain)
+                .help(input.speaking ? "Stop listening" : "Start listening")
+                .accessibilityLabel(input.speaking ? "Stop listening" : "Start listening")
+            }
           }
-          .frame(height: 30)
-          // The free space after the slots belongs to the input.
-          .contentShape(Rectangle())
-          .onTapGesture { navigator.focusedField = nil }
-          if let status = input.bluetoothHint ?? shown.pillStatus {
-            Text(status).font(.system(size: 12)).foregroundStyle(Ink.secondary)
-              .lineLimit(1).frame(maxWidth: PaletteLayout.width / 2, alignment: .trailing).fixedSize()
-              .help(status)
-          }
-          if input.offersVoice {
-            Button {
-              input.toggle()
-            } label: {
-              Image(systemName: input.voice?.state == .listening ? "mic.fill" : "mic")
-                .font(.system(size: 18)).foregroundStyle(input.speaking ? Color.accentColor : Ink.secondary)
-            }.buttonStyle(.plain)
-              .help(input.speaking ? "Stop listening" : "Start listening")
-              .accessibilityLabel(input.speaking ? "Stop listening" : "Start listening")
-          }
+          .padding(.horizontal, 18).frame(height: PaletteLayout.search)
         }
-        .padding(.horizontal, 18).frame(height: PaletteLayout.search)
 
         if shown.showsCard { card }
       }
@@ -363,7 +374,8 @@ struct LauncherView: View {
         let status =
           shown.voiceStatus
           ?? (agent.map { $0.footer }
-            ?? (shown.footerMessage ?? shown.viewTitle ?? shown.commandName ?? "Wicket"))
+            ?? (shown.footerMessage
+              ?? (shown.page == nil ? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
         // A running turn's elapsed time takes the status's place, which says how the turn ended once it has.
         if status.isEmpty, panel?.isShown == true, let agent, agent.busy, let timing = agent.turnTiming,
           timing.ending == nil
@@ -374,7 +386,9 @@ struct LauncherView: View {
             shown.voiceStatus ?? agent.map { $0.footer } ?? shown.footerMessage ?? "")
         }
         Spacer()
-        if shown.permissionPending {
+        if recorder.isRecording {
+          Text("Esc Cancel")
+        } else if shown.permissionPending {
           Text("⌘↩ Allow")
           Text("Esc Don't allow")
         } else if shown.actionsTitle != nil {
@@ -617,7 +631,8 @@ struct LauncherView: View {
   private var extensionContent: some View {
     VStack(spacing: 0) {
       HStack {
-        Text(shown.viewTitle ?? shown.commandName ?? "Extension").font(.system(size: 13, weight: .medium))
+        Text(shown.viewTitle ?? shown.commandName ?? "Extension")
+          .font(.system(size: textSize.points, weight: .semibold))
           .lineLimit(1)
         Spacer()
         if shown.showsBusy { ProgressView().controlSize(.small) }
@@ -701,7 +716,7 @@ struct LauncherView: View {
   @ViewBuilder private func icon(_ result: Result) -> some View {
     if let url = ExtensionIcons.nativeFile(for: result.row) {
       Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
-    } else if let command = navigator.extensions.commands[result.provider] {
+    } else if let command = navigator.extensions.commands[result.row.iconProvider ?? result.provider] {
       ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions)
     } else {
       Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(Ink.secondary)
@@ -775,6 +790,7 @@ extension RowAction {
     case .field: "Change value"
     case .clip(_, let paste): paste ? "Paste into previous app" : "Copy"
     case .hotkey(_, let record): record ? "Set Hotkey…" : "Remove Hotkey"
+    case .legacySettings, .loginItems: "Open"
     case .grant: "Allow"
     case .checkForUpdates: "Show What's New"
     case .dismissNotice: "Dismiss"
@@ -794,6 +810,7 @@ extension RowAction {
     case .detail: "text.page"
     case .field: "slider.horizontal.3"
     case .hotkey(_, let record): record ? "keyboard" : "xmark.circle"
+    case .legacySettings, .loginItems: "arrow.up.right.square"
     case .clip(_, let paste): paste ? "doc.on.clipboard" : "doc.on.doc"
     case .grant: "lock.open"
     case .checkForUpdates: "arrow.down.circle"

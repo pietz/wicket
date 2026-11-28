@@ -403,7 +403,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   #expect(try runs(root).allSatisfy { !$0.submitted })
   // A host command.
   model.press(HotkeyTarget(target: "settings"))
-  #expect(surface.shows == 2 && surface.count(.settings) == 1)
+  #expect(surface.shows == 2 && model.navigator.command?.id == "settings")
 }
 
 /// An item whose first action is a copy, paste, open or reveal does it without the panel, as Return on the
@@ -451,8 +451,8 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   await model.finish()
 }
 
-/// The Settings hotkey leaves for the Settings window: the launcher is never ordered front over it.
-@MainActor @Test func theSettingsHotkeyNeverShowsTheLauncher() async throws {
+/// A Settings hotkey opens the panel on the page named by its address.
+@MainActor @Test func theSettingsHotkeyShowsItsAddressInThePanel() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, _) = try await windowLike(root)
@@ -461,13 +461,13 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   var fronted = 0
   panel.onFront = { fronted += 1 }
   model.navigator.surface = controller
-  model.press(HotkeyTarget(target: "settings"))
-  #expect(fronted == 0 && !controller.isShown)
+  model.press(HotkeyTarget(target: "settings", input: "appearance"))
+  #expect(fronted > 0 && controller.isShown)
+  #expect(model.navigator.viewTitle == "Appearance")
   await model.finish()
 }
 
-/// An answer that ended while hidden keeps its menu bar dot through a visit to Settings: only the
-/// launcher showing clears it.
+/// The status menu's separate Settings window leaves the answer unseen until the panel shows.
 @MainActor @Test func theMenuBarDotOutlastsSettings() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -485,7 +485,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   fake.end()
   #expect(await eventually { !model.agent.busy })
   #expect(model.agent.waiting)
-  model.press(HotkeyTarget(target: "settings"))
+  controller.showSettings()
   #expect(model.agent.waiting)
   controller.show(orderFront: false, listen: false)
   #expect(!model.agent.waiting)

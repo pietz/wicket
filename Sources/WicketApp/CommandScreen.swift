@@ -316,7 +316,7 @@ enum CommandOutcome {
     guard view.body != nil || !controls.isEmpty else { return nil }
     var page = Page(
       body: view.body ?? "", items: view.items, runs: true, controls: descriptor == nil ? [] : controls,
-      iconScope: view.items.isEmpty ? nil : behavior.iconScope)
+      iconScope: view.items.isEmpty ? nil : behavior.iconScope, hostActions: view.hostActions)
     page.targetRevision = UUID().uuidString
     return page
   }
@@ -405,6 +405,10 @@ struct AgentContext {
   let name: String
   /// About 4 KB of the open view goes to the agent.
   static let limit = 4000
+  init(name: String, text: String) {
+    self.name = name
+    self.text = text
+  }
   /// The command and what it showed, as a `<context>` block, with the command's name for the header.
   init(_ owner: ExtensionCommand, shown: CommandScreen.Shown) {
     let encoder = JSONEncoder()

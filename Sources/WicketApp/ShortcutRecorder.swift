@@ -8,6 +8,7 @@ import Observation
 final class ShortcutRecorder {
   private(set) var isRecording = false
   private(set) var rejected = false
+  @ObservationIgnored var onStateChange: () -> Void = {}
   /// The binding `record` is recording, until it stops.
   private(set) var target: HotkeyTarget?
   @ObservationIgnored private var monitor: Any?
@@ -42,14 +43,21 @@ final class ShortcutRecorder {
   /// recording's rejection goes as this one starts.
   func record(
     _ target: HotkeyTarget?, in window: NSWindow? = NSApp.keyWindow, store: ConfigurationStore,
-    pausing pause: @escaping (Bool) -> Void
+    pausing pause: @escaping (Bool) -> Void, finished: @escaping () -> Void = {}
   ) {
     store.rejection = nil
-    let remove: (() -> Void)? = target.map { target in { store.bind(nil, to: target) } }
+    let remove: (() -> Void)? = target.map { target in
+      {
+        store.bind(nil, to: target)
+        finished()
+      }
+    }
     start(in: window, pausing: pause, onRemove: remove) { keys in
       if let target { store.bind(keys, to: target) } else { store.setHotkey(keys) }
+      finished()
     }
     self.target = target
+    onStateChange()
   }
   func keyPressed(_ code: Int, modifiers: Shortcut.Modifiers) {
     guard let onRecord else { return }
@@ -63,6 +71,7 @@ final class ShortcutRecorder {
       onRecord(shortcut)
     } else {
       rejected = true
+      onStateChange()
     }
   }
 
@@ -84,6 +93,7 @@ final class ShortcutRecorder {
     rejected = false
     target = nil
     pause(false)
+    onStateChange()
   }
 }
 

@@ -71,6 +71,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       bindings.pause(paused)
       if !paused { register(configuration.configuration, true) }
     }
+    if let updater {
+      model.settingsCommand.automaticChecks = { updater.automaticallyChecks }
+      model.settingsCommand.setAutomaticChecks = { updater.automaticallyChecks = $0 }
+    }
     settings = SettingsWindowController(
       store: configuration, extensions: model.extensions, clipboard: clipboard, runs: runs, updater: updater,
       pauseHotkey: pause, canOpenMergeConversation: { !model.agent.busy },
