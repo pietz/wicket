@@ -18,6 +18,7 @@ final class LauncherModel {
   let agentHistory: AgentHistory?
   /// The one owner of configuration. The model only reads it.
   let store: ConfigurationStore
+  let settingsCommand: SettingsCommand
   var configuration: Configuration { store.configuration }
   /// The configuration last reacted to.
   @ObservationIgnored private var applied = Configuration()
@@ -42,8 +43,10 @@ final class LauncherModel {
     agent.history = agentHistory
     extensions = ExtensionHost(
       folder: folder, bundled: bundled, dataDirectory: extensionDataDirectory, runtime: runtime)
+    settingsCommand = SettingsCommand(store: store, extensions: extensions)
     directory = CommandDirectory(
-      extensions: extensions, hosts: [clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
+      extensions: extensions,
+      hosts: [settingsCommand, clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
       store: store)
     root = RootCommand(apps: apps, files: files, directory: directory, store: store, history: history)
     navigator = Navigator(agent: agent, directory: directory, root: root, store: store, history: history)
@@ -82,7 +85,8 @@ final class LauncherModel {
   /// action's in the navigator.
   var installProblem: String?
   var problem: String? {
-    store.problem ?? store.rejection?.problem ?? store.hotkeyProblem ?? store.bindingProblem ?? installProblem
+    store.problem ?? store.rejection?.problem ?? store.hotkeyProblem ?? store.bindingProblem ?? store
+      .writeProblem ?? installProblem
       ?? navigator.actionProblem
   }
   /// The panel shows again: both histories drop what is past their time, and so do the screens.

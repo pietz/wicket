@@ -14,6 +14,8 @@ import Testing
   await model.navigator.settled()
   #expect(controller.panel.frame.height > searchOnlyHeight)
   controller.input.arm()
+  // This test checks the panel's reaction to speech. Allow the fake feed to wait through other tests.
+  controller.input.voice?.noSpeechDuration = .seconds(30)
   let visibleResultsFeed = try #require(voice.feeds.last)
   visibleResultsFeed.finish(throwing: VoiceError.noMicrophone)
   #expect(await eventually { controller.presentation.voiceStatus == VoiceError.noMicrophone.description })

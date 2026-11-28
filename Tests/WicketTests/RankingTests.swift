@@ -32,7 +32,7 @@ private func compose(
     ]
       + items.map { .init(provider: $0.key, kind: .item, matches: SearchIndex($0.value).scored(search)) },
     patterns: patterns, extensions: extensions, problems: problems,
-    hosts: [CommandDirectory.settings, AgentHistory.row], usage: usage)
+    hosts: [SettingsCommand.row, AgentHistory.row], usage: usage)
 }
 private func titles(_ output: Ranking.Output) -> [String] { output.results.map(\.row.title) }
 

@@ -55,7 +55,7 @@ extension Page {
       var field = field
       let hasSliderRange =
         if let min = field.min, let max = field.max {
-          field.type == .number && (max - min) / (field.step ?? 1) <= 100 + 1e-10
+          field.type == .number && field.suggestions == nil && (max - min) / (field.step ?? 1) <= 100 + 1e-10
         } else { false }
       if hasSliderRange { field.step = field.step ?? 1 }
       var declaration = field

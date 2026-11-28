@@ -1,7 +1,7 @@
 import Foundation
 
-/// A command the host answers itself, in process and at once, behind a reserved address: Clipboard
-/// and Agent History. Answered like an extension's command, except that it has no process.
+/// A command the host answers itself, in process and at once, behind a reserved address: Clipboard,
+/// Agent History and Settings. Answered like an extension's command, except that it has no process.
 @MainActor protocol HostCommand: AnyObject, Sendable {
   var id: String { get }
   nonisolated static var title: String { get }
@@ -9,6 +9,8 @@ import Foundation
   nonisolated static var row: Result { get }
   nonisolated static var descriptor: CommandDescriptor { get }
   func view(for request: ProviderRequest) -> ProviderView
+  func preview(_ change: Page.Control.Change, in request: ProviderRequest)
+  func agentContext(from shown: CommandScreen.Shown) -> AgentContext?
   /// Whether it is listed at the root and can be opened now.
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool
   /// The conversation a submitted request reopens instead of answering with a view (Agent History's
@@ -23,9 +25,11 @@ extension HostCommand {
       submits: false, asksAbout: false)
   }
   func reopened(_ request: ProviderRequest) -> AgentHistory.Run? { nil }
+  func preview(_ change: Page.Control.Change, in request: ProviderRequest) {}
+  func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { nil }
 }
 
-/// Where every command address resolves: the root, the agent, the native Settings window, or a command
+/// Where every command address resolves: the root, the agent, or a command
 /// whose behavior answers its screen's requests: an extension's (`ExtensionScreen`) or a host command's
 /// (`HostScreen`).
 @MainActor struct CommandDirectory {
@@ -33,7 +37,6 @@ extension HostCommand {
     case root
     /// Fills the input and sends nothing.
     case agent
-    case settings
     case command(any CommandScreenBehavior)
   }
   let extensions: ExtensionHost
@@ -42,18 +45,15 @@ extension HostCommand {
   /// Whether a command is switched on is the configuration's.
   let store: ConfigurationStore
   /// Every host command there is, in the order their rows are offered.
-  nonisolated static let registered: [any HostCommand.Type] = [AgentHistory.self, ClipboardHistory.self]
-
-  /// The Settings row at the root; Settings opens its own window rather than a command.
-  nonisolated static let settings = Ranking.host(
-    "settings", "Settings", icon: "gearshape", keywords: ["preferences"])
+  nonisolated static let registered: [any HostCommand.Type] = [
+    SettingsCommand.self, AgentHistory.self, ClipboardHistory.self,
+  ]
 
   /// Nil for a target that is no command, such as a removed extension.
   func destination(_ target: String?) -> Destination? {
     switch target {
     case nil: .root
     case "agent": .agent
-    case "settings": .settings
     case let id?: behavior(of: id).map { .command($0) }
     }
   }
@@ -107,7 +107,6 @@ extension HostCommand {
     switch target.target {
     case nil: return "Open Wicket"
     case "agent": return "Ask agent"
-    case "settings": return Self.settings.row.title
     case let id?: return name(of: id)
     }
   }
@@ -228,12 +227,12 @@ extension HostCommand {
   /// The host's rows at the root, before ranking: Settings and the host commands available now.
   func rootRows(_ configuration: Configuration) -> [Result] {
     let available = Self.registered.filter { $0.isAvailable(in: configuration, extensions: extensions.ids) }
-    return [Self.settings] + available.map { $0.row }
+    return available.map { $0.row }
   }
   /// Whether a root row is the host's own (Settings or a host command's), which a hotkey can open.
   nonisolated static func isRootRow(_ result: Result) -> Bool {
     result.row.id == "open"
-      && ([settings] + registered.map { $0.row }).contains { $0.provider == result.provider }
+      && registered.contains { $0.row.provider == result.provider }
   }
 }
 
@@ -283,7 +282,8 @@ struct HostScreen: CommandScreenBehavior {
     if let run = host.reopened(provider) {
       return .immediate(.restore(run))
     }
+    if let change = request.fieldChange, change.phase == .preview { host.preview(change, in: provider) }
     return .immediate(.view(host.view(for: provider)))
   }
-  func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { nil }
+  func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { host.agentContext(from: shown) }
 }

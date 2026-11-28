@@ -18,7 +18,9 @@ enum PaletteLayout {
   static let search: CGFloat = 56, gap: CGFloat = 8, header: CGFloat = 40, footer: CGFloat = 35
   static let error: CGFloat = 220, permission: CGFloat = 114
   static let answerMin: Double = 80, answerMax: Double = 500
-  static func panelHeight(card: CGFloat) -> CGFloat { 2 * margin + search + (card > 0 ? gap + card : 0) }
+  static func panelHeight(card: CGFloat, hidesSearch: Bool = false) -> CGFloat {
+    2 * margin + card + (hidesSearch ? 0 : search + (card > 0 ? gap : 0))
+  }
   static func answerCap(available: CGFloat) -> Double {
     max(answerMin, min(answerMax, available - panelHeight(card: header + footer + permission)))
   }

@@ -911,15 +911,18 @@ import Testing
     script: #"""
       IFS= read -r request
       printf '%s\n' "$request" >>log.jsonl
-      printf '%s' '{"body":"<field name=\"name\"/>\n<field name=\"size\"/>\n<field name=\"mode\"/>","fields":[{"name":"size","type":"number"},{"name":"name","type":"text"},{"name":"mode","type":"choice","options":["a","b","c"]}],"actions":[{"type":"run","action":"save","title":"Save"}]}'
+      printf '%s' '{"body":"<field name=\"name\"/>\n<field name=\"size\"/>\n<field name=\"mode\"/>","fields":[{"name":"size","type":"number","min":0,"max":100,"suggestions":[{"value":"50","label":"Half"}]},{"name":"name","type":"text"},{"name":"mode","type":"choice","options":["a","b","c"]}],"actions":[{"type":"run","action":"save","title":"Save"}]}'
       """#, fields: ["fields": []])
   let (model, surface) = await openCanvas(in: root)
   let navigator = model.navigator
   let turn = navigator.pageTurn
-  #expect(surface.presentation.focusedPageField == "name")
+  #expect(surface.presentation.focusedPageField == "name" && surface.presentation.hidesSearch)
   #expect(navigator.returnAction?.label == "Save")
   navigator.editPageText("name", to: "New preset", turn: turn)
   #expect(navigator.moveFocus(1))
+  #expect(navigator.focusedPageField == "size")
+  navigator.suggestPageText("size", value: "50", turn: turn)
+  #expect(navigator.page?.fields["size"]?.value == "50")
   #expect(navigator.focusedPageField == "size")
   navigator.editPageText("size", to: "wrong", turn: turn)
   navigator.run()

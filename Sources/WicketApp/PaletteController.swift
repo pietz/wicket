@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 /// Where the panel's keys go once decided (`PaletteKeyAction.decide`), and what deciding them needs.
@@ -175,14 +176,25 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       switch event {
       case .focus: navigator?.focusPageText(name, turn: turn)
       case .edit(let value): navigator?.editPageText(name, to: value, turn: turn)
+      case .suggestion(let value): navigator?.suggestPageText(name, value: value, turn: turn)
       case .blur: navigator?.blurPageText(name, turn: turn)
       }
     }
-    renderer.onFieldChange = { [weak self] change, turn in self?.navigator.changeField(change, turn: turn) }
+    renderer.onFieldChange = { [weak self] change, turn in
+      guard let self, isOpen else { return }
+      navigator.changeField(change, turn: turn)
+    }
     renderer.onFieldFocus = { [weak self] turn in
       guard let self, isOpen, turn == navigator.pageTurn, let field = panel.field else { return }
       navigator.focusedField = nil
       panel.makeFirstResponder(field)
+    }
+    recorder.onStateChange = { [weak model, weak recorder] in
+      guard let model, let recorder else { return }
+      model.settingsCommand.recording =
+        recorder.isRecording
+        ? .init(target: recorder.target, rejected: recorder.rejected) : nil
+      model.navigator.settingsChanged()
     }
     let input = self.input
     footerUpdates = Task { [weak self] in
@@ -216,6 +228,11 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   /// together. A hidden panel renders nothing.
   func present(_ change: PaletteChange, _ presentation: PalettePresentation) {
     let cardChanged = self.presentation.showsCard != presentation.showsCard
+    if panel.isVisible, presentation.hidesSearch,
+      self.presentation.focusedPageField != nil, presentation.focusedPageField == nil
+    {
+      panel.makeFirstResponder(nil)
+    }
     if self.presentation != presentation { self.presentation = presentation }
     renderer.focusedField = presentation.focusedPageField
     switch change {
@@ -244,7 +261,6 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   @discardableResult func perform(_ effect: PaletteEffect) -> Bool {
     switch effect {
     case .hide: hide()
-    case .settings: showSettings()
     case .settingsList(let destination):
       hide()
       settings?.show(section: 3, list: destination)
@@ -312,7 +328,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       updateFooter(model.problem, voice: input.status)
     }
     panel.contentView?.layoutSubtreeIfNeeded()
-    if panel.canBecomeKey, navigator.focusedPageField == nil, let input = panel.field {
+    if panel.canBecomeKey, !presentation.hidesSearch, navigator.focusedPageField == nil,
+      let input = panel.field
+    {
       panel.makeFirstResponder(input)
       SearchField.moveCaretToEnd(of: input)
     }
@@ -331,7 +349,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   private func resize() {
     guard panel.isVisible || anchor != .zero else { return }
     let height = PaletteLayout.panelHeight(
-      card: PaletteLayout.cardHeight(presentation, answer: renderer.height, cap: renderer.cap))
+      card: PaletteLayout.cardHeight(presentation, answer: renderer.height, cap: renderer.cap),
+      hidesSearch: presentation.hidesSearch)
     let frame = PaletteLayout.frame(anchor: anchor, height: height)
     if panel.frame != frame { panel.setFrame(frame, display: false) }
     panel.contentView?.layoutSubtreeIfNeeded()
@@ -380,9 +399,17 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       guard writePasteboard(action.kind) else { return false }
       record()
       hide()
+    case .legacySettings(let section):
+      hide()
+      settings?.show(section: section)
+    case .loginItems:
+      hide()
+      SMAppService.openSystemSettingsLoginItems()
     case .hotkey(let target, record: true):
       navigator.revealRootResults()
-      recorder.record(target, in: panel, store: model.store, pausing: pauseHotkeys)
+      recorder.record(
+        target, in: panel, store: model.store, pausing: pauseHotkeys,
+        finished: { [weak navigator] in navigator?.settingsChanged() })
     case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice, .editList,
       .save:
       return false

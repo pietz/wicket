@@ -14,6 +14,7 @@ struct PageContext: Equatable, Sendable {
   enum TextEvent {
     case focus
     case edit(String)
+    case suggestion(String)
     case blur
   }
   var text: @MainActor (String, TextEvent) -> Void = { _, _ in }
@@ -79,6 +80,7 @@ struct PageBody: View {
 struct PageBlocks: View {
   let blocks: [PageBlock]
   var boxed = false
+  var grouped = false
   var tight = false
   var lazy = false
   @Environment(\.page) private var context
@@ -92,7 +94,7 @@ struct PageBlocks: View {
   }
 
   private var items: some View {
-    let segments = Self.segments(blocks).map { range in
+    let segments = Self.segments(blocks, grouped: grouped).map { range in
       (id: Self.id(range.lowerBound, in: blocks, lazy: lazy), range: range)
     }
     return ForEach(segments, id: \.id) { segment in
@@ -103,7 +105,11 @@ struct PageBlocks: View {
         if blocks[index].isProse {
           PageProse(blocks: Array(blocks[range]), boxed: boxed, tight: tight, previous: previous)
         } else {
-          PageBlockView(block: blocks[index])
+          if grouped, blocks[index].groupEntries != nil {
+            PageGroup(entries: blocks[range].flatMap { $0.groupEntries ?? [] })
+          } else {
+            PageBlockView(block: blocks[index])
+          }
         }
       }
       .padding(
@@ -115,11 +121,12 @@ struct PageBlocks: View {
   }
 
   /// The blocks as shown: each run of prose together, each other block alone.
-  static func segments(_ blocks: [PageBlock]) -> [Range<Int>] {
+  static func segments(_ blocks: [PageBlock], grouped: Bool = false) -> [Range<Int>] {
     var segments: [Range<Int>] = []
     for index in blocks.indices {
-      if blocks[index].isProse, let last = segments.last, last.upperBound == index,
-        blocks[last.lowerBound].isProse
+      if let last = segments.last,
+        blocks[index].isProse && blocks[last.lowerBound].isProse
+          || grouped && blocks[index].groupEntries != nil && blocks[last.lowerBound].groupEntries != nil
       {
         segments[segments.count - 1] = last.lowerBound..<index + 1
       } else {
@@ -194,7 +201,8 @@ private struct PageBlockView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
       }
-    case .fields(let controls): PageFields(controls: controls)
+    case .fields(let controls):
+      PageGroup(entries: controls.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
     }
@@ -277,48 +285,70 @@ struct PageIcon: View {
   }
 }
 
-/// Rows as the launcher's own list draws them: its height and spacing, icon, title, grey subtitle and
-/// value, and its selection. A row with a target is a button.
+/// Rows outside a card use the launcher's list rhythm.
 private struct PageRows: View {
   let items: [PageItem]
-  @Environment(\.page) private var context
-  @Environment(\.pageSelection) private var selection
 
   var body: some View {
     let icons = items.contains { $0.icon != nil || $0.file != nil || $0.image != nil }
     VStack(spacing: 2) {
-      ForEach(items.indices, id: \.self) { index in
-        let item = items[index]
-        let selected = item.target != nil && item.target == selection
-        HStack(spacing: 10) {
-          if icons && item.label == nil { PageIcon(item: item) }
-          if let label = item.label {
-            // As wide as a time at least, so titles after short labels line up.
-            Text(label).foregroundStyle(Ink.secondary).lineLimit(1)
-              .frame(minWidth: context.size(PageMetrics.bodySize) * 3.4, alignment: .leading)
-          }
-          if let title = item.title {
-            Text(title).lineLimit(1).layoutPriority(1)
-              .foregroundStyle(item.tone == ActionTone.destructive.rawValue ? Ink.destructive : Ink.primary)
-          }
-          if let subtitle = item.subtitle { Text(subtitle).foregroundStyle(Ink.secondary).lineLimit(1) }
-          Spacer(minLength: 8)
-          if let value = item.value { Text(value).foregroundStyle(Ink.secondary).lineLimit(1).fixedSize() }
-        }
-        .font(.system(size: 14 * context.scale))
-        .padding(.horizontal, 10)
-        .frame(minHeight: context.rowHeight)
-        .background {
-          if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Ink.selection) }
-        }
-        .contentShape(.rect)
-        .onTapGesture { if let target = item.target { context.click(target) } }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
-        .id(item.target)
+      ForEach(items.indices, id: \.self) {
+        PageRow(item: items[$0], showsIcon: icons, grouped: false)
       }
     }
     .padding(.horizontal, -10)
+  }
+}
+
+private struct PageRow: View {
+  let item: PageItem
+  var showsIcon = false
+  let grouped: Bool
+  @Environment(\.page) private var context
+  @Environment(\.pageSelection) private var selection
+
+  private var selected: Bool { item.target != nil && item.target == selection }
+  private var subtitle: some View {
+    Text(item.subtitle ?? "").foregroundStyle(Ink.secondary)
+      .font(grouped ? context.small : nil).lineLimit(grouped ? 2 : 1)
+  }
+
+  var body: some View {
+    HStack(spacing: 10) {
+      if showsIcon && item.label == nil { PageIcon(item: item) }
+      if let label = item.label {
+        Text(label).foregroundStyle(Ink.secondary).lineLimit(1)
+          .frame(minWidth: context.size(PageMetrics.bodySize) * 3.4, alignment: .leading)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        if let title = item.title {
+          Text(title).lineLimit(1)
+            .foregroundStyle(item.tone == ActionTone.destructive.rawValue ? Ink.destructive : Ink.primary)
+        }
+        if grouped, item.subtitle != nil { subtitle }
+      }
+      .layoutPriority(1)
+      if !grouped, item.subtitle != nil { subtitle }
+      Spacer(minLength: 8)
+      if let value = item.value { Text(value).foregroundStyle(Ink.secondary).lineLimit(1) }
+      if grouped, item.disclosure {
+        Image(systemName: "chevron.right").font(.system(size: context.size(10), weight: .semibold))
+          .foregroundStyle(Ink.secondary).accessibilityHidden(true)
+      }
+    }
+    .font(.system(size: context.size(14)))
+    .padding(.horizontal, grouped ? 14 : 10).padding(.vertical, grouped ? 6 : 0)
+    .frame(minHeight: context.rowHeight)
+    .background {
+      if selected {
+        if grouped { Ink.selection } else { RoundedRectangle(cornerRadius: 12).fill(Ink.selection) }
+      }
+    }
+    .contentShape(.rect)
+    .onTapGesture { if let target = item.target { context.click(target) } }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
+    .id(item.target)
   }
 }
 
@@ -446,10 +476,13 @@ private struct PageCard: View {
   @Environment(\.page) private var context
 
   var body: some View {
-    PageBlocks(blocks: blocks, boxed: true)
-      .padding(.vertical, context.size(12)).padding(.horizontal, context.size(14))
+    let inset = icon != nil || blocks.contains { $0.groupEntries == nil }
+    PageBlocks(blocks: blocks, boxed: true, grouped: true)
+      .padding(.vertical, inset ? context.size(12) : 0)
+      .padding(.horizontal, inset ? context.size(14) : 0)
       .padding(.trailing, icon == nil ? 0 : 20)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .clipShape(.rect(cornerRadius: context.size(PageMetrics.cornerRadius)))
       .modifier(PageBox(selected: false))
       .overlay(alignment: .topTrailing) {
         if let icon {
@@ -460,41 +493,57 @@ private struct PageCard: View {
   }
 }
 
-/// Canvas fields: the system's switch, slider and pickers in the page's row rhythm. The input keeps the
-/// keyboard: using one hands it back (`PageContext.release`).
-private struct PageFields: View {
-  let controls: [Page.Control]
+extension PageBlock {
+  fileprivate var groupEntries: [PageGroup.Entry]? {
+    switch self {
+    case .rows(let items), .properties(let items): items.map(PageGroup.Entry.row)
+    case .fields(let fields): fields.map(PageGroup.Entry.field)
+    default: nil
+    }
+  }
+}
+
+private struct PageGroup: View {
+  enum Entry {
+    case row(PageItem)
+    case field(Page.Control)
+
+  }
+
+  let entries: [Entry]
   @Environment(\.page) private var context
   @Environment(\.pageSelection) private var selection
 
   var body: some View {
-    // In the rows' metrics, and selected as a row is, so arrowing from rows into fields reads as one list.
-    VStack(spacing: 2) {
-      ForEach(controls, id: \.name) { control in
-        HStack(alignment: control.isText ? .top : .center, spacing: 12) {
-          VStack(alignment: .leading, spacing: 3) {
-            Text(control.label)
-            if control.isText, let description = control.definition.description, description != control.label
-            {
-              Text(description).font(context.small).foregroundStyle(Ink.secondary)
+    VStack(spacing: 0) {
+      ForEach(entries.indices, id: \.self) { index in
+        if index > 0 {
+          Divider().padding(.horizontal, 14)
+        }
+        switch entries[index] {
+        case .row(let item):
+          PageRow(
+            item: item, showsIcon: item.icon != nil || item.image != nil || item.file != nil, grouped: true)
+        case .field(let control):
+          HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(control.label)
+              if let description = control.definition.description, description != control.label {
+                Text(description).font(context.small).foregroundStyle(Ink.secondary)
+              }
             }
+            Spacer(minLength: 12)
+            PageControl(control: control)
           }
-          .padding(.top, control.isText ? 5 : 0)
-          Spacer(minLength: 12)
-          PageControl(control: control)
+          .font(.system(size: context.size(14)))
+          .padding(.horizontal, 14).padding(.vertical, 6)
+          .frame(minHeight: context.rowHeight)
+          .background { if selection == control.id { Ink.selection } }
+          .id(control.id)
         }
-        .font(.system(size: 14 * context.scale))
-        .padding(.horizontal, 10).padding(.vertical, 3)
-        .frame(minHeight: context.rowHeight)
-        .background {
-          if selection == control.id {
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Ink.selection)
-          }
-        }
-        .id(control.id)
       }
     }
-    .padding(.horizontal, -10)
+    .clipShape(.rect(cornerRadius: context.size(PageMetrics.cornerRadius)))
   }
 }
 
@@ -503,19 +552,36 @@ private struct PageControl: View {
   @Environment(\.page) private var context
   /// A slider's value while it is dragged, ahead of the page that will show it.
   @State private var dragged: Double?
+  @State private var replacement = 0
 
   var body: some View {
     switch control.control {
     case .text:
       VStack(alignment: .leading, spacing: 4) {
         let focused = context.focusedField == control.name
-        SearchField(
-          text: control.text, edit: { context.text(control.name, .edit($0.text)) },
-          placeholder: control.definition.placeholder ?? "", size: context.size(14), focused: focused,
-          onFocus: { context.text(control.name, .focus) }, onBlur: { context.text(control.name, .blur) },
-          accessibilityName: control.label, preservesEditing: true
-        )
-        .id(context.turn)
+        HStack(spacing: 4) {
+          SearchField(
+            text: control.text, edit: { context.text(control.name, .edit($0.text)) },
+            placeholder: control.definition.placeholder ?? "", size: context.size(14), focused: focused,
+            onFocus: { context.text(control.name, .focus) }, onBlur: { context.text(control.name, .blur) },
+            accessibilityName: control.label, preservesEditing: true, replacement: replacement
+          )
+          .id(context.turn)
+          if let suggestions = control.definition.suggestions {
+            Menu {
+              ForEach(suggestions, id: \.value) { suggestion in
+                Button(suggestion.label) {
+                  context.text(control.name, .suggestion(suggestion.value))
+                  replacement += 1
+                }
+              }
+            } label: {
+              Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("\(control.label) suggestions")
+          }
+        }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(Ink.surface, in: .rect(cornerRadius: 7))
         .overlay {

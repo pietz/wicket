@@ -60,12 +60,13 @@ struct Field: Codable, Sendable, Equatable {
     }
   }
 
-  let name: String
+  var name: String
   let type: Kind
   var label: String?
   var description: String?
   var placeholder: String?
   var options: [Option]?
+  var suggestions: [Option]?
   var `default`: String?
   var optional: Bool?
   var multiline: Bool?
@@ -84,18 +85,21 @@ struct Field: Codable, Sendable, Equatable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case name, type, label, description, placeholder, options, `default`, optional, multiline, hidden,
+    case name, type, label, description, placeholder, options, suggestions, `default`, optional, multiline,
+      hidden,
       min, max, step, value, action
   }
 
   init(
-    name: String, type: Kind, label: String? = nil, description: String? = nil, options: [Option]? = nil,
+    name: String, type: Kind, label: String? = nil, description: String? = nil,
+    placeholder: String? = nil, options: [Option]? = nil,
     min: Double? = nil, max: Double? = nil, step: Double? = nil, value: String? = nil, action: Action? = nil
   ) {
     self.name = name
     self.type = type
     self.label = label
     self.description = description
+    self.placeholder = placeholder
     self.options = options
     self.min = min
     self.max = max
@@ -112,6 +116,7 @@ struct Field: Codable, Sendable, Equatable {
     description = try c.decodeIfPresent(String.self, forKey: .description)
     placeholder = try c.decodeIfPresent(String.self, forKey: .placeholder)
     options = try c.decodeIfPresent([Option].self, forKey: .options)
+    suggestions = try c.decodeIfPresent([Option].self, forKey: .suggestions)
     optional = try c.decodeIfPresent(Bool.self, forKey: .optional)
     multiline = try c.decodeIfPresent(Bool.self, forKey: .multiline)
     hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
@@ -157,6 +162,12 @@ struct Field: Codable, Sendable, Equatable {
       if let min, let max, !(min < max && (max - min).isFinite) { return false }
     } else if min != nil || max != nil || step != nil {
       return false
+    }
+    if let suggestions {
+      guard type == .number, !suggestions.isEmpty,
+        suggestions.allSatisfy({ canonical($0.value) != nil && !$0.label.isEmpty && $0.requiresApp == nil }),
+        Set(suggestions.compactMap { canonical($0.value) }).count == suggestions.count
+      else { return false }
     }
     return [self.default, value].compactMap { $0 }.allSatisfy { canonical($0) != nil }
   }

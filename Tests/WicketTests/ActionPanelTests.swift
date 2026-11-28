@@ -41,16 +41,21 @@ private var two: [String: Any] {
   #expect(model.navigator.actions(of: app) == [.open(file)])
   let found = Result(provider: "files", row: Row(id: "f", title: "F", actions: [.open(file), .reveal(file)]))
   #expect(model.navigator.actions(of: found).map(\.label) == ["Open", "Reveal in Finder"])
-  // A command row and a host row add Set Hotkey…, and Remove Hotkey once one is set.
+  // An extension command row includes its Settings page and hotkey actions.
   model.navigator.input = "test"
   await model.navigator.settled()
   let command = try #require(model.navigator.results.first { $0.row.id == "command" })
   let target = HotkeyTarget(target: "extension:test")
+  let settingsAction = RowAction.run(SettingsCommand.extensionAddress("extension:test"), title: "Settings…")
   #expect(
-    model.navigator.actions(of: command) == command.row.actions + [RowAction(.hotkey(target, record: true))])
+    model.navigator.actions(of: command)
+      == command.row.actions + [settingsAction, RowAction(.hotkey(target, record: true))])
   model.store.bind(try Shortcut("ctrl+option+t"), to: target)
   let remove = RowAction(.hotkey(target, record: false))
-  #expect(model.navigator.actions(of: command).map(\.label) == ["Open", "Set Hotkey…", "Remove Hotkey"])
+  #expect(
+    model.navigator.actions(of: command).map(\.label) == [
+      "Open", "Settings…", "Set Hotkey…", "Remove Hotkey",
+    ])
   #expect(model.navigator.actions(of: command).last == remove)
   #expect(model.navigator.activate(remove, from: command) && model.configuration.hotkeys.isEmpty)
   model.navigator.input = "settings"

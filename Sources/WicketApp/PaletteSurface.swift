@@ -27,8 +27,6 @@ enum PaletteEffect: Equatable {
   case run(RowAction, from: Result?)
   /// A hidden run starts (`Navigator.runHidden`): the panel hides, as the user hiding it would.
   case hide
-  /// The Settings destination: the launcher leaves for the native window.
-  case settings
   case settingsList(SettingsListDestination)
   /// Ask the updater to show its window after the panel has hidden.
   case checkForUpdates
@@ -44,6 +42,7 @@ struct PalettePresentation: Equatable {
   var rootResultsProblem: String?
   var footerMessage: String? { footerProblem ?? rootResultsProblem }
   var voiceStatus: String?
+  var hidesSearch = false
   var showsCard: Bool { !rootResultsHidden }
   var pillStatus: String? { showsCard ? nil : voiceStatus ?? footerMessage }
   /// What the arrow keys walk: the action panel's rows, the page's targets, else the list.
@@ -104,7 +103,7 @@ extension Navigator {
     PalettePresentation(
       rootResultsHidden: rootResultsHidden, footerProblem: footerProblem(),
       rootResultsProblem: rootResultsProblem,
-      voiceStatus: speech?.status,
+      voiceStatus: speech?.status, hidesSearch: hidesSearch,
       rows: results, selection: selection, selected: selected, sizedRows: sizedRows,
       rowHeight: configuration.textSize.rowHeight, prominentFirst: prominentFirst, splits: splits,
       preview: preview.map { PalettePresentation.Preview(page: $0.page, turn: $0.turn) },

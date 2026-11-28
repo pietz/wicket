@@ -69,6 +69,7 @@ final class Navigator {
       let newValue = value.singleLineInput
       let previous = input
       let changed = newValue != previous
+      if changed { finishGlassStep() }
       if !conversing, command != nil { command?.input = newValue } else { screen.input = newValue }
       if changed {
         pendingReturn = nil
@@ -256,13 +257,16 @@ final class Navigator {
   /// What can be done with a row: its own actions, then the host's (Set Hotkey…, and Remove Hotkey when
   /// one is set). The context menu and the action panel list exactly these.
   func actions(of result: Result) -> [RowAction] {
-    guard let target = hotkeyTarget(of: result) else { return result.row.actions }
+    let preferences: [RowAction] =
+      command == nil && !conversing && extensions.ids.contains(result.provider)
+      ? [.run(SettingsCommand.extensionAddress(result.provider), title: "Settings…")] : []
+    guard let target = hotkeyTarget(of: result) else { return result.row.actions + preferences }
     let bound = configuration.hotkeys.contains { $0.target == target }
     let edit =
       if let list = target.entryList, let folder = target.address.extensionName {
         [RowAction(.editList(folder: folder, setting: list))]
       } else { [RowAction]() }
-    return result.row.actions + edit + [RowAction(.hotkey(target, record: true))]
+    return result.row.actions + edit + preferences + [RowAction(.hotkey(target, record: true))]
       + (bound ? [RowAction(.hotkey(target, record: false))] : [])
   }
   /// The row ⌘K is about: the selected one, or on a page with nothing selected the view itself.
@@ -402,7 +406,11 @@ final class Navigator {
       select(nil)
       return
     }
-    select(rows[min(max(current + delta, 0), rows.count - 1)].id)
+    let next = rows[min(max(current + delta, 0), rows.count - 1)]
+    select(next.id)
+    if case .field(let name)? = next.row.actions.first?.kind, page?.fields[name]?.isDraft == true {
+      focusPageText(name, turn: pageTurn)
+    }
   }
   /// A click on a row: selects it, or on the selected root row with a filled draft, runs it like
   /// Return. True when the caller should run Return.
@@ -435,6 +443,8 @@ final class Navigator {
     return title
   }
   private var hasDraftFields: Bool { page?.textFields.contains(where: \.isDraft) == true }
+  var hidesSearch: Bool { hasDraftFields && overlay == nil }
+
   /// The open command's name, for the input placeholder and the footer.
   var commandName: String? { command?.descriptor?.name }
   private var agentOwnsCommandInput: Bool {
@@ -560,6 +570,10 @@ final class Navigator {
     guard arriving == nil, !conversing, !inDetail, overlay == nil, turn == pageTurn else { return }
     finishPageText()
     guard turn == pageTurn, command?.problem == nil, command?.edit(change) == true else { return }
+    if glassStep?.change.name == change.name {
+      glassStep?.timer.cancel()
+      glassStep = nil
+    }
     pendingReturn = nil
     actionProblem = nil
     if command?.runningSubmission == true || !advanceCanvasWork() { draw() }
@@ -595,6 +609,13 @@ final class Navigator {
     pageTextEdit?.changed = true
   }
 
+  func suggestPageText(_ name: String, value: String, turn: String) {
+    guard turn == pageTurn, let field = page?.fields[name], field.isText else { return }
+    if focusedPageField == name { pageTextEdit = nil }
+    changeField(.init(name: name, value: value, phase: .commit), turn: turn)
+    if field.isDraft { focusPageText(name, turn: turn) }
+  }
+
   func blurPageText(_ name: String, turn: String) {
     guard pageTextEdit?.name == name, pageTextEdit?.turn == turn else { return }
     finishPageText()
@@ -621,8 +642,37 @@ final class Navigator {
       let field = page?.fields[name], !field.isText
     else { return false }
     let value = field.steppedValue(delta, wrapping: false)
-    if value != field.value { changeField(.init(name: name, value: value, phase: .commit), turn: pageTurn) }
+    if value != field.value {
+      if command?.id == "settings", name == "transparency" || name == "blurRadius" {
+        previewGlassStep(name, value: value)
+      } else {
+        changeField(.init(name: name, value: value, phase: .commit), turn: pageTurn)
+      }
+    }
     return true
+  }
+
+  private var glassStep: (change: Page.Control.Change, turn: String, timer: Task<Void, Never>)?
+
+  private func previewGlassStep(_ name: String, value: String) {
+    if let glassStep, glassStep.change.name != name { finishGlassStep() }
+    let turn = pageTurn
+    changeField(.init(name: name, value: value, phase: .preview), turn: turn)
+    let commit = Page.Control.Change(name: name, value: value, phase: .commit)
+    glassStep = (
+      commit, turn,
+      Task { [weak self] in
+        guard (try? await Task.sleep(for: .milliseconds(180))) != nil else { return }
+        self?.finishGlassStep()
+      }
+    )
+  }
+
+  private func finishGlassStep() {
+    guard let step = glassStep else { return }
+    glassStep = nil
+    step.timer.cancel()
+    changeField(step.change, turn: step.turn)
   }
 
   /// The field slot that has the keyboard, by name; nil is the input. Only a declared name counts, so
@@ -652,9 +702,12 @@ final class Navigator {
       focusTarget = command?.descriptor?.inputField?.name == field.name ? nil : field.name
       return true
     }
-    let names = [nil] + fieldSlots.map(\.name) + pageFieldNames
-    guard names.count > 1 else { return false }
-    let index = names.firstIndex(of: focusedPageField ?? focusedField) ?? 0
+    let names: [String?] =
+      hidesSearch
+      ? pageFieldNames.map(Optional.some)
+      : [nil] + fieldSlots.map(\.name) + pageFieldNames
+    guard names.count > 1 || hidesSearch && !names.isEmpty else { return false }
+    let index = names.firstIndex(of: focusedPageField ?? focusedField) ?? (delta > 0 ? -1 : 0)
     let next = names[(index + delta + names.count) % names.count]
     if let next, pageFieldNames.contains(next) {
       focusPageText(next, turn: pageTurn)
@@ -927,7 +980,13 @@ final class Navigator {
   /// sources are on. The root composes again. An open command reruns only when `ids` names it (its
   /// manifest or items changed, it went away, or it was switched on or off), which also cancels its running
   /// request; anything else would replace what the user is looking at for no reason of its own.
+  private var settingsCommand: SettingsCommand? { directory.host("settings") as? SettingsCommand }
+  func settingsChanged() {
+    guard target?.id == "settings", settingsCommand?.writing != true else { return }
+    refresh()
+  }
   func sourcesChanged(_ ids: Set<String>) {
+    if target?.id == "settings" { return settingsChanged() }
     if let id = target?.id, !ids.contains(id) { return }
     refresh()
   }
@@ -937,6 +996,8 @@ final class Navigator {
     if let switched {
       actionProblem = nil
       sourcesChanged(switched)
+    } else {
+      settingsChanged()
     }
     draw()
   }
@@ -978,7 +1039,9 @@ final class Navigator {
     cancelWork(preservingPending: true)
     target?.begin(request)
     let keepsTurn =
-      request.fieldChange != nil || request.cause == .rerun && target?.page?.textFields.isEmpty == false
+      request.fieldChange != nil
+      || request.cause == .rerun
+        && (target?.id == "settings" || target?.page?.textFields.isEmpty == false)
     let turn = (keepsTurn ? target?.turn : nil) ?? UUID().uuidString
     // The user did not cause it by typing, so what it shows becomes its context.
     let remembered = !typed || request.cause != .rerun
@@ -1134,6 +1197,20 @@ final class Navigator {
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
+    var address = address
+    if target == "settings",
+      (address.fields == nil && address.action == nil) || (!address.link && own != "settings")
+    {
+      if let input = address.input, let destination = SettingsListDestination(path: input),
+        !input.hasPrefix("extensions/")
+          || extensions.commands["extension:" + destination.folder]?.manifest.settings
+            .contains(where: { $0.list?.name == destination.setting }) == true
+      {
+        surface?.perform(.settingsList(destination))
+        return
+      }
+      address = SettingsCommand.address(address.input ?? "")
+    }
     if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
       return reportActionProblem("\(command.manifest.name) has no command page.")
     }
@@ -1152,14 +1229,12 @@ final class Navigator {
       }
       return
     }
+    finishGlassStep()
     finishPageText()
+    if command?.id == "settings", target != "settings" || address.link {
+      store.clearGlassPreview()
+    }
     switch destination {
-    case .settings:
-      if let input = address.input, let destination = SettingsListDestination(path: input) {
-        surface?.perform(.settingsList(destination))
-      } else {
-        surface?.perform(.settings)
-      }
     case .agent: fill(address.input ?? (address.link ? "" : input))
     case .root: arrive(nil, input: address.input ?? "", holding: holding)
     case .command(let behavior):
@@ -1188,8 +1263,8 @@ final class Navigator {
       command = state
       cancelWork()
       if submitted, !address.link, address.action != nil {
-        // A repeated Return must not pick the action again from the old view or its replacement.
-        screen.select(Selection(touched: true, reset: false), over: baseTurn)
+        // A repeated Return must not pick an extension's action again from the old view or its replacement.
+        if target != "settings" { screen.select(Selection(touched: true, reset: false), over: baseTurn) }
       } else {
         resetSelection()
       }
@@ -1282,10 +1357,12 @@ final class Navigator {
           }
         }
       }
-    case .hotkey(let target, record: false): store.bind(nil, to: target)
+    case .hotkey(let target?, record: false):
+      store.bind(nil, to: target)
+      settingsChanged()
     case .grant(let permission, let address): grant(permission, then: address)
     case .checkForUpdates:
-      guard let result, result == rootNotice else { return true }
+      guard result != nil, result == rootNotice || command?.id == "settings" else { return true }
       surface?.perform(.hide)
       surface?.perform(.checkForUpdates)
     case .dismissNotice:
@@ -1302,7 +1379,7 @@ final class Navigator {
         return true
       }
       return false
-    case .copy, .paste, .clip, .hotkey: return false
+    case .copy, .paste, .clip, .hotkey, .legacySettings, .loginItems: return false
     }
     return true
   }
@@ -1331,7 +1408,9 @@ final class Navigator {
   /// conversation stays with its follow-up for when the panel shows again; anything else leaves the root
   /// with an empty input.
   func dismiss(now: Date = Date()) {
+    finishGlassStep()
     finishPageText()
+    store.clearGlassPreview()
     overlay = nil
     revealedRootList = false
     screen.startSelectionOver()
@@ -1437,11 +1516,14 @@ final class Navigator {
       if agent.busy { agent.cancel() } else { arrive(command, input: "", back: true) }
       return true
     }
-    if let command, command.body != nil, let back = command.shown.view.back {
-      go(Address(fields: back), from: command.id)
+    if let command, let back = command.shown.view.back {
+      let settings = command.id == "settings"
+      go(Address(input: settings ? "" : nil, fields: back, link: settings), from: command.id)
       return true
     }
     if command != nil {
+      finishGlassStep()
+      store.clearGlassPreview()
       arrive(nil, input: "", back: true)
       return true
     }
@@ -1526,9 +1608,11 @@ final class Navigator {
   /// Cmd+Return: asks what is typed. With nothing typed it opens an empty question about what is on
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
+    let form = hasDraftFields
+    finishGlassStep()
     finishPageText()
     closeActions()
-    guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return send() }
+    guard form || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return send() }
     guard !conversing else { return }
     // A switch still on its way is called off with its request, which would otherwise answer into the
     // screen under the question. That screen's own work already stopped when the switch began.
