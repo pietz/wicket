@@ -7,8 +7,9 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
 frames=$(mktemp -d)
-trap 'rm -rf "$frames"' EXIT
 caffeinate -u -t 600 &
+awake=$!
+trap 'kill "$awake" 2>/dev/null; rm -rf "$frames"' EXIT
 WICKET_DEMO_DIR="$frames" WICKET_DEMO_WALLPAPER="$root/site/assets/seceda.webp" swift test --filter demoCapture
 for theme in light dark; do
   cd "$frames/$theme"

@@ -484,7 +484,7 @@ footer a:hover { color: var(--fg); }
         <div class="txt"><h3>Your agent’s rules apply.</h3></div>
         <ul class="fig low points">
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>It keeps its own permission modes</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>It asks before risky steps</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>You decide when it asks first</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Wicket stores no keys</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No model runs until you ask</li>
         </ul>
@@ -593,15 +593,16 @@ footer a:hover { color: var(--fg); }
       const text = button.dataset.copy;
       try {
         await navigator.clipboard.writeText(text);
+        button.classList.add("ok");
+        setTimeout(() => button.classList.remove("ok"), 1600);
       } catch {
+        // Not copied: the command is selected instead, ready for ⌘C.
         const range = document.createRange();
         range.selectNodeContents(button.previousElementSibling);
         const selection = getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
       }
-      button.classList.add("ok");
-      setTimeout(() => button.classList.remove("ok"), 1600);
     });
   }
 
@@ -712,8 +713,14 @@ footer a:hover { color: var(--fg); }
     if (reel.readyState >= 2 && !reel.seeking) reveal();
     else if (reel.getAttribute("src")) reel.addEventListener(reel.seeking ? "seeked" : "canplay", reveal, { once: true });
     else reveal();
-    if (playing) reel.play().catch(() => {});
-    else reel.pause();
+    // A browser that refuses to start it shows Play, so one tap starts it.
+    if (playing) {
+      reel.play().catch((error) => {
+        if (error.name !== "NotAllowedError" || !wanted) return;
+        wanted = false;
+        sync();
+      });
+    } else reel.pause();
   }
   // A browser that cannot play the recording keeps the still.
   for (const reel of Object.values(reels)) {
@@ -747,6 +754,10 @@ footer a:hover { color: var(--fg); }
     sync();
   }, { threshold: 0.3 }).observe(desk);
   document.addEventListener("visibilitychange", sync);
+  reduced.addEventListener("change", () => {
+    wanted = !reduced.matches;
+    sync();
+  });
   dark.addEventListener("change", sync);
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 })();
