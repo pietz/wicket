@@ -26,7 +26,7 @@ private func seedDemoRate(in directory: URL) async {
   _ = await exchangeRate(from: "USD", to: "EUR", in: directory, now: .now) { _, _ in Data(demoRate.utf8) }
 }
 
-/// The two questions and what the agent answers: sample figures, and a command it says it built.
+/// The two questions and what the agent answers: sample figures, and the extension it built.
 private let demoTurns: [(question: String, answer: String)] = [
   (
     "How is the S&P 500 doing this year?",
@@ -44,20 +44,54 @@ private let demoTurns: [(question: String, answer: String)] = [
     """
   ),
   (
-    "Make a command for stock prices",
+    "Make an extension for stock prices",
     """
     # Stocks is ready
-    Type `stocks` and a ticker, such as `stocks AAPL`. It answers without me.
+    Type `stocks` and a ticker, such as `stocks AAPL`. It answers on its own, without me.
     <card icon="chart.line.uptrend.xyaxis">
     ## Stocks
     <row label="Keyword" value="stocks"/>
     <row label="Shows" value="Price, day change and a one-year chart"/>
     <row label="Saved in" value="extensions/stocks"/>
     </card>
-    <row icon="arrow.right.circle" title="Try it" subtitle="stocks AAPL" ask="Open Stocks with AAPL"/>
+    <row icon="arrow.right.circle" title="Try it now" subtitle="Open Stocks" open="wicket://stocks"/>
     """
   ),
 ]
+
+/// The extension the second answer built, as the agent would leave it in the working folder: sample
+/// figures for one ticker. A shell script, because `wicket-js` exists only inside an app bundle.
+private func installDemoStocks(in folder: URL) throws {
+  let stocks = folder.appending(path: "extensions/stocks")
+  try FileManager.default.createDirectory(at: stocks, withIntermediateDirectories: true)
+  let manifest = #"""
+    {"contract":2,"name":"Stocks","keyword":"stocks","icon":"chart.line.uptrend.xyaxis","submit":true,
+     "command":["./main.sh"],
+     "fields":[{"name":"ticker","type":"text","description":"Look up a ticker","placeholder":"Ticker"}]}
+    """#
+  try Data(manifest.utf8).write(to: stocks.appending(path: "wicket.json"))
+  let program = #"""
+    #!/bin/sh
+    case "$(cat)" in
+    *'"input":"AAPL"'*)
+      cat <<'PAGE'
+    # $284.15
+    Apple Inc. <badge label="+1.2% today" tone="positive"/>
+    <chart title="Past year" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
+    <line values="0,-2.9,-0.8,-8.6,-15.6,-12.8,-7,-2.1,1.6,6.6,11.5,16.9"/>
+    </chart>
+    <row label="Day range" value="280.40 – 285.10"/>
+    <row label="52-week range" value="201.50 – 291.40"/>
+    <row label="Market cap" value="$4.2T"/>
+    PAGE
+      ;;
+    *) echo 'Type a ticker, such as `AAPL`, and press Return.' ;;
+    esac
+    """#
+  let script = stocks.appending(path: "main.sh")
+  try Data(program.utf8).write(to: script)
+  try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+}
 
 /// The wallpaper window, and the frames read back from it and the panel.
 @MainActor private final class DemoStage {
@@ -226,7 +260,10 @@ func demoCapture(dark: Bool) async throws {
     try await shot(0.55)
   }
   /// A question typed and sent, the light while the agent works, then its answer.
-  func ask(_ turn: (question: String, answer: String), reading seconds: Double) async throws {
+  func ask(
+    _ turn: (question: String, answer: String), reading seconds: Double,
+    working: () async throws -> Void = {}
+  ) async throws {
     try await type(turn.question)
     try await shot(0.7)
     let agent = FakeAgent()
@@ -243,6 +280,7 @@ func demoCapture(dark: Bool) async throws {
       try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
     }
     controller.frozenLightElapsed = nil
+    try await working()
     agent.text(turn.answer)
     agent.end()
     #expect(await eventually { !model.agent.busy && agent.stopped })
@@ -268,7 +306,20 @@ func demoCapture(dark: Bool) async throws {
   try await shot(4.5)
   try await home()
 
-  try await ask(demoTurns[1], reading: 6)
+  try await ask(demoTurns[1], reading: 3.2) {
+    try installDemoStocks(in: folder)
+    await model.extensions.reload()
+  }
+  // The answer's last row opens what was built; a ticker and Return, and the new extension answers.
+  model.navigator.move(1)
+  try await shot(0.9)
+  try #require(model.activateReturn())
+  try await shot(1.1)
+  try await type("AAPL")
+  try await shot(0.5)
+  try #require(model.activateReturn())
+  try #require(await eventually { model.navigator.page?.source.contains("284.15") == true })
+  try await shot(5.5)
 
   try stage.finish()
   await controller.finish()
