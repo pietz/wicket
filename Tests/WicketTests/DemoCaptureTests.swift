@@ -8,7 +8,7 @@ import Testing
 // Opt-in recording of the launcher for the landing page (`site/`): the real panel with real glass over a
 // wallpaper, one PNG per moment and an ffmpeg list saying how long each moment lasts.
 //
-//   WICKET_DEMO_DIR=/tmp/demo WICKET_DEMO_WALLPAPER=$PWD/site/assets/seceda.webp \
+//   WICKET_DEMO_DIR=$(mktemp -d) WICKET_DEMO_WALLPAPER=$PWD/site/assets/seceda.webp \
 //     swift test --filter demoCapture
 //
 // Unlike `panelCapture` this shows two windows, because glass renders only in the window server: the
@@ -171,15 +171,19 @@ private let demoGlass = (transparency: [0, 0.3, 0.5, 0.75, 1], blur: [0.0, 1, 3]
     let ids = Set(windows.map { CGWindowID($0.windowNumber) })
     if filters[ids] == nil {
       let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-      let display = try #require(content.displays.first { $0.displayID == CGMainDisplayID() })
+      // The panel opens on the display under the pointer, and the wallpaper follows it there.
+      let key = NSDeviceDescriptionKey("NSScreenNumber")
+      let number = window.screen?.deviceDescription[key] as? CGDirectDisplayID
+      let display = try #require(content.displays.first { $0.displayID == number })
       let shared = content.windows.filter { ids.contains($0.windowID) }
       try #require(shared.count == ids.count, "The windows are not on screen. Is the display awake?")
       filters[ids] = SCContentFilter(display: display, including: shared)
     }
-    let screen = try #require(NSScreen.screens.first)
+    let screen = try #require(window.screen)
     let configuration = SCStreamConfiguration()
     configuration.sourceRect = CGRect(
-      x: window.frame.minX, y: screen.frame.maxY - window.frame.maxY, width: Self.size.width,
+      x: window.frame.minX - screen.frame.minX, y: screen.frame.maxY - window.frame.maxY,
+      width: Self.size.width,
       height: Self.size.height)
     configuration.width = Int(Self.size.width * 2)
     configuration.height = Int(Self.size.height * 2)
@@ -244,8 +248,9 @@ func demoCapture(dark: Bool) async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let output = URL(fileURLWithPath: try #require(demoDirectory)).appending(path: dark ? "dark" : "light")
-  try? FileManager.default.removeItem(at: output)
-  try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+  // Never a folder that is already there: its files would mix with this run's, and clearing it could
+  // remove something that is not a recording.
+  try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
 
   let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
   model.store.update {
