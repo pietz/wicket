@@ -154,7 +154,7 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   }
   let routine = content("edit", path: folder.appending(path: "extensions/weather/main.py").path)
   #expect(routine.title == "Allow Claude to edit files?" && routine.consequence == nil)
-  #expect(routine.details.contains("full command") && routine.details.contains("main.py"))
+  #expect(routine.details?.contains("full command") == true && routine.details?.contains("main.py") == true)
   #expect(content("delete", path: "/tmp/working/old.py").allow == "Allow deletion")
   #expect(content("read", path: "/tmp/outside/file").consequence == "Reaches outside the working folder.")
   #expect(content("read", path: "extensions/weather/main.py").consequence == nil)
@@ -284,7 +284,7 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
     details: "Full details", consequence: "Review this action.")
   for size in Configuration.TextSize.allCases {
     let view = NSHostingView(
-      rootView: ConfirmationView(content: content, size: size, decide: { _ in }).frame(width: 640))
+      rootView: ConfirmationView(content: content, scale: size.scale, decide: { _ in }).frame(width: 640))
     #expect(view.fittingSize.height < 560)
   }
 }

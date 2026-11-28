@@ -161,10 +161,10 @@ private let linksID = "extension:links-search"
   #expect(model.store.change { try $0.setProvider("extension:local", enabled: false) })
   let saved = try Data(contentsOf: model.store.url)
   let pane = SettingsPane(
-    section: 3, store: model.store, extensions: model.extensions,
+    showExtensions: true, store: model.store, extensions: model.extensions,
     clipboard: ClipboardHistory(
       url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-    runs: AgentHistory(url: root.appending(path: "history.json")), updater: nil, pauseHotkey: { _ in })
+    updater: nil, pauseHotkey: { _ in })
   try FileManager.default.createDirectory(
     at: root.appending(path: "trash"), withIntermediateDirectories: true)
   model.extensions.moveToTrash = {

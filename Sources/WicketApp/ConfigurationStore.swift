@@ -30,6 +30,7 @@ final class ConfigurationStore {
   private(set) var signIn: [AgentConfiguration.Agent: AgentCLI.SignIn] = [:]
   var checkSignIn: (AgentConfiguration.Agent) async -> AgentCLI.SignIn = { await AgentCLI.signIn($0) }
   private(set) var discovery: Task<Void, Never>?
+  var onAgentOptionsChange: () -> Void = {}
   /// After each load, with `configuration`: what was read, or when the file could not be read the
   /// stand-in (see `load`), so a broken file at launch still registers the launcher hotkey.
   var onChange: (Configuration) -> Void = { _ in }
@@ -58,7 +59,9 @@ final class ConfigurationStore {
         AgentDiscovery.url($0, in: url.deletingLastPathComponent()).path
       }, latency: 0.15, filesOnly: true
     ) {
-      [weak self] _ in self?.loadOptions()
+      [weak self] _ in
+      self?.loadOptions()
+      self?.onAgentOptionsChange()
     }
     loadOptions()
   }
@@ -75,7 +78,10 @@ final class ConfigurationStore {
       let requests = AgentConfiguration.Agent.allCases.flatMap { agent in
         [
           Task { await discoverOptions(agent) },
-          Task { signIn[agent] = await checkSignIn(agent) },
+          Task {
+            signIn[agent] = await checkSignIn(agent)
+            onAgentOptionsChange()
+          },
         ]
       }
       for request in requests { await request.value }
@@ -83,7 +89,9 @@ final class ConfigurationStore {
   }
   private func discoverOptions(_ agent: AgentConfiguration.Agent) async {
     if catalogs[agent]?.isFresh == true { return }
+    defer { onAgentOptionsChange() }
     discoveryStatus[agent.rawValue] = "Loading settings…"
+    onAgentOptionsChange()
     do {
       try AgentDiscovery.save(try await discover(agent), agent: agent, in: url.deletingLastPathComponent())
       loadOptions()

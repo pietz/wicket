@@ -43,7 +43,7 @@ final class LauncherModel {
     agent.history = agentHistory
     extensions = ExtensionHost(
       folder: folder, bundled: bundled, dataDirectory: extensionDataDirectory, runtime: runtime)
-    settingsCommand = SettingsCommand(store: store, extensions: extensions)
+    settingsCommand = SettingsCommand(store: store, extensions: extensions, runs: agentHistory)
     directory = CommandDirectory(
       extensions: extensions,
       hosts: [settingsCommand, clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
@@ -61,6 +61,7 @@ final class LauncherModel {
     }
     // Tests and headless runs react with the services alone; the app reacts in its own order, these
     // first (`AppDelegate`).
+    store.onAgentOptionsChange = { [weak navigator] in navigator?.commandDataChanged() }
     store.onChange = { [weak self] configuration in self?.apply(configuration) }
   }
   /// A configuration was loaded (`ConfigurationStore.onChange`): the extensions' settings, the clipboard

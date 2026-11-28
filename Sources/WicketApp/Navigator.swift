@@ -238,6 +238,7 @@ final class Navigator {
   /// The details open over the page shown; those of an earlier page are not.
   private var openDetails: [Detail] { screen.details(over: baseTurn) }
   var inDetail: Bool { !openDetails.isEmpty }
+  private var confirming: Bool { openDetails.last?.confirmedAction != nil }
   /// The selected target's id as the page knows it.
   var selectedTarget: String? {
     page == nil || overlay != nil ? nil : results.first { $0.id == selection }?.row.id
@@ -284,7 +285,9 @@ final class Navigator {
   /// arrows, Return and clicks work as in any list. Again, it returns to where the user was.
   func toggleActions(_ source: Result? = nil) {
     if overlay != nil { return closeActions() }
-    guard arriving == nil, agent.permissions.isEmpty, let source = source ?? actionSource else { return }
+    guard arriving == nil, !confirming, agent.permissions.isEmpty, let source = source ?? actionSource else {
+      return
+    }
     let rows = actions(of: source).enumerated().map { index, action in
       Result(
         provider: "actions",
@@ -442,7 +445,7 @@ final class Navigator {
     return title
   }
   private var hasDraftFields: Bool { page?.textFields.contains(where: \.isDraft) == true }
-  var hidesSearch: Bool { hasDraftFields && overlay == nil }
+  var hidesSearch: Bool { (hasDraftFields || confirming) && overlay == nil }
 
   /// The open command's name, for the input placeholder and the footer.
   var commandName: String? { command?.descriptor?.name }
@@ -454,7 +457,7 @@ final class Navigator {
     return command?.descriptor?.inputField.map { $0.placeholder ?? name } ?? "Ask about \(name)…"
   }
   var returnAsksAgent: Bool {
-    agentOwnsCommandInput && overlay == nil && selectedRow?.row.actions.first == nil
+    !confirming && agentOwnsCommandInput && overlay == nil && selectedRow?.row.actions.first == nil
       && !hasDraftFields
   }
   /// The open command or action prompt waits for Return.
@@ -472,6 +475,7 @@ final class Navigator {
           actions: [RowAction(.field(field.name), title: field.isDraft ? "Done" : "Save")]))
     }
     if let row = selectedRow { return row }
+    if confirming { return nil }
     if returnAsksAgent || !conversing && command?.runningAction == true { return nil }
     if hasDraftFields, viewActions.count > 0 { return viewRow }
     guard !conversing, let submission = command?.submission() else { return viewRow }
@@ -482,7 +486,9 @@ final class Navigator {
   var returnAction: RowAction? {
     if arriving?.command?.runningAction == true { return nil }
     if returnAsksAgent { return RowAction(.ask) }
-    guard let action = selected?.row.actions.first else { return conversing ? .send(input) : nil }
+    guard let action = selected?.row.actions.first else {
+      return conversing && !confirming ? .send(input) : nil
+    }
     return applyingDraft(to: action)
   }
   /// A hotkey uses the draft only when it names the item being filled in.
@@ -1332,6 +1338,22 @@ final class Navigator {
     case .send(let text): send(text)
     case .ask: askAgent()
     case .detail(let markdown, let action): openDetail(markdown, action: action, from: result)
+    case .confirm(let content, let action):
+      screen.open(
+        Detail(
+          page: Page(confirmation: content), base: baseTurn,
+          turn: pageTurn + ">" + UUID().uuidString, confirmedAction: action, origin: result))
+      draw()
+    case .decideConfirmation(let allowed):
+      guard let detail = openDetails.last, let followOn = detail.confirmedAction else { return true }
+      screen.closeDetail(over: baseTurn)
+      draw()
+      if allowed, !activate(followOn, from: detail.origin) {
+        performOnSurface(followOn, from: detail.origin, recording: true)
+      }
+    case .clearAgentHistory:
+      (directory.host("history") as? AgentHistory)?.clear()
+      commandDataChanged()
     case .field(let name):
       if let field = page?.fields[name] {
         if field.isText {
@@ -1364,7 +1386,7 @@ final class Navigator {
         return true
       }
       return false
-    case .copy, .paste, .clip, .hotkey, .legacySettings, .loginItems: return false
+    case .copy, .paste, .clip, .hotkey, .loginItems: return false
     }
     return true
   }
@@ -1590,6 +1612,7 @@ final class Navigator {
   /// Cmd+Return: asks what is typed. With nothing typed it opens an empty question about what is on
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
+    guard !confirming else { return }
     let form = hasDraftFields
     finishFieldStep()
     finishPageText()
@@ -1618,6 +1641,7 @@ final class Navigator {
   }
   /// The extension whose view Cmd+Return would send with the question, for the footer and placeholder.
   var askingAbout: String? {
+    if confirming { return nil }
     if conversing { return agent.question.isEmpty ? revealContext?.name : nil }
     return command?.asksAbout(
       typed: !agentOwnsCommandInput && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

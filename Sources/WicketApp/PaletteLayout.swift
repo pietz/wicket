@@ -58,7 +58,9 @@ extension PaletteLayout {
       return min(560, screens.headerHeight + content) + footer
     }
     if screens.problem != nil { return header + error + footer }
-    if screens.page != nil { return header + min(answer, CGFloat(cap)) + footer }
+    if let page = screens.page {
+      return (page.confirmation == nil ? header : 0) + min(answer, CGFloat(cap)) + footer
+    }
     return list
   }
 }

@@ -8,11 +8,13 @@ struct Field: Codable, Sendable, Equatable {
     let value: String
     let label: String
     let requiresApp: String?
+    let enabled: Bool
 
-    init(_ value: String, label: String? = nil, requiresApp: String? = nil) {
+    init(_ value: String, label: String? = nil, requiresApp: String? = nil, enabled: Bool = true) {
       self.value = value
       self.label = label ?? value
       self.requiresApp = requiresApp
+      self.enabled = enabled
     }
 
     private enum CodingKeys: String, CodingKey { case value, label, requiresApp }
@@ -77,6 +79,8 @@ struct Field: Codable, Sendable, Equatable {
   var value: String?
   var action: Action?
   /// Presentation-only overrides used by host views. The slider increment need not constrain stored values.
+  var unsetLabel = "Unset"
+  var sliderLabels: [String: String]?
   var sliderStep: Double?
   var sliderPercent = false
   var keyStepCommitDelay: Duration?

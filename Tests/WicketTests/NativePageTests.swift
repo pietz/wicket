@@ -25,6 +25,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
     case .fields(let controls): "fields\(controls.count)"
     case .chart(_, let pending): pending ? "chart…" : "chart"
     case .timeline(let timeline): "timeline\(timeline.spans.count)"
+    case .confirmation: "confirmation"
     }
   }
 }

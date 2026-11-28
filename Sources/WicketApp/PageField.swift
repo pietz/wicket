@@ -91,11 +91,11 @@ extension Page {
       case .choice:
         guard let options = field.options, let first = options.first,
           !options.contains(where: {
-            $0.value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+            $0.enabled && $0.value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
           })
         else { return nil }
         let allowsUnset = field.optional == true
-        control = .choice(allowsUnset ? [Field.Option("", label: "Unset")] + options : options)
+        control = .choice(allowsUnset ? [Field.Option("", label: field.unsetLabel)] + options : options)
         initial = allowsUnset ? "" : first.value
       }
       definition = field
@@ -107,11 +107,14 @@ extension Page {
       if isText, value.isEmpty {
         return action == nil ? "" : definition.default.flatMap(definition.canonical) ?? ""
       }
-      if definition.type == .choice, definition.optional == true, value.isEmpty { return "" }
+      if case .choice(let options) = control {
+        return options.contains { $0.value == value && $0.enabled } ? value : nil
+      }
       return definition.canonical(value)
     }
 
     func sliderLabel(_ value: String) -> String {
+      if let label = definition.sliderLabels?[value] { return label }
       guard definition.sliderPercent, let number = Field.number(value) else { return value }
       return (number * 100).formatted(.number.precision(.fractionLength(0...2))) + "%"
     }
@@ -121,11 +124,13 @@ extension Page {
       case .text: return value
       case .toggle: return wrapping ? (value == "true" ? "false" : "true") : String(delta > 0)
       case .choice(let options):
-        let index = (options.firstIndex { $0.value == value } ?? 0) + delta
-        return options[
-          wrapping
-            ? (index + options.count) % options.count : Swift.min(Swift.max(index, 0), options.count - 1)
-        ].value
+        let index = options.firstIndex { $0.value == value } ?? 0
+        let indices =
+          delta > 0
+          ? Array(options.indices.dropFirst(index + 1))
+            + (wrapping ? Array(options.indices.prefix(index)) : [])
+          : Array(options.indices.prefix(index).reversed())
+        return indices.first { options[$0].enabled }.map { options[$0].value } ?? value
       case .slider(let min, let max, let step):
         let position = ((Field.number(value) ?? min) - min) / step
         let nearest = position.rounded()
