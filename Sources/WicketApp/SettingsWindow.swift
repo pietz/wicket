@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import ServiceManagement
 import SwiftUI
@@ -10,44 +9,49 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
   private let store: ConfigurationStore
   private let extensions: ExtensionHost
   private let clipboard: ClipboardHistory
-  private let runs: AgentHistory
   private let updater: Updater?
   private let pauseHotkey: (Bool) -> Void
   private let canOpenMergeConversation: () -> Bool
   private let openMergeConversation: (String) -> Void
+  private let openPanelSettings: (String) -> Void
   init(
-    store: ConfigurationStore, extensions: ExtensionHost, clipboard: ClipboardHistory, runs: AgentHistory,
+    store: ConfigurationStore, extensions: ExtensionHost, clipboard: ClipboardHistory,
     updater: Updater?, pauseHotkey: @escaping (Bool) -> Void,
-    canOpenMergeConversation: @escaping () -> Bool, openMergeConversation: @escaping (String) -> Void
+    canOpenMergeConversation: @escaping () -> Bool, openMergeConversation: @escaping (String) -> Void,
+    openPanelSettings: @escaping (String) -> Void
   ) {
     self.store = store
     self.extensions = extensions
     self.clipboard = clipboard
-    self.runs = runs
     self.updater = updater
     self.pauseHotkey = pauseHotkey
     self.canOpenMergeConversation = canOpenMergeConversation
     self.openMergeConversation = openMergeConversation
+    self.openPanelSettings = openPanelSettings
   }
-  func show(section: Int? = nil, list: SettingsListDestination? = nil) {
+  func show(list: SettingsListDestination? = nil) {
     if let list { listRoute.request = .init(destination: list) }
     NSApp.setActivationPolicy(.regular)
     if window == nil {
       let tabs = NSTabViewController()
       tabs.tabStyle = .toolbar
-      for (index, item) in [
-        ("General", "gearshape"), ("Voice", "waveform"),
-        ("Agent", "sparkles"), ("Extensions", "puzzlepiece.extension"),
-      ].enumerated() {
+      for (title, icon, isExtensions) in [
+        ("General", "gearshape", false), ("Extensions", "puzzlepiece.extension", true),
+      ] {
         let pane = SettingsPane(
-          section: index, store: store, extensions: extensions, clipboard: clipboard, runs: runs,
+          showExtensions: isExtensions, store: store, extensions: extensions, clipboard: clipboard,
           updater: updater, pauseHotkey: pauseHotkey, canOpenMergeConversation: canOpenMergeConversation,
-          openMergeConversation: openMergeConversation, listRoute: listRoute)
+          openMergeConversation: openMergeConversation,
+          openPanelSettings: { [weak self] section in
+            guard let self else { return }
+            window?.close()
+            openPanelSettings(section)
+          }, listRoute: listRoute)
         let controller = NSHostingController(rootView: pane)
-        controller.title = item.0
+        controller.title = title
         let tab = NSTabViewItem(viewController: controller)
-        tab.label = item.0
-        tab.image = NSImage(systemSymbolName: item.1, accessibilityDescription: item.0)
+        tab.label = title
+        tab.image = NSImage(systemSymbolName: icon, accessibilityDescription: title)
         tabs.addTabViewItem(tab)
       }
       let window = NSWindow(contentViewController: tabs)
@@ -59,8 +63,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
       window.center()
       self.window = window
     }
-    if let section {
-      (window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = section
+    if list != nil {
+      (window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 1
     }
     // Accessory apps cannot reliably activate cooperatively; carried from the first Wicket.
     (NSApp as any SettingsActivation).activate(ignoringOtherApps: true)
@@ -74,15 +78,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
 struct SettingsPane: View {
   static let size = CGSize(width: 660, height: 480)
-  let section: Int
+  let showExtensions: Bool
   let store: ConfigurationStore
   let extensions: ExtensionHost
   let clipboard: ClipboardHistory
-  let runs: AgentHistory
   let updater: Updater?
   let pauseHotkey: (Bool) -> Void
   var canOpenMergeConversation: () -> Bool = { true }
   var openMergeConversation: (String) -> Void = { _ in }
+  var openPanelSettings: (String) -> Void = { _ in }
   var revealExtension: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
   var listRoute: SettingsListRoute?
   @State var entryEditor: SettingsEntryDraft?
@@ -92,9 +96,7 @@ struct SettingsPane: View {
   @State private var blur = SliderEdit("blurRadius")
   @State private var loginStatus = SMAppService.mainApp.status
   @State private var loginProblem: String?
-  @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
   @State private var confirmingClear = false
-  @State private var confirmingClearRuns = false
   /// The Extensions tab's selected source.
   @State var selected: String? = "apps"
   @State private var extensionActionProblem: String?
@@ -105,7 +107,7 @@ struct SettingsPane: View {
 
   var body: some View {
     Group {
-      if section == 3 {
+      if showExtensions {
         HStack(spacing: 0) {
           extensionList
           Divider()
@@ -138,24 +140,13 @@ struct SettingsPane: View {
           extensionActionProblem = nil
         }
       } else {
-        form {
-          switch section {
-          case 0: general
-          case 1: voice
-          default: agent
-          }
-        }
+        form { general }
       }
     }
     .frame(width: Self.size.width, height: Self.size.height)
-    .onAppear {
-      if section == 2 { store.discoverOptions() }
-    }
-    .onChange(of: config.agent.agent) { if section == 2 { store.discoverOptions() } }
     .onDisappear { recorder.stop() }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       loginStatus = SMAppService.mainApp.status
-      microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     }
   }
 
@@ -300,157 +291,14 @@ struct SettingsPane: View {
     } footer: {
       Text("Settings live in config.json. You and your agent can still edit it directly.")
     }
+    Section {
+      Button("Open Voice Settings…") { openPanelSettings("voice") }
+      Button("Open Agent Settings…") { openPanelSettings("agent") }
+    }
   }
 
-  @ViewBuilder private var voice: some View {
-    Section {
-      Toggle(
-        "Listen when Wicket opens",
-        isOn: binding(config.voice.listenOnOpen, key: "enabled", group: "voice"))
-    } footer: {
-      Text("Click the microphone to dictate on demand. Start typing to stop listening.")
-    }
-    Section {
-      LabeledContent("Permission", value: microphoneText)
-      Button("Open Microphone Settings") {
-        NSWorkspace.shared.open(
-          URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
-      }
-    } header: {
-      Text("Microphone")
-    } footer: {
-      Text(
-        "Wicket listens to the input chosen in Sound settings and transcribes speech on your Mac. Listening on open uses the Mac's own microphone instead of a Bluetooth headset's; clicking the mic uses the headset. Opening Settings never starts listening or requests permission."
-      )
-    }
-  }
   private static var version: String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-  }
-  private var microphoneText: String {
-    switch microphone {
-    case .authorized: "Allowed"
-    case .denied: "Denied"
-    case .restricted: "Restricted by macOS"
-    case .notDetermined: "Not requested yet"
-    @unknown default: "Unknown"
-    }
-  }
-
-  @ViewBuilder private var agent: some View {
-    Section {
-      Picker(
-        "Agent",
-        selection: Binding(
-          get: { config.agent.agent.rawValue },
-          set: { name in
-            store.change { file in
-              try file.selectAgent(name)
-            }
-          })
-      ) {
-        Text("Claude").tag("claude")
-        Text("ChatGPT").tag("codex")
-      }
-      option("Model", key: "model")
-      option("Reasoning effort", key: "effort")
-      option("Permission mode", key: "mode")
-      if AgentOptions.offersFast(config.agent, models: store.models) { option("Speed", key: "speed") }
-      Toggle(
-        "Stream answers", isOn: binding(config.agent.streamAnswers, key: "streamAnswers", group: "agent"))
-    } footer: {
-      Text(
-        store.discoveryStatus[config.agent.agent.rawValue]
-          ?? (store.models.isEmpty
-            ? "Loading settings…"
-            : "Changes apply on the next turn. Switching agent starts a new conversation."))
-    }
-    Section {
-      answerRetention
-    } footer: {
-      Text("How long Wicket keeps an idle conversation after you close the launcher.")
-    }
-    Section(config.agent.agent.product) {
-      let agent = config.agent.agent
-      if AgentCLI.installed(agent) {
-        let (status, hint): (String, String?) =
-          switch store.signIn[agent] {
-          case .signedIn: ("is installed and signed in", nil)
-          case .signedOut: ("isn't signed in", "Run \(agent.signIn) in Terminal.")
-          case .unknown:
-            ("is installed", "Couldn't check sign-in. Run \(agent.rawValue) in Terminal to see why.")
-          case nil: ("is installed", "Checking sign-in…")
-          }
-        Label(
-          "\(agent.product) \(status)",
-          systemImage: store.signIn[agent] == .signedOut ? "exclamationmark.triangle" : "checkmark.circle")
-        if let hint { Text(hint).textSelection(.enabled).foregroundStyle(.secondary) }
-      } else {
-        Text(
-          "\(config.agent.agent.product) isn't installed. Install it, then run \(config.agent.agent.signIn) in Terminal."
-        )
-        .textSelection(.enabled).font(.callout)
-      }
-    }
-    Section(AgentHistory.title) {
-      Text(
-        "Keeps your last \(AgentHistory.maxEntries) agent runs for \(AgentHistory.maxDays) days, only on this Mac, outside the agent's working folder; what the agent can read follows its permission mode. Type history to reopen one and follow up."
-      )
-      .font(.callout).foregroundStyle(.secondary)
-      LabeledContent("Saved runs", value: "\(runs.runs.count)")
-      Button("Clear History…") { confirmingClearRuns = true }.disabled(!runs.canClear)
-        .confirmationDialog("Clear agent history?", isPresented: $confirmingClearRuns) {
-          Button("Clear History", role: .destructive) { runs.clear() }
-        } message: {
-          Text("Deletes every saved run. This can't be undone.")
-        }
-    }
-  }
-  private var answerRetention: some View {
-    let steps = AgentConfiguration.AnswerRetention.allCases
-    let retention = config.agent.answerRetention
-    let value = binding(retention.rawValue, key: "answerRetentionSeconds", group: "agent")
-    return LabeledContent("Return to search after") {
-      HStack {
-        Slider(
-          value: Binding(
-            get: { Double(steps.firstIndex(of: retention)!) },
-            set: { value.wrappedValue = steps[Int($0)].rawValue }),
-          in: 0...Double(steps.count - 1), step: 1
-        ) { Text("Return to search after") }
-        .labelsHidden()
-        .accessibilityValue(retention.label)
-        Text(retention.label)
-          .frame(width: 80, alignment: .trailing)
-          .accessibilityHidden(true)
-      }
-    }
-  }
-  private func option(_ title: String, key: String) -> some View {
-    let items = AgentOptions.choices(store.models, key: key, for: config.agent)
-    let value = AgentOptions.resolved(config.agent, key: key, models: store.models)
-    let saved =
-      [
-        "model": config.agent.model, "effort": config.agent.effort, "mode": config.agent.mode,
-        "speed": config.agent.speed,
-      ][key] ?? nil
-    return Picker(
-      title,
-      selection: Binding(
-        get: { saved ?? "" },
-        set: { value in
-          store.change { try $0.set(key, to: value.isEmpty ? nil : value, in: "agent") }
-        })
-    ) {
-      Text("Default").tag("")
-      ForEach(items, id: \.value) { item in
-        Text(item.title + (item.available ? "" : " (unavailable)")).tag(item.value).disabled(
-          !item.available)
-      }
-      if saved != nil && !items.contains(where: { $0.value == value }) {
-        Text("Saved: " + value).tag(value)
-      }
-    }
   }
   private func warning(_ problem: String) -> some View {
     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)

@@ -836,10 +836,10 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   model.store.bind(try Shortcut("ctrl+1"), to: target)
   let directory = CommandDirectory(extensions: model.extensions, hosts: [], store: model.store)
   let pane = SettingsPane(
-    section: 3, store: model.store, extensions: model.extensions,
+    showExtensions: true, store: model.store, extensions: model.extensions,
     clipboard: ClipboardHistory(
       url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-    runs: AgentHistory(url: root.appending(path: "history.json")), updater: nil, pauseHotkey: { _ in })
+    updater: nil, pauseHotkey: { _ in })
   let resolution = directory.hotkeyResolutions()[target]
   #expect(
     pane.shortcutProblem(for: target, resolution: resolution) == "Hotkey unavailable: missing extension.")
@@ -875,10 +875,10 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   let bookmark = HotkeyTarget(target: "extension:links-search", item: "example", entryList: "links")
   let siteSearch = HotkeyTarget(target: "extension:links-search", item: "example", entryList: "searches")
   let pane = SettingsPane(
-    section: 3, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
+    showExtensions: true, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
     clipboard: ClipboardHistory(
       url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-    runs: AgentHistory(url: root.appending(path: "history.json")), updater: nil, pauseHotkey: { _ in })
+    updater: nil, pauseHotkey: { _ in })
   store.bind(keys, to: bookmark)
   #expect(pane.shortcutProblem(for: bookmark, resolution: .ok)?.contains("is in use") == true)
   #expect(pane.shortcutProblem(for: siteSearch, resolution: .ok) == nil)

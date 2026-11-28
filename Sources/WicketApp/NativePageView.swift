@@ -157,6 +157,7 @@ struct PageBlocks: View {
 private struct PageBlockView: View {
   let block: PageBlock
   @Environment(\.page) private var context
+  @Environment(\.pageSelection) private var selection
 
   var body: some View {
     switch block {
@@ -205,6 +206,12 @@ private struct PageBlockView: View {
       PageGroup(entries: controls.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
+    case .confirmation(let content):
+      ConfirmationView(
+        content: content, scale: context.scale,
+        selection: selection.map { $0 == ConfirmationContent.target(true) },
+        decide: { context.click(ConfirmationContent.target($0)) })
+
     }
   }
 }
@@ -640,7 +647,9 @@ private struct PageControl: View {
     case .choice(let options):
       let selection = Binding(get: { control.value }, set: { commit($0) })
       let picker = Picker(control.label, selection: selection) {
-        ForEach(options, id: \.value) { Text($0.label).lineLimit(1).tag($0.value) }
+        ForEach(options, id: \.value) {
+          Text($0.label).lineLimit(1).tag($0.value).disabled(!$0.enabled)
+        }
       }.labelsHidden()
       ViewThatFits(in: .horizontal) {
         if options.count <= 4 {

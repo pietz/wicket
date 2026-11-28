@@ -265,7 +265,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     case .hide: hide()
     case .settingsList(let destination):
       hide()
-      settings?.show(section: 3, list: destination)
+      settings?.show(list: destination)
     case .checkForUpdates: model.checkForUpdates()
     case .run(let action, let result): return perform(action, from: result)
     }
@@ -325,7 +325,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       if panel.canBecomeKey { panel.makeKeyAndOrderFront(nil) }
       panel.orderFrontRegardless()
     }
-    if listen {
+    if listen, presentation.command != "settings" {
       input.arm()
       updateFooter(model.problem, voice: input.status)
     }
@@ -401,9 +401,6 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       guard writePasteboard(action.kind) else { return false }
       record()
       hide()
-    case .legacySettings(let section):
-      hide()
-      settings?.show(section: section)
     case .loginItems:
       hide()
       SMAppService.openSystemSettingsLoginItems()
@@ -413,7 +410,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
         target, in: panel, store: model.store, pausing: pauseHotkeys,
         finished: { [weak navigator] in navigator?.commandDataChanged() })
     case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice, .editList,
-      .save:
+      .save, .confirm, .decideConfirmation, .clearAgentHistory:
       return false
     case .reveal(let url):
       NSWorkspace.shared.activateFileViewerSelecting([url])

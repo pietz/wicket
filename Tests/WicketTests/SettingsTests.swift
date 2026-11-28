@@ -137,10 +137,10 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
     let store = ConfigurationStore(url: file.url)
     store.start(watching: false)
     let pane = SettingsPane(
-      section: 0, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
+      showExtensions: false, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
       clipboard: ClipboardHistory(
         url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-      runs: AgentHistory(url: root.appending(path: "runs.json")), updater: nil, pauseHotkey: { _ in })
+      updater: nil, pauseHotkey: { _ in })
     #expect(pane.resultsOnlyWhenTyping.wrappedValue)
     pane.resultsOnlyWhenTyping.wrappedValue = false
     #expect(!pane.resultsOnlyWhenTyping.wrappedValue)
@@ -526,10 +526,10 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   var prompts: [String] = []
   var revealed: [URL] = []
   let pane = SettingsPane(
-    section: 3, store: model.store, extensions: host,
+    showExtensions: true, store: model.store, extensions: host,
     clipboard: ClipboardHistory(
       url: root.appending(path: "clipboard-history.json"), pasteboard: FakePasteboard(), interval: nil),
-    runs: AgentHistory(url: root.appending(path: "agent-history.json")), updater: nil, pauseHotkey: { _ in },
+    updater: nil, pauseHotkey: { _ in },
     canOpenMergeConversation: { !model.agent.busy },
     openMergeConversation: { prompt in
       prompts.append(prompt)
@@ -999,4 +999,155 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.select(failed.id)
   #expect(navigator.presentation.returnLabel == "Record")
   await model.finish()
+}
+
+@MainActor @Test func panelVoiceSettingsReadPermissionAndWriteWithoutListening() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: nil)
+  try Configuration().save(at: model.store.url)
+  model.store.load()
+  model.settingsCommand.microphoneStatus = { .notDetermined }
+  let navigator = model.navigator
+  let controller = PaletteController(
+    model: model, drawsGlass: false, panel: RoutingPanel(),
+    transcriber: {
+      Issue.record("Opening Settings must not make a transcriber")
+      return FakeTranscriber()
+    })
+  controller.show(orderFront: false) {
+    navigator.go(SettingsCommand.address(""))
+  }
+  #expect(controller.input.voice == nil)
+
+  let surface = RecordingSurface()
+  navigator.surface = surface
+  navigator.input = "microphone permission"
+  #expect(navigator.results.first?.row.title == "Microphone Permission")
+  navigator.run()
+  #expect(navigator.viewTitle == "Voice")
+  #expect(navigator.page?.source.contains("Not requested yet") == true)
+  #expect(navigator.page?.fields["listenOnOpen"]?.value == "true")
+  let turn = navigator.pageTurn
+  navigator.changeField(.init(name: "listenOnOpen", value: "false", phase: .commit), turn: turn)
+  #expect(try !Configuration.load(at: model.store.url).voice.listenOnOpen)
+  #expect(controller.input.voice == nil)
+
+  let privacy = try #require(navigator.results.first { $0.row.title == "Open Microphone Settings" })
+  navigator.runRow(privacy)
+  let url = try #require(
+    URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"))
+  #expect(surface.effects == [.run(.open(url), from: privacy)])
+  #expect(navigator.escape() && navigator.viewTitle == "Settings")
+  await model.finish()
+}
+
+@MainActor @Test func panelAgentSettingsRefreshOptionsAndPreserveAgentSpecificDefaults() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: nil)
+  var initial = Configuration()
+  initial.agent.model = "saved-model"
+  initial.agent.effort = "xhigh"
+  initial.agent.speed = "on"
+  try initial.save(at: model.store.url)
+  model.store.load()
+  model.settingsCommand.agentInstalled = { $0 == .claude }
+  model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
+  model.store.discover = {
+    $0 == .claude ? [.init(id: "sonnet", name: "Sonnet", efforts: ["low", "high"])] : []
+  }
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.address(""))
+  navigator.input = "reasoning effort"
+  #expect(navigator.results.first?.row.title == "Reasoning effort")
+  navigator.run()
+  #expect(navigator.viewTitle == "Agent")
+  await model.store.discovery?.value
+
+  let modelField = try #require(navigator.page?.fields["model"])
+  #expect(modelField.value == "saved-model")
+  #expect(
+    modelField.control
+      == .choice([
+        .init("", label: "Default"), .init("fable", label: "Fable (unavailable)", enabled: false),
+        .init("opus", label: "Opus (unavailable)", enabled: false), .init("sonnet", label: "Sonnet"),
+        .init("haiku", label: "Haiku (unavailable)", enabled: false),
+        .init("saved-model", label: "Saved: saved-model", enabled: false),
+      ]))
+  #expect(navigator.page?.source.contains("claude auth login") == true)
+  #expect(navigator.page?.fields["speed"]?.value == "on")
+  #expect(navigator.page?.fields["effort"]?.value == "xhigh")
+  #expect(navigator.page?.fields["effort"]?.steppedValue() == "")
+  #expect(navigator.page?.fields["model"]?.steppedValue(-1, wrapping: false) == "sonnet")
+
+  func set(_ name: String, _ value: String) {
+    navigator.changeField(.init(name: name, value: value, phase: .commit), turn: navigator.pageTurn)
+  }
+  set("model", "opus")
+  #expect(model.configuration.agent.model == "saved-model")
+  set("model", "")
+  #expect(try Configuration.load(at: model.store.url).agent.model == nil)
+  set("model", "sonnet")
+  set("mode", "acceptEdits")
+  set("effort", "high")
+  set("streamAnswers", "false")
+  let retention = try #require(navigator.page?.fields["answerRetention"])
+  #expect(retention.sliderLabel(retention.value) == "1 min")
+  navigator.select(navigator.results.first { $0.row.id == retention.id }?.id)
+  #expect(navigator.stepField(1))
+  #expect(navigator.page?.fields["answerRetention"]?.sliderLabel("3") == "3 min")
+  #expect(try Configuration.load(at: model.store.url).agent.answerRetention == .threeMinutes)
+  #expect(model.configuration.agent.model == "sonnet" && model.configuration.agent.mode == "acceptEdits")
+  #expect(model.configuration.agent.effort == "high")
+
+  set("agent", "codex")
+  let saved = try Configuration.load(at: model.store.url).agent
+  #expect(saved.agent == .codex && saved.model == nil && saved.mode == nil)
+  #expect(saved.effort == nil && saved.speed == nil)
+  #expect(!saved.streamAnswers && saved.answerRetention == .threeMinutes)
+  #expect(navigator.page?.fields["speed"] == nil)
+  #expect(navigator.page?.source.contains("codex login") == true)
+  await model.finish()
+}
+
+@MainActor @Test func panelClearAgentHistoryRequiresConfirmation() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let historyFile = folder.appending(path: "agent-history.json")
+  let runs = AgentHistory(url: historyFile)
+  runs.save(.init(id: "fixture", agent: .claude, session: nil, used: Date(), source: nil, turns: []))
+  let model = LauncherModel(
+    agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")),
+    folder: folder, bundled: nil)
+  model.store.discover = { _ in [] }
+  model.store.checkSignIn = { _ in .unknown }
+  model.settingsCommand.agentInstalled = { _ in false }
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.address("agent"))
+  await model.store.discovery?.value
+  let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
+  #expect(navigator.page?.source.contains("value=\"1\"") == true)
+  navigator.runRow(clear)
+  #expect(navigator.presentation.hidesSearch)
+  #expect(navigator.results.map(\.row.title) == ["Cancel", "Clear History"])
+  let cancelled = navigator.pageTurn
+  navigator.run()
+  #expect(runs.runs.count == 1)
+  #expect(navigator.escape() && navigator.viewTitle == "Agent")
+
+  navigator.runRow(clear)
+  #expect(!navigator.clickTarget(ConfirmationContent.target(true), revision: cancelled))
+  navigator.move(1)
+  #expect(navigator.presentation.returnLabel == "Cancel")
+  navigator.run()
+  #expect(runs.runs.count == 1 && navigator.viewTitle == "Agent")
+
+  navigator.runRow(clear)
+  #expect(navigator.clickTarget(ConfirmationContent.target(true), revision: navigator.pageTurn))
+  #expect(runs.runs.isEmpty && navigator.viewTitle == "Agent")
+  #expect(navigator.page?.source.contains("value=\"0\"") == true)
+  #expect(!navigator.results.contains { $0.row.title == "Clear History…" })
+  await model.finish()
+  #expect(AgentHistory(url: historyFile).runs.isEmpty)
 }

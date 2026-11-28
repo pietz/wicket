@@ -1,8 +1,9 @@
+import AVFoundation
 import AppKit
 import CryptoKit
 import ServiceManagement
 
-/// The in-panel preferences. Values are read from the same store and extension catalog as the window.
+/// The in-panel preferences, backed by the configuration store and extension catalog.
 @MainActor final class SettingsCommand: HostCommand {
   nonisolated static let title = "Settings"
   nonisolated static let row = Ranking.host("settings", title, icon: "gearshape", keywords: ["preferences"])
@@ -13,6 +14,9 @@ import ServiceManagement
   let id = "settings"
   let store: ConfigurationStore
   let extensions: ExtensionHost
+  let runs: AgentHistory?
+  var microphoneStatus: () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .audio) }
+  var agentInstalled: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed
   var automaticChecks: (() -> Bool)?
   var setAutomaticChecks: (Bool) -> Void = { _ in }
   var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -25,9 +29,10 @@ import ServiceManagement
   }
   var recording: Recording?
 
-  init(store: ConfigurationStore, extensions: ExtensionHost) {
+  init(store: ConfigurationStore, extensions: ExtensionHost, runs: AgentHistory?) {
     self.store = store
     self.extensions = extensions
+    self.runs = runs
   }
 
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool { true }
@@ -63,17 +68,21 @@ import ServiceManagement
   private var sources: [Configuration.ProviderEntry] { config.sources(extensions: extensions.ids) }
 
   func route(_ address: Address, from origin: String?) -> CommandRoute {
-    guard address.fields == nil && address.action == nil || !address.link && origin != id else {
-      return .open(address)
+    var address = address
+    if address.fields == nil && address.action == nil || !address.link && origin != id {
+      if let input = address.input, let destination = SettingsListDestination(path: input),
+        !input.hasPrefix("extensions/")
+          || extensions.commands["extension:" + destination.folder]?.manifest.settings
+            .contains(where: { $0.list?.name == destination.setting }) == true
+      {
+        return .effect(.settingsList(destination))
+      }
+      address = Self.address(address.input ?? "")
     }
-    if let input = address.input, let destination = SettingsListDestination(path: input),
-      !input.hasPrefix("extensions/")
-        || extensions.commands["extension:" + destination.folder]?.manifest.settings
-          .contains(where: { $0.list?.name == destination.setting }) == true
-    {
-      return .effect(.settingsList(destination))
+    if address.fields?["section"] == "agent", address.link {
+      store.discoverOptions()
     }
-    return .open(Self.address(address.input ?? ""))
+    return .open(address)
   }
 
   func back(from view: ProviderView) -> Address? {
@@ -148,8 +157,8 @@ import ServiceManagement
     case "general": return general(back: back)
     case "appearance": return appearance(back: back)
     case "extensions": return ProviderView(items: extensionRows(), back: back, title: "Extensions")
-    case "voice": return legacy("Voice", section: 1, back: back)
-    case "agent": return legacy("Agent", section: 2, back: back)
+    case "voice": return voice(back: back)
+    case "agent": return agent(back: back)
     default:
       return extensionPage(Self.source(in: section) ?? "", back: back)
     }
@@ -196,6 +205,10 @@ import ServiceManagement
         }
       default: break
       }
+    } else if section == "voice", action == "listenOnOpen", let enabled = fields[action].flatMap(Bool.init) {
+      store.change { try $0.set("enabled", to: enabled, in: "voice") }
+    } else if section == "agent", let value = fields[action] {
+      applyAgent(action, value: value)
     } else if let id = Self.source(in: section), let command = extensions.commands[id],
       let setting = command.manifest.settings.first(where: { Self.settingID($0.name) == action }),
       case .field(let field) = setting,
@@ -206,6 +219,28 @@ import ServiceManagement
           field.name, to: value.isEmpty || value == field.default ? nil : value,
           forExtension: command.folder.lastPathComponent)
       }
+    }
+  }
+
+  private func applyAgent(_ action: String, value: String) {
+    switch action {
+    case "agent":
+      if let agent = AgentConfiguration.Agent(rawValue: value), agent != config.agent.agent {
+        store.change { try $0.selectAgent(value) }
+      }
+    case "streamAnswers":
+      if let enabled = Bool(value) { store.change { try $0.set(action, to: enabled, in: "agent") } }
+    case "answerRetention":
+      let steps = AgentConfiguration.AnswerRetention.allCases
+      if let index = Int(value), steps.indices.contains(index) {
+        store.change { try $0.set("answerRetentionSeconds", to: steps[index].rawValue, in: "agent") }
+      }
+    case "model", "effort", "mode", "speed":
+      let choices = AgentOptions.choices(store.models, key: action, for: config.agent)
+      if value.isEmpty || choices.contains(where: { $0.value == value && $0.available }) {
+        store.change { try $0.set(action, to: value.isEmpty ? nil : value, in: "agent") }
+      }
+    default: break
     }
   }
 
@@ -243,11 +278,11 @@ import ServiceManagement
       ),
       (
         "voice", "Voice", config.voice.listenOnOpen ? "Listens when Wicket opens" : "Listens on demand",
-        "waveform", .init(.legacySettings(section: 1))
+        "waveform", .run(Self.address("voice", back: ""), title: "Open")
       ),
       (
         "agent", "Agent", config.agent.agent.title + agentStatus, "sparkles",
-        .init(.legacySettings(section: 2))
+        .run(Self.address("agent", back: ""), title: "Open")
       ),
       (
         "extensions", "Extensions", "\(enabled) on · \(sources.count - enabled) off", "puzzlepiece.extension",
@@ -294,6 +329,13 @@ import ServiceManagement
     }
     return settings("general", general + updates)
       + settings("appearance", ["Transparency", "Blur", "Text size"])
+      + settings("voice", ["Listen when Wicket opens", "Microphone Permission", "Open Microphone Settings"])
+      + settings(
+        "agent",
+        [
+          "Model", "Reasoning effort", "Permission mode", "Speed", "Stream answers", "Return to search after",
+          "CLI Sign-in", AgentHistory.title, "Clear History",
+        ])
       + extensionRows() + lists
   }
 
@@ -452,10 +494,119 @@ import ServiceManagement
     return field
   }
 
-  private func legacy(_ title: String, section: Int, back: [String: String]?) -> ProviderView {
-    var page = SettingsPage(title: title, back: back)
-    page.card(page.row("Open \(title) Settings", action: .init(.legacySettings(section: section))))
+  private func voice(back: [String: String]?) -> ProviderView {
+    var page = SettingsPage(title: "Voice", back: back)
+    page.card(
+      page.field(
+        toggle(
+          "listenOnOpen", "Listen when Wicket opens", config.voice.listenOnOpen,
+          description: "Click the microphone to dictate on demand. Start typing to stop listening.")))
+    let status =
+      switch microphoneStatus() {
+      case .authorized: "Allowed"
+      case .denied: "Denied"
+      case .restricted: "Restricted by macOS"
+      case .notDetermined: "Not requested yet"
+      @unknown default: "Unknown"
+      }
+    page.heading("Microphone")
+    page.card(
+      page.row("Permission", value: status),
+      page.row(
+        "Open Microphone Settings", icon: "mic",
+        action: .open(
+          URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)))
+    page.paragraph(
+      "Wicket transcribes speech on your Mac using the input selected in Sound settings. When that input "
+        + "is a Bluetooth headset, automatic listening uses another microphone if available. "
+        + "Click the microphone to use the headset.")
     return page.view
+  }
+
+  private func agent(back: [String: String]?) -> ProviderView {
+    var page = SettingsPage(title: "Agent", back: back)
+    let settings = config.agent
+    let agents = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
+    page.card(
+      page.field(
+        .init(
+          name: "agent", type: .choice, label: "Agent", options: agents, value: settings.agent.rawValue,
+          action: .named("agent"))),
+      page.field(agentOption("Model", key: "model", saved: settings.model)),
+      page.field(agentOption("Reasoning effort", key: "effort", saved: settings.effort)),
+      page.field(agentOption("Permission mode", key: "mode", saved: settings.mode)),
+      AgentOptions.offersFast(settings, models: store.models)
+        ? page.field(agentOption("Speed", key: "speed", saved: settings.speed)) : "",
+      page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)))
+    page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
+    if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
+    page.card(page.field(answerRetention(settings.answerRetention)))
+    let (status, hint, icon) = agentStatus(settings.agent)
+    page.card(page.row(status, subtitle: hint, icon: icon))
+    if let runs {
+      page.heading(AgentHistory.title)
+      page.paragraph(
+        "Keeps your last \(AgentHistory.maxEntries) runs for \(AgentHistory.maxDays) days on this Mac, "
+          + "outside the agent’s working folder. Type history to reopen a run and follow up.")
+      let content = ConfirmationContent(
+        title: "Clear agent history?", body: "Deletes every saved run. This can’t be undone.",
+        allow: "Clear History", decline: "Cancel", destructive: true)
+      page.card(
+        page.row("Saved runs", value: String(runs.runs.count)),
+        page.row(
+          "Clear History…", icon: "trash",
+          action: runs.canClear
+            ? .init(
+              .confirm(content, then: .init(.clearAgentHistory)),
+              title: "Clear History…") : nil))
+    }
+    return page.view
+  }
+
+  private func agentStatus(_ agent: AgentConfiguration.Agent) -> (String, String?, String) {
+    guard agentInstalled(agent) else {
+      return (
+        "\(agent.product) isn’t installed", "Install it, then run \(agent.signIn) in Terminal.",
+        "exclamationmark.triangle"
+      )
+    }
+    return switch store.signIn[agent] {
+    case .signedIn: ("\(agent.product) is installed and signed in", nil, "checkmark.circle")
+    case .signedOut:
+      ("\(agent.product) isn’t signed in", "Run \(agent.signIn) in Terminal.", "exclamationmark.triangle")
+    case .unknown:
+      (
+        "\(agent.product) is installed", "Couldn’t check sign-in. Run \(agent.rawValue) in Terminal.",
+        "exclamationmark.triangle"
+      )
+    case nil: ("\(agent.product) is installed", "Checking sign-in…", "checkmark.circle")
+    }
+  }
+
+  private func answerRetention(_ retention: AgentConfiguration.AnswerRetention) -> Field {
+    let steps = AgentConfiguration.AnswerRetention.allCases
+    var field = Field(
+      name: "answerRetention", type: .number, label: "Return to search after",
+      description: "How long Wicket keeps an idle conversation after you close the launcher.",
+      min: 0, max: Double(steps.count - 1), step: 1, value: String(steps.firstIndex(of: retention)!),
+      action: .named("answerRetention"))
+    field.sliderLabels = Dictionary(uniqueKeysWithValues: steps.enumerated().map { (String($0), $1.label) })
+    return field
+  }
+
+  private func agentOption(_ title: String, key: String, saved: String?) -> Field {
+    var options = AgentOptions.choices(store.models, key: key, for: config.agent).map { item in
+      Field.Option(
+        item.value, label: item.title + (item.available ? "" : " (unavailable)"), enabled: item.available)
+    }
+    if let saved, !saved.isEmpty, !options.contains(where: { $0.value == saved }) {
+      options.append(.init(saved, label: "Saved: " + saved.singleLineInput, enabled: false))
+    }
+    var field = Field(
+      name: key, type: .choice, label: title, options: options, value: saved ?? "", action: .named(key))
+    field.optional = true
+    field.unsetLabel = "Default"
+    return field
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {
@@ -603,6 +754,7 @@ private struct SettingsPage {
     return view
   }
 
+  mutating func paragraph(_ text: String) { blocks.append(AnswerMarkdown.literal(text)) }
   mutating func heading(_ heading: String) { blocks.append("### " + heading) }
   mutating func card(_ rows: String...) { card(rows) }
   mutating func card(_ rows: [String]) {

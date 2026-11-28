@@ -31,6 +31,7 @@ indirect enum PageBlock: Equatable {
   case fields([Page.Control])
   case chart(Chart, pending: Bool)
   case timeline(Timeline)
+  case confirmation(ConfirmationContent)
 
   var firstTextField: String? {
     switch self {
@@ -54,6 +55,8 @@ indirect enum PageBlock: Equatable {
       blocks.contains { $0.holds(target) }
     case .list(_, _, let items): items.contains { $0.contains { $0.holds(target) } }
     case .fields(let controls): controls.contains { $0.id == target }
+    case .confirmation:
+      target == ConfirmationContent.target(true) || target == ConfirmationContent.target(false)
     default: false
     }
   }
@@ -120,6 +123,10 @@ extension PageDocument {
     picture = page.picture
     hasTextFields = !page.textFields.isEmpty
     revision = page.targetRevision ?? turn
+    if let confirmation = page.confirmation {
+      blocks = [.confirmation(confirmation)]
+      return
+    }
     var files: [String: URL] = [:]
     for row in page.targets where icons[row.id] == nil {
       if let file = row.actions.first(where: { if case .detail = $0.kind { false } else { true } })?.fileURL {

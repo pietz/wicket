@@ -323,7 +323,10 @@ struct RowAction: Codable, Sendable, Equatable {
     case clip(String, paste: Bool)
     /// Host only, never decoded: record a row's hotkey (Set Hotkey…), or with `record` false remove it.
     case hotkey(HotkeyTarget?, record: Bool)
-    case legacySettings(section: Int)
+    /// Host-only confirmation shown as a page before the follow-on action is dispatched.
+    indirect case confirm(ConfirmationContent, then: RowAction)
+    case decideConfirmation(Bool)
+    case clearAgentHistory
     case loginItems
     /// Host only, never decoded: ask macOS for a permission, then replay the gated request.
     case grant(Permission, then: Address)
@@ -430,8 +433,12 @@ struct RowAction: Codable, Sendable, Equatable {
     case .hotkey(let target, let record):
       try c.encode(record ? "setHotkey" : "removeHotkey", forKey: .type)
       try c.encodeIfPresent(target?.description, forKey: .text)
-    case .legacySettings:
-      try c.encode("legacySettings", forKey: .type)
+    case .confirm:
+      try c.encode("confirm", forKey: .type)
+    case .decideConfirmation:
+      try c.encode("decideConfirmation", forKey: .type)
+    case .clearAgentHistory:
+      try c.encode("clearAgentHistory", forKey: .type)
     case .loginItems:
       try c.encode("loginItems", forKey: .type)
     case .grant(let permission, _):

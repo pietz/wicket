@@ -29,6 +29,18 @@ struct Page: Equatable, Sendable {
   var targetRevision: String?
   /// An image file the host shows at the top of the page (`Row.picture`). Markdown never sets it.
   var picture: URL?
+  var confirmation: ConfirmationContent?
+
+  init(confirmation: ConfirmationContent) {
+    self.init(body: "", runs: false)
+    self.confirmation = confirmation
+    targets = [false, true].map { allowed in
+      let title = allowed ? confirmation.allow : confirmation.decline
+      return Row(
+        id: ConfirmationContent.target(allowed), title: title,
+        actions: [.init(.decideConfirmation(allowed), title: title)])
+    }
+  }
 
   struct Code: Equatable, Sendable {
     let id: String
@@ -249,7 +261,7 @@ struct Page: Equatable, Sendable {
   private static func disclosure(_ row: Row, _ values: [(String, String)]) -> [(String, String)] {
     guard !values.contains(where: { $0.0 == "disclosure" }) else { return values }
     switch row.actions.first?.kind {
-    case .detail, .legacySettings, .editList: return values + [("disclosure", "true")]
+    case .detail, .confirm, .editList: return values + [("disclosure", "true")]
     case .run(let address) where address.link && address.targetID != "agent":
       return values + [("disclosure", "true")]
     default: return values

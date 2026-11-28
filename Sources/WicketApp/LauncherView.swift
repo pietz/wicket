@@ -391,6 +391,9 @@ struct LauncherView: View {
         } else if shown.permissionPending {
           Text("⌘↩ Allow")
           Text("Esc Don't allow")
+        } else if shown.page?.confirmation != nil {
+          if let label = shown.returnLabel { Text("↩ " + label) }
+          Text("Esc Cancel")
         } else if shown.actionsTitle != nil {
           if let label = shown.returnLabel { Text("↩ " + label) }
           Text("esc Back")
@@ -543,7 +546,7 @@ struct LauncherView: View {
         Divider()
       }
       VStack(spacing: 0) {
-        if showsExtension { extensionContent }
+        if showsExtension, shown.page?.confirmation == nil { extensionContent }
         if agent?.question.isEmpty == true { agentDraft }
         ScrollView {
           VStack(spacing: 0) {
@@ -692,7 +695,7 @@ struct LauncherView: View {
     if let permission = agent.permission {
       ConfirmationView(
         content: .agent(permission, name: agent.agentName, folder: agent.folder),
-        size: textSize, decide: { navigator.decide($0) }
+        scale: textSize.scale, decide: { navigator.decide($0) }
       )
       .id(permission.id).onGeometryChange(for: CGFloat.self) {
         $0.size.height
@@ -787,10 +790,13 @@ extension RowAction {
       address.extensionName == nil ? "Run" : address.targetID == "agent" ? "Ask agent…" : "Open"
     case .send, .ask: "Ask"
     case .detail: "Show details"
+    case .confirm: "Review"
+    case .decideConfirmation(let allowed): allowed ? "Confirm" : "Cancel"
+    case .clearAgentHistory: "Clear History"
     case .field: "Change value"
     case .clip(_, let paste): paste ? "Paste into previous app" : "Copy"
     case .hotkey(_, let record): record ? "Set Hotkey…" : "Remove Hotkey"
-    case .legacySettings, .loginItems: "Open"
+    case .loginItems: "Open"
     case .grant: "Allow"
     case .checkForUpdates: "Show What's New"
     case .dismissNotice: "Dismiss"
@@ -808,9 +814,12 @@ extension RowAction {
     case .run(let address): address.targetID == "agent" ? "sparkles" : "arrow.right"
     case .send, .ask: "sparkles"
     case .detail: "text.page"
+    case .confirm: "exclamationmark.circle"
+    case .decideConfirmation(let allowed): allowed ? "checkmark" : "xmark"
+    case .clearAgentHistory: "trash"
     case .field: "slider.horizontal.3"
     case .hotkey(_, let record): record ? "keyboard" : "xmark.circle"
-    case .legacySettings, .loginItems: "arrow.up.right.square"
+    case .loginItems: "arrow.up.right.square"
     case .clip(_, let paste): paste ? "doc.on.clipboard" : "doc.on.doc"
     case .grant: "lock.open"
     case .checkForUpdates: "arrow.down.circle"

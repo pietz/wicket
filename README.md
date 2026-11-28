@@ -64,13 +64,13 @@ In Settings ▸ Extensions ▸ Windows, set the gap or add a saved move with an 
 
 ## Voice
 
-**Listen when Wicket opens** is on by default in Settings ▸ Voice (`voice.enabled` in `config.json`). Click the microphone to dictate whenever the screen accepts speech, even with automatic listening off. Wicket fills the search field without submitting. Any key takes over. If Wicket detects no speech within 3 seconds of audio reaching the speech analyzer, it stops listening. If the input sent only digital silence, Wicket shows a “No sound” hint. Transcription is Apple on-device speech with no audio saved. If the default mic is Bluetooth, Wicket uses another hardware mic for automatic listening when available to preserve playback quality. If Bluetooth is the only option, click the mic to start.
+**Listen when Wicket opens** is on by default in Settings ▸ Voice (`voice.enabled` in `config.json`). Check microphone access there or open the macOS Microphone privacy pane. Click the microphone to dictate whenever the screen accepts speech, even with automatic listening off. Wicket fills the search field without submitting. Any key takes over. If Wicket detects no speech within 3 seconds of audio reaching the speech analyzer, it stops listening. If the input sent only digital silence, Wicket shows a “No sound” hint. Transcription is Apple on-device speech with no audio saved. If the default mic is Bluetooth, Wicket uses another hardware mic for automatic listening when available to preserve playback quality. If Bluetooth is the only option, click the mic to start.
 
 ## The agent
 
 If an extension, hotkey, permission, or voice fails, ask the agent why. It can read Wicket's diagnosis.
 
-Runs your local `claude` or `codex` CLI with your config and MCP servers—Wicket stores no credentials. Configure agent, model, effort, permission mode, speed, and streaming (on by default) in Settings ▸ Agent. On permission prompts, ⌘Return allows once and Escape declines.
+Runs your local `claude` or `codex` CLI with your config and MCP servers—Wicket stores no credentials. Configure agent, model, effort, permission mode, speed, and streaming (on by default) in Settings ▸ Agent. Changes apply on the next turn. Switching agents starts a new conversation. On permission prompts, ⌘Return allows once and Escape declines.
 
 Replies render as keyboard-driven pages (rows, tiles, cards, charts, timelines, details, copyable code blocks). Asking from inside a command (⌘Return) passes its visible state as context.
 
@@ -80,7 +80,7 @@ While the agent works, a light sweeps along the divider above the footer and dim
 
 A running turn, a pending permission, or an unseen answer always brings you back to the conversation. The menu bar icon shows a dot for a pending permission or unseen answer while the launcher is hidden. Once you've seen the answer, the next hide starts a fresh retention window. Press Escape to leave the conversation.
 
-**Agent History** (`history`) keeps the last 100 runs for 30 days outside the working folder. Reopening a run resumes its CLI session when available (or starts fresh with a notice); runs from the non-active agent resume read-only (Claude `plan`, Codex `read-only`) with that agent's default model. The wire log at `~/Library/Logs/Wicket/agent.log` can include prompts, replies, and tool traffic.
+**Agent History** (`history`) keeps the last 100 runs for 30 days outside the working folder. To delete them, use **Clear History…** in Settings ▸ Agent and confirm. Reopening a run resumes its CLI session when available (or starts fresh with a notice); runs from the non-active agent resume read-only (Claude `plan`, Codex `read-only`) with that agent's default model. The wire log at `~/Library/Logs/Wicket/agent.log` can include prompts, replies, and tool traffic.
 
 Customize standing instructions in `instructions.md` inside `~/.config/wicket/`. Pages follow Appearance, Transparency and Blur in Settings ▸ General, and the macOS accent colour.
 
@@ -103,7 +103,7 @@ WICKET_CONFIG_DIR=/tmp/wicket-test /Applications/Wicket.app/Contents/MacOS/Wicke
 
 ## Configuration
 
-Open Settings from the menu bar, ⌘,, or by typing `settings`. Settings live in `~/.config/wicket/config.json` and reload live; invalid edits keep the last good config and show the error (if broken at startup, the default hotkey opens Wicket on the error and extensions/hotkeys stay off until fixed). Global shortcuts require ⌘, ⌃, or ⌥ (or an F-key); letters with ⌘ or ⌘⇧ alone also need ⌃ or ⌥. Launch at login is in Settings ▸ General.
+Type `settings` in the launcher to open its searchable Settings pages. The menu bar and ⌘, open the Settings window, with links to the launcher’s Voice and Agent pages. Settings live in `~/.config/wicket/config.json` and reload live; invalid edits keep the last good config and show the error (if broken at startup, the default hotkey opens Wicket on the error and extensions/hotkeys stay off until fixed). Global shortcuts require ⌘, ⌃, or ⌥ (or an F-key); letters with ⌘ or ⌘⇧ alone also need ⌃ or ⌥. Launch at login is in Settings ▸ General.
 
 New `config.json` files store overrides. Settings removes an override when you return that setting to its default and keeps unrelated keys during an edit. Run `Wicket --settings` to see effective values.
 

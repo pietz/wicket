@@ -39,6 +39,17 @@ private let settingsPanelText = [
     "General", "Open Wicket", "Launch at Login", "Open Config Folder", "Updates", "Turn Off",
   ],
   "settings-general-recording": ["Press a shortcut", "Esc Cancel", "Launch at Login"],
+  "settings-voice": [
+    "Voice", "Listen when Wicket opens", "Permission", "Allowed", "Open Microphone Settings",
+  ],
+  "settings-agent": [
+    "Agent", "Model", "Reasoning effort", "Permission mode", "Speed", "Stream answers",
+    "Return to search after", "Switching agent starts a new conversation",
+  ],
+  "settings-agent-history": [
+    "Agent History", "Saved runs", "Clear History", "Claude Code", "claude auth login",
+  ],
+  "settings-agent-confirm": ["Clear agent history", "Deletes every saved run", "Clear History", "Cancel"],
   "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%", "Selected result"],
   "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
@@ -74,7 +85,7 @@ private let states =
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
-    "settings-voice", "settings-agent", "settings-window", "settings-extension-shadow",
+    "settings-window", "settings-extension-shadow",
     "settings-quicklinks", "settings-quicklinks-add", "settings-quicklinks-edit",
     "settings-quicklinks-search", "settings-window-add", "settings-window-invalid", "settings-error",
     "settings-conflict",
@@ -358,16 +369,6 @@ private func reportedExtensions() throws -> URL {
     ], program: Scenario.moverProgram)
   return root
 }
-
-/// A `claude` on PATH that is never run: Agent settings show it installed on any Mac.
-private let installedAgent: Void = {
-  let bin = captureRun.appending(path: "bin")
-  try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-  let claude = bin.appending(path: "claude")
-  FileManager.default.createFile(
-    atPath: claude.path, contents: Data("#!/bin/sh\nexit 1\n".utf8), attributes: [.posixPermissions: 0o755])
-  setenv("PATH", bin.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? ""), 1)
-}()
 
 /// One state, fully set up and ready to draw. The view lives in a window that is never shown.
 @MainActor private final class Scenario {
@@ -1111,12 +1112,38 @@ private let installedAgent: Void = {
     _ state: String, folder: URL, appearance: NSAppearance?, draw: Bool
   ) async throws -> Scenario {
     try ExtensionHost.installFiles(in: folder)
-    let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+    let runs = AgentHistory(url: folder.appending(path: "agent-history.json"))
+    let model = LauncherModel(
+      agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")),
+      folder: folder, bundled: bundledExtensions)
+    if state.hasPrefix("settings-agent") {
+      runs.save(
+        .init(
+          id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
+          turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
+      let efforts = ["low", "medium", "high", "xhigh"]
+      try AgentDiscovery.save(
+        [
+          AgentModel(id: "fable", name: "Fable 5.2", efforts: efforts, fast: true),
+          AgentModel(id: "opus", name: "Opus 5.5", efforts: efforts, fast: true),
+          AgentModel(id: "sonnet", name: "Sonnet 5.5", efforts: efforts),
+          AgentModel(id: "haiku", name: "Haiku 5.5", efforts: efforts),
+        ],
+        agent: .claude, in: folder)
+      model.settingsCommand.agentInstalled = { $0 == .claude }
+      model.store.discover = { _ in [] }
+      model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
+    }
+    model.settingsCommand.microphoneStatus = { .authorized }
     model.settingsCommand.loginStatus = { .enabled }
     model.settingsCommand.automaticChecks = { true }
     model.settingsCommand.version = "0.10.0"
     var initial = Configuration()
     initial.voice.listenOnOpen = false
+    if state.hasPrefix("settings-agent") {
+      initial.agent.model = "opus"
+      initial.agent.effort = "high"
+    }
     initial.textSize = state == "settings-general-larger" ? .larger : .medium
     initial.hotkeys = [
       .init(keys: try Shortcut("ctrl+option+left"), target: .init(target: "extension:window", item: "left")),
@@ -1165,6 +1192,8 @@ private let installedAgent: Void = {
     let section =
       switch state {
       case "settings-general", "settings-general-larger", "settings-general-recording": "general"
+      case "settings-voice": "voice"
+      case "settings-agent", "settings-agent-history", "settings-agent-confirm": "agent"
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter": "extensions"
       case "settings-extension-broken": "extensions/site-status"
@@ -1176,6 +1205,19 @@ private let installedAgent: Void = {
       }
     navigator.go(SettingsCommand.address(section))
     switch state {
+    case "settings-voice":
+      navigator.select(navigator.results.first { $0.row.title == "Listen when Wicket opens" }?.id)
+    case "settings-agent", "settings-agent-history", "settings-agent-confirm":
+      await model.store.discovery?.value
+      if state != "settings-agent" {
+        let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
+        if state == "settings-agent-confirm" {
+          navigator.runRow(clear)
+          navigator.move(1)
+        } else {
+          navigator.select(clear.id)
+        }
+      }
     case "settings-root-search": navigator.input = "transparency"
     case "settings-extensions-filter": navigator.input = "window"
     case "settings-general-recording":
@@ -1260,19 +1302,6 @@ private let installedAgent: Void = {
       ]
     }
     try initial.save(at: store.url)
-    // Fresh cached models mean the pane never starts a CLI; the closure guards the rest.
-    let efforts = ["low", "medium", "high", "xhigh"]
-    try AgentDiscovery.save(
-      [
-        AgentModel(id: "fable", name: "Fable 5.2", efforts: efforts, fast: true),
-        AgentModel(id: "opus", name: "Opus 5.5", efforts: efforts, fast: true),
-        AgentModel(id: "sonnet", name: "Sonnet 5.5", efforts: efforts),
-        AgentModel(id: "haiku", name: "Haiku 5.5", efforts: efforts),
-      ],
-      agent: .claude, in: folder)
-    store.discover = { _ in throw AgentFailure("Captures never start an agent") }
-    store.checkSignIn = { _ in .signedIn }
-    _ = installedAgent
     let host = ExtensionHost(folder: folder, bundled: bundledExtensions)
     store.start(watching: false)
     _ = host.applySettings(store.configuration.extensions)
@@ -1282,9 +1311,7 @@ private let installedAgent: Void = {
       store.load()
     }
     if state == "settings-conflict" { store.hotkeyProblem = "⌃K is in use. ⌥Space still opens Wicket." }
-    let section =
-      ["settings-general", "settings-voice", "settings-agent", "settings-extensions"].firstIndex(of: state)
-      ?? (state == "settings-window" || state.hasPrefix("settings-extension-") || quicklinks ? 3 : 0)
+    let showExtensions = state == "settings-window" || state.hasPrefix("settings-extension-") || quicklinks
     let selected =
       switch state {
       case "settings-window": "extension:window"
@@ -1293,12 +1320,11 @@ private let installedAgent: Void = {
       }
     let pane = NSHostingView(
       rootView: SettingsPane(
-        section: section, store: store, extensions: host,
+        showExtensions: showExtensions, store: store, extensions: host,
         clipboard: ClipboardHistory(
           url: folder.appending(path: "clipboard-history.json"),
           pasteboard: NSPasteboard(name: .init(UUID().uuidString)),
           interval: nil),
-        runs: AgentHistory(url: folder.appending(path: "agent-history.json")),
         updater: nil, pauseHotkey: { _ in }, selected: selected))
     let view: NSView
     let windowEditor = state == "settings-window-add" || state == "settings-window-invalid"
@@ -1325,12 +1351,6 @@ private let installedAgent: Void = {
     window.isReleasedWhenClosed = false
     window.appearance = appearance
     window.contentView = view
-    if state == "settings-agent" {
-      // The pane checks on appearing; the capture draws only once the check answered.
-      store.discoverOptions()
-      await store.discovery?.value
-      #expect(AgentCLI.installed(.claude) && store.signIn[.claude] == .signedIn)
-    }
     let model = LauncherModel.testing(in: folder)
     let scenario = Scenario(model: model, controller: nil, view: view, window: window, folder: folder)
     scenario.keep.append(store)
@@ -1552,6 +1572,17 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-text-editing":
     let field = try #require(model.navigator.page?.textFields.first)
     #expect(field.value == "8" && model.navigator.focusedPageField == field.name)
+  case "settings-voice":
+    #expect(model.navigator.viewTitle == "Voice")
+    #expect(model.navigator.page?.fields["listenOnOpen"]?.value == "false")
+  case "settings-agent":
+    #expect(model.navigator.viewTitle == "Agent")
+    #expect(model.navigator.page?.fields["speed"]?.value == "")
+  case "settings-agent-history":
+    #expect(model.navigator.selected?.row.title == "Clear History…")
+  case "settings-agent-confirm":
+    #expect(model.navigator.page?.confirmation?.destructive == true)
+    #expect(model.agentHistory?.runs.count == 1)
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
   case _ where state.hasPrefix("settings-"):

@@ -1,14 +1,17 @@
 import Foundation
 import SwiftUI
 
-struct ConfirmationContent {
+struct ConfirmationContent: Equatable, Sendable {
   let title: String
   let body: String
-  let summary: [String]
-  let details: String
+  var summary: [String] = []
+  var details: String?
   var allow = "Allow once"
   var decline = "Don't allow"
   var consequence: String?
+  var destructive = false
+
+  static func target(_ allowed: Bool) -> String { allowed ? "#confirm" : "#cancel" }
 
   static func abbreviated(_ path: String) -> String {
     let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -56,21 +59,25 @@ struct ConfirmationContent {
   }
 }
 
-/// The native inline review for an agent permission request.
+/// The native inline review for an action or an agent permission request.
 struct ConfirmationView: View {
   let content: ConfirmationContent
-  let size: Configuration.TextSize
+  let scale: CGFloat
+  let selection: Bool?
   let decide: (Bool) -> Void
   @State private var expanded: Bool
-  init(content: ConfirmationContent, size: Configuration.TextSize, decide: @escaping (Bool) -> Void) {
+  init(
+    content: ConfirmationContent, scale: CGFloat, selection: Bool? = nil, decide: @escaping (Bool) -> Void
+  ) {
     self.content = content
-    self.size = size
+    self.scale = scale
+    self.selection = selection
     self.decide = decide
     _expanded = State(initialValue: content.consequence != nil)
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(content.title).font(.system(size: 16 * size.scale, weight: .semibold)).lineLimit(2)
+      Text(content.title).font(.system(size: 16 * scale, weight: .semibold)).lineLimit(2)
       Text(content.body).lineLimit(2).fixedSize(horizontal: false, vertical: true)
       ForEach(Array(content.summary.enumerated()), id: \.offset) { _, line in
         // The directory may truncate, but the file name remains intact.
@@ -85,18 +92,32 @@ struct ConfirmationView: View {
         }.lineLimit(1).foregroundStyle(Ink.secondary)
       }
       if let consequence = content.consequence { Text(consequence).fontWeight(.medium) }
-      DisclosureGroup("Show details", isExpanded: $expanded) {
-        ScrollView {
-          Text(content.details).textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
-        }.frame(height: 130)
+      if let details = content.details {
+        DisclosureGroup("Show details", isExpanded: $expanded) {
+          ScrollView {
+            Text(details).textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+          }.frame(height: 130)
+        }
       }
       HStack(spacing: 12) {
         Spacer()
         Button(content.decline) { decide(false) }
-        Button(content.allow) { decide(true) }.buttonStyle(.borderedProminent)
+          .overlay { selectionRing(for: false) }
+          .id(ConfirmationContent.target(false))
+        Button(content.allow, role: content.destructive ? .destructive : nil) { decide(true) }
+          .buttonStyle(.borderedProminent)
+          .tint(content.destructive ? Ink.destructive : nil)
+          .overlay { selectionRing(for: true) }
+          .id(ConfirmationContent.target(true))
       }.controlSize(.regular)
-    }.font(.system(size: size.points)).padding(20)
+    }.font(.system(size: 15 * scale)).padding(20)
       .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func selectionRing(for allowed: Bool) -> some View {
+    RoundedRectangle(cornerRadius: 8)
+      .strokeBorder(selection == allowed ? Ink.secondary : .clear, lineWidth: 1.5)
+      .padding(-3).allowsHitTesting(false).accessibilityHidden(true)
   }
 }

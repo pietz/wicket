@@ -105,6 +105,8 @@ struct Detail {
   let base: String
   /// Derived from the base's turn, so the renderer keeps each page's scroll position.
   let turn: String
+  var confirmedAction: RowAction?
+  var origin: Result?
   var selection = Selection(reset: false)
 }
 
