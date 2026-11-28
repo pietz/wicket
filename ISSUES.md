@@ -42,6 +42,5 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 
 ## Code
 
-- **`Navigator` owns agent question settings and header and permission height staging.** Move agent question settings to the agent screen and keep heights with the visit alongside measure-before-show.
 - **A successful pattern drops text typed into a command's field** when its row is replaced. Next: preserve the selected command row and field values across ranking.
 - **Some tests are timing-sensitive:** a voice timing test failed once in a full run and passed on rerun, and long `panelCapture` runs occasionally miss expected text in Vision OCR though the captures are correct. Next: name the voice test when it recurs; capture states in smaller batches.

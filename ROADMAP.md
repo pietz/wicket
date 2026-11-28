@@ -2,7 +2,11 @@
 
 Agreed upcoming work in order; unresolved items sit under **To decide**. Open problems live in [ISSUES.md](ISSUES.md). Delete each step when it ships and update affected comments, README, contract, and agent instructions.
 
-**Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands, a canvas page, and Settings. Onboarding is a host command page on that path.
+**Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands and the Settings pages in the panel. Onboarding walks through some of those pages.
+
+## 2. Settings in the panel
+
+In progress on branch `settings-panel`. Settings moves from its own window into the panel as the `settings` host command, built only from general page pieces that extensions and agent answers can use too: text fields on pages, ← → to change the selected control, view titles, a named header action, a destructive tone, grouped inset cards for rows and fields, `suggestions` on number fields, and forms without the search pill. Appearance previews on the real glass and saves on release. Stages: General, Appearance and Extensions (built, reviewed); the owner's checkpoint on captures and live glass; then Voice, Agent, list editing and keeping the view across a System Settings round trip; then delete `SettingsWindow` and point ⌘, and the status menu at the panel. The selection keeps today's neutral look.
 
 ## 3. Extension catalog
 
@@ -20,9 +24,9 @@ Move extensions out of the app bundle into an official GitHub repository so user
 
 ## 4. Onboarding
 
-A first-launch host command page in the canvas: catalog grid, agent and model picker, permissions declared by chosen extensions (especially Accessibility, which cannot prompt inline—each with a System Settings button and live granted check), and appearance sliders that preview live and save on release. When offline or the catalog is unreachable, skip the grid cleanly and offer it later.
+A thin guided walk over the Settings pages, run on first launch: catalog grid, agent and model picker, permissions declared by chosen extensions (especially Accessibility, which cannot prompt inline—each with a System Settings button and live granted check), and appearance sliders that preview live and save on release. When offline or the catalog is unreachable, skip the grid cleanly and offer it later.
 
-Give onboarding a dedicated frame with a title, page and Continue button. Use a thin accent ring for keyboard selection and verify focus over real glass on screen.
+Give onboarding a calm frame with a title, page and Continue button (the minimal frame forms already use), and verify focus over real glass on screen.
 
 ## 5. Drafts
 
@@ -67,7 +71,7 @@ Optimize only what users feel or see; re-run the speed check against the ~270 ms
 Astra, Opus and Neon reviewed 0.10.0 independently; the first three items had their agreement. Recommended order, each its own change with a review, before finishing Settings in the panel (they touch the same files):
 
 1. **Parse each page once.** `Page` writes a "canonical" Markdown-and-tags string that `PageDocument` parses again: a WebKit-era safety boundary that now protects nothing, costs a second parse per streamed chunk, cuts titles at 300 characters and swaps quotes. Parse straight into `PageBlock`s with an ordered target table; JSON items and controls become blocks. About −250–300 lines.
-2. **Slim `Navigator`** (≈1,550 lines, four jobs): move the request lifecycle (`answer`/`accept`/busy timer/`advanceCanvasWork`) into `CommandScreen`; merge hotkey dispatch (`LauncherModel.press`, `Navigator.activate`, hidden runs) into one dispatcher; give `PalettePresentation` an explicit mode instead of ~20 overlapping flags; measure header and confirmation heights synchronously in `PaletteController` instead of writing SwiftUI geometry back into `Navigator`; make it the view's only channel. Later: one stack of visits instead of `base`/`command`/`conversation` re-derived ~140 times.
+2. **Slim `Navigator`** (≈1,550 lines, four jobs): move the request lifecycle (`answer`/`accept`/busy timer/`advanceCanvasWork`) into `CommandScreen`; merge hotkey dispatch (`LauncherModel.press`, `Navigator.activate`, hidden runs) into one dispatcher; give `PalettePresentation` an explicit mode instead of ~20 overlapping flags; measure header and confirmation heights synchronously in `PaletteController` instead of writing SwiftUI geometry back into `Navigator`; make it the view's only channel; move agent question settings to the agent screen. Later: one stack of visits instead of `base`/`command`/`conversation` re-derived ~140 times.
 3. **One dispatch decision per extension request.** `CommandDirectory`, `ExtensionHost`, `Headless` and `Navigator` each decide when a static view or a permission gate wins; return one outcome (immediate view, missing permissions with the retry request, or program work). Also carry the permission gate as an explicit outcome instead of a row-ID prefix.
 4. **One value store per command visit.** Field values live in `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`; use `values` plus `dirty`. Fixes the two field entries in ISSUES.md.
 5. **Host commands return the existing `CommandOutcome`** (drops History's `reopened` hook and the `HostCommand` statics); one agent turn owns its connection, timers and single terminal outcome (with the single transport close path in step 7).
