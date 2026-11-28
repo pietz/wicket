@@ -8,50 +8,50 @@
 <meta property="og:title" content="Wicket">
 <meta property="og:description" content="A small, native Mac launcher with your own agent built in. Free and open source.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <!-- Inter is only fetched where the system font is not San Francisco. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: one quiet page in the icon's charcoal and cream. Colour comes from two places only: the
-   recording of the panel over its mountain wallpaper, and the warm light of the icon's open door. */
+/* Layout: one quiet page in the icon's navy and frost. Colour comes from two places only: the
+   recording of the panel over its mountain wallpaper, and the blue light of the icon's open door. */
 @property --u { syntax: "<length>"; inherits: true; initial-value: 1px; }
 
 :root {
-  --bg: #fbfaf8;
-  --tile: #f2f0ec;
-  --tile-2: #e7e4de;
-  --fg: #19181b;
-  --fg-2: #5c595e;
-  --fg-3: #8d898d;
-  --line: rgba(25, 24, 27, 0.09);
-  --btn: #19181b;
-  --btn-fg: #fbfaf8;
-  --btn-hover: #35333a;
-  --glow: #f2a03a;
-  --glow-soft: #ffd9a3;
-  --string: #a25a0b;
-  --nav: rgba(251, 250, 248, 0.78);
+  --bg: #fbfbfd;
+  --tile: #f3f4f7;
+  --tile-2: #e6e8ee;
+  --fg: #14161b;
+  --fg-2: #585c66;
+  --fg-3: #878b95;
+  --line: rgba(20, 22, 27, 0.09);
+  --btn: #14161b;
+  --btn-fg: #fbfbfd;
+  --btn-hover: #2f333d;
+  --glow: #0a7aff;
+  --glow-soft: #a9d2ff;
+  --string: #0b5cc4;
+  --nav: rgba(251, 251, 253, 0.78);
 
   /* The desktop behind the panel. */
   --wall: #a9b0a4;
   --photo: url("assets/seceda.webp");
   --poster: url("assets/demo-light.webp");
-  --stat-a: #f0a13c;
-  --stat-b: #c2610c;
+  --stat-a: #2f9bff;
+  --stat-b: #0a55d6;
 
   /* The glass sample in the grid, after Wicket's own tint and ink. */
   --glass-rgb: 255, 255, 255;
   --glass-a: 0.7;
   --rim-hi: rgba(255, 255, 255, 0.95);
   --rim-lo: rgba(255, 255, 255, 0.35);
-  --glass-shadow: rgba(60, 40, 20, 0.28);
+  --glass-shadow: rgba(20, 30, 60, 0.28);
   --ink: rgba(0, 0, 0, 0.88);
   --ink-2: #4a4a4a;
   --sel: rgba(0, 0, 0, 0.14);
-  --accent: #f07f12;
+  --accent: #007aff;
 
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -60,24 +60,23 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f0f11;
-    --tile: #19191c;
-    --tile-2: #242428;
-    --fg: #f4f1ea;
-    --fg-2: #a9a59f;
-    --fg-3: #74706d;
+    --bg: #0c0e13;
+    --tile: #15181f;
+    --tile-2: #20242d;
+    --fg: #eef1f6;
+    --fg-2: #a0a6b2;
+    --fg-3: #6d7380;
     --line: rgba(255, 255, 255, 0.075);
-    --btn: #f1e3c8;
-    --btn-fg: #19181b;
-    --btn-hover: #fff3dc;
-    --glow: #f5ab4b;
-    --glow-soft: #ffd9a3;
-    --string: #e9b871;
-    --nav: rgba(15, 15, 17, 0.72);
+    --btn: #eaf1ff;
+    --btn-fg: #14161b;
+    --btn-hover: #ffffff;
+    --glow: #3b9bff;
+    --glow-soft: #a9d2ff;
+    --string: #7db9ff;
+    --nav: rgba(12, 14, 19, 0.72);
     --poster: url("assets/demo-dark.webp");
-    --poster: url("assets/demo-dark.webp");
-  --stat-a: #fff3da;
-    --stat-b: #f3a544;
+    --stat-a: #e6f1ff;
+    --stat-b: #3b9bff;
     --glass-rgb: 12, 11, 12;
     --glass-a: 0.6;
     --rim-hi: rgba(255, 255, 255, 0.42);
@@ -86,28 +85,28 @@
     --ink: #ffffff;
     --ink-2: #c2c2c2;
     --sel: rgba(255, 255, 255, 0.2);
-    --accent: #ff9a2e;
+    --accent: #0a84ff;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0f0f11;
-  --tile: #19191c;
-  --tile-2: #242428;
-  --fg: #f4f1ea;
-  --fg-2: #a9a59f;
-  --fg-3: #74706d;
+  --bg: #0c0e13;
+  --tile: #15181f;
+  --tile-2: #20242d;
+  --fg: #eef1f6;
+  --fg-2: #a0a6b2;
+  --fg-3: #6d7380;
   --line: rgba(255, 255, 255, 0.075);
-  --btn: #f1e3c8;
-  --btn-fg: #19181b;
-  --btn-hover: #fff3dc;
-  --glow: #f5ab4b;
-  --glow-soft: #ffd9a3;
-  --string: #e9b871;
-  --nav: rgba(15, 15, 17, 0.72);
+  --btn: #eaf1ff;
+  --btn-fg: #14161b;
+  --btn-hover: #ffffff;
+  --glow: #3b9bff;
+  --glow-soft: #a9d2ff;
+  --string: #7db9ff;
+  --nav: rgba(12, 14, 19, 0.72);
   --poster: url("assets/demo-dark.webp");
-  --stat-a: #fff3da;
-  --stat-b: #f3a544;
+  --stat-a: #e6f1ff;
+  --stat-b: #3b9bff;
   --glass-rgb: 12, 11, 12;
   --glass-a: 0.6;
   --rim-hi: rgba(255, 255, 255, 0.42);
@@ -116,7 +115,7 @@
   --ink: #ffffff;
   --ink-2: #c2c2c2;
   --sel: rgba(255, 255, 255, 0.2);
-  --accent: #ff9a2e;
+  --accent: #0a84ff;
   color-scheme: dark;
 }
 
@@ -528,7 +527,7 @@ footer a:hover { color: var(--fg); }
 
     <div class="stage">
       <figure class="desk">
-        <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="A recording of Wicket over a mountain wallpaper. It converts 100 US dollars to euros as they are typed, asks an agent how the S&amp;P 500 is doing and gets back figures and a chart, shows the weather in Berlin and opens the full forecast, then asks the agent to make an extension for stock prices, opens it and looks up Apple."></video>
+        <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="A recording of Wicket over a mountain wallpaper. It converts 100 US dollars to euros as they are typed, asks an agent what is taking up space on the Mac and gets back a storage bar and the largest folders, shows the weather in Berlin and opens the full forecast, then asks the agent to make an extension for stock prices, opens it and looks up Apple."></video>
         <video class="reel" data-look="dark" muted loop playsinline preload="none" aria-hidden="true"></video>
       </figure>
       <div class="looks" role="group" aria-label="Appearance of the recording" hidden>
@@ -723,7 +722,7 @@ footer a:hover { color: var(--fg); }
 
 <section class="closing" id="download">
   <div class="wrap">
-    <div class="mark"><img src="assets/icon.webp" alt="The Wicket icon: a small open door with warm light behind it" width="128" height="128"></div>
+    <div class="mark"><img src="assets/icon.webp" alt="The Wicket icon: a small open door with blue light behind it" width="128" height="128"></div>
     <h2>The door is open.</h2>
     <p>Wicket is free, open source and in alpha. Expect rough edges and frequent updates.</p>
     <div class="get">
