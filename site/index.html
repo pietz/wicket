@@ -17,8 +17,6 @@
 <style>
 /* Layout: one quiet page in the icon's navy and frost. Colour comes from two places only: the
    recording of the panel over its mountain wallpaper, and the blue light of the icon's open door. */
-@property --u { syntax: "<length>"; inherits: true; initial-value: 1px; }
-
 :root {
   --bg: #fbfbfd;
   --tile: #f3f4f7;
@@ -31,25 +29,14 @@
   --btn-fg: #fbfbfd;
   --btn-hover: #2f333d;
   --glow: #0a7aff;
-  --glow-soft: #a9d2ff;
-  --string: #0b5cc4;
   --nav: rgba(251, 251, 253, 0.78);
 
   /* The desktop behind the panel. */
   --wall: #a9b0a4;
-  --photo: url("assets/seceda.webp");
   --poster: url("assets/demo-light.webp");
+  --answer: url("assets/answer-light.webp");
   --stat-a: #2f9bff;
   --stat-b: #0a55d6;
-
-  /* The glass sample in the grid, after Wicket's own tint and ink. */
-  --glass-rgb: 255, 255, 255;
-  --glass-a: 0.7;
-  --rim-hi: rgba(255, 255, 255, 0.95);
-  --rim-lo: rgba(255, 255, 255, 0.35);
-  --glass-shadow: rgba(20, 30, 60, 0.28);
-  --ink: rgba(0, 0, 0, 0.88);
-  --ink-2: #4a4a4a;
   --sel: rgba(0, 0, 0, 0.14);
   --accent: #007aff;
 
@@ -71,19 +58,11 @@
     --btn-fg: #14161b;
     --btn-hover: #ffffff;
     --glow: #3b9bff;
-    --glow-soft: #a9d2ff;
-    --string: #7db9ff;
     --nav: rgba(12, 14, 19, 0.72);
     --poster: url("assets/demo-dark.webp");
+    --answer: url("assets/answer-dark.webp");
     --stat-a: #e6f1ff;
     --stat-b: #3b9bff;
-    --glass-rgb: 12, 11, 12;
-    --glass-a: 0.6;
-    --rim-hi: rgba(255, 255, 255, 0.42);
-    --rim-lo: rgba(255, 255, 255, 0.07);
-    --glass-shadow: rgba(0, 0, 0, 0.6);
-    --ink: #ffffff;
-    --ink-2: #c2c2c2;
     --sel: rgba(255, 255, 255, 0.2);
     --accent: #0a84ff;
     color-scheme: dark;
@@ -101,19 +80,11 @@
   --btn-fg: #14161b;
   --btn-hover: #ffffff;
   --glow: #3b9bff;
-  --glow-soft: #a9d2ff;
-  --string: #7db9ff;
   --nav: rgba(12, 14, 19, 0.72);
   --poster: url("assets/demo-dark.webp");
+  --answer: url("assets/answer-dark.webp");
   --stat-a: #e6f1ff;
   --stat-b: #3b9bff;
-  --glass-rgb: 12, 11, 12;
-  --glass-a: 0.6;
-  --rim-hi: rgba(255, 255, 255, 0.42);
-  --rim-lo: rgba(255, 255, 255, 0.07);
-  --glass-shadow: rgba(0, 0, 0, 0.6);
-  --ink: #ffffff;
-  --ink-2: #c2c2c2;
   --sel: rgba(255, 255, 255, 0.2);
   --accent: #0a84ff;
   color-scheme: dark;
@@ -257,28 +228,6 @@ button { font: inherit; color: inherit; }
 .toggle .i-play, .toggle.is-paused .i-pause { display: none; }
 .toggle.is-paused .i-play { display: block; }
 
-/* ── The glass sample in the grid ───────────────────────── */
-.wall { position: absolute; inset: 0; z-index: -1; background: var(--wall) var(--photo) 50% 50% / cover no-repeat; }
-.glass {
-  position: relative;
-  background: rgba(var(--glass-rgb), var(--glass-a));
-  -webkit-backdrop-filter: blur(calc(var(--u) * var(--blur, 16))) saturate(1.6);
-  backdrop-filter: blur(calc(var(--u) * var(--blur, 16))) saturate(1.6);
-  box-shadow: 0 calc(var(--u) * 22) calc(var(--u) * 60) calc(var(--u) * -14) var(--glass-shadow), 0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.12);
-}
-.glass::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: max(1px, var(--u)); pointer-events: none;
-  background: linear-gradient(140deg, var(--rim-hi) 0%, var(--rim-lo) 22%, var(--rim-lo) 70%, var(--rim-hi) 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  opacity: 0.75;
-}
-.wk-row { display: flex; align-items: center; gap: calc(var(--u) * 10); height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 10); border-radius: calc(var(--u) * 12); font-size: calc(var(--u) * 14); white-space: nowrap; }
-.wk-row.is-sel { background: var(--sel); }
-.wk-ico { width: calc(var(--u) * 26); height: calc(var(--u) * 26); display: grid; place-items: center; color: var(--ink-2); font-size: calc(var(--u) * 22); flex: none; }
-.wk-ico .ic { stroke-width: 1.6; }
-.wk-row .end { margin-left: auto; color: var(--ink-2); font-size: calc(var(--u) * 13); }
-
 /* ── Sections ───────────────────────────────────────────── */
 section { scroll-margin-top: 72px; }
 .features { padding-block: clamp(76px, 9vw, 124px) 0; }
@@ -291,8 +240,7 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(164px, auto);
   grid-template-areas:
-    "agent agent" "size speed" "free free" "ask ask" "keys keys" "voice creds"
-    "ext ext" "ui ui" "lang live" "glass glass" "built built" "hot native";
+    "agent agent" "size mem" "built built" "ask ask" "rules rules" "voice free" "ui ui" "glass glass";
 }
 @media (min-width: 960px) {
   .bento {
@@ -300,14 +248,12 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-auto-rows: minmax(188px, auto);
     grid-template-areas:
-      "agent agent size  speed"
-      "agent agent free  free"
-      "keys  ask   ask   voice"
-      "keys  ask   ask   creds"
-      "ext   ext   ui    ui"
-      "ext   ext   lang  live"
-      "glass glass built built"
-      "glass glass hot   native";
+      "agent agent size  mem"
+      "agent agent built built"
+      "rules ask   ask   voice"
+      "rules ask   ask   free"
+      "ui    ui    glass glass"
+      "ui    ui    glass glass";
   }
 }
 .cell {
@@ -331,7 +277,7 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .cell.mid h3 { font-size: 15px; letter-spacing: -0.012em; font-weight: 600; }
 .stat {
   font-size: clamp(54px, 5.8vw, 78px); line-height: 0.92; letter-spacing: -0.06em; font-weight: 700; font-variant-numeric: tabular-nums;
-  padding: 0 0.06em 0.04em;
+  padding: 0 0.06em 0.04em; white-space: nowrap;
   background: linear-gradient(165deg, var(--stat-a) 12%, var(--stat-b) 88%); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .stat small { font-size: 0.36em; letter-spacing: -0.02em; font-weight: 650; margin-left: 0.1em; }
@@ -362,26 +308,22 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .agent-note b { font-weight: 500; color: var(--fg-2); }
 
 /* free */
-.c-free { flex-direction: row; align-items: center; justify-content: space-between; gap: 20px; }
-.c-free .txt { max-width: 17em; }
-.more { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 14.5px; font-weight: 600; color: var(--fg); text-decoration: none; letter-spacing: -0.01em; }
-.more .ic { font-size: 14px; stroke-width: 2; transition: translate 0.2s var(--ease); }
+.more { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 600; color: var(--fg-2); text-decoration: none; letter-spacing: -0.008em; }
+.more .ic { font-size: 13px; stroke-width: 2; transition: translate 0.2s var(--ease); }
+.more:hover { color: var(--fg); }
 .more:hover .ic { translate: 2px -2px; }
 
-/* keys */
-.keys { display: grid; gap: 14px; font-size: 14.5px; line-height: 1.25; color: var(--fg-2); }
-.keys li { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; }
-.keys kbd.cap { height: 32px; min-width: 32px; }
-.keys .k { display: inline-flex; gap: 4px; }
-kbd.cap { display: inline-grid; place-items: center; height: 30px; min-width: 30px; padding: 0 9px; border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line), 0 1.5px 0 var(--line); font: 500 13.5px/1 var(--sans); color: var(--fg); }
-@media (max-width: 959px) { .keys { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px 20px; } }
+/* rules */
+.points { display: grid; gap: 13px; font-size: 14.5px; line-height: 1.3; color: var(--fg-2); }
+.points li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; }
+.points .ic { font-size: 18px; color: var(--glow); stroke-width: 2.2; margin-top: 0.5px; }
 
 /* ask */
-.asks { display: grid; gap: 12px; }
+.asks { display: grid; gap: 14px; }
 .asks li { display: grid; gap: 5px; }
-.asks .q { display: inline-flex; align-items: center; gap: 9px; justify-self: start; max-width: 100%; min-height: 34px; padding: 6px 15px 6px 11px; border-radius: 17px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 1.25; letter-spacing: -0.008em; }
+.asks .q { display: inline-flex; align-items: center; gap: 9px; justify-self: start; max-width: 100%; min-height: 36px; padding: 6px 16px 6px 12px; border-radius: 18px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; line-height: 1.25; letter-spacing: -0.008em; }
 .asks .q .ic { font-size: 15px; color: var(--glow); }
-.asks .a { padding-left: 14px; font: 500 12.5px/1.4 var(--mono); color: var(--fg-3); letter-spacing: -0.01em; }
+.asks .a { padding-left: 14px; font-size: 13px; line-height: 1.4; color: var(--fg-3); }
 .asks .a::before { content: "↳ "; }
 
 /* voice */
@@ -391,43 +333,16 @@ kbd.cap { display: inline-grid; place-items: center; height: 30px; min-width: 30
 .wave .bars i { flex: none; width: 3px; border-radius: 2px; background: var(--fg-3); height: calc(var(--h) * 1%); animation: speak 1.3s ease-in-out infinite alternate; animation-delay: calc(var(--d) * -1s); }
 @keyframes speak { to { height: calc(var(--h) * 0.4%); } }
 
-/* extension */
-.panes { display: grid; gap: 10px; }
-.pane { border-radius: 14px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); padding: 12px 14px 13px; font: 500 11.5px/1.7 var(--mono); letter-spacing: -0.01em; color: var(--fg-2); overflow-x: auto; white-space: pre; }
-.pane b { color: var(--fg); font-weight: 500; }
-.pane .s { color: var(--string); }
-.pane .tag { display: block; font-family: var(--sans); font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--fg-3); margin-bottom: 3px; }
-
-/* answers in UI */
-.c-ui { flex-direction: row; align-items: center; gap: 22px; }
-.c-ui .txt { flex: 1 1 0; min-width: 0; }
-.mock { flex: 0 0 48%; min-width: 0; display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line), 0 12px 30px -20px rgba(0, 0, 0, 0.4); }
-.mock .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mock .t { border-radius: 10px; padding: 8px 10px 9px; box-shadow: inset 0 0 0 1px var(--line); display: grid; }
-.mock .t span { font-size: 10.5px; font-weight: 500; color: var(--fg-3); }
-.mock .t b { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.mock .plot { height: 46px; display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: 7px; padding: 0 4px; border-bottom: 1px solid var(--line); }
-.mock .plot i { border-radius: 3px 3px 0 0; background: var(--fg-3); opacity: 0.7; height: calc(var(--v) * 1.5px); }
-.mock .plot i.hi { background: var(--accent); opacity: 1; }
-@media (max-width: 520px) { .c-ui { flex-direction: column; align-items: stretch; } .mock { flex-basis: auto; } }
-
-/* any language */
-.exts { display: flex; flex-wrap: wrap; gap: 5px; }
-.exts li { font: 500 12.5px/1 var(--mono); height: 28px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
-
-/* glass */
-.c-glass { padding: 0; min-height: 340px; color: var(--ink); background: var(--wall); isolation: isolate; }
-.c-glass .wall { background-position: 40% 50%; }
-.c-glass .wall::after { background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.12) 46%, transparent 70%); }
-.c-glass .inner { position: relative; display: flex; flex-direction: column; gap: 24px; height: 100%; flex: 1; padding: clamp(20px, 2vw, 24px); }
-.c-glass .txt { max-width: 21em; padding: 14px 16px 15px; margin: -14px -16px 0; }
-.c-glass h3, .c-glass p { color: #fff; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45); }
-.c-glass p { opacity: 0.92; }
-.sample { --u: 1px; --blur: calc(var(--b, 1) * 9 + 3); margin-top: auto; align-self: flex-end; width: min(100%, 360px); border-radius: 22px; padding: 10px; font-family: var(--sans); background: rgba(var(--glass-rgb), calc(1 - var(--t, 0.3))); }
-.sample .wk-row { --u: 1px; }
-.knobs { display: grid; gap: 4px; padding: 10px 10px 6px; }
-.knob { display: grid; grid-template-columns: 6.4em minmax(0, 1fr) 2.6em; align-items: center; gap: 12px; font-size: 13px; color: var(--ink); min-height: 30px; }
-.knob output { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Pictures of the real panel: an answer, and the glass. */
+.shot { border-radius: 14px; background: var(--wall) center top / cover no-repeat; box-shadow: 0 0 0 1px var(--line), 0 14px 34px -22px rgba(0, 0, 0, 0.5); }
+.c-ui { padding-bottom: 0; }
+.c-ui .shot { flex: 1; min-height: 250px; background-image: var(--answer); border-radius: 14px 14px 0 0; }
+.c-glass { padding-top: 0; }
+.c-glass .shot { position: relative; flex: 1 0 auto; aspect-ratio: 960 / 467; overflow: hidden; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); }
+.c-glass .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.knobs { display: grid; gap: 2px; }
+.knob { display: grid; grid-template-columns: 6.6em minmax(0, 1fr) 2.8em; align-items: center; gap: 12px; font-size: 13.5px; color: var(--fg); min-height: 30px; }
+.knob output { text-align: right; color: var(--fg-2); font-variant-numeric: tabular-nums; }
 input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--sel) var(--fill, 50%)); }
 input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--sel) var(--fill, 50%)); }
@@ -435,19 +350,14 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26p
 input[type="range"]::-moz-range-thumb { width: 26px; height: 18px; border-radius: 9px; background: #fff; border: 0; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28); }
 
 /* built in */
-.built { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 4px; }
-@media (max-width: 520px) { .built { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.built { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 4px; }
 .built li { display: grid; justify-items: center; gap: 6px; font-size: 11px; font-weight: 500; color: var(--fg-2); letter-spacing: 0; }
 .built span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 11px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 20px; color: var(--fg); }
 .built .ic { stroke-width: 1.5; }
 
-/* hotkeys */
-.combo { display: flex; gap: 6px; }
-.combo kbd.cap { height: 38px; min-width: 38px; border-radius: 10px; font-size: 17px; }
-
 /* ── Closing ────────────────────────────────────────────── */
 .closing { position: relative; text-align: center; padding-block: clamp(96px, 12vw, 160px) clamp(80px, 10vw, 128px); overflow: hidden; }
-.closing .wrap { position: relative; display: grid; justify-items: center; gap: 18px; }
+.closing .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 18px; }
 .closing .mark { position: relative; width: 104px; height: 104px; margin-bottom: 12px; }
 .closing .mark img { position: relative; width: 100%; height: 100%; border-radius: 22.5%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 22px 44px -18px rgba(0, 0, 0, 0.55); }
 .closing .mark::before { content: ""; position: absolute; left: 50%; top: 58%; width: 440px; height: 220px; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 46%, transparent), transparent); filter: blur(10px); }
@@ -476,7 +386,6 @@ footer a:hover { color: var(--fg); }
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.4" cy="10.4" r="6.6"/><path d="M15.4 15.4 21 21"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M13.6 6.2c.5 4.4 2 6.3 7 7.4-5 1.1-6.500 3-7 7.400-.5-4.400-2-6.300-7-7.400 5-1.100 6.500-3 7-7.400Z"/><path d="M6 2.600c.2 1.900.9 2.700 3 3.200-2.100.5-2.800 1.300-3 3.200-.2-1.900-.9-2.700-3-3.200 2.100-.5 2.800-1.300 3-3.200Z"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8.700" y="2.800" width="6.600" height="11.400" rx="3.300"/><path d="M5.200 11.200a6.800 6.800 0 0 0 13.600 0M12 18v3.200M8.800 21.200h6.400"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.200 18.500h9.800a4 4 0 0 0 .7-7.940 5.600 5.600 0 0 0-10.700-1.100A4.550 4.550 0 0 0 7.200 18.500Z"/></symbol>
@@ -489,8 +398,6 @@ footer a:hover { color: var(--fg); }
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.200A8.300 8.300 0 0 1 9.800 4a8.300 8.300 0 1 0 10.200 10.200Z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2.8"/><path d="M8.5 10.5V7.7a3.5 3.5 0 0 1 7 0v2.8"/></symbol>
-  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.3 2.8 5.5 13.5h5.7l-1 7.7 8-11h-5.800l.9-7.400Z"/></symbol>
-  <symbol id="b-native" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="M3 9.200h18M6.300 6.900h.01M8.900 6.900h.01"/></symbol>
   <symbol id="b-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.800" height="6.800" rx="2"/><rect x="13.200" y="4" width="6.800" height="6.800" rx="2"/><rect x="4" y="13.200" width="6.800" height="6.800" rx="2"/><rect x="13.200" y="13.200" width="6.800" height="6.800" rx="2"/></symbol>
   <symbol id="b-files" viewBox="0 0 24 24"><path d="M7.200 3.500h6.300L18.500 8.500v10a2.200 2.200 0 0 1-2.200 2.200H7.200A2.200 2.200 0 0 1 5 18.500v-12.800a2.200 2.200 0 0 1 2.200-2.200Z"/><path d="M13.500 3.500v5h5"/></symbol>
   <symbol id="b-calc" viewBox="0 0 24 24"><rect x="5.500" y="3" width="13" height="18" rx="2.800"/><path d="M8.800 7.200h6.400M8.800 11.500h.01M12 11.500h.01M15.200 11.500h.01M8.800 14.500h.01M12 14.500h.01M15.200 14.500h.01M8.800 17.500h.01M12 17.500h.01M15.200 17.500h.01"/></symbol>
@@ -499,7 +406,6 @@ footer a:hover { color: var(--fg); }
   <symbol id="b-win" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="M12 4.500v15"/></symbol>
   <symbol id="b-link" viewBox="0 0 24 24"><path d="M10.200 13.800a4 4 0 0 0 5.660 0l3.300-3.300a4 4 0 0 0-5.660-5.660l-1.200 1.200"/><path d="M13.800 10.200a4 4 0 0 0-5.660 0l-3.300 3.300a4 4 0 0 0 5.660 5.660l1.200-1.200"/></symbol>
   <symbol id="b-shell" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="m7.200 9.500 3 2.500-3 2.500M12.800 15h4"/></symbol>
-  <symbol id="b-clip" viewBox="0 0 24 24"><rect x="5.500" y="4.500" width="13" height="16.500" rx="2.800"/><rect x="9" y="2.800" width="6" height="3.400" rx="1.300"/></symbol>
   <symbol id="b-cup" viewBox="0 0 24 24"><path d="M5 9.500h11.500v5a5.500 5.500 0 0 1-5.500 5.500h-.500A5.500 5.500 0 0 1 5 14.500v-5Z"/><path d="M16.500 11h1a2.600 2.600 0 0 1 0 5.200h-1.200M8.500 3.500v2.500M12 3.500v2.500"/></symbol>
 </svg>
 
@@ -543,14 +449,14 @@ footer a:hover { color: var(--fg); }
   <div class="wrap">
     <div class="head">
       <h2>Small on purpose.</h2>
-      <p>The core draws the panel, takes your input and connects your agent. Everything that turns input into a screen is an extension you can read, change or replace.</p>
+      <p>The launcher stays small. Your own agent and a folder of extensions you can read, change or replace do the rest.</p>
     </div>
 
     <div class="bento">
       <article class="cell big" style="--a:agent">
         <div class="txt">
-          <h3>Bring your own agent.</h3>
-          <p>Wicket runs the Claude Code or Codex CLI that is already on your Mac, with your Claude or ChatGPT subscription, your settings and your MCP servers. No new account, no second bill.</p>
+          <h3>Your own agent, built in.</h3>
+          <p>Bring your own agent (BYOA): Wicket runs the Claude Code or Codex CLI that is already on your Mac, with your subscription, your settings and your MCP servers. No new account, no second bill.</p>
         </div>
         <div class="fig low agent-fig">
           <div class="pick" role="group" aria-label="Agent">
@@ -568,41 +474,19 @@ footer a:hover { color: var(--fg); }
         <h3>The whole download.</h3>
       </article>
 
-      <article class="cell mid" style="--a:speed">
-        <div class="stat"><small class="pre">~</small>50<small>ms</small></div>
-        <h3>From hotkey to visible.</h3>
+      <article class="cell mid" style="--a:mem">
+        <div class="stat"><small class="pre">&lt;</small>40<small>MB</small></div>
+        <h3>Of memory. No Electron.</h3>
       </article>
 
-      <article class="cell c-free" style="--a:free">
-        <div class="txt">
-          <h3>Free and open source.</h3>
-          <p>No account, no subscription, no paid tier.</p>
-          <a class="more" href="https://github.com/pietz/wicket">View the source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
-        </div>
-        <div class="stat" aria-hidden="true"><small class="pre">$</small>0</div>
-      </article>
-
-      <article class="cell" style="--a:keys">
-        <div class="txt"><h3>One meaning per key.</h3></div>
-        <ul class="fig low keys">
-          <li><span class="k"><kbd class="cap">⌥</kbd><kbd class="cap">Space</kbd></span>Open Wicket</li>
-          <li><span class="k"><kbd class="cap">↩</kbd></span>Run selection</li>
-          <li><span class="k"><kbd class="cap">⌘</kbd><kbd class="cap">↩</kbd></span>Ask the agent</li>
-          <li><span class="k"><kbd class="cap">⇥</kbd></span>Fill in fields</li>
-          <li><span class="k"><kbd class="cap">esc</kbd></span>Step back</li>
-        </ul>
-      </article>
-
-      <article class="cell big" style="--a:ask">
-        <div class="txt">
-          <h3>Ask for it. It’s done.</h3>
-          <p>Every setting, hotkey and extension is a plain file in <code>~/.config/wicket</code>, so your agent can change anything you could click in Settings.</p>
-        </div>
-        <ul class="fig low asks">
-          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Make an extension for my open pull requests</span><span class="a">writes extensions/pull-requests/</span></li>
-          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Put Left Half on ⌃⌥←</span><span class="a">edits config.json, live</span></li>
-          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Show wind speed in Weather</span><span class="a">customizes the built-in</span></li>
-          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Why didn’t my hotkey fire?</span><span class="a">runs Wicket --diagnose hotkeys</span></li>
+      <article class="cell" style="--a:rules">
+        <div class="glyph" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg></div>
+        <div class="txt"><h3>Your agent’s rules apply.</h3></div>
+        <ul class="fig low points">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>It keeps its own permission modes</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>It asks before risky steps</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Wicket stores no keys</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No model runs until you ask</li>
         </ul>
       </article>
 
@@ -614,78 +498,28 @@ footer a:hover { color: var(--fg); }
         </div>
       </article>
 
-      <article class="cell" style="--a:creds">
-        <div class="glyph" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg></div>
-        <div class="txt low">
-          <h3>No credentials stored.</h3>
-          <p>Your CLI stays signed in. Wicket never sees a key.</p>
-        </div>
-      </article>
-
-      <article class="cell big" style="--a:ext">
+      <article class="cell big" style="--a:ask">
         <div class="txt">
-          <h3>An extension is a folder.</h3>
-          <p>A manifest and a program. Calculator, Weather and Windows are made the same way and ship with their source.</p>
+          <h3>Ask for it. It’s done.</h3>
+          <p>Settings, hotkeys and extensions are plain files, so your agent can change any of them. An extension it builds answers on its own afterwards, without the model.</p>
         </div>
-        <div class="fig low panes">
-<div class="pane"><span class="tag">extensions/pull-requests/wicket.json</span>{ <b>"contract"</b>: 2, <b>"name"</b>: <span class="s">"Pull Requests"</span>, <b>"keyword"</b>: <span class="s">"prs"</span>,
-  <b>"command"</b>: [<span class="s">"wicket-js"</span>, <span class="s">"main.js"</span>] }</div>
-<div class="pane"><span class="tag">extensions/pull-requests/main.js</span><b>function</b> main() {
-  <b>const</b> gh = wicket.run([<span class="s">"gh"</span>, <span class="s">"search"</span>, <span class="s">"prs"</span>, <span class="s">"--author=@me"</span>,
-    <span class="s">"--state=open"</span>, <span class="s">"--json"</span>, <span class="s">"title,url"</span>]);
-  <b>return</b> { items: JSON.parse(gh.stdout).map((pr) => ({
-    id: pr.url, title: pr.title,
-    actions: [{ type: <span class="s">"open"</span>, url: pr.url }] })) };
-}</div>
-        </div>
+        <ul class="fig low asks">
+          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Make an extension for my open pull requests</span><span class="a">a new extension, live at once</span></li>
+          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Put Left Half on ⌃⌥←</span><span class="a">a new hotkey</span></li>
+          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Show wind speed in Weather</span><span class="a">a built-in, changed to suit you</span></li>
+        </ul>
       </article>
 
-      <article class="cell c-ui" style="--a:ui">
+      <article class="cell big c-ui" style="--a:ui">
         <div class="txt">
           <h3>Answers in UI, not text.</h3>
           <p>Replies arrive as native pages: figures, charts and rows you can act on with the keyboard.</p>
         </div>
-        <div class="mock" aria-hidden="true">
-          <div class="two"><div class="t"><span>Passed</span><b>98%</b></div><div class="t"><span>Median</span><b>6 min</b></div></div>
-          <div class="plot"><i style="--v:24"></i><i class="hi" style="--v:29"></i><i style="--v:27"></i><i style="--v:26"></i><i style="--v:22"></i><i style="--v:11"></i><i style="--v:9"></i></div>
-        </div>
-      </article>
-
-      <article class="cell" style="--a:lang">
-        <ul class="fig exts" aria-hidden="true"><li>.js</li><li>.py</li><li>.swift</li><li>.sh</li></ul>
-        <div class="txt low">
-          <h3>Any language.</h3>
-          <p>If it runs and prints JSON, it can be an extension.</p>
-        </div>
-      </article>
-
-      <article class="cell" style="--a:live">
-        <div class="glyph" aria-hidden="true"><svg class="ic"><use href="#i-bolt"/></svg></div>
-        <div class="txt low">
-          <h3>Live on save.</h3>
-          <p>No build step, no approval, no restart.</p>
-        </div>
-      </article>
-
-      <article class="cell c-glass" style="--a:glass">
-        <div class="wall"></div>
-        <div class="inner">
-          <div class="txt">
-            <h3>Real Liquid Glass.</h3>
-            <p>Built for macOS 27 with the system’s own glass, tuned to sit right beside your desktop widgets.</p>
-          </div>
-          <div class="sample glass" id="sample">
-            <div class="wk-row is-sel"><span class="wk-ico"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span>Appearance <span class="end">Settings</span></div>
-            <div class="knobs">
-              <label class="knob" for="k-t">Transparency<input id="k-t" type="range" min="0" max="100" step="1" value="30"><output for="k-t">30%</output></label>
-              <label class="knob" for="k-b">Blur<input id="k-b" type="range" min="0" max="5" step="0.1" value="1"><output for="k-b">1.0</output></label>
-            </div>
-          </div>
-        </div>
+        <div class="shot" role="img" aria-label="An answer in Wicket: three tiles with this year’s figures for the S&amp;P 500 and an area chart of its return by month"></div>
       </article>
 
       <article class="cell" style="--a:built">
-        <div class="txt"><h3>Ready on day one.</h3></div>
+        <div class="txt"><h3>A full launcher on day one.</h3></div>
         <ul class="fig low built">
           <li><span><svg class="ic" aria-hidden="true"><use href="#b-apps"/></svg></span>Apps</li>
           <li><span><svg class="ic" aria-hidden="true"><use href="#b-files"/></svg></span>Files</li>
@@ -696,25 +530,26 @@ footer a:hover { color: var(--fg); }
           <li><span><svg class="ic" aria-hidden="true"><use href="#b-win"/></svg></span>Windows</li>
           <li><span><svg class="ic" aria-hidden="true"><use href="#b-link"/></svg></span>Quicklinks</li>
           <li><span><svg class="ic" aria-hidden="true"><use href="#b-shell"/></svg></span>Shell</li>
-          <li><span><svg class="ic" aria-hidden="true"><use href="#b-clip"/></svg></span>Clipboard</li>
           <li><span><svg class="ic" aria-hidden="true"><use href="#b-cup"/></svg></span>Caffeinate</li>
         </ul>
       </article>
 
-      <article class="cell" style="--a:hot">
-        <div class="fig combo" aria-hidden="true"><kbd class="cap">⌃</kbd><kbd class="cap">⌥</kbd><kbd class="cap">←</kbd></div>
-        <div class="txt low">
-          <h3>A hotkey for any command.</h3>
-          <p>Run it without opening the launcher.</p>
+      <article class="cell big c-glass" style="--a:glass">
+        <div class="shot"><img id="glass" alt="Wicket’s panel over a mountain wallpaper, showing the weather in Berlin" src="assets/glass-light-1-1.webp" width="960" height="467" loading="lazy" decoding="async"></div>
+        <div class="txt">
+          <h3>Real Liquid Glass.</h3>
+          <p>The system’s own glass on macOS 27, as clear or as frosted as you like. These are pictures of the real panel.</p>
+        </div>
+        <div class="knobs">
+          <label class="knob" for="k-t">Transparency<input id="k-t" type="range" min="0" max="4" step="1" value="1"><output for="k-t">30%</output></label>
+          <label class="knob" for="k-b">Blur<input id="k-b" type="range" min="0" max="2" step="1" value="1"><output for="k-b">1.0</output></label>
         </div>
       </article>
 
-      <article class="cell" style="--a:native">
-        <div class="glyph" aria-hidden="true"><svg class="ic"><use href="#b-native"/></svg></div>
-        <div class="txt low">
-          <h3>No Electron. No web views.</h3>
-          <p>Swift, AppKit and SwiftUI, with two dependencies.</p>
-        </div>
+      <article class="cell mid" style="--a:free">
+        <div class="stat" aria-hidden="true"><small class="pre">$</small>0</div>
+        <h3>Free and open source.</h3>
+        <a class="more" href="https://github.com/pietz/wicket">View the source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
       </article>
     </div>
   </div>
@@ -785,7 +620,7 @@ footer a:hover { color: var(--fg); }
     .catch(() => {});
 
   // Agent picker.
-  const picks = document.querySelectorAll("[data-agent]");
+  const picks = document.querySelectorAll("button[data-cli]");
   for (const pick of picks) {
     pick.addEventListener("click", () => {
       for (const other of picks) other.setAttribute("aria-pressed", String(other === pick));
@@ -794,26 +629,47 @@ footer a:hover { color: var(--fg); }
     });
   }
 
-  // Glass sliders: the same two settings Wicket has.
-  const sample = document.getElementById("sample");
-  const knob = (id, apply) => {
-    const input = document.getElementById(id);
-    const update = () => {
-      const share = (input.value - input.min) / (input.max - input.min);
-      input.style.setProperty("--fill", share * 100 + "%");
-      apply(Number(input.value), input.nextElementSibling);
-    };
-    input.addEventListener("input", update);
-    update();
+  // Glass sliders: Wicket's two settings, each stop a picture of the real panel in the page's theme.
+  const glass = document.getElementById("glass");
+  const stops = { t: ["0%", "30%", "50%", "75%", "100%"], b: ["0", "1.0", "3.0"] };
+  const theme = matchMedia("(prefers-color-scheme: dark)");
+  const glassLook = () => document.documentElement.dataset.theme || (theme.matches ? "dark" : "light");
+  const picture = (look, t, b) => `assets/glass-${look}-${t}-${b}.webp`;
+  const fetched = new Set();
+  function showGlass() {
+    const look = glassLook();
+    for (const [id, labels] of [["k-t", stops.t], ["k-b", stops.b]]) {
+      const input = document.getElementById(id);
+      input.style.setProperty("--fill", (input.value / input.max) * 100 + "%");
+      input.nextElementSibling.textContent = labels[input.value];
+    }
+    glass.src = picture(look, document.getElementById("k-t").value, document.getElementById("k-b").value);
+  }
+  // The other stops are fetched once the cell is near, so a drag never waits on the network.
+  function fetchGlass() {
+    const look = glassLook();
+    if (fetched.has(look)) return;
+    fetched.add(look);
+    for (const t of stops.t.keys()) for (const b of stops.b.keys()) new Image().src = picture(look, t, b);
+  }
+  for (const id of ["k-t", "k-b"]) {
+    document.getElementById(id).addEventListener("input", () => {
+      fetchGlass();
+      showGlass();
+    });
+  }
+  new IntersectionObserver(([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    fetchGlass();
+    observer.disconnect();
+  }, { rootMargin: "400px" }).observe(glass);
+  const restyle = () => {
+    if (fetched.size) fetchGlass();
+    showGlass();
   };
-  knob("k-t", (value, out) => {
-    sample.style.setProperty("--t", value / 100);
-    out.textContent = value + "%";
-  });
-  knob("k-b", (value, out) => {
-    sample.style.setProperty("--b", value);
-    out.textContent = value.toFixed(1);
-  });
+  theme.addEventListener("change", restyle);
+  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  showGlass();
 
   // Voice bars.
   const bars = document.getElementById("bars");
