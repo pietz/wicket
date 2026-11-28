@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: one quiet page in the icon's charcoal and cream. Colour comes from two places only: the
-   desert wallpaper behind the glass panel, and the warm light of the icon's open door. */
+   mountain wallpaper behind the glass panel, and the warm light of the icon's open door. */
 @property --u { syntax: "<length>"; inherits: true; initial-value: 1px; }
 
 :root {
@@ -36,8 +36,8 @@
   --nav: rgba(251, 250, 248, 0.78);
 
   /* The desktop behind the panel. */
-  --wall: #c9b48f;
-  --photo: url("assets/dunes-day.webp");
+  --wall: #a9b0a4;
+  --photo: url("assets/seceda.webp");
   --stat-a: #f0a13c;
   --stat-b: #c2610c;
 
@@ -78,8 +78,6 @@
     --glow-soft: #ffd9a3;
     --string: #e9b871;
     --nav: rgba(15, 15, 17, 0.72);
-    --wall: #2a211c;
-    --photo: url("assets/dunes-night.webp");
     --stat-a: #fff3da;
     --stat-b: #f3a544;
     --glass-rgb: 12, 11, 12;
@@ -114,8 +112,6 @@
   --glow-soft: #ffd9a3;
   --string: #e9b871;
   --nav: rgba(15, 15, 17, 0.72);
-  --wall: #2a211c;
-  --photo: url("assets/dunes-night.webp");
   --stat-a: #fff3da;
   --stat-b: #f3a544;
   --glass-rgb: 12, 11, 12;
@@ -247,7 +243,7 @@ button { font: inherit; color: inherit; }
   background: var(--wall);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.wall { position: absolute; inset: 0; z-index: -1; background: var(--wall) var(--photo) 50% 62% / cover no-repeat; }
+.wall { position: absolute; inset: 0; z-index: -1; background: var(--wall) var(--photo) 50% 38% / cover no-repeat; }
 .wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.1), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.14)); }
 
 .glass {
@@ -472,7 +468,8 @@ kbd.cap { display: inline-grid; place-items: center; height: 30px; min-width: 30
 
 /* glass */
 .c-glass { padding: 0; min-height: 340px; color: var(--ink); background: var(--wall); isolation: isolate; }
-.c-glass .wall { background-position: 78% 70%; }
+.c-glass .wall { background-position: 70% 60%; }
+.c-glass .wall::after { background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.12) 46%, transparent 70%); }
 .c-glass .inner { position: relative; display: flex; flex-direction: column; gap: 24px; height: 100%; flex: 1; padding: clamp(20px, 2vw, 24px); }
 .c-glass .txt { max-width: 21em; padding: 14px 16px 15px; margin: -14px -16px 0; }
 .c-glass h3, .c-glass p { color: #fff; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.45); }
@@ -847,7 +844,7 @@ footer a:hover { color: var(--fg); }
       <a href="https://github.com/pietz/wicket/releases">Releases</a>
       <a href="https://github.com/pietz/wicket/issues">Issues</a>
     </nav>
-    <span>Desert photographs by <a href="https://unsplash.com/@ruehab">ruedi häberli</a> and <a href="https://unsplash.com/@picture_scape">Philipp</a> on Unsplash. Claude Code and Codex belong to Anthropic and OpenAI.</span>
+    <span><a href="https://unsplash.com/photos/hOhlYhAiizc">Photograph</a> by Daniela Kokina on Unsplash. Claude Code and Codex belong to Anthropic and OpenAI.</span>
   </div>
 </footer>
 
