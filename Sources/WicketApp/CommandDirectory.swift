@@ -9,7 +9,11 @@ import Foundation
   nonisolated static var row: Result { get }
   nonisolated static var descriptor: CommandDescriptor { get }
   func view(for request: ProviderRequest) -> ProviderView
-  func preview(_ change: Page.Control.Change, in request: ProviderRequest)
+  func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView
+  func route(_ address: Address, from origin: String?) -> CommandRoute
+  func back(from view: ProviderView) -> Address?
+  func refreshesAfterDataChange() -> Bool
+  func rootActions(for result: Result) -> [RowAction]
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext?
   /// Whether it is listed at the root and can be opened now.
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool
@@ -25,8 +29,19 @@ extension HostCommand {
       submits: false, asksAbout: false)
   }
   func reopened(_ request: ProviderRequest) -> AgentHistory.Run? { nil }
-  func preview(_ change: Page.Control.Change, in request: ProviderRequest) {}
+  func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
+    view(for: request)
+  }
+  func route(_ address: Address, from origin: String?) -> CommandRoute { .open(address) }
+  func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
+  func refreshesAfterDataChange() -> Bool { false }
+  func rootActions(for result: Result) -> [RowAction] { [] }
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { nil }
+}
+
+enum CommandRoute {
+  case open(Address)
+  case effect(PaletteEffect)
 }
 
 /// Where every command address resolves: the root, the agent, or a command
@@ -117,7 +132,7 @@ extension HostCommand {
   ) -> ResolvedHotkey {
     let status = permissionStatus ?? extensions.permissions.status
     func commandResolution(_ id: String) -> HotkeyRegistrations.Resolution {
-      if id == "agent" || id == "settings" { return .ok }
+      if id == "agent" { return .ok }
       let command = extensions.commands[id]
       guard command != nil || hostType(id) != nil else { return .missingExtension }
       guard isAvailable(id, in: store.configuration) else { return .disabled }
@@ -282,8 +297,15 @@ struct HostScreen: CommandScreenBehavior {
     if let run = host.reopened(provider) {
       return .immediate(.restore(run))
     }
-    if let change = request.fieldChange, change.phase == .preview { host.preview(change, in: provider) }
-    return .immediate(.view(host.view(for: provider)))
+    let view =
+      if let change = request.fieldChange, change.phase == .preview {
+        host.preview(change, in: provider)
+      } else { host.view(for: provider) }
+    return .immediate(.view(view))
+  }
+  func back(from view: ProviderView) -> Address? { host.back(from: view) }
+  func refreshes(after changed: Set<String>?) -> Bool {
+    host.refreshesAfterDataChange() || changed?.contains(id) == true
   }
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { host.agentContext(from: shown) }
 }

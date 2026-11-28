@@ -17,7 +17,8 @@ import Vision
 // Every state is drawn offscreen in light and dark: no window is ordered front or made key, no
 // event is posted, no real agent, microphone or global shortcut is used, and nothing outside
 // scratch folders and the capture folder is touched. Surfaces show only their backing, because glass
-// does not render offscreen. The captures prove layout and foreground, not glass, focus or shadows. Each
+// does not render offscreen. The native switches draw their inactive tint. The captures prove layout and
+// foreground, not glass, focus or shadows. Each
 // capture is read back with text recognition and must show the content its state promises.
 // Without the variable the capture test is skipped and `scenariosSetUpTheirState` still checks
 // the setup of every state without drawing anything. Capture cases run in order to keep just one
@@ -34,9 +35,11 @@ private let controlStates = [
 private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
   "settings-root-search": ["transparency", "Appearance"],
-  "settings-general": ["General", "Open Wicket", "Launch at Login", "Open Config Folder", "Updates"],
+  "settings-general": [
+    "General", "Open Wicket", "Launch at Login", "Open Config Folder", "Updates", "Turn Off",
+  ],
   "settings-general-recording": ["Press a shortcut", "Esc Cancel", "Launch at Login"],
-  "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "Selected result"],
+  "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%", "Selected result"],
   "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
   "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Left Half"],
@@ -48,7 +51,10 @@ private let settingsPanelText = [
   "settings-config-broken": ["Config needs attention", "Open Config Folder", "Ask agent"],
   "settings-general-larger": ["General", "Open Wicket", "Launch at Login", "Open Config Folder"],
   "settings-window-move-form": ["Add Window Move", "Coding", "Width", "66.67", "Height", "Save"],
-  "extension-grouped-card": ["Connection Preferences", "Server", "sync.example.com", "Port", "Diagnostics"],
+  "extension-grouped-card": [
+    "Connection Preferences", "Server", "sync.example.com", "Port", "Diagnostics", "certificate expires",
+    "another trusted authority",
+  ],
 ]
 
 private let states =
@@ -1177,10 +1183,12 @@ private let installedAgent: Void = {
         controller.recorder.record(nil, in: controller.panel, store: model.store, pausing: { _ in })
       } else {
         model.settingsCommand.recording = .init(target: nil, rejected: false)
-        navigator.settingsChanged()
+        navigator.commandDataChanged()
       }
+    case "settings-general", "settings-general-larger":
+      navigator.select(navigator.results.first { $0.row.title == "Launch at Login" }?.id)
     case "settings-appearance":
-      navigator.select(navigator.results.first { $0.row.title == "Selected result" }?.id)
+      navigator.select(navigator.results.first { $0.row.title == "Transparency" }?.id)
     case "settings-extension-off":
       navigator.select(navigator.results.first { $0.row.title == "Enabled" }?.id)
     case "settings-text-editing", "settings-text-invalid":

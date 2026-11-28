@@ -9,6 +9,8 @@ import Foundation
   /// Nil once the command is gone, such as a removed extension.
   var descriptor: CommandDescriptor? { get }
   var iconScope: ExtensionIcons.Scope? { get }
+  func back(from view: ProviderView) -> Address?
+  func refreshes(after changed: Set<String>?) -> Bool
   /// What answering a request takes. Synchronous, so what needs no process shows before Return returns.
   func work(for request: CommandScreenRequest) -> CommandWork
   /// What a question asked from the screen tells the agent it showed; nil for the host's own commands.
@@ -17,6 +19,8 @@ import Foundation
 
 extension CommandScreenBehavior {
   var iconScope: ExtensionIcons.Scope? { nil }
+  func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
+  func refreshes(after changed: Set<String>?) -> Bool { changed?.contains(id) == true }
 }
 
 /// What a command is to its screen and the keys.
@@ -153,6 +157,7 @@ enum CommandOutcome {
     let preservesPrompt = replacingFields && address.link
     let replacingFields = replacingFields || address.link || prompts
     let overrides = address.fields ?? [:]
+    if submitting, !replacingFields, let invalid = invalidDraft(overriddenBy: overrides) { return invalid }
     if submitting, !replacingFields,
       let invalid = overrides.first(where: { name, value in
         guard let field = page?.fields[name] else { return false }
@@ -192,6 +197,15 @@ enum CommandOutcome {
     return nil
   }
 
+  private func invalidDraft(overriddenBy fields: [String: String] = [:]) -> String? {
+    page?.textFields.first(where: { $0.isDraft && $0.invalidText != nil && fields[$0.name] == nil })?.name
+  }
+
+  func keepsTurn(for request: CommandScreenRequest) -> Bool {
+    request.fieldChange != nil
+      || request.cause == .rerun && (shown.view.keepsTurnOnRefresh || page?.textFields.isEmpty == false)
+  }
+
   func request(includeDrafts: Bool = true) -> CommandScreenRequest {
     var fields = screen.fields
     if next != .address, !replacingFields {
@@ -207,13 +221,21 @@ enum CommandOutcome {
       trigger: trigger)
   }
 
+  enum EditResult {
+    case ignored
+    case changed
+    case invalidDraft(String)
+  }
+
   /// Keeps the latest local edit visible and stages only the work this control calls for.
-  mutating func edit(_ change: Page.Control.Change) -> Bool {
+  mutating func edit(_ change: Page.Control.Change) -> EditResult {
     guard let field = page?.fields[change.name], let value = field.canonical(change.value) else {
-      return false
+      return .ignored
     }
     if change.phase == .preview {
-      guard case .slider = field.control else { return false }
+      guard case .slider = field.control else { return .ignored }
+    } else if field.action != nil, let invalid = invalidDraft() {
+      return .invalidDraft(invalid)
     }
     page?.fill(change.name, with: value)
     canvasEdits[change.name] = value
@@ -231,7 +253,7 @@ enum CommandOutcome {
     {
       pendingChange = change
     }
-    return true
+    return .changed
   }
 
   mutating func markInvalid(_ name: String, text: String) {
@@ -257,7 +279,9 @@ enum CommandOutcome {
     if !submissions.isEmpty {
       var request = submissions.removeFirst()
       if let change = request.fieldChange {
-        request.fields.merge(page?.fields.mapValues(\.value) ?? [:]) { _, latest in latest }
+        // Drafts belong to the submission that validated them, even if the user edits while it waits.
+        let controls = page?.fields.filter { !$0.value.isDraft }.mapValues(\.value) ?? [:]
+        request.fields.merge(controls) { _, latest in latest }
         request.fields[change.name] = change.value
       }
       return (request, false)

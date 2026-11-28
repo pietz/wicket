@@ -52,14 +52,18 @@ extension Page {
 
     init?(_ field: Field) {
       guard field.name.wholeMatch(of: /[A-Za-z][A-Za-z0-9_.-]{0,63}/) != nil else { return nil }
-      var field = field
       let hasSliderRange =
         if let min = field.min, let max = field.max {
-          field.type == .number && field.suggestions == nil && (max - min) / (field.step ?? 1) <= 100 + 1e-10
+          field.type == .number && field.suggestions == nil
+            && (max - min) / (field.sliderStep ?? field.step ?? 1) <= 100 + 1e-10
         } else { false }
-      if hasSliderRange { field.step = field.step ?? 1 }
+      let sliderStep = field.sliderStep ?? field.step ?? 1
       var declaration = field
-      if field.type == .number, !hasSliderRange, declaration.value == "" { declaration.value = nil }
+      if declaration.value == "",
+        field.type == .number && !hasSliderRange || field.type == .choice && field.optional == true
+      {
+        declaration.value = nil
+      }
       guard declaration.valid, field.hidden != true, field.multiline != true else { return nil }
       switch field.action {
       case nil, .automatic(false): action = nil
@@ -77,8 +81,8 @@ extension Page {
         control = .toggle
         initial = "false"
       case .number:
-        if let min = field.min, let max = field.max, let step = field.step, hasSliderRange {
-          control = .slider(min: min, max: max, step: step)
+        if let min = field.min, let max = field.max, hasSliderRange {
+          control = .slider(min: min, max: max, step: sliderStep)
           initial = Field.wire(min)
         } else {
           control = .text
@@ -90,8 +94,9 @@ extension Page {
             $0.value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
           })
         else { return nil }
-        control = .choice(options)
-        initial = first.value
+        let allowsUnset = field.optional == true
+        control = .choice(allowsUnset ? [Field.Option("", label: "Unset")] + options : options)
+        initial = allowsUnset ? "" : first.value
       }
       definition = field
       value = field.value ?? field.default ?? initial
@@ -102,7 +107,13 @@ extension Page {
       if isText, value.isEmpty {
         return action == nil ? "" : definition.default.flatMap(definition.canonical) ?? ""
       }
+      if definition.type == .choice, definition.optional == true, value.isEmpty { return "" }
       return definition.canonical(value)
+    }
+
+    func sliderLabel(_ value: String) -> String {
+      guard definition.sliderPercent, let number = Field.number(value) else { return value }
+      return (number * 100).formatted(.number.precision(.fractionLength(0...2))) + "%"
     }
 
     func steppedValue(_ delta: Int = 1, wrapping: Bool = true) -> String {
@@ -116,7 +127,12 @@ extension Page {
             ? (index + options.count) % options.count : Swift.min(Swift.max(index, 0), options.count - 1)
         ].value
       case .slider(let min, let max, let step):
-        let index = Int((((Field.number(value) ?? min) - min) / step).rounded()) + delta
+        let position = ((Field.number(value) ?? min) - min) / step
+        let nearest = position.rounded()
+        let index =
+          abs(position - nearest) < 1e-10
+          ? Int(nearest) + delta
+          : Int(position.rounded(delta > 0 ? .up : .down))
         let last = Int(((max - min) / step + 1e-10).rounded(.down))
         let next = wrapping && index > last ? 0 : Swift.min(Swift.max(index, 0), last)
         return sliderValue(at: next) ?? value
@@ -125,6 +141,8 @@ extension Page {
 
     func sliderValue(at index: Int) -> String? {
       guard case .slider(let min, let max, let step) = control else { return nil }
+      let last = Int(((max - min) / step + 1e-10).rounded(.down))
+      let index = Swift.min(Swift.max(index, 0), last)
       let locale = Locale(identifier: "en_US_POSIX")
       if let start = Decimal(string: Field.wire(min), locale: locale),
         let increment = Decimal(string: Field.wire(step), locale: locale),

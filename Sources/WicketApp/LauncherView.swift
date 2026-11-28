@@ -300,16 +300,16 @@ struct LauncherView: View {
         if !shown.hidesSearch {
           GlassSurface(
             role: .pill, radius: 28,
-            transparency: model.store.glassPreview["transparency"] ?? configuration.transparency,
-            blurRadius: model.store.glassPreview["blurRadius"] ?? configuration.blurRadius,
+            transparency: shown.surfaceStyle?.transparency ?? configuration.transparency,
+            blurRadius: shown.surfaceStyle?.blurRadius ?? configuration.blurRadius,
             drawsGlass: drawsGlass
           ).frame(height: PaletteLayout.search)
         }
         if shown.showsCard {
           GlassSurface(
             role: .card, radius: 22,
-            transparency: model.store.glassPreview["transparency"] ?? configuration.transparency,
-            blurRadius: model.store.glassPreview["blurRadius"] ?? configuration.blurRadius,
+            transparency: shown.surfaceStyle?.transparency ?? configuration.transparency,
+            blurRadius: shown.surfaceStyle?.blurRadius ?? configuration.blurRadius,
             drawsGlass: drawsGlass
           ).frame(height: cardHeight)
         }
@@ -392,7 +392,7 @@ struct LauncherView: View {
           Text("⌘↩ Allow")
           Text("Esc Don't allow")
         } else if shown.actionsTitle != nil {
-          Text("↩ " + (shown.selected?.row.actions.first?.label ?? "Enter"))
+          if let label = shown.returnLabel { Text("↩ " + label) }
           Text("esc Back")
         } else if let agent {
           if let action = shown.selected?.row.actions.first {
@@ -414,8 +414,8 @@ struct LauncherView: View {
           let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
           if shown.returnAsksAgent {
             Text("↩ " + ask).lineLimit(1)
-          } else if !shown.refusesReturn {
-            Text("↩ " + (shown.selected?.row.actions.first?.label ?? "Enter"))
+          } else if !shown.refusesReturn, let label = shown.returnLabel {
+            Text("↩ " + label).lineLimit(1)
           }
           if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
           // The one hint that may grow with a name: it gives way first.

@@ -65,6 +65,7 @@ struct PageItem: Equatable {
   var label: String?
   var title: String?
   var subtitle: String?
+  var highlighted = false
   var disclosure = false
   var value: String?
   var percent: Double?
@@ -283,6 +284,7 @@ private struct Builder {
     }
     return PageItem(
       target: target, label: value("label"), title: value("title"), subtitle: value("subtitle"),
+      highlighted: value("highlighted") == "true",
       disclosure: value("disclosure") == "true",
       value: value("value"), percent: value("percent").flatMap(Double.init), tone: value("tone"),
       icon: value("icon"), file: target.flatMap { files[$0] }, image: target.flatMap { icons[$0] })

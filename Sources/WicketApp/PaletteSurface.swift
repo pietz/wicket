@@ -32,6 +32,12 @@ enum PaletteEffect: Equatable {
   case checkForUpdates
 }
 
+/// A command can apply its preview to the surface as part of the same presentation as its controls.
+struct PaletteSurfaceStyle: Equatable, Sendable {
+  let transparency: Double
+  let blurRadius: Double
+}
+
 /// What the panel shows, as the navigator committed it in one step: the card's content and selection,
 /// what its height depends on, and the placeholder and footer hints that go with them. The view draws it
 /// and the native frame is sized from it (`PaletteLayout.cardHeight`), so both take the same values in
@@ -95,6 +101,8 @@ struct PalettePresentation: Equatable {
   var awaitsPattern = false
   /// Return does nothing on the selected row (`Navigator.returnPlan`), so the footer offers only ⌘↩.
   var refusesReturn = false
+  var returnLabel: String?
+  var surfaceStyle: PaletteSurfaceStyle?
 }
 
 extension Navigator {
@@ -118,6 +126,7 @@ extension Navigator {
       focusedPageField: focusedPageField,
       offersActions: offersActions, returnsOnEscape: returnsOnEscape, askingAbout: askingAbout,
       returnAsksAgent: returnAsksAgent, askingName: askingName, awaitsPattern: awaitsPattern,
-      refusesReturn: returnPlan() == .refuse)
+      refusesReturn: returnPlan() == .refuse, returnLabel: returnAction?.label,
+      surfaceStyle: command != nil && agentScreen == nil ? command?.shown.view.surfaceStyle : nil)
   }
 }

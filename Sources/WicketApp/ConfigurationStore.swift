@@ -5,11 +5,6 @@ import Observation
 @MainActor @Observable
 final class ConfigurationStore {
   let url: URL
-  private(set) var glassPreview: [String: Double] = [:]
-
-  func previewGlass(_ field: String, value: Double?) { glassPreview[field] = value }
-  func clearGlassPreview() { if !glassPreview.isEmpty { glassPreview.removeAll() } }
-
   private(set) var configuration = Configuration()
   @ObservationIgnored private(set) var fingerprint: String?
   private(set) var problem: String?
