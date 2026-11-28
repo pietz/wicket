@@ -872,3 +872,32 @@ func onlyThePermissionDialogBorrowsFocusDuringStartup(_ permission: Bool) async 
   #expect(controller.input.status == nil && fake.feeds.count == 1)
   await controller.finish()
 }
+
+@MainActor @Test func arrivingAtSettingsStopsListeningButItsMicAndAConversationOverItStillListen()
+  async throws
+{
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  let fake = FakeTranscriber()
+  let input = PanelInput(
+    navigator: model.navigator, agent: model.agent, store: model.store,
+    transcriber: { fake }, permissionFinished: {})
+  input.arm()
+  #expect(input.speaking)
+  // A hotkey or link opens Settings over the listening panel.
+  model.navigator.go(SettingsCommand.address(""))
+  await model.navigator.settled()
+  input.screensChanged()
+  #expect(model.navigator.showsSettings && !input.speaking)
+  // Settings' own mic dictates on demand, across the screen changes dictation makes.
+  input.toggle()
+  input.screensChanged()
+  #expect(input.speaking)
+  input.stop(.hidden)
+  // A conversation asked from Settings is the screen in front, so reopening onto it listens again.
+  model.navigator.askAgent()
+  #expect(!model.navigator.showsSettings)
+  await input.finish()
+  await model.finish()
+}

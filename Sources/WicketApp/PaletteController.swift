@@ -325,7 +325,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       if panel.canBecomeKey { panel.makeKeyAndOrderFront(nil) }
       panel.orderFrontRegardless()
     }
-    if listen, presentation.command != "settings" {
+    if listen, !navigator.showsSettings {
       input.arm()
       updateFooter(model.problem, voice: input.status)
     }
