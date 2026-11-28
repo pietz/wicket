@@ -233,14 +233,27 @@ button { font: inherit; color: inherit; }
 }
 /* On a phone the sides of the desktop are cropped so the panel stays readable. */
 @media (max-width: 699px) { .desk { aspect-ratio: 700 / 628; } }
-.reel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.reel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s ease; }
+.reel.is-on { opacity: 1; }
+/* The recording exists in both appearances; this switches between them at the same moment. */
+.looks {
+  position: absolute; top: 12px; right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 999px;
+  background: rgba(20, 20, 22, 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.looks button { width: 28px; height: 28px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: transparent; color: rgba(255, 255, 255, 0.8); font-size: 15px; transition: background 0.2s, color 0.2s; }
+.looks button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.92); color: #19181b; }
 .toggle {
   position: absolute; right: 12px; bottom: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%;
   display: grid; place-items: center; cursor: pointer; font-size: 12px; color: #fff;
   background: rgba(20, 20, 22, 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 /* Under the desktop on a phone, where the panel leaves no free corner. */
-@media (max-width: 699px) { .toggle { bottom: -42px; right: 0; background: var(--tile); color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line); } }
+@media (max-width: 699px) {
+  .toggle { bottom: -42px; right: 0; background: var(--tile); color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .looks { top: auto; bottom: -43px; right: 42px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); }
+  .looks button { color: var(--fg-2); }
+  .looks button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+}
 .toggle .ic { grid-area: 1 / 1; }
 .toggle .i-play, .toggle.is-paused .i-pause { display: none; }
 .toggle.is-paused .i-play { display: block; }
@@ -328,7 +341,14 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .glyph .ic { stroke-width: 1.35; }
 
 /* agent */
-.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.pick .soon { display: grid; gap: 3px; align-content: center; border-radius: 16px; padding: 13px 16px 14px; border: 1px dashed var(--fg-3); color: var(--fg-3); }
+.pick .soon b { font-size: 15.5px; font-weight: 600; letter-spacing: -0.012em; }
+.pick .soon span { font-size: 12.5px; line-height: 1.2; }
+@media (max-width: 520px) {
+  .pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pick .soon { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; gap: 6px; align-items: baseline; padding-block: 10px; }
+}
 .pick button { position: relative; display: grid; gap: 3px; text-align: left; border: 0; cursor: pointer; border-radius: 16px; padding: 13px 16px 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
 .pick button b { font-size: 15.5px; font-weight: 600; letter-spacing: -0.012em; }
 .pick button code { font: 500 12.5px/1.2 var(--mono); color: var(--fg-3); }
@@ -467,6 +487,8 @@ footer a:hover { color: var(--fg); }
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.800 4.400 4.400L19 7.400"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.500" y="5" width="3.800" height="14" rx="1.200"/><rect x="13.700" y="5" width="3.800" height="14" rx="1.200"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.300v13.400a1 1 0 0 0 1.500.86l11-6.700a1 1 0 0 0 0-1.720l-11-6.700A1 1 0 0 0 8 5.300Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.200A8.300 8.300 0 0 1 9.800 4a8.300 8.300 0 1 0 10.200 10.200Z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2.8"/><path d="M8.5 10.5V7.7a3.5 3.5 0 0 1 7 0v2.8"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.3 2.8 5.5 13.5h5.7l-1 7.7 8-11h-5.800l.9-7.400Z"/></symbol>
   <symbol id="b-native" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="M3 9.200h18M6.300 6.900h.01M8.900 6.900h.01"/></symbol>
@@ -506,8 +528,13 @@ footer a:hover { color: var(--fg); }
 
     <div class="stage">
       <figure class="desk">
-        <video class="reel" muted loop playsinline preload="none" aria-label="A recording of Wicket over a mountain wallpaper. It multiplies two numbers as they are typed, shows the weather in Berlin, then asks an agent how CI did this week and gets back figures and a chart."></video>
+        <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="A recording of Wicket over a mountain wallpaper. It multiplies two numbers as they are typed, shows the weather in Berlin, then asks an agent how CI did this week and gets back figures and a chart."></video>
+        <video class="reel" data-look="dark" muted loop playsinline preload="none" aria-hidden="true"></video>
       </figure>
+      <div class="looks" role="group" aria-label="Appearance of the recording" hidden>
+        <button type="button" data-look="light" aria-pressed="false" aria-label="Light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-look="dark" aria-pressed="false" aria-label="Dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      </div>
       <button class="toggle is-paused" type="button" aria-label="Play the recording" hidden><svg class="ic fill i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic fill i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
     </div>
   </div>
@@ -524,12 +551,13 @@ footer a:hover { color: var(--fg); }
       <article class="cell big" style="--a:agent">
         <div class="txt">
           <h3>Bring your own agent.</h3>
-          <p>Wicket runs the Claude Code or Codex CLI that is already on your Mac, with your subscription, your settings and your MCP servers. No new account, no second bill.</p>
+          <p>Wicket runs the Claude Code or Codex CLI that is already on your Mac, with your Claude or ChatGPT subscription, your settings and your MCP servers. No new account, no second bill.</p>
         </div>
         <div class="fig low agent-fig">
           <div class="pick" role="group" aria-label="Agent">
             <button type="button" aria-pressed="true" data-agent="Claude" data-cli="claude"><b>Claude Code</b><code>claude</code></button>
-            <button type="button" aria-pressed="false" data-agent="Codex" data-cli="codex"><b>Codex</b><code>codex</code></button>
+            <button type="button" aria-pressed="false" data-agent="Codex" data-cli="codex"><b>ChatGPT</b><code>codex</code></button>
+            <div class="soon"><b>More</b><span>coming soon</span></div>
           </div>
           <div class="mini-pill"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg><span data-ask>Ask Claude…</span><kbd>⌘↩</kbd></div>
           <p class="agent-note">runs <b data-cli>claude</b> on your Mac, one process per question</p>
@@ -799,34 +827,70 @@ footer a:hover { color: var(--fg); }
     bars.append(bar);
   }
 
-  // The recording: real frames of the panel, in the viewer's theme, played while it is on screen.
-  const reel = document.querySelector(".reel");
+  // The recording: real frames of the panel in both appearances, on one timeline. It starts in the
+  // viewer's theme and plays while it is on screen.
+  const desk = document.querySelector(".desk");
   const toggle = document.querySelector(".toggle");
+  const looks = document.querySelector(".looks");
+  const reels = Object.fromEntries([...document.querySelectorAll(".reel")].map((reel) => [reel.dataset.look, reel]));
   const dark = matchMedia("(prefers-color-scheme: dark)");
+  const pageLook = () => document.documentElement.dataset.theme || (dark.matches ? "dark" : "light");
   let wanted = !reduced.matches;
   let visible = false;
-  let loaded = null;
+  let look = pageLook();
+  let chosen = false;
   function sync() {
-    const theme = document.documentElement.dataset.theme || (dark.matches ? "dark" : "light");
+    if (!chosen) look = pageLook();
+    const reel = reels[look];
     const playing = wanted && visible && !document.hidden;
-    if (playing && loaded !== theme) {
-      reel.src = `assets/demo-${theme}.mp4`;
-      loaded = theme;
-    }
+    desk.style.setProperty("--poster", `url("assets/demo-${look}.webp")`);
+    for (const button of looks.children) button.setAttribute("aria-pressed", String(button.dataset.look === look));
     toggle.classList.toggle("is-paused", !wanted);
     toggle.setAttribute("aria-label", wanted ? "Pause the recording" : "Play the recording");
+    for (const other of Object.values(reels)) if (other !== reel) other.pause();
+    if (playing && !reel.getAttribute("src")) reel.src = `assets/demo-${look}.mp4`;
+    // The other appearance stays up until this one has a frame to show.
+    const reveal = () => {
+      if (reel !== reels[look]) return;
+      for (const other of Object.values(reels)) other.classList.toggle("is-on", other === reel);
+    };
+    if (reel.readyState >= 2 && !reel.seeking) reveal();
+    else if (reel.getAttribute("src")) reel.addEventListener(reel.seeking ? "seeked" : "canplay", reveal, { once: true });
+    else reveal();
     if (playing) reel.play().catch(() => {});
     else reel.pause();
   }
-  toggle.hidden = false;
+  // A browser that cannot play the recording keeps the still.
+  for (const reel of Object.values(reels)) {
+    reel.addEventListener("error", () => {
+      for (const other of Object.values(reels)) other.classList.remove("is-on");
+    });
+  }
+  toggle.hidden = looks.hidden = false;
   toggle.addEventListener("click", () => {
     wanted = !wanted;
+    sync();
+  });
+  looks.addEventListener("click", (event) => {
+    const next = event.target.closest("button")?.dataset.look;
+    if (!next || next === look) return;
+    const from = reels[look];
+    const to = reels[next];
+    look = next;
+    chosen = true;
+    // Carry the moment over, so the switch changes the appearance and nothing else.
+    if (from.getAttribute("src")) {
+      const at = from.currentTime;
+      if (!to.getAttribute("src")) to.src = `assets/demo-${next}.mp4`;
+      if (to.readyState >= 1) to.currentTime = at;
+      else to.addEventListener("loadedmetadata", () => (to.currentTime = at), { once: true });
+    }
     sync();
   });
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     sync();
-  }, { threshold: 0.3 }).observe(reel);
+  }, { threshold: 0.3 }).observe(desk);
   document.addEventListener("visibilitychange", sync);
   dark.addEventListener("change", sync);
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

@@ -184,24 +184,24 @@ func demoCapture(dark: Bool) async throws {
   try await type(demoQuestion)
   try await shot(0.8)
 
-  // The turn runs in real time, for the light along the footer.
+  // The turn's light is stepped a sixtieth of a second at a time: reading the screen back in real time
+  // keeps about twenty uneven frames a second, which stutters.
   let agent = FakeAgent()
   model.agent.connect = { _, _, _ in agent }
+  // Stepping takes longer than the half minute a silent agent is given to start.
+  model.agent.startupLimit = .seconds(600)
   model.navigator.send(demoQuestion)
   #expect(await eventually { agent.running })
-  let clock = ContinuousClock()
-  var working: [(image: CGImage, at: ContinuousClock.Instant)] = []
-  let started = clock.now
-  while clock.now - started < .seconds(2.8) {
-    working.append((try await stage.capture([stage.window, panel]), clock.now))
+  for step in 0..<168 {
+    controller.frozenLightElapsed = Double(step) / 60
+    try await Task.sleep(for: .milliseconds(50))
+    try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
   }
-  for (index, frame) in working.enumerated() {
-    let next = index + 1 < working.count ? working[index + 1].at : clock.now
-    try stage.add(frame.image, for: min(0.2, Double((next - frame.at).components.attoseconds) / 1e18))
-  }
+  controller.frozenLightElapsed = nil
   agent.text(demoAnswer)
   agent.end()
   #expect(await eventually { !model.agent.busy && agent.stopped })
+  try #require(model.agent.answer == demoAnswer, "The turn did not end with its answer")
   try await Task.sleep(for: .milliseconds(400))
   try await shot(8)
 
