@@ -17,6 +17,13 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 - **`--diagnose` reports hotkeys as registered while Set Hotkey… records**, since recording releases registrations without updating the runtime record. Next: record the pause and report `paused`.
 - **Convert accepts ASCII digits only.** Non-ASCII digits (e.g. Arabic-Indic) yield no row. Next: normalize digits in Convert's parser and regex if requested.
 - **Calculator input assumes groups of three digits.** It can reject lakh-grouped input such as `1,00,000 + 1`.
+- **Page rows have no right-click menu or hotkey label,** although the contract promises right-click on items; list rows have both. Next: one row view for list and page rows (ROADMAP, To decide).
+- **Dragging a slider in a live command starts and kills a process per tick** (e.g. the `canvas-controls` example): preview reruns cancel the one in flight. Next: keep only the latest pending change while a preview runs, as submissions already coalesce.
+- **An extension row whose ID starts with `permission:`** is treated as Wicket's permission gate on a submit page and can take Return. Next: mark the gate in the command outcome (ROADMAP, To decide).
+- **Headless refuses a static list that the panel shows** when the extension's program lacks a permission (`Headless` checks permissions before `staticView`). Next: one dispatch decision (ROADMAP, To decide).
+- **A body-tag `run="action?…"` drops everything after an unescaped `#`** and accepts malformed queries instead of refusing them (`Page` action parsing).
+- **`itemList.empty` rows skip ID validation**, and Calendar accepts event URLs only with a lowercase `https` scheme.
+- **Convert's `match` admits trailing arithmetic it never answers** (`10 km + 5`), starting a process on such keystrokes.
 - **Image icons written to an extension's data folder don't refresh while shown.** Only edits in the extension folder (and Quicklinks' own favicons) refresh visible rows; reopening picks the change up. Next: watch data-folder assets of visible rows if an extension needs it.
 
 ## Files
@@ -29,9 +36,12 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 
 - **No backpressure on slow consumers.** Pipe readers stop at their byte cap but yield into an unbounded `AsyncStream`, allowing fast writers under the cap to queue read-ahead.
 - **Settings sign-in check is time-bounded (8 s), not byte-bounded:** `claude auth status` and `codex login status` stdout is read in full.
+- **Cancelling an agent turn can end as a failure.** If the CLI closes its pipes on interrupt before a terminal event, the session reports a problem and marks the hidden result unseen. Next: cancellation wins over transport closure during the grace period (with ROADMAP step 7).
+- **The agent wire log can outgrow its rotation size within one tool-heavy turn**: rotation runs only at the next question, and the per-line cap counts characters after measuring bytes. Next: a byte budget during writes (with ROADMAP step 7's off-by-default switch).
 - **Agent stderr reads are uncapped.** Only the last 4 KiB is retained, but unread chunks can pile up if the consumer lags. Next: fold into transport cleanup (ROADMAP step 7).
 
 ## Code
 
 - **`Navigator` owns agent question settings and header and permission height staging.** Move agent question settings to the agent screen and keep heights with the visit alongside measure-before-show.
 - **A successful pattern drops text typed into a command's field** when its row is replaced. Next: preserve the selected command row and field values across ranking.
+- **Some tests are timing-sensitive:** a voice timing test failed once in a full run and passed on rerun, and long `panelCapture` runs occasionally miss expected text in Vision OCR though the captures are correct. Next: name the voice test when it recurs; capture states in smaller batches.

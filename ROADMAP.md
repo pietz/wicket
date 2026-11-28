@@ -62,4 +62,18 @@ Optimize only what users feel or see; re-run the speed check against the ~270 ms
 
 ## To decide
 
-Nothing open now.
+### Architecture refactors (from the 0.10 whole-codebase review)
+
+Astra, Opus and Neon reviewed 0.10.0 independently; the first three items had their agreement. Recommended order, each its own change with a review, before finishing Settings in the panel (they touch the same files):
+
+1. **Parse each page once.** `Page` writes a "canonical" Markdown-and-tags string that `PageDocument` parses again: a WebKit-era safety boundary that now protects nothing, costs a second parse per streamed chunk, cuts titles at 300 characters and swaps quotes. Parse straight into `PageBlock`s with an ordered target table; JSON items and controls become blocks. About −250–300 lines.
+2. **Slim `Navigator`** (≈1,550 lines, four jobs): move the request lifecycle (`answer`/`accept`/busy timer/`advanceCanvasWork`) into `CommandScreen`; merge hotkey dispatch (`LauncherModel.press`, `Navigator.activate`, hidden runs) into one dispatcher; give `PalettePresentation` an explicit mode instead of ~20 overlapping flags; measure header and confirmation heights synchronously in `PaletteController` instead of writing SwiftUI geometry back into `Navigator`; make it the view's only channel. Later: one stack of visits instead of `base`/`command`/`conversation` re-derived ~140 times.
+3. **One dispatch decision per extension request.** `CommandDirectory`, `ExtensionHost`, `Headless` and `Navigator` each decide when a static view or a permission gate wins; return one outcome (immediate view, missing permissions with the retry request, or program work). Also carry the permission gate as an explicit outcome instead of a row-ID prefix.
+4. **One value store per command visit.** Field values live in `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`; use `values` plus `dirty`. Fixes the two field entries in ISSUES.md.
+5. **Host commands return the existing `CommandOutcome`** (drops History's `reopened` hook and the `HostCommand` statics); one agent turn owns its connection, timers and single terminal outcome (with the single transport close path in step 7).
+6. **Cleanup:** move Quicklinks special cases out of `ExtensionHost`/`Navigator` into the extension; one row view for list and page rows (pages lack the right-click menu and hotkey label); delete the unused `window` `capture` action; simplify `ExtensionIcons`' file checks, per-run private-folder preparation and the symlink walker; rewrite the bundled examples in `wicket-js` as the contract recommends; centralise test helpers and split `TransitionTests`.
+
+Open between reviewers, to settle when reached:
+- **`itemList` and `promptIfEmpty`** (Quicklinks is their only user): delete them and make prompting the rule (Opus), or keep `itemList` and move Windows onto it, deleting its manifest self-reading (Neon).
+- **Click and field revision checks:** dead since native pages re-capture closures each render (Opus), or worth keeping (Astra). Verify before deleting.
+- **Remove `ListMigration` now** (pre-0.8 users, ~380 lines plus tests) instead of with the catalog release, and shrink `Diagnostics`/`RuntimeRecord` (566 lines) with step 7.
