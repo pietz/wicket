@@ -353,9 +353,10 @@ enum CommandOutcome {
   }
   /// What answered `request`: a list ordered by what is typed, or a page. `remembered`: the user did not
   /// cause the request by typing, so the view becomes its context.
-  mutating func show(
+  /// Whether a link's `focus` named something shown, which then has the selection.
+  @discardableResult mutating func show(
     _ view: ProviderView, page: Page?, for request: CommandScreenRequest, turn: String, remembered: Bool
-  ) {
+  ) -> Bool {
     let previous = self.turn == turn ? self.page : nil
     self.turn = turn
     shown = Shown(view: view, input: request.input, fields: request.fields)
@@ -387,11 +388,13 @@ enum CommandOutcome {
     } else if let focusedID, let row = (page?.targets ?? view.items).first(where: { $0.id == focusedID }) {
       screen.select(
         Selection(id: Result(provider: id, row: row).id, touched: true, reset: false), over: turn)
+      return true
     } else if request.action != nil, !screen.selection(over: turn).touched,
       case .run(let address)? = screen.rows.first?.row.actions.first?.kind, address.action != nil
     {
       screen.select(Selection(touched: true, reset: false), over: turn)
     }
+    return false
   }
   /// Its request failed: why, instead of a view.
   mutating func fail(_ problem: String, remembered: Bool) {

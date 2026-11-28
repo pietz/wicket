@@ -1177,10 +1177,13 @@ final class Navigator {
         saveEntry(setting, values: values, from: id)
       }
       let previousTurn = pageTurn
-      command?.show(view, page: page, for: request, turn: turn, remembered: remembered)
+      let focused = command?.show(view, page: page, for: request, turn: turn, remembered: remembered) == true
       if previousTurn != turn {
         pageTextEdit = nil
-        if let draft = page?.textFields.first(where: \.isDraft) { focusPageText(draft.name, turn: turn) }
+        // A form starts in its first draft, unless a link put the selection on something else.
+        if !focused, let draft = page?.textFields.first(where: \.isDraft) {
+          focusPageText(draft.name, turn: turn)
+        }
       } else if let edit = pageTextEdit, page?.fields[edit.name]?.isText != true {
         pageTextEdit = nil
       }
@@ -1588,13 +1591,14 @@ final class Navigator {
       if agent.busy { agent.cancel() } else { arrive(command, input: "", back: true) }
       return true
     }
+    // A pending arrow-key step saves before the page it belongs to goes away.
+    finishFieldStep()
     if restoreScreen() { return true }
     if let command, let back = command.behavior.back(from: command.shown.view) {
       go(back, from: command.id)
       return true
     }
     if command != nil {
-      finishFieldStep()
       arrive(nil, input: "", back: true)
       return true
     }

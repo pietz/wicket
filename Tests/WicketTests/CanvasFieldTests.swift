@@ -1015,3 +1015,25 @@ import Testing
   let list = try JSONDecoder().decode(ProviderView.self, from: Data(raw.utf8))
   #expect(list.items.first?.tone == .destructive)
 }
+
+@MainActor @Test func aLinkFocusingAFormsSecondDraftKeepsItOverTheFirstDraft() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = try extensionFolder(
+    root,
+    script: #"""
+      cat >/dev/null
+      printf '%s' '{"body":"<field name=\"name\"/>\n<field name=\"note\"/>","fields":[{"name":"name","type":"text"},{"name":"note","type":"text"}],"actions":[{"type":"run","action":"save","title":"Save"}]}'
+      """#, fields: ["fields": []])
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  await model.extensions.reload()
+  let navigator = model.navigator
+  navigator.go(Address(id: "test", focus: "field:note", link: true))
+  await navigator.settled()
+  #expect(navigator.selectedTarget == "#field:note" && navigator.focusedPageField != "name")
+  navigator.go(Address(id: "test"))
+  await navigator.settled()
+  #expect(navigator.focusedPageField == "name")
+  await model.finish()
+}
