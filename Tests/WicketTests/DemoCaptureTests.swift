@@ -3,6 +3,7 @@ import ScreenCaptureKit
 import Testing
 
 @testable import WicketApp
+@testable import units
 
 // Opt-in recording of the launcher for the landing page (`site/`): the real panel with real glass over a
 // wallpaper, one PNG per moment and an ffmpeg list saying how long each moment lasts.
@@ -19,19 +20,44 @@ import Testing
 private let demoDirectory = ProcessInfo.processInfo.environment["WICKET_DEMO_DIR"]
 private let demoWallpaper = ProcessInfo.processInfo.environment["WICKET_DEMO_WALLPAPER"]
 
-private let demoQuestion = "How did CI do this week?"
-private let demoAnswer = """
-  # Mostly green
-  3 of 148 runs failed, all in Tuesday’s upload test.
-  <columns>
-  <tile label="Runs" icon="play.circle" title="148" subtitle="22 more than last week"/>
-  <tile label="Passed" icon="checkmark.circle" title="98%" subtitle="145 of 148"/>
-  <tile label="Median" icon="timer" title="6 min 12 s" subtitle="38 s faster"/>
-  </columns>
-  <chart title="Runs per day" labels="Mon,Tue,Wed,Thu,Fri,Sat,Sun" highlight="max">
-  <column values="24,29,27,26,22,11,9"/>
-  </chart>
-  """
+private let demoRate = #"{"date":"2026-11-27","base":"USD","quote":"EUR","rate":0.8642}"#
+
+private func seedDemoRate(in directory: URL) async {
+  _ = await exchangeRate(from: "USD", to: "EUR", in: directory, now: .now) { _, _ in Data(demoRate.utf8) }
+}
+
+/// The two questions and what the agent answers: sample figures, and a command it says it built.
+private let demoTurns: [(question: String, answer: String)] = [
+  (
+    "How is the S&P 500 doing this year?",
+    """
+    # Up 14.2% this year
+    The S&P 500 closed at 6,712 on Friday, just below its high for the year.
+    <columns>
+    <tile label="Year to date" icon="chart.line.uptrend.xyaxis" title="+14.2%" subtitle="5,877 → 6,712"/>
+    <tile label="High" icon="arrow.up.right" title="6,790" subtitle="12 November"/>
+    <tile label="Low" icon="arrow.down.right" title="5,480" subtitle="8 April"/>
+    </columns>
+    <chart title="Return since January" unit="%" labels="Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
+    <area values="1.1,0.1,-4.5,-5.2,0.6,5.5,7.9,9.9,13.8,14.7,14.2"/>
+    </chart>
+    """
+  ),
+  (
+    "Make a command for stock prices",
+    """
+    # Stocks is ready
+    Type `stocks` and a ticker, such as `stocks AAPL`. It answers without me.
+    <card icon="chart.line.uptrend.xyaxis">
+    ## Stocks
+    <row label="Keyword" value="stocks"/>
+    <row label="Shows" value="Price, day change and a one-year chart"/>
+    <row label="Saved in" value="extensions/stocks"/>
+    </card>
+    <row icon="arrow.right.circle" title="Try it" subtitle="stocks AAPL" ask="Open Stocks with AAPL"/>
+    """
+  ),
+]
 
 /// The wallpaper window, and the frames read back from it and the panel.
 @MainActor private final class DemoStage {
@@ -42,6 +68,7 @@ private let demoAnswer = """
   private let output: URL
   private var filters: [Set<CGWindowID>: SCContentFilter] = [:]
   private var frames: [(file: String, seconds: Double)] = []
+  private var still: String?
 
   init(wallpaper: URL, output: URL) throws {
     self.output = output
@@ -110,8 +137,15 @@ private let demoAnswer = """
     frames.append((file, seconds))
   }
 
+  /// The last moment added is the one the page shows before the recording plays.
+  func keepAsStill() { still = frames.last?.file }
+
   /// The list ffmpeg's concat demuxer reads; it shows the last file for its duration only when named twice.
   func finish() throws {
+    if let still {
+      try FileManager.default.copyItem(
+        at: output.appending(path: still), to: output.appending(path: "still.png"))
+    }
     var list = "ffconcat version 1.0\n"
     for frame in frames {
       list += "file '\(frame.file)'\nduration \(String(format: "%.3f", frame.seconds))\n"
@@ -132,6 +166,11 @@ func demoCapture(dark: Bool) async throws {
   NSApplication.shared.setActivationPolicy(.accessory)
   // A steady caret: a blinking one would be caught on or off at random.
   UserDefaults.standard.register(defaults: ["NSTextInsertionPointBlinkPeriodOff": 0])
+  // The page is in English, so numbers are written the American way whatever this Mac's region is.
+  var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+  arguments["AppleLocale"] = "en_US"
+  UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+  try #require(ProviderRequest.NumberMarks.current.decimal == ".")
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let output = URL(fileURLWithPath: try #require(demoDirectory)).appending(path: dark ? "dark" : "light")
@@ -148,6 +187,10 @@ func demoCapture(dark: Bool) async throws {
   }
   let runner = ExtensionRunner(dataDirectory: folder.appending(path: "extension-data"))
   try await seedRecordedWeather(in: runner.dataDirectory(for: "extension:weather"))
+  // A rate as if fetched just now, so the conversion neither waits on the network nor says it is cached.
+  let rates = runner.dataDirectory(for: "extension:units")
+  try FileManager.default.createDirectory(at: rates, withIntermediateDirectories: true)
+  await seedDemoRate(in: rates)
   await model.extensions.reload()
   let transcriber = FakeTranscriber()
   let panel = PalettePanel()
@@ -173,37 +216,59 @@ func demoCapture(dark: Bool) async throws {
     }
   }
 
-  try await shot(0.9, of: [stage.window])
-  try await shot(1.1)
-  for query in ["48 * 12.5", "weather Berlin"] {
-    try await type(query)
-    try await shot(2.1)
+  /// Back to the empty launcher, as Escape steps there from a page or a conversation.
+  func home() async throws {
+    for _ in 0..<4 where model.agent.active || model.navigator.command != nil {
+      _ = model.navigator.escape()
+      await model.navigator.settled()
+    }
     model.navigator.input = ""
     try await shot(0.55)
   }
-  try await type(demoQuestion)
-  try await shot(0.8)
-
-  // The turn's light is stepped a sixtieth of a second at a time: reading the screen back in real time
-  // keeps about twenty uneven frames a second, which stutters.
-  let agent = FakeAgent()
-  model.agent.connect = { _, _, _ in agent }
-  // Stepping takes longer than the half minute a silent agent is given to start.
-  model.agent.startupLimit = .seconds(600)
-  model.navigator.send(demoQuestion)
-  #expect(await eventually { agent.running })
-  for step in 0..<168 {
-    controller.frozenLightElapsed = Double(step) / 60
-    try await Task.sleep(for: .milliseconds(50))
-    try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
+  /// A question typed and sent, the light while the agent works, then its answer.
+  func ask(_ turn: (question: String, answer: String), reading seconds: Double) async throws {
+    try await type(turn.question)
+    try await shot(0.7)
+    let agent = FakeAgent()
+    model.agent.connect = { _, _, _ in agent }
+    // Stepping takes longer than the half minute a silent agent is given to start.
+    model.agent.startupLimit = .seconds(600)
+    model.navigator.send(turn.question)
+    #expect(await eventually { agent.running })
+    // The light is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
+    // about twenty uneven frames a second, which stutters.
+    for step in 0..<132 {
+      controller.frozenLightElapsed = Double(step) / 60
+      try await Task.sleep(for: .milliseconds(50))
+      try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
+    }
+    controller.frozenLightElapsed = nil
+    agent.text(turn.answer)
+    agent.end()
+    #expect(await eventually { !model.agent.busy && agent.stopped })
+    try #require(model.agent.answer == turn.answer, "The turn did not end with its answer")
+    try await Task.sleep(for: .milliseconds(400))
+    try await shot(seconds)
   }
-  controller.frozenLightElapsed = nil
-  agent.text(demoAnswer)
-  agent.end()
-  #expect(await eventually { !model.agent.busy && agent.stopped })
-  try #require(model.agent.answer == demoAnswer, "The turn did not end with its answer")
-  try await Task.sleep(for: .milliseconds(400))
-  try await shot(8)
+
+  try await shot(0.9, of: [stage.window])
+  try await shot(1.0)
+
+  try await type("100 usd to eur")
+  try await shot(2.4)
+  try await home()
+
+  try await ask(demoTurns[0], reading: 5.5)
+  stage.keepAsStill()
+  try await home()
+
+  try await type("weather Berlin")
+  try await shot(1.5)
+  try #require(model.activateReturn())
+  try await shot(4.5)
+  try await home()
+
+  try await ask(demoTurns[1], reading: 6)
 
   try stage.finish()
   await controller.finish()
