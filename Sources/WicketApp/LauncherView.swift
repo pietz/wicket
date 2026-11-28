@@ -243,7 +243,6 @@ struct LauncherView: View {
   // SwiftUI can finish a deferred update after AppKit has released the panel's controller.
   private weak var panel: PaletteController?
   private let drawsGlass: Bool
-  private let frozenLightElapsed: TimeInterval?
   private let model: LauncherModel
   private let input: PanelInput
   private let recorder: ShortcutRecorder
@@ -254,10 +253,10 @@ struct LauncherView: View {
   /// The agent's screen, nil while another one shows.
   private var agent: AgentPresentation? { shown.agent }
   private var textSize: Configuration.TextSize { model.configuration.textSize }
-  init(panel: PaletteController, drawsGlass: Bool, frozenLightElapsed: TimeInterval?) {
+  private var frozenLightElapsed: TimeInterval? { panel?.frozenLightElapsed }
+  init(panel: PaletteController, drawsGlass: Bool) {
     self.panel = panel
     self.drawsGlass = drawsGlass
-    self.frozenLightElapsed = frozenLightElapsed
     model = panel.model
     input = panel.input
     recorder = panel.recorder

@@ -115,6 +115,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   @ObservationIgnored private var footerUpdates: Task<Void, Never>?
   /// Between `show` and `hide`. A hidden panel renders nothing, so the renderer can release its page.
   private var isOpen = false
+  /// A fixed moment of a turn, for captures: the agent's light and the elapsed time draw it instead of
+  /// the clock. A recording steps it frame by frame.
+  var frozenLightElapsed: TimeInterval?
 
   /// `drawsGlass` false leaves the surfaces' backing alone, for offscreen renders, which cannot show glass.
   init(
@@ -129,6 +132,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     }
   ) {
     self.panel = panel
+    self.frozenLightElapsed = frozenLightElapsed
     self.openApplication = openApplication
     self.model = model
     self.settings = settings
@@ -157,7 +161,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     navigator.surface = self
     panel.setAccessibilityLabel("Wicket Launcher")
     let root = NSHostingView(
-      rootView: LauncherView(panel: self, drawsGlass: drawsGlass, frozenLightElapsed: frozenLightElapsed))
+      rootView: LauncherView(panel: self, drawsGlass: drawsGlass))
     root.sizingOptions = []
     panel.contentView = root
     model.extensions.onIconChange = { [weak self] in
