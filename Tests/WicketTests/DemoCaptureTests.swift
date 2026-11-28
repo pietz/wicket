@@ -29,18 +29,22 @@ private func seedDemoRate(in directory: URL) async {
 /// The two questions and what the agent answers: sample figures, and the extension it built.
 private let demoTurns: [(question: String, answer: String)] = [
   (
-    "How is the S&P 500 doing this year?",
+    "What is taking up space on my Mac?",
     """
-    # Up 14.2% this year
-    The S&P 500 closed at 6,712 on Friday, just below its high for the year.
-    <columns>
-    <tile label="Year to date" icon="chart.line.uptrend.xyaxis" title="+14.2%" subtitle="5,877 → 6,712"/>
-    <tile label="High" icon="arrow.up.right" title="6,790" subtitle="12 November"/>
-    <tile label="Low" icon="arrow.down.right" title="5,480" subtitle="8 April"/>
-    </columns>
-    <chart title="Return since January" unit="%" labels="Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
-    <area values="1.1,0.1,-4.5,-5.2,0.6,5.5,7.9,9.9,13.8,14.7,14.2"/>
+    # 212 GB free
+    Your 1 TB disk is 79% full. Photos and movies take the most.
+    <chart title="Macintosh HD" unit="GB">
+    <share label="Photos" value="286"/>
+    <share label="Movies" value="164"/>
+    <share label="Apps" value="121"/>
+    <share label="Documents" value="97"/>
+    <share label="System" value="120"/>
+    <share label="Free" value="212"/>
     </chart>
+    ### Largest folders
+    <row icon="photo.on.rectangle" title="Photos Library" subtitle="Pictures" value="286 GB"/>
+    <row icon="film" title="Final Cut projects" subtitle="Movies" value="131 GB"/>
+    <row icon="arrow.down.circle" title="Downloads" subtitle="412 files older than a year" value="38 GB"/>
     """
   ),
   (
@@ -51,7 +55,7 @@ private let demoTurns: [(question: String, answer: String)] = [
     <card icon="chart.line.uptrend.xyaxis">
     ## Stocks
     <row label="Keyword" value="stocks"/>
-    <row label="Shows" value="Price, day change and a one-year chart"/>
+    <row label="Shows" value="Price, day change and a chart by month"/>
     <row label="Saved in" value="extensions/stocks"/>
     </card>
     <row icon="arrow.right.circle" title="Try it now" subtitle="Open Stocks" open="wicket://stocks"/>
@@ -75,14 +79,18 @@ private func installDemoStocks(in folder: URL) throws {
     case "$(cat)" in
     *'"input":"AAPL"'*)
       cat <<'PAGE'
-    # $284.15
+    <columns>
+    <card icon="apple.logo">
+    ## $284.15
     Apple Inc. <badge label="+1.2% today" tone="positive"/>
-    <chart title="Past year" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
-    <line values="0,-2.9,-0.8,-8.6,-15.6,-12.8,-7,-2.1,1.6,6.6,11.5,16.9"/>
-    </chart>
     <row label="Day range" value="280.40 – 285.10"/>
-    <row label="52-week range" value="201.50 – 291.40"/>
+    <row label="52 weeks" value="201.50 – 291.40"/>
     <row label="Market cap" value="$4.2T"/>
+    </card>
+    <chart title="Change by month" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
+    <column values="1.8,-2.9,2.1,-7.8,-7.0,2.8,5.8,4.9,3.7,5.0,4.9,5.4"/>
+    </chart>
+    </columns>
     PAGE
       ;;
     *) echo 'Type a ticker, such as `AAPL`, and press Return.' ;;
@@ -198,8 +206,6 @@ private func installDemoStocks(in folder: URL) throws {
   .serialized, arguments: [false, true])
 func demoCapture(dark: Bool) async throws {
   NSApplication.shared.setActivationPolicy(.accessory)
-  // A steady caret: a blinking one would be caught on or off at random.
-  UserDefaults.standard.register(defaults: ["NSTextInsertionPointBlinkPeriodOff": 0])
   // The page is in English, so numbers are written the American way whatever this Mac's region is.
   var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
   arguments["AppleLocale"] = "en_US"
@@ -234,10 +240,16 @@ func demoCapture(dark: Bool) async throws {
   controller.show(listen: false)
   stage.place(under: panel)
 
+  /// A blinking caret would be caught on or off at random, and flickers where the light is stepped.
+  func steadyCaret(in view: NSView?) {
+    (view as? NSTextInsertionIndicator)?.displayMode = .visible
+    for child in view?.subviews ?? [] { steadyCaret(in: child) }
+  }
   /// Lets AppKit commit and the window server draw what the screens now show, then keeps it.
   func shot(_ seconds: Double, of windows: [NSWindow]? = nil) async throws {
     await model.navigator.settled()
     panel.contentView?.layoutSubtreeIfNeeded()
+    steadyCaret(in: panel.contentView)
     try await Task.sleep(for: .milliseconds(160))
     try stage.add(try await stage.capture(windows ?? [stage.window, panel]), for: seconds)
   }
@@ -276,6 +288,7 @@ func demoCapture(dark: Bool) async throws {
     // about twenty uneven frames a second, which stutters.
     for step in 0..<132 {
       controller.frozenLightElapsed = Double(step) / 60
+      steadyCaret(in: panel.contentView)
       try await Task.sleep(for: .milliseconds(50))
       try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
     }
