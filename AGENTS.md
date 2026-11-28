@@ -10,7 +10,7 @@ A small, fast, native macOS launcher with your own AI agent built in, and extens
 - `Sources/ObjCBoundary`: Objective-C exception boundary for private KVC calls (`GlassBlur`).
 - `Sources/Extensions`: bundled Swift extensions (`calculator`, `units`, `weather`, `links-search` (Quicklinks), `window`, `shell`, `caffeinate`, `calendar`), one executable target each with shared code in `Shared/`. `build-app.sh` copies each binary, manifest, and source into `Contents/Resources/Extensions`.
 - `Tests/WicketTests`: headless tests with hardware-edge fakes (voice, agent, hotkey, Spotlight) and recorded streams in `Fixtures/`. Drive conversations through `Navigator` (never the session directly) and use `RecordingSurface`.
-- `site`: the static landing page (`index.html` with inline CSS and JS, images in `assets/`); no build step.
+- `site`: the static landing page (`index.html` with inline CSS and JS, media in `assets/`); no build step. `Scripts/record-demo.sh` records its hero video and stills from the real panel.
 - `Resources`: `Info.plist`, entitlements, icons. `Scripts`: `check.sh`, `build-app.sh`, `release.sh`, `land.sh`, `hooks/`. `appcast.xml` and `Casks/wicket.rb` are updated by `release.sh`. `tools/glass-lab`: standalone surface sandbox (`swift run` there; outside app and check).
 
 ## Rules
@@ -40,10 +40,10 @@ A small, fast, native macOS launcher with your own AI agent built in, and extens
 
 - Hook (once per clone): `git config core.hooksPath Scripts/hooks` (runs `Scripts/check.sh` when staging Swift, `Package.swift`, or `.swift-format`).
 - Check (definition of done, required before commit): `Scripts/check.sh` (build with warnings as errors, tests, format lint: 2 spaces, 110 columns). Auto-format: `swift format format --in-place --recursive Sources Tests Package.swift`.
-- Test: `swift test`. Opt-in tests document how to run at their definitions: `panelCapture`, `replyCapture`, `liveAgentScratchConversation`, `queryLatency`.
+- Test: `swift test`. Opt-in tests document how to run at their definitions: `panelCapture`, `replyCapture`, `demoCapture`, `liveAgentScratchConversation`, `queryLatency`.
 - Land a branch: `Scripts/land.sh <commits>` (cherry-picks and runs full check).
 - Build: `Scripts/build-app.sh` → `build/Wicket Dev.app` (⌃⌥Space, `~/.config/wicket-dev`, no updates); `--release` → signed `build/Wicket.app` for `Scripts/release.sh` ([docs/release.md](docs/release.md)). Never push, tag, or release without the owner.
 - Headless: `Wicket --extension ID --input TEXT` or `Wicket --query TEXT` inside a bundle, with `WICKET_CONFIG_DIR` pointing at a temporary folder.
 - Perf log: `/usr/bin/log stream --predicate 'subsystem == "app.wicket"'` (`log` is a zsh builtin).
-- Builders never launch the app (`swift run Wicket` or opening a bundle), show windows, play audio, open the mic, take screenshots, or send synthetic input. The owner runs hands-on checks via [docs/manual-checks.md](docs/manual-checks.md).
+- Builders never launch the app (`swift run Wicket` or opening a bundle), show windows, play audio, open the mic, take screenshots, or send synthetic input. The owner runs hands-on checks via [docs/manual-checks.md](docs/manual-checks.md). The one exception is `Scripts/record-demo.sh`, which shows the panel over a wallpaper window to record the landing page and runs only when the owner asks.
 - Never touch `~/.config/wicket*`, `~/Library/Application Support/*Wicket*`, `/Applications/Wicket.app`, or running Wicket processes while testing.

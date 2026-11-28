@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: one quiet page in the icon's charcoal and cream. Colour comes from two places only: the
-   mountain wallpaper behind the glass panel, and the warm light of the icon's open door. */
+   recording of the panel over its mountain wallpaper, and the warm light of the icon's open door. */
 @property --u { syntax: "<length>"; inherits: true; initial-value: 1px; }
 
 :root {
@@ -38,10 +38,11 @@
   /* The desktop behind the panel. */
   --wall: #a9b0a4;
   --photo: url("assets/seceda.webp");
+  --poster: url("assets/demo-light.webp");
   --stat-a: #f0a13c;
   --stat-b: #c2610c;
 
-  /* The panel, as Wicket draws it: tinted clear glass, system ink. */
+  /* The glass sample in the grid, after Wicket's own tint and ink. */
   --glass-rgb: 255, 255, 255;
   --glass-a: 0.7;
   --rim-hi: rgba(255, 255, 255, 0.95);
@@ -49,13 +50,8 @@
   --glass-shadow: rgba(60, 40, 20, 0.28);
   --ink: rgba(0, 0, 0, 0.88);
   --ink-2: #4a4a4a;
-  --ink-3: rgba(0, 0, 0, 0.5);
   --sel: rgba(0, 0, 0, 0.14);
-  --surf: rgba(255, 255, 255, 0.65);
-  --hair: rgba(0, 0, 0, 0.12);
-  --neutral: rgba(0, 0, 0, 0.36);
   --accent: #f07f12;
-  --light-core: #ffffff;
 
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -78,7 +74,9 @@
     --glow-soft: #ffd9a3;
     --string: #e9b871;
     --nav: rgba(15, 15, 17, 0.72);
-    --stat-a: #fff3da;
+    --poster: url("assets/demo-dark.webp");
+    --poster: url("assets/demo-dark.webp");
+  --stat-a: #fff3da;
     --stat-b: #f3a544;
     --glass-rgb: 12, 11, 12;
     --glass-a: 0.6;
@@ -87,13 +85,8 @@
     --glass-shadow: rgba(0, 0, 0, 0.6);
     --ink: #ffffff;
     --ink-2: #c2c2c2;
-    --ink-3: rgba(255, 255, 255, 0.5);
     --sel: rgba(255, 255, 255, 0.2);
-    --surf: rgba(255, 255, 255, 0.08);
-    --hair: rgba(255, 255, 255, 0.14);
-    --neutral: rgba(255, 255, 255, 0.42);
     --accent: #ff9a2e;
-    --light-core: #fff6e6;
     color-scheme: dark;
   }
 }
@@ -112,6 +105,7 @@
   --glow-soft: #ffd9a3;
   --string: #e9b871;
   --nav: rgba(15, 15, 17, 0.72);
+  --poster: url("assets/demo-dark.webp");
   --stat-a: #fff3da;
   --stat-b: #f3a544;
   --glass-rgb: 12, 11, 12;
@@ -121,13 +115,8 @@
   --glass-shadow: rgba(0, 0, 0, 0.6);
   --ink: #ffffff;
   --ink-2: #c2c2c2;
-  --ink-3: rgba(255, 255, 255, 0.5);
   --sel: rgba(255, 255, 255, 0.2);
-  --surf: rgba(255, 255, 255, 0.08);
-  --hair: rgba(255, 255, 255, 0.14);
-  --neutral: rgba(255, 255, 255, 0.42);
   --accent: #ff9a2e;
-  --light-core: #fff6e6;
   color-scheme: dark;
 }
 
@@ -196,7 +185,7 @@ button { font: inherit; color: inherit; }
 .btn.small { height: 32px; padding: 0 15px; font-size: 14px; }
 
 /* ── Hero ───────────────────────────────────────────────── */
-.hero { padding-block: clamp(40px, 5vw, 64px) 0; text-align: center; }
+.hero { padding-block: clamp(56px, 7vw, 100px) 0; text-align: center; }
 .hero h1 {
   font-size: clamp(36px, 5vw, 60px);
   line-height: 1.02;
@@ -232,20 +221,32 @@ button { font: inherit; color: inherit; }
 .meta { font-size: 13px; color: var(--fg-3); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .meta span + span::before { content: "·"; margin: 0 0.5em; }
 
-/* ── The desktop and the panel ──────────────────────────── */
-.stage { container-type: inline-size; margin-top: clamp(32px, 3.8vw, 48px); text-align: left; }
+/* ── The recording ──────────────────────────────────────── */
+.stage { position: relative; margin-top: clamp(46px, 5.6vw, 76px); }
+/* The still of the finished answer shows until the recording plays, and for anyone who pauses motion. */
 .desk {
-  position: relative; overflow: hidden; isolation: isolate;
-  font-size: min(16px, 2.36cqw);
-  --u: calc(1em / 16);
-  height: calc(var(--u) * 604);
-  border-radius: clamp(18px, 2.6cqw, 28px);
-  background: var(--wall);
-  box-shadow: inset 0 0 0 1px var(--line);
+  position: relative; overflow: hidden; margin: 0;
+  aspect-ratio: 1040 / 628;
+  border-radius: clamp(16px, 2.6vw, 28px);
+  background: var(--wall) var(--poster) 50% 50% / cover no-repeat;
+  box-shadow: 0 0 0 1px var(--line);
 }
-.wall { position: absolute; inset: 0; z-index: -1; background: var(--wall) var(--photo) 50% 38% / cover no-repeat; }
-.wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.1), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.14)); }
+/* On a phone the sides of the desktop are cropped so the panel stays readable. */
+@media (max-width: 699px) { .desk { aspect-ratio: 700 / 628; } }
+.reel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.toggle {
+  position: absolute; right: 12px; bottom: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; font-size: 12px; color: #fff;
+  background: rgba(20, 20, 22, 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+/* Under the desktop on a phone, where the panel leaves no free corner. */
+@media (max-width: 699px) { .toggle { bottom: -42px; right: 0; background: var(--tile); color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line); } }
+.toggle .ic { grid-area: 1 / 1; }
+.toggle .i-play, .toggle.is-paused .i-pause { display: none; }
+.toggle.is-paused .i-play { display: block; }
 
+/* ── The glass sample in the grid ───────────────────────── */
+.wall { position: absolute; inset: 0; z-index: -1; background: var(--wall) var(--photo) 50% 50% / cover no-repeat; }
 .glass {
   position: relative;
   background: rgba(var(--glass-rgb), var(--glass-a));
@@ -253,7 +254,6 @@ button { font: inherit; color: inherit; }
   backdrop-filter: blur(calc(var(--u) * var(--blur, 16))) saturate(1.6);
   box-shadow: 0 calc(var(--u) * 22) calc(var(--u) * 60) calc(var(--u) * -14) var(--glass-shadow), 0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.12);
 }
-/* The bright rim Liquid Glass picks up along its upper-left and lower-right edges. */
 .glass::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; padding: max(1px, var(--u)); pointer-events: none;
   background: linear-gradient(140deg, var(--rim-hi) 0%, var(--rim-lo) 22%, var(--rim-lo) 70%, var(--rim-hi) 100%);
@@ -261,81 +261,11 @@ button { font: inherit; color: inherit; }
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   opacity: 0.75;
 }
-
-.wk { width: calc(var(--u) * 640); color: var(--ink); font-family: var(--sans); line-height: 1.25; letter-spacing: 0; text-align: left; }
-.desk .wk { position: absolute; left: 50%; top: calc(var(--u) * 52); translate: -50% 0; transition: opacity 0.16s ease, scale 0.2s var(--ease); transform-origin: 50% 0; }
-.desk .wk.is-hidden { opacity: 0; scale: 0.985; }
-.wk-pill { display: flex; align-items: center; gap: calc(var(--u) * 12); height: calc(var(--u) * 56); padding: 0 calc(var(--u) * 18); border-radius: calc(var(--u) * 28); }
-.wk-lead { width: calc(var(--u) * 24); display: grid; place-items: center; color: var(--ink-2); font-size: calc(var(--u) * 21); }
-.wk-lead .ic { grid-area: 1 / 1; stroke-width: 2.1; }
-.wk-lead .i-ask { display: none; font-size: calc(var(--u) * 23); }
-.wk.is-agent .wk-lead .i-find { display: none; }
-.wk.is-agent .wk-lead .i-ask { display: block; }
-.wk-input { flex: 1; min-width: 0; display: flex; align-items: center; font-size: calc(var(--u) * 21); white-space: pre; overflow: hidden; height: calc(var(--u) * 30); }
-.wk-ph { color: var(--ink-3); }
-.wk-typed:not(:empty) ~ .wk-ph { display: none; }
-.wk-caret { width: max(1px, calc(var(--u) * 2)); height: calc(var(--u) * 25); margin-left: calc(var(--u) * 1); border-radius: 1px; background: var(--accent); opacity: 0; }
-.wk.is-live .wk-caret { opacity: 1; animation: caret 1.1s steps(1) infinite; }
-@keyframes caret { 55% { opacity: 0; } }
-.wk-mic { color: var(--ink-2); font-size: calc(var(--u) * 20); }
-
-.wk-card { margin-top: calc(var(--u) * 8); border-radius: calc(var(--u) * 22); overflow: hidden; }
-.wk-card[hidden] { display: none; }
-.wk-scene { display: none; }
-.wk-scene.is-on { display: block; }
-.wk-list { padding: calc(var(--u) * 10); display: grid; gap: calc(var(--u) * 2); }
 .wk-row { display: flex; align-items: center; gap: calc(var(--u) * 10); height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 10); border-radius: calc(var(--u) * 12); font-size: calc(var(--u) * 14); white-space: nowrap; }
 .wk-row.is-sel { background: var(--sel); }
-.wk-row.is-big { height: calc(var(--u) * 60); }
 .wk-ico { width: calc(var(--u) * 26); height: calc(var(--u) * 26); display: grid; place-items: center; color: var(--ink-2); font-size: calc(var(--u) * 22); flex: none; }
 .wk-ico .ic { stroke-width: 1.6; }
-.wk-row .sub { color: var(--ink-2); }
 .wk-row .end { margin-left: auto; color: var(--ink-2); font-size: calc(var(--u) * 13); }
-.wk-big { display: grid; }
-.wk-big b { font-size: calc(var(--u) * 24); font-weight: 500; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-.wk-big small { font-size: calc(var(--u) * 12); color: var(--ink-2); }
-.wk-keys { color: var(--ink-2); font-size: calc(var(--u) * 13); }
-
-.wk-q { padding: calc(var(--u) * 14) calc(var(--u) * 20) calc(var(--u) * 2); font-size: calc(var(--u) * 13); font-weight: 500; }
-.wk-wait { height: calc(var(--u) * 50); }
-.wk-page { padding: calc(var(--u) * 10) calc(var(--u) * 20) calc(var(--u) * 12); display: grid; gap: calc(var(--u) * 12); }
-.wk-page > * { min-width: 0; }
-.wk-h1 { font-size: calc(var(--u) * 22); font-weight: 700; letter-spacing: -0.012em; line-height: 1.2; }
-.wk-ctx { font-size: calc(var(--u) * 14); color: var(--ink-2); margin-top: calc(var(--u) * 3); }
-.wk-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(var(--u) * 8); }
-.wk-tile { position: relative; border-radius: calc(var(--u) * 12); padding: calc(var(--u) * 11) calc(var(--u) * 13) calc(var(--u) * 12); background: var(--surf); box-shadow: inset 0 0 0 max(1px, calc(var(--u) * 1)) var(--hair); display: grid; gap: calc(var(--u) * 2); }
-.wk-tile label { font-size: calc(var(--u) * 12); font-weight: 500; color: var(--ink-2); }
-.wk-tile b { font-size: calc(var(--u) * 20); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.wk-tile small { font-size: calc(var(--u) * 13); color: var(--ink-2); }
-.wk-tile .ic { position: absolute; top: calc(var(--u) * 11); right: calc(var(--u) * 12); font-size: calc(var(--u) * 17); color: var(--ink-2); }
-.wk-chart { display: grid; gap: calc(var(--u) * 6); }
-.wk-chart h4 { margin: 0; font-size: calc(var(--u) * 13); font-weight: 600; }
-.wk-plot { position: relative; height: calc(var(--u) * 84); margin-right: calc(var(--u) * 26); display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: calc(var(--u) * 34); padding: 0 calc(var(--u) * 17);
-  background: repeating-linear-gradient(to top, var(--hair) 0 max(1px, calc(var(--u) * 1)), transparent 0 calc(var(--u) * 28)); }
-.wk-plot i { display: block; background: var(--neutral); border-radius: calc(var(--u) * 4) calc(var(--u) * 4) 0 0; height: calc(var(--v) * var(--u) * 2.8); transform-origin: 50% 100%; }
-.wk-plot i.hi { background: var(--accent); }
-.wk-plot span { position: absolute; right: calc(var(--u) * -26); font-size: calc(var(--u) * 10); color: var(--ink-3); translate: 0 50%; font-variant-numeric: tabular-nums; }
-.wk-axis { display: grid; grid-template-columns: repeat(7, 1fr); gap: calc(var(--u) * 34); padding: 0 calc(var(--u) * 17); margin-right: calc(var(--u) * 26); font-size: calc(var(--u) * 10); color: var(--ink-3); text-align: center; }
-.wk-page .wk-row { margin: 0 calc(var(--u) * -10); }
-.wk-div { position: relative; height: max(1px, calc(var(--u) * 1)); background: var(--hair); }
-.wk-sweep { position: absolute; left: 0; top: 50%; width: calc(var(--u) * 46); height: calc(var(--u) * 3); translate: -50% -50%; border-radius: 50%; opacity: 0;
-  background: radial-gradient(closest-side, var(--light-core), var(--accent) 45%, transparent);
-  box-shadow: 0 0 calc(var(--u) * 46) calc(var(--u) * 22) color-mix(in srgb, var(--accent) 22%, transparent); }
-.wk.is-busy .wk-sweep { opacity: 1; animation: sweep 2.3s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
-.wk.is-done .wk-sweep { left: 50%; transition: opacity 1.4s ease; }
-@keyframes sweep { from { left: 12%; } to { left: 88%; } }
-.wk-foot { display: flex; align-items: center; gap: calc(var(--u) * 12); height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 20); font-size: calc(var(--u) * 12); color: var(--ink-2); white-space: nowrap; }
-.wk-foot .sp { flex: 1; }
-.wk-in > * { animation: arrive 0.42s var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms); }
-@keyframes arrive { from { opacity: 0; translate: 0 calc(var(--u) * 5); } }
-
-.caps { position: absolute; left: 50%; bottom: calc(var(--u) * 20); translate: -50% 0; display: flex; gap: calc(var(--u) * 6); font-size: calc(var(--u) * 12); color: var(--ink); opacity: 0.86; }
-.caps kbd { --blur: 10; font: 500 1em/1 var(--sans); height: calc(var(--u) * 26); min-width: calc(var(--u) * 26); padding: 0 calc(var(--u) * 9); display: grid; place-items: center; border-radius: calc(var(--u) * 8); transition: scale 0.12s var(--ease), background 0.12s; }
-.caps.is-down kbd { scale: 0.92; background: rgba(var(--glass-rgb), calc(var(--glass-a) + 0.25)); }
-.toggle { --blur: 10; position: absolute; right: calc(var(--u) * 14); bottom: calc(var(--u) * 12); width: max(26px, calc(var(--u) * 30)); height: max(26px, calc(var(--u) * 30)); border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--ink); font-size: 12px; }
-.toggle .ic { grid-area: 1 / 1; }
-.toggle .i-play, .toggle.is-paused .i-pause { display: none; }
-.toggle.is-paused .i-play { display: block; }
 
 /* ── Sections ───────────────────────────────────────────── */
 section { scroll-margin-top: 72px; }
@@ -468,7 +398,7 @@ kbd.cap { display: inline-grid; place-items: center; height: 30px; min-width: 30
 
 /* glass */
 .c-glass { padding: 0; min-height: 340px; color: var(--ink); background: var(--wall); isolation: isolate; }
-.c-glass .wall { background-position: 70% 60%; }
+.c-glass .wall { background-position: 40% 50%; }
 .c-glass .wall::after { background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.12) 46%, transparent 70%); }
 .c-glass .inner { position: relative; display: flex; flex-direction: column; gap: 24px; height: 100%; flex: 1; padding: clamp(20px, 2vw, 24px); }
 .c-glass .txt { max-width: 21em; padding: 14px 16px 15px; margin: -14px -16px 0; }
@@ -531,15 +461,12 @@ footer a:hover { color: var(--fg); }
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M13.6 6.2c.5 4.4 2 6.3 7 7.4-5 1.1-6.500 3-7 7.400-.5-4.400-2-6.300-7-7.400 5-1.100 6.500-3 7-7.400Z"/><path d="M6 2.600c.2 1.900.9 2.700 3 3.200-2.100.5-2.800 1.300-3 3.200-.2-1.900-.9-2.700-3-3.200 2.100-.5 2.800-1.300 3-3.200Z"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8.700" y="2.800" width="6.600" height="11.400" rx="3.300"/><path d="M5.200 11.200a6.800 6.800 0 0 0 13.600 0M12 18v3.200M8.800 21.200h6.400"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.200 18.500h9.800a4 4 0 0 0 .7-7.940 5.600 5.600 0 0 0-10.700-1.100A4.550 4.550 0 0 0 7.200 18.500Z"/></symbol>
-  <symbol id="i-equal" viewBox="0 0 24 24"><path d="M5.500 9.200h13M5.500 14.800h13"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M7.500 16.500 16.500 7.500M9 7.500h7.500V15"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11.500M6.800 10.800 12 16l5.200-5.200M5.500 20h13"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="2.600"/><path d="M15.500 5.500v-.400A2.600 2.600 0 0 0 12.900 2.500H5.100A2.600 2.600 0 0 0 2.500 5.100v7.800a2.600 2.600 0 0 0 2.600 2.600h.4" transform="translate(2 2)"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.800 4.400 4.400L19 7.400"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.500" y="5" width="3.800" height="14" rx="1.200"/><rect x="13.700" y="5" width="3.800" height="14" rx="1.200"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.300v13.400a1 1 0 0 0 1.500.86l11-6.700a1 1 0 0 0 0-1.720l-11-6.700A1 1 0 0 0 8 5.300Z"/></symbol>
-  <symbol id="i-runs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M10.200 8.700v6.600l5.300-3.300Z"/></symbol>
-  <symbol id="i-pass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="m8.300 12.300 2.600 2.600 4.900-5.300"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2.8"/><path d="M8.5 10.5V7.7a3.5 3.5 0 0 1 7 0v2.8"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.3 2.8 5.5 13.5h5.7l-1 7.7 8-11h-5.800l.9-7.400Z"/></symbol>
   <symbol id="b-native" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="M3 9.200h18M6.300 6.900h.01M8.900 6.900h.01"/></symbol>
@@ -553,7 +480,6 @@ footer a:hover { color: var(--fg); }
   <symbol id="b-shell" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="m7.200 9.500 3 2.500-3 2.500M12.800 15h4"/></symbol>
   <symbol id="b-clip" viewBox="0 0 24 24"><rect x="5.500" y="4.500" width="13" height="16.500" rx="2.800"/><rect x="9" y="2.800" width="6" height="3.400" rx="1.300"/></symbol>
   <symbol id="b-cup" viewBox="0 0 24 24"><path d="M5 9.500h11.500v5a5.500 5.500 0 0 1-5.500 5.500h-.500A5.500 5.500 0 0 1 5 14.500v-5Z"/><path d="M16.500 11h1a2.600 2.600 0 0 1 0 5.200h-1.200M8.500 3.500v2.500M12 3.500v2.500"/></symbol>
-  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.200" r="7.300"/><path d="M12 9.200v4.200M9.800 2.800h4.400M12 2.800v3"/></symbol>
 </svg>
 
 <header class="nav">
@@ -561,7 +487,7 @@ footer a:hover { color: var(--fg); }
     <a class="brand" href="#top"><img src="assets/icon.webp" alt="" width="26" height="26">Wicket</a>
     <a class="link" href="#features">Features</a>
     <a class="link" href="https://github.com/pietz/wicket">GitHub</a>
-    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.0/Wicket-0.10.0.dmg">Download</a>
+    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.1/Wicket-0.10.1.dmg">Download</a>
   </div>
 </header>
 
@@ -572,70 +498,17 @@ footer a:hover { color: var(--fg); }
     <p class="lede"><strong>A 5&nbsp;MB native launcher for macOS&nbsp;27 with your own coding agent built in.</strong> It answers in native UI instead of text, and writes new commands when you ask for them.</p>
     <div class="get">
       <div class="get-row">
-        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.0/Wicket-0.10.0.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
+        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.1/Wicket-0.10.1.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
         <span class="brew"><code>brew install --cask pietz/wicket/wicket</code><button class="copy" type="button" data-copy="brew install --cask pietz/wicket/wicket" aria-label="Copy the Homebrew command"><svg class="ic idle" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic done" aria-hidden="true"><use href="#i-check"/></svg></button></span>
       </div>
-      <p class="meta"><span>Free and open source</span><span data-version>0.10 alpha</span><span data-size>5.2 MB</span><span>macOS 27, Apple silicon</span></p>
+      <p class="meta"><span>Free and open source</span><span data-version>0.10 alpha</span><span data-size>5.3 MB</span><span>macOS 27, Apple silicon</span></p>
     </div>
 
     <div class="stage">
-      <div class="desk">
-        <div class="wall"></div>
-        <p class="sr">A demonstration of Wicket: a glass search field with a results card beneath it. It calculates as you type, shows the weather for a city, and asks an agent how CI did this week. The agent answers with figures, a chart and a row that opens the failing run.</p>
-        <div class="wk is-agent is-done" id="demo" aria-hidden="true">
-          <div class="wk-pill glass">
-            <span class="wk-lead"><svg class="ic i-find"><use href="#i-search"/></svg><svg class="ic fill i-ask"><use href="#i-spark"/></svg></span>
-            <span class="wk-input"><span class="wk-typed"></span><i class="wk-caret"></i><span class="wk-ph">Ask a follow-up…</span></span>
-            <svg class="ic wk-mic"><use href="#i-mic"/></svg>
-          </div>
-          <div class="wk-card glass">
-            <div class="wk-body">
-              <div class="wk-scene" data-s="calc"><div class="wk-list">
-                <div class="wk-row is-sel is-big"><span class="wk-ico"><svg class="ic"><use href="#i-equal"/></svg></span><span class="wk-big"><b data-calc>1,052.19</b><small>Copy result</small></span></div>
-              </div></div>
-              <div class="wk-scene" data-s="command"><div class="wk-list">
-                <div class="wk-row is-sel"><span class="wk-ico"><svg class="ic"><use href="#i-cloud"/></svg></span>Weather</div>
-                <div class="wk-row"><span class="wk-ico"><svg class="ic fill"><use href="#i-spark"/></svg></span>Ask agent <span class="wk-keys">⌘↩</span></div>
-              </div></div>
-              <div class="wk-scene" data-s="weather"><div class="wk-list">
-                <div class="wk-row is-sel is-big"><span class="wk-ico"><svg class="ic"><use href="#i-cloud"/></svg></span><span class="wk-big"><b>Berlin · 3°C, overcast</b><small>H: 3° L: 1°</small></span></div>
-                <div class="wk-row"><span class="wk-ico"><svg class="ic fill"><use href="#i-spark"/></svg></span>Ask agent <span class="wk-keys">⌘↩</span></div>
-              </div></div>
-              <div class="wk-scene" data-s="ask"><div class="wk-list">
-                <div class="wk-row is-sel"><span class="wk-ico"><svg class="ic fill"><use href="#i-spark"/></svg></span>Ask agent <span class="wk-keys">⌘↩</span></div>
-              </div></div>
-              <div class="wk-scene" data-s="working">
-                <div class="wk-q">How did CI do this week?</div>
-                <div class="wk-wait"></div>
-              </div>
-              <div class="wk-scene is-on" data-s="answer">
-                <div class="wk-q">How did CI do this week?</div>
-                <div class="wk-page">
-                  <div style="--i:0"><div class="wk-h1">Mostly green</div><div class="wk-ctx">3 of 148 runs failed, all in Tuesday’s upload test.</div></div>
-                  <div class="wk-cols" style="--i:1">
-                    <div class="wk-tile"><label>Runs</label><b>148</b><small>22 more than last week</small><svg class="ic"><use href="#i-runs"/></svg></div>
-                    <div class="wk-tile"><label>Passed</label><b>98%</b><small>145 of 148</small><svg class="ic"><use href="#i-pass"/></svg></div>
-                    <div class="wk-tile"><label>Median</label><b>6 min 12 s</b><small>38 s faster</small><svg class="ic"><use href="#i-timer"/></svg></div>
-                  </div>
-                  <div class="wk-chart" style="--i:2">
-                    <h4>Runs per day</h4>
-                    <div class="wk-plot">
-                      <i style="--v:24"></i><i class="hi" style="--v:29"></i><i style="--v:27"></i><i style="--v:26"></i><i style="--v:22"></i><i style="--v:11"></i><i style="--v:9"></i>
-                      <span style="bottom:0">0</span><span style="bottom:33.33%">10</span><span style="bottom:66.66%">20</span><span style="bottom:100%">30</span>
-                    </div>
-                    <div class="wk-axis"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-                  </div>
-                  <div class="wk-row is-sel" style="--i:3"><span class="wk-ico"><svg class="ic"><use href="#i-out"/></svg></span>Open the failing run <span class="sub">upload-artifacts</span><span class="end">Tue 14:02</span></div>
-                </div>
-              </div>
-            </div>
-            <div class="wk-div"><i class="wk-sweep"></i></div>
-            <div class="wk-foot"><span data-status>Ready for a follow-up</span><span class="sp"></span><span data-hints><span>↩ Open in GitHub</span></span><span data-esc>Esc End conversation</span></div>
-          </div>
-        </div>
-        <div class="caps" aria-hidden="true"><kbd class="glass">⌥</kbd><kbd class="glass">Space</kbd></div>
-        <button class="toggle glass" type="button" aria-label="Pause the demonstration" hidden><svg class="ic fill i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic fill i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
-      </div>
+      <figure class="desk">
+        <video class="reel" muted loop playsinline preload="none" aria-label="A recording of Wicket over a mountain wallpaper. It multiplies two numbers as they are typed, shows the weather in Berlin, then asks an agent how CI did this week and gets back figures and a chart."></video>
+      </figure>
+      <button class="toggle is-paused" type="button" aria-label="Play the recording" hidden><svg class="ic fill i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic fill i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
     </div>
   </div>
 </section>
@@ -827,10 +700,10 @@ footer a:hover { color: var(--fg); }
     <p>Wicket is free, open source and in alpha. Expect rough edges and frequent updates.</p>
     <div class="get">
       <div class="get-row">
-        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.0/Wicket-0.10.0.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
+        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.1/Wicket-0.10.1.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
         <span class="brew"><code>brew install --cask pietz/wicket/wicket</code><button class="copy" type="button" data-copy="brew install --cask pietz/wicket/wicket" aria-label="Copy the Homebrew command"><svg class="ic idle" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic done" aria-hidden="true"><use href="#i-check"/></svg></button></span>
       </div>
-      <p class="meta"><span data-version>0.10 alpha</span><span data-size>5.2 MB</span><span>macOS 27, Apple silicon</span></p>
+      <p class="meta"><span data-version>0.10 alpha</span><span data-size>5.3 MB</span><span>macOS 27, Apple silicon</span></p>
     </div>
   </div>
 </section>
@@ -926,143 +799,24 @@ footer a:hover { color: var(--fg); }
     bars.append(bar);
   }
 
-  // The hero demonstration. Its markup rests on the finished answer; this replays how it got there.
-  const demo = document.getElementById("demo");
+  // The recording: real frames of the panel, in the viewer's theme, played while it is on screen.
+  const reel = document.querySelector(".reel");
   const toggle = document.querySelector(".toggle");
-  const caps = document.querySelector(".caps");
-  const typed = demo.querySelector(".wk-typed");
-  const placeholder = demo.querySelector(".wk-ph");
-  const card = demo.querySelector(".wk-card");
-  const status = demo.querySelector("[data-status]");
-  const hints = demo.querySelector("[data-hints]");
-  const escape = demo.querySelector("[data-esc]");
-  const calc = demo.querySelector("[data-calc]");
-  const page = demo.querySelector(".wk-page");
-  const footers = {
-    calc: ["Wicket", ["↩ Copy", "⌘K Actions", "⌘↩ Ask agent"], "esc Close"],
-    command: ["Wicket", ["↩ Open", "⌘↩ Ask agent"], "esc Close"],
-    weather: ["Wicket", ["↩ Show Forecast", "⌘K Actions", "⌘↩ Ask agent"], "esc Close"],
-    ask: ["Wicket", ["↩ Ask agent"], "esc Close"],
-    working: ["", ["Cancel"], "Esc Cancel"],
-    answer: ["Ready for a follow-up", ["↩ Open in GitHub"], "Esc End conversation"],
-  };
-  let run = 0;
-  let shown = "answer";
-
-  class Stopped extends Error {}
-  const wait = (ms, id) =>
-    new Promise((resolve, reject) => setTimeout(() => (id === run ? resolve() : reject(new Stopped())), ms));
-
-  function show(name) {
-    if (name === shown && !card.hidden) return;
-    const before = card.hidden ? 0 : card.offsetHeight;
-    card.hidden = !name;
-    if (name) {
-      for (const scene of demo.querySelectorAll(".wk-scene")) scene.classList.toggle("is-on", scene.dataset.s === name);
-      const [left, middle, right] = footers[name];
-      status.textContent = left;
-      hints.replaceChildren(...middle.map((text) => Object.assign(document.createElement("span"), { textContent: text })));
-      hints.style.display = "contents";
-      escape.textContent = right;
-      const after = card.offsetHeight;
-      if (before && before !== after) {
-        card.animate([{ height: before + "px" }, { height: after + "px" }], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
-      }
-    }
-    shown = name;
-  }
-
-  function mode(agent, text) {
-    demo.classList.toggle("is-agent", agent);
-    placeholder.textContent = text;
-  }
-
-  async function type(text, id, each) {
-    for (let i = 1; i <= text.length; i++) {
-      typed.textContent = text.slice(0, i);
-      each?.(typed.textContent);
-      await wait(text[i - 1] === " " ? 110 : 46 + Math.random() * 62, id);
-    }
-  }
-
-  function product(text) {
-    const parts = /^(\d+(?:\.\d+)?)(?:\s*\*\s*(\d+(?:\.\d+)?))?$/.exec(text.trim());
-    if (!parts) return null;
-    const value = Number(parts[1]) * (parts[2] === undefined ? 1 : Number(parts[2]));
-    return (Math.round(value * 1e6) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 });
-  }
-
-  async function open(id) {
-    demo.classList.remove("is-busy", "is-done");
-    demo.classList.add("is-hidden");
-    await wait(260, id);
-    typed.textContent = "";
-    show(null);
-    mode(false, "Search or ask anything…");
-    caps.classList.add("is-down");
-    await wait(170, id);
-    caps.classList.remove("is-down");
-    demo.classList.remove("is-hidden");
-    demo.classList.add("is-live");
-    await wait(620, id);
-  }
-
-  async function play(id) {
-    await wait(4200, id);
-    for (;;) {
-      await open(id);
-      await type("1299 * 0.81", id, (text) => {
-        const value = product(text);
-        if (value !== null) calc.textContent = value;
-        show("calc");
-      });
-      await wait(1900, id);
-
-      typed.textContent = "";
-      show(null);
-      await wait(520, id);
-      await type("weather Berlin", id, (text) => show(text === "weather Berlin" ? "weather" : text.length < 8 ? "command" : shown));
-      await wait(2300, id);
-
-      typed.textContent = "";
-      show(null);
-      await wait(520, id);
-      await type("How did CI do this week?", id, () => show("ask"));
-      await wait(700, id);
-      typed.textContent = "";
-      mode(true, "Ask a follow-up…");
-      demo.classList.add("is-busy");
-      show("working");
-      await wait(2700, id);
-      demo.classList.remove("is-busy");
-      demo.classList.add("is-done");
-      page.classList.add("wk-in");
-      show("answer");
-      await wait(9000, id);
-    }
-  }
-
-  function rest() {
-    run++;
-    demo.classList.remove("is-hidden", "is-busy", "is-live");
-    demo.classList.add("is-done");
-    page.classList.remove("wk-in");
-    typed.textContent = "";
-    mode(true, "Ask a follow-up…");
-    show("answer");
-  }
-
+  const dark = matchMedia("(prefers-color-scheme: dark)");
   let wanted = !reduced.matches;
   let visible = false;
+  let loaded = null;
   function sync() {
+    const theme = document.documentElement.dataset.theme || (dark.matches ? "dark" : "light");
     const playing = wanted && visible && !document.hidden;
+    if (playing && loaded !== theme) {
+      reel.src = `assets/demo-${theme}.mp4`;
+      loaded = theme;
+    }
     toggle.classList.toggle("is-paused", !wanted);
-    toggle.setAttribute("aria-label", wanted ? "Pause the demonstration" : "Play the demonstration");
-    if (!playing) return rest();
-    const id = ++run;
-    play(id).catch((error) => {
-      if (!(error instanceof Stopped)) throw error;
-    });
+    toggle.setAttribute("aria-label", wanted ? "Pause the recording" : "Play the recording");
+    if (playing) reel.play().catch(() => {});
+    else reel.pause();
   }
   toggle.hidden = false;
   toggle.addEventListener("click", () => {
@@ -1070,11 +824,12 @@ footer a:hover { color: var(--fg); }
     sync();
   });
   new IntersectionObserver(([entry]) => {
-    if (visible === entry.isIntersecting) return;
     visible = entry.isIntersecting;
     sync();
-  }, { threshold: 0.35 }).observe(demo);
+  }, { threshold: 0.3 }).observe(reel);
   document.addEventListener("visibilitychange", sync);
+  dark.addEventListener("change", sync);
+  new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 })();
 </script>
 </body>
