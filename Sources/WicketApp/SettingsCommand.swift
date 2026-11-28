@@ -75,8 +75,8 @@ import ServiceManagement
   func route(_ address: Address, from origin: String?) -> CommandRoute {
     var address = address
     if address.fields == nil && address.action == nil || !address.link && origin != id {
+      // A list opens its editor wherever `focus` points; the editor has no other targets yet.
       if let input = address.input, let destination = SettingsListDestination(path: input),
-        address.focus == nil,
         !input.hasPrefix("extensions/")
           || extensions.commands["extension:" + destination.folder]?.manifest.settings
             .contains(where: { $0.list?.name == destination.setting }) == true

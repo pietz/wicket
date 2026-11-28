@@ -1231,3 +1231,37 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(navigator.selectedTarget == "#field:enabled")
   await model.finish()
 }
+
+@MainActor @Test func escapeRightAfterAnArrowStepSavesTheStep() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: nil)
+  try Configuration().save(at: model.store.url)
+  model.store.load()
+  let navigator = model.navigator
+  let before = model.store.configuration.blurRadius
+  navigator.input = "blur"
+  navigator.run()
+  #expect(navigator.selectedTarget == "#field:blurRadius")
+  // Escape lands inside the step's commit delay.
+  #expect(navigator.stepField(1))
+  #expect(navigator.escape() && navigator.command == nil)
+  #expect(try Configuration.load(at: model.store.url).blurRadius == before + 0.5)
+  await model.finish()
+}
+
+@MainActor @Test func aSettingsListLinkOpensItsEditorWhateverItFocuses() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  await model.extensions.reload()
+  for focus in [nil, "item:missing"] {
+    let link = Address(id: "settings", input: "window/moves", focus: focus, link: true)
+    guard case .effect(.settingsList(let destination)) = model.settingsCommand.route(link, from: nil) else {
+      Issue.record("\(focus ?? "no focus") did not open the list editor")
+      continue
+    }
+    #expect(destination.folder == "window" && destination.setting == "moves")
+  }
+  await model.finish()
+}
