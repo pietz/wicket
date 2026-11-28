@@ -14,7 +14,7 @@ for theme in light dark; do
   seconds=$(awk '/^duration/ { total += $2 } END { print total }' frames.txt)
   # One keyframe: nothing but the panel changes, so the wallpaper is stored once.
   ffmpeg -loglevel error -y -f concat -safe 0 -i frames.txt -t "$seconds" -vf "fps=60,format=yuv420p" \
-    -c:v libx264 -preset veryslow -crf 27 -g 1800 -keyint_min 1800 -sc_threshold 0 -movflags +faststart -an \
+    -c:v libx264 -preset veryslow -crf 27 -g 3600 -keyint_min 3600 -sc_threshold 0 -movflags +faststart -an \
     "$root/site/assets/demo-$theme.mp4"
   cwebp -quiet -q 84 still.png -o "$root/site/assets/demo-$theme.webp"
 done
