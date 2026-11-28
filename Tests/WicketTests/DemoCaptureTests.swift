@@ -102,6 +102,26 @@ private func installDemoStocks(in folder: URL) throws {
   try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 }
 
+/// The answer pictured in the grid's "Answers in UI" cell: sample figures.
+private let demoPage = (
+  question: "How is the S&P 500 doing this year?",
+  answer: """
+  # Up 14.2% this year
+  The S&P 500 closed at 6,712 on Friday, just below its high for the year.
+  <columns>
+  <tile label="Year to date" icon="chart.line.uptrend.xyaxis" title="+14.2%" subtitle="5,877 → 6,712"/>
+  <tile label="High" icon="arrow.up.right" title="6,790" subtitle="12 November"/>
+  <tile label="Low" icon="arrow.down.right" title="5,480" subtitle="8 April"/>
+  </columns>
+  <chart title="Return since January" unit="%" labels="Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
+  <area values="1.1,0.1,-4.5,-5.2,0.6,5.5,7.9,9.9,13.8,14.7,14.2"/>
+  </chart>
+  """
+)
+
+/// The stops of the grid's Transparency and Blur sliders, pictured one by one.
+private let demoGlass = (transparency: [0, 0.3, 0.5, 0.75, 1], blur: [0.0, 1, 3])
+
 /// The wallpaper window, and the frames read back from it and the panel.
 @MainActor private final class DemoStage {
   /// The landing page's stage, in points; the pill sits `inset` below its top edge.
@@ -178,6 +198,15 @@ private func installDemoStocks(in folder: URL) throws {
     CGImageDestinationAddImage(destination, image, nil)
     try #require(CGImageDestinationFinalize(destination))
     frames.append((file, seconds))
+  }
+
+  /// A single picture for the page's grid, outside the recording.
+  func write(_ image: CGImage, named name: String) throws {
+    let destination = try #require(
+      CGImageDestinationCreateWithURL(
+        output.appending(path: name + ".png") as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, image, nil)
+    try #require(CGImageDestinationFinalize(destination))
   }
 
   /// The last moment added is the one the page shows before the recording plays.
@@ -264,12 +293,15 @@ func demoCapture(dark: Bool) async throws {
   }
 
   /// Back to the empty launcher, as Escape steps there from a page or a conversation.
-  func home() async throws {
+  func leave() async {
     for _ in 0..<4 where model.agent.active || model.navigator.command != nil {
       _ = model.navigator.escape()
       await model.navigator.settled()
     }
     model.navigator.input = ""
+  }
+  func home() async throws {
+    await leave()
     try await shot(0.55)
   }
   /// A question typed and sent, the light while the agent works, then its answer.
@@ -334,6 +366,29 @@ func demoCapture(dark: Bool) async throws {
   try #require(model.activateReturn())
   try #require(await eventually { model.navigator.page?.source.contains("284.15") == true })
   try await shot(5.5)
+
+  // Pictures for the grid: an answer drawn as a page, and the glass at each step of the page's sliders.
+  func still(_ name: String) async throws {
+    await model.navigator.settled()
+    panel.contentView?.layoutSubtreeIfNeeded()
+    steadyCaret(in: panel.contentView)
+    try await Task.sleep(for: .milliseconds(400))
+    try stage.write(try await stage.capture([stage.window, panel]), named: name)
+  }
+  await leave()
+  try await finishTurn(model, demoPage.question, demoPage.answer)
+  try await still("answer")
+  await leave()
+  model.navigator.input = "weather Berlin"
+  for (t, transparency) in demoGlass.transparency.enumerated() {
+    for (b, blur) in demoGlass.blur.enumerated() {
+      model.store.update {
+        $0.transparency = transparency
+        $0.blurRadius = blur
+      }
+      try await still("glass-\(t)-\(b)")
+    }
+  }
 
   try stage.finish()
   await controller.finish()
