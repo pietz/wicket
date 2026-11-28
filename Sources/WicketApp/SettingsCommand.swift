@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import ServiceManagement
 
 /// The in-panel preferences. Values are read from the same store and extension catalog as the window.
@@ -17,7 +18,7 @@ import ServiceManagement
   var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
   var loginStatus: () -> SMAppService.Status = { SMAppService.mainApp.status }
   private var loginProblem: String?
-  private(set) var writing = false
+  private var writing = false
   struct Recording {
     let target: HotkeyTarget?
     let rejected: Bool
@@ -61,9 +62,44 @@ import ServiceManagement
   private var configFolder: URL { store.url.deletingLastPathComponent() }
   private var sources: [Configuration.ProviderEntry] { config.sources(extensions: extensions.ids) }
 
-  func preview(_ change: Page.Control.Change, in request: ProviderRequest) {
-    guard request.fields["section"] == "appearance", store.problem == nil else { return }
-    store.previewGlass(change.name, value: Field.number(change.value))
+  func route(_ address: Address, from origin: String?) -> CommandRoute {
+    guard address.fields == nil && address.action == nil || !address.link && origin != id else {
+      return .open(address)
+    }
+    if let input = address.input, let destination = SettingsListDestination(path: input),
+      !input.hasPrefix("extensions/")
+        || extensions.commands["extension:" + destination.folder]?.manifest.settings
+          .contains(where: { $0.list?.name == destination.setting }) == true
+    {
+      return .effect(.settingsList(destination))
+    }
+    return .open(Self.address(address.input ?? ""))
+  }
+
+  func back(from view: ProviderView) -> Address? {
+    view.back.map { Address(input: "", fields: $0, link: true) }
+  }
+
+  func refreshesAfterDataChange() -> Bool { !writing }
+
+  func rootActions(for result: Result) -> [RowAction] {
+    extensions.ids.contains(result.provider)
+      ? [.run(Self.extensionAddress(result.provider), title: "Settings…")] : []
+  }
+
+  func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
+    guard request.fields["section"] == "appearance", store.problem == nil,
+      let value = Field.number(change.value)
+    else { return view(for: request) }
+    return appearance(
+      back: Self.back(to: request.fields["parent"]),
+      preview: .init(
+        transparency: change.name == "transparency" ? value : config.transparency,
+        blurRadius: change.name == "blurRadius" ? value : config.blurRadius))
+  }
+
+  private static func back(to parent: String?) -> [String: String]? {
+    parent.map { location($0, back: $0 == "extensions" ? "" : nil) }
   }
 
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? {
@@ -78,6 +114,12 @@ import ServiceManagement
   }
 
   func view(for request: ProviderRequest) -> ProviderView {
+    var view = makeView(for: request)
+    view.keepsTurnOnRefresh = true
+    return view
+  }
+
+  private func makeView(for request: ProviderRequest) -> ProviderView {
     let section = request.fields["section"] ?? ""
     let parent = request.fields["parent"]
     if let problem = store.problem { return brokenConfig(problem) }
@@ -100,7 +142,7 @@ import ServiceManagement
         title: section == "extensions" ? "Extensions" : Self.title)
     }
 
-    let back = parent.map { Self.location($0, back: $0 == "extensions" ? "" : nil) }
+    let back = Self.back(to: parent)
     switch section {
     case "", "root": return ProviderView(items: rootRows(), title: Self.title)
     case "general": return general(back: back)
@@ -150,15 +192,13 @@ import ServiceManagement
         }
       case "transparency", "blurRadius":
         if let number = Field.number(value), glassField(action).map({ $0.canonical(value) != nil }) == true {
-          store.previewGlass(action, value: nil)
           store.change { try $0.set(action, to: number) }
         }
       default: break
       }
     } else if let id = Self.source(in: section), let command = extensions.commands[id],
-      action.hasPrefix("setting-"), let index = Int(action.dropFirst("setting-".count)),
-      command.manifest.settings.indices.contains(index),
-      case .field(let field) = command.manifest.settings[index],
+      let setting = command.manifest.settings.first(where: { Self.settingID($0.name) == action }),
+      case .field(let field) = setting,
       let value = fields[action], value.isEmpty || field.canonical(value) != nil
     {
       store.change {
@@ -167,6 +207,15 @@ import ServiceManagement
           forExtension: command.folder.lastPathComponent)
       }
     }
+  }
+
+  private static func settingID(_ name: String) -> String {
+    if name.wholeMatch(of: /[A-Za-z0-9_.-]{1,56}/) != nil { return "setting-" + name }
+    // Manifest keys can use characters and lengths outside the page field name grammar.
+    let digest = Data(SHA256.hash(data: Data(name.precomposedStringWithCanonicalMapping.utf8)))
+      .base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    return "setting." + digest.dropLast()
   }
 
   private func row(
@@ -279,9 +328,7 @@ import ServiceManagement
         actions: [
           .run(Self.extensionAddress(id, back: "extensions"), title: "Open"),
           .run(
-            Address(
-              id: self.id, fields: ["source": id, "enabled": String(!source.enabled)],
-              action: "enabled"), title: source.enabled ? "Turn Off" : "Turn On"),
+            toggleSource(id, enabled: !source.enabled), title: source.enabled ? "Turn Off" : "Turn On"),
         ], keywords: [Address(id: id).extensionName ?? id])
       if problem == nil { row.iconProvider = command?.id }
       return row
@@ -291,6 +338,12 @@ import ServiceManagement
           id: "extensions-folder", title: "Extensions Folder", icon: "folder",
           actions: [.open(extensions.folder.appending(path: "extensions"))])
       ]
+  }
+
+  private func toggleSource(_ source: String, enabled: Bool) -> Address {
+    var address = Address(id: id, fields: ["source": source, "enabled": String(enabled)], action: "enabled")
+    address.keepsSelection = true
+    return address
   }
 
   private func general(back: [String: String]?) -> ProviderView {
@@ -321,8 +374,9 @@ import ServiceManagement
     }
     let sourceIDs = Set(sources.map(\.id))
     let unavailable = config.hotkeys.filter {
-      $0.target.target.map { !sourceIDs.contains($0) } != false
-        && directory.resolveHotkey($0.target).resolution != .ok
+      store.bindingFailures[$0.target] != nil
+        || $0.target.target.map { !sourceIDs.contains($0) } != false
+          && directory.resolveHotkey($0.target).resolution != .ok
     }
     if !unavailable.isEmpty {
       page.heading("Hotkeys")
@@ -337,7 +391,7 @@ import ServiceManagement
     return page.view
   }
 
-  private func appearance(back: [String: String]?) -> ProviderView {
+  private func appearance(back: [String: String]?, preview: PaletteSurfaceStyle? = nil) -> ProviderView {
     var page = SettingsPage(title: "Appearance", back: back)
     let modes = Configuration.Appearance.allCases.map {
       Field.Option($0.rawValue, label: $0.rawValue.capitalized)
@@ -350,8 +404,8 @@ import ServiceManagement
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
           value: config.appearance.rawValue, action: .named("appearance"))),
-      glassField("transparency").map { page.field($0) } ?? "",
-      glassField("blurRadius").map { page.field($0) } ?? "",
+      glassField("transparency", preview: preview?.transparency).map { page.field($0) } ?? "",
+      glassField("blurRadius", preview: preview?.blurRadius).map { page.field($0) } ?? "",
       page.field(
         .init(
           name: "textSize", type: .choice, label: "Text size", options: sizes,
@@ -367,27 +421,35 @@ import ServiceManagement
 
       <badge label="Sample"/>
 
-      <row title="Selected result" subtitle="A secondary line of text" icon="sparkles" copy="Selected result"/>
+      <row title="Selected result" subtitle="A secondary line of text" icon="sparkles" highlighted="true"/>
 
       </card>
       """)
-    return page.view
+    var view = page.view
+    view.surfaceStyle = preview
+    view.keepsTurnOnRefresh = true
+    return view
   }
 
-  private func glassField(_ key: String) -> Field? {
-    let value = store.glassPreview[key]
+  private func glassField(_ key: String, preview: Double? = nil) -> Field? {
+    var field: Field
     switch key {
     case "transparency":
-      return Field(
-        name: key, type: .number, label: "Transparency", min: 0, max: 1, step: 0.1,
-        value: Field.wire(value ?? config.transparency), action: .named(key))
+      field = Field(
+        name: key, type: .number, label: "Transparency", min: 0, max: 1,
+        value: Field.wire(preview ?? config.transparency), action: .named(key))
+      field.sliderStep = 0.1
+      field.sliderPercent = true
     case "blurRadius":
-      return Field(
+      field = Field(
         name: key, type: .number, label: "Blur", min: Configuration.blurRadiusRange.lowerBound,
-        max: Configuration.blurRadiusRange.upperBound, step: 0.5,
-        value: Field.wire(value ?? config.blurRadius), action: .named(key))
+        max: Configuration.blurRadiusRange.upperBound,
+        value: Field.wire(preview ?? config.blurRadius), action: .named(key))
+      field.sliderStep = 0.5
     default: return nil
     }
+    field.keyStepCommitDelay = .milliseconds(180)
+    return field
   }
 
   private func legacy(_ title: String, section: Int, back: [String: String]?) -> ProviderView {
@@ -433,7 +495,7 @@ import ServiceManagement
     }
     let enabled = toggle("enabled", "Enabled", config.isEnabled(id, extensions: extensions.ids))
     var controls = [page.field(enabled)]
-    for (index, setting) in (command?.manifest.settings ?? []).enumerated() {
+    for setting in command?.manifest.settings ?? [] {
       switch setting {
       case .field(var field):
         field.label = field.label ?? field.title
@@ -445,9 +507,10 @@ import ServiceManagement
           }
           if field.options?.isEmpty == true { continue }
           if let fallback = field.default, field.canonical(fallback) == nil { field.default = nil }
+          field.optional = field.default == nil
         }
         field.value = saved.flatMap(field.canonical)
-        let action = "setting-\(index)"
+        let action = Self.settingID(field.name)
         field.name = action
         field.action = .named(action)
         controls.append(page.field(field))
@@ -521,7 +584,7 @@ import ServiceManagement
     }
     return page.row(
       title, subtitle: rejection ?? problem, value: value,
-      action: .init(.hotkey(target, record: true), title: "Record Hotkey"),
+      action: .init(.hotkey(target, record: true), title: "Record"),
       extra: canRemove ? [.init(.hotkey(target, record: false))] : [])
   }
 }

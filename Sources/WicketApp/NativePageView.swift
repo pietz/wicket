@@ -340,7 +340,7 @@ private struct PageRow: View {
     .padding(.horizontal, grouped ? 14 : 10).padding(.vertical, grouped ? 6 : 0)
     .frame(minHeight: context.rowHeight)
     .background {
-      if selected {
+      if selected || item.target == nil && item.highlighted {
         if grouped { Ink.selection } else { RoundedRectangle(cornerRadius: 12).fill(Ink.selection) }
       }
     }
@@ -496,7 +496,8 @@ private struct PageCard: View {
 extension PageBlock {
   fileprivate var groupEntries: [PageGroup.Entry]? {
     switch self {
-    case .rows(let items), .properties(let items): items.map(PageGroup.Entry.row)
+    case .rows(let items): items.map(PageGroup.Entry.row)
+    case .properties(let items): [.properties(items)]
     case .fields(let fields): fields.map(PageGroup.Entry.field)
     default: nil
     }
@@ -506,6 +507,7 @@ extension PageBlock {
 private struct PageGroup: View {
   enum Entry {
     case row(PageItem)
+    case properties([PageItem])
     case field(Page.Control)
 
   }
@@ -524,6 +526,10 @@ private struct PageGroup: View {
         case .row(let item):
           PageRow(
             item: item, showsIcon: item.icon != nil || item.image != nil || item.file != nil, grouped: true)
+        case .properties(let items):
+          PageProperties(items: items)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 6)
         case .field(let control):
           HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -597,7 +603,7 @@ private struct PageControl: View {
       Toggle(
         control.label, isOn: Binding(get: { control.value == "true" }, set: { commit($0 ? "true" : "false") })
       )
-      .toggleStyle(.switch).labelsHidden()
+      .toggleStyle(.switch).tint(.accentColor).labelsHidden()
     case .slider(let min, let max, let step):
       HStack(spacing: 10) {
         Slider(
@@ -610,7 +616,7 @@ private struct PageControl: View {
               dragged = number
               context.change(.init(name: control.name, value: value, phase: .preview))
             }),
-          in: min...max, step: step,
+          in: min...max,
           onEditingChanged: { editing in
             guard !editing, let dragged else { return }
             self.dragged = nil
@@ -618,7 +624,15 @@ private struct PageControl: View {
           }
         )
         .frame(width: 180).labelsHidden().accessibilityLabel(control.label)
-        Text(dragged.map(Field.wire) ?? control.value)
+        .accessibilityValue(control.sliderLabel(dragged.map(Field.wire) ?? control.value))
+        .accessibilityAdjustableAction { direction in
+          switch direction {
+          case .increment: commit(control.steppedValue(1, wrapping: false))
+          case .decrement: commit(control.steppedValue(-1, wrapping: false))
+          @unknown default: break
+          }
+        }
+        Text(control.sliderLabel(dragged.map(Field.wire) ?? control.value))
           .monospacedDigit().foregroundStyle(Ink.secondary).lineLimit(1)
           .frame(minWidth: context.size(34), alignment: .trailing)
           .accessibilityHidden(true)

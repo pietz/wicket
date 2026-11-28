@@ -69,7 +69,7 @@ final class Navigator {
       let newValue = value.singleLineInput
       let previous = input
       let changed = newValue != previous
-      if changed { finishGlassStep() }
+      if changed { finishFieldStep() }
       if !conversing, command != nil { command?.input = newValue } else { screen.input = newValue }
       if changed {
         pendingReturn = nil
@@ -258,8 +258,7 @@ final class Navigator {
   /// one is set). The context menu and the action panel list exactly these.
   func actions(of result: Result) -> [RowAction] {
     let preferences: [RowAction] =
-      command == nil && !conversing && extensions.ids.contains(result.provider)
-      ? [.run(SettingsCommand.extensionAddress(result.provider), title: "Settings…")] : []
+      command == nil && !conversing ? directory.hosts.flatMap { $0.rootActions(for: result) } : []
     guard let target = hotkeyTarget(of: result) else { return result.row.actions + preferences }
     let bound = configuration.hotkeys.contains { $0.target == target }
     let edit =
@@ -569,10 +568,15 @@ final class Navigator {
   func changeField(_ change: Page.Control.Change, turn: String) {
     guard arriving == nil, !conversing, !inDetail, overlay == nil, turn == pageTurn else { return }
     finishPageText()
-    guard turn == pageTurn, command?.problem == nil, command?.edit(change) == true else { return }
-    if glassStep?.change.name == change.name {
-      glassStep?.timer.cancel()
-      glassStep = nil
+    guard turn == pageTurn, command?.problem == nil else { return }
+    switch command?.edit(change) {
+    case .invalidDraft(let name): return focusPageText(name, turn: turn)
+    case .ignored, nil: return
+    case .changed: break
+    }
+    if fieldStep?.change.name == change.name {
+      fieldStep?.timer.cancel()
+      fieldStep = nil
     }
     pendingReturn = nil
     actionProblem = nil
@@ -643,8 +647,8 @@ final class Navigator {
     else { return false }
     let value = field.steppedValue(delta, wrapping: false)
     if value != field.value {
-      if command?.id == "settings", name == "transparency" || name == "blurRadius" {
-        previewGlassStep(name, value: value)
+      if let delay = field.definition.keyStepCommitDelay {
+        previewFieldStep(name, value: value, delay: delay)
       } else {
         changeField(.init(name: name, value: value, phase: .commit), turn: pageTurn)
       }
@@ -652,27 +656,35 @@ final class Navigator {
     return true
   }
 
-  private var glassStep: (change: Page.Control.Change, turn: String, timer: Task<Void, Never>)?
+  private var fieldStep: (change: Page.Control.Change, turn: String, timer: Task<Void, Never>)?
 
-  private func previewGlassStep(_ name: String, value: String) {
-    if let glassStep, glassStep.change.name != name { finishGlassStep() }
+  private func previewFieldStep(_ name: String, value: String, delay: Duration) {
+    if let fieldStep, fieldStep.change.name != name { finishFieldStep() }
     let turn = pageTurn
     changeField(.init(name: name, value: value, phase: .preview), turn: turn)
     let commit = Page.Control.Change(name: name, value: value, phase: .commit)
-    glassStep = (
+    fieldStep = (
       commit, turn,
       Task { [weak self] in
-        guard (try? await Task.sleep(for: .milliseconds(180))) != nil else { return }
-        self?.finishGlassStep()
+        guard (try? await Task.sleep(for: delay)) != nil else { return }
+        self?.finishFieldStep()
       }
     )
   }
 
-  private func finishGlassStep() {
-    guard let step = glassStep else { return }
-    glassStep = nil
+  private func finishFieldStep() {
+    guard let step = fieldStep else { return }
+    fieldStep = nil
     step.timer.cancel()
     changeField(step.change, turn: step.turn)
+  }
+
+  private func rejectField(_ name: String, in state: CommandScreen) {
+    if state.visit == command?.visit, state.page?.fields[name]?.invalidText != nil {
+      return focusPageText(name, turn: pageTurn)
+    }
+    actionProblem = "Invalid value for \(name)"
+    draw()
   }
 
   /// The field slot that has the keyboard, by name; nil is the input. Only a declared name counts, so
@@ -823,15 +835,6 @@ final class Navigator {
         fromView = true
       }
     }
-    if let action = chosen ?? returnAction, case .run(let address) = action.kind, !address.link,
-      address.targetID == nil || address.targetID == command?.id,
-      let invalid = page?.textFields.first(where: {
-        $0.isDraft && $0.invalidText != nil && address.fields?[$0.name] == nil
-      })
-    {
-      focusPageText(invalid.name, turn: pageTurn)
-      return
-    }
     // What runs takes the input from dictation first, so a later transcript cannot rewrite it.
     speech?.stop(.run)
     let plan = chosen == nil ? returnPlan() : .run
@@ -977,17 +980,13 @@ final class Navigator {
     if entering { listed = [] }
   }
   /// What sources answer changed without the user: the installed apps, the extension catalog or which
-  /// sources are on. The root composes again. An open command reruns only when `ids` names it (its
-  /// manifest or items changed, it went away, or it was switched on or off), which also cancels its running
-  /// request; anything else would replace what the user is looking at for no reason of its own.
-  private var settingsCommand: SettingsCommand? { directory.host("settings") as? SettingsCommand }
-  func settingsChanged() {
-    guard target?.id == "settings", settingsCommand?.writing != true else { return }
-    refresh()
+  /// sources are on. The root composes again. An open command decides whether its view depends on
+  /// what changed.
+  func commandDataChanged() {
+    if target?.behavior.refreshes(after: nil) == true { refresh() }
   }
   func sourcesChanged(_ ids: Set<String>) {
-    if target?.id == "settings" { return settingsChanged() }
-    if let id = target?.id, !ids.contains(id) { return }
+    if let target, !target.behavior.refreshes(after: ids) { return }
     refresh()
   }
   /// A configuration was applied: the sources it switched on or off answer again, the last action's
@@ -997,7 +996,7 @@ final class Navigator {
       actionProblem = nil
       sourcesChanged(switched)
     } else {
-      settingsChanged()
+      commandDataChanged()
     }
     draw()
   }
@@ -1038,11 +1037,7 @@ final class Navigator {
     let speaking = speech?.speaking == true
     cancelWork(preservingPending: true)
     target?.begin(request)
-    let keepsTurn =
-      request.fieldChange != nil
-      || request.cause == .rerun
-        && (target?.id == "settings" || target?.page?.textFields.isEmpty == false)
-    let turn = (keepsTurn ? target?.turn : nil) ?? UUID().uuidString
+    let turn = target.flatMap { $0.keepsTurn(for: request) ? $0.turn : nil } ?? UUID().uuidString
     // The user did not cause it by typing, so what it shows becomes its context.
     let remembered = !typed || request.cause != .rerun
     switch work {
@@ -1198,18 +1193,13 @@ final class Navigator {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
     var address = address
-    if target == "settings",
-      (address.fields == nil && address.action == nil) || (!address.link && own != "settings")
-    {
-      if let input = address.input, let destination = SettingsListDestination(path: input),
-        !input.hasPrefix("extensions/")
-          || extensions.commands["extension:" + destination.folder]?.manifest.settings
-            .contains(where: { $0.list?.name == destination.setting }) == true
-      {
-        surface?.perform(.settingsList(destination))
+    if let host = directory.host(target) {
+      switch host.route(address, from: own) {
+      case .open(let routed): address = routed
+      case .effect(let effect):
+        surface?.perform(effect)
         return
       }
-      address = SettingsCommand.address(address.input ?? "")
     }
     if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
       return reportActionProblem("\(command.manifest.name) has no command page.")
@@ -1229,11 +1219,8 @@ final class Navigator {
       }
       return
     }
-    finishGlassStep()
+    finishFieldStep()
     finishPageText()
-    if command?.id == "settings", target != "settings" || address.link {
-      store.clearGlassPreview()
-    }
     switch destination {
     case .agent: fill(address.input ?? (address.link ? "" : input))
     case .root: arrive(nil, input: address.input ?? "", holding: holding)
@@ -1243,8 +1230,7 @@ final class Navigator {
         address, submitted: submitted, replacingFields: replacingFields, trigger: trigger,
         draftingRun: draftingRun)
       {
-        actionProblem = "Invalid value for \(invalid)"
-        return draw()
+        return rejectField(invalid, in: state)
       }
       guard state.visit == command?.visit, !conversing else {
         return arrive(state, holding: holding)
@@ -1264,7 +1250,7 @@ final class Navigator {
       cancelWork()
       if submitted, !address.link, address.action != nil {
         // A repeated Return must not pick an extension's action again from the old view or its replacement.
-        if target != "settings" { screen.select(Selection(touched: true, reset: false), over: baseTurn) }
+        if !address.keepsSelection { screen.select(Selection(touched: true, reset: false), over: baseTurn) }
       } else {
         resetSelection()
       }
@@ -1359,10 +1345,9 @@ final class Navigator {
       }
     case .hotkey(let target?, record: false):
       store.bind(nil, to: target)
-      settingsChanged()
+      commandDataChanged()
     case .grant(let permission, let address): grant(permission, then: address)
     case .checkForUpdates:
-      guard result != nil, result == rootNotice || command?.id == "settings" else { return true }
       surface?.perform(.hide)
       surface?.perform(.checkForUpdates)
     case .dismissNotice:
@@ -1408,9 +1393,8 @@ final class Navigator {
   /// conversation stays with its follow-up for when the panel shows again; anything else leaves the root
   /// with an empty input.
   func dismiss(now: Date = Date()) {
-    finishGlassStep()
+    finishFieldStep()
     finishPageText()
-    store.clearGlassPreview()
     overlay = nil
     revealedRootList = false
     screen.startSelectionOver()
@@ -1516,14 +1500,12 @@ final class Navigator {
       if agent.busy { agent.cancel() } else { arrive(command, input: "", back: true) }
       return true
     }
-    if let command, let back = command.shown.view.back {
-      let settings = command.id == "settings"
-      go(Address(input: settings ? "" : nil, fields: back, link: settings), from: command.id)
+    if let command, let back = command.behavior.back(from: command.shown.view) {
+      go(back, from: command.id)
       return true
     }
     if command != nil {
-      finishGlassStep()
-      store.clearGlassPreview()
+      finishFieldStep()
       arrive(nil, input: "", back: true)
       return true
     }
@@ -1609,7 +1591,7 @@ final class Navigator {
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
     let form = hasDraftFields
-    finishGlassStep()
+    finishFieldStep()
     finishPageText()
     closeActions()
     guard form || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return send() }
@@ -1683,10 +1665,10 @@ final class Navigator {
     else {
       return open(address, from: origin, submitted: true, pressed: hotkey, replacingFields: replacingFields)
     }
+    finishPageText()
     var state = commandState(for: behavior, itemHotkey: hotkey?.item != nil)
     if let invalid = state.enter(address, submitted: true, replacingFields: replacingFields) {
-      actionProblem = "Invalid value for \(invalid)"
-      return draw()
+      return rejectField(invalid, in: state)
     }
     if state.promptedRun != nil {
       return open(address, from: origin, submitted: true, pressed: hotkey)

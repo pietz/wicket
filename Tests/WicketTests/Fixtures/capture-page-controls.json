@@ -152,7 +152,7 @@
   },
   "extension-grouped-card": {
     "title": "Connection Preferences",
-    "body": "<card>\n\n<field name=\"host\"/>\n<field name=\"port\"/>\n<row title=\"Diagnostics\" subtitle=\"Connection history and protocol details\" icon=\"stethoscope\">\n### Connection diagnostics\n\nThe last connection succeeded.\n</row>\n\n</card>",
+    "body": "<card>\n\n<field name=\"host\"/>\n<field name=\"port\"/>\n<row title=\"Diagnostics\" subtitle=\"Connection history and protocol details\" icon=\"stethoscope\">\n### Connection diagnostics\n\nThe last connection succeeded.\n</row>\n\n<row label=\"Certificate\" value=\"The server certificate expires next month. Renew it with the issuing organization or select another trusted authority before the next update.\"/>\n\n</card>",
     "fields": [
       {
         "name": "host",

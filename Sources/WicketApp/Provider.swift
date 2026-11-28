@@ -65,6 +65,8 @@ struct ProviderView: Codable, Sendable, Equatable {
   var back: [String: String]?
   let fields: [Field]?
   var hostActions: [String: [RowAction]] = [:]
+  var keepsTurnOnRefresh = false
+  var surfaceStyle: PaletteSurfaceStyle?
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
     guard let fields, !fields.isEmpty else { return [] }
     let reserved = Set(reservedFields.map(\.name))
@@ -206,6 +208,8 @@ struct Address: Codable, Sendable, Equatable {
   /// Spelled as a URL, or a host row that only shows what a pattern produced as such a URL would.
   /// Following a link is never a choice, so its request is not submitted. Never on the wire.
   var link = false
+  /// In-memory actions can request that the current selection survive submission.
+  var keepsSelection = false
   /// The run's effect is its own feedback, such as a moved window: the panel hides at once and shows
   /// only for a failure or a view with something in it (`Navigator.runHidden`). A link never is.
   var hidden = false

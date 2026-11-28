@@ -76,6 +76,10 @@ struct Field: Codable, Sendable, Equatable {
   var step: Double?
   var value: String?
   var action: Action?
+  /// Presentation-only overrides used by host views. The slider increment need not constrain stored values.
+  var sliderStep: Double?
+  var sliderPercent = false
+  var keyStepCommitDelay: Duration?
 
   var title: String { placeholder ?? description ?? name }
   var inSearchBar: Bool { type == .text || type == .number }

@@ -57,13 +57,12 @@ import Testing
   #expect(
     page.targets.map(\.id) == [
       "#field:toggle", "#0", "#field:dial", "#field:when", "#field:popup", "#field:noBounds",
-      "#field:freeform", "#field:unplaced", "#field:last",
+      "#field:freeform", "#field:defaultStep", "#field:unplaced", "#field:last",
     ])
   #expect(
     page.fields.mapValues(\.value) == [
       "toggle": "true", "dial": "0.5", "when": "this&that", "popup": "a", "noBounds": "", "freeform": "",
-      "unplaced": "false",
-      "last": "false",
+      "defaultStep": "0.5", "unplaced": "false", "last": "false",
     ])
   #expect(page.fields["toggle"]?.action == "set-toggle")
   #expect(page.fields["popup"]?.action == nil)
@@ -77,7 +76,9 @@ import Testing
     if case .fields(let fields) = block { fields } else { [] }
   }
   #expect(
-    shown.map(\.name) == ["toggle", "dial", "when", "popup", "noBounds", "freeform", "unplaced", "last"])
+    shown.map(\.name) == [
+      "toggle", "dial", "when", "popup", "noBounds", "freeform", "defaultStep", "unplaced", "last",
+    ])
   #expect(shown.first?.label == "A & <b>" && shown.last?.label == "Last control")
   #expect(blocks.contains(.code("Code at the end", target: nil)))
   if case .detail(let detail, _)? = page.targets[1].actions.first?.kind {
@@ -949,12 +950,46 @@ import Testing
   await model.finish()
 }
 
+@MainActor @Test func aNamedControlCannotSubmitTheLastValidValueOfAnInvalidDraft() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = try extensionFolder(
+    root,
+    script: #"""
+      IFS= read -r request
+      printf '%s\n' "$request" >>log.jsonl
+      printf '%s' '{"fields":[{"name":"size","type":"number","min":0,"value":32},{"name":"enabled","type":"bool","action":"toggle"}]}'
+      """#, fields: ["fields": []])
+  let (model, _) = await openCanvas(in: root)
+  let navigator = model.navigator
+  let turn = navigator.pageTurn
+  navigator.editPageText("size", to: "no", turn: turn)
+  navigator.move(1)
+  let toggle = try #require(navigator.page?.fields["enabled"])
+  #expect(navigator.page?.fields["size"]?.invalidText == "no")
+  // Exercise both Return and pointer changes to the switch through the panel's entry points.
+  navigator.run()
+  navigator.changeField(.init(name: toggle.name, value: "true", phase: .commit), turn: turn)
+  await navigator.settled()
+  #expect(try requests(in: folder).count == 1)
+  #expect(navigator.focusedPageField == "size")
+  #expect(navigator.page?.fields["enabled"]?.value == "false")
+  navigator.editPageText("size", to: "64", turn: turn)
+  navigator.changeField(.init(name: toggle.name, value: "true", phase: .commit), turn: turn)
+  await navigator.settled()
+  let sent = try #require(requests(in: folder).last)
+  #expect(sent.submitted && sent.action == "toggle" && sent.fields["size"] == "64")
+  await model.finish()
+}
+
 @Test func pageControlsRespectTheNumericSliderThreshold() throws {
   let slider = try #require(Page.Control(.init(name: "n", type: .number, min: 0, max: 100, value: "100")))
   #expect(!slider.isText)
   #expect(slider.steppedValue(1, wrapping: false) == "100")
   #expect(slider.steppedValue(-1, wrapping: false) == "99")
   #expect(slider.steppedValue() == "0")
+  let fractionalMax = try #require(Page.Control(.init(name: "n", type: .number, min: 0, max: 1.75)))
+  #expect(fractionalMax.sliderValue(at: 2) == "1")
   let number = try #require(Page.Control(.init(name: "n", type: .number, min: 0, max: 101, value: "0.5")))
   #expect(number.isText)
   #expect(number.canonical("100.5") == "100.5")

@@ -185,7 +185,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       navigator.changeField(change, turn: turn)
     }
     renderer.onFieldFocus = { [weak self] turn in
-      guard let self, isOpen, turn == navigator.pageTurn, let field = panel.field else { return }
+      guard let self, isOpen, turn == navigator.pageTurn, navigator.focusedPageField == nil,
+        let field = panel.field
+      else { return }
       navigator.focusedField = nil
       panel.makeFirstResponder(field)
     }
@@ -194,7 +196,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       model.settingsCommand.recording =
         recorder.isRecording
         ? .init(target: recorder.target, rejected: recorder.rejected) : nil
-      model.navigator.settingsChanged()
+      model.navigator.commandDataChanged()
     }
     let input = self.input
     footerUpdates = Task { [weak self] in
@@ -409,7 +411,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       navigator.revealRootResults()
       recorder.record(
         target, in: panel, store: model.store, pausing: pauseHotkeys,
-        finished: { [weak navigator] in navigator?.settingsChanged() })
+        finished: { [weak navigator] in navigator?.commandDataChanged() })
     case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice, .editList,
       .save:
       return false

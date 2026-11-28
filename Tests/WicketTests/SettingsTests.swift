@@ -829,7 +829,10 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
   model.settingsCommand.loginStatus = { .notRegistered }
-  try Configuration().save(at: model.store.url)
+  var initial = Configuration()
+  initial.transparency = 0.65
+  initial.blurRadius = 3.7
+  try initial.save(at: model.store.url)
   model.store.load()
   _ = try extensionFolder(folder, name: "apps", fields: ["name": "Local Apps"])
   await model.extensions.reload()
@@ -846,16 +849,26 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   let file = model.store.url
   let before = try Data(contentsOf: file)
   let turn = navigator.pageTurn
-  navigator.changeField(.init(name: "transparency", value: "0.7", phase: .preview), turn: turn)
-  #expect(model.store.glassPreview["transparency"] == 0.7)
-  #expect(model.store.configuration.transparency == 0.3)
+  let transparency = try #require(navigator.page?.fields["transparency"])
+  let blur = try #require(navigator.page?.fields["blurRadius"])
+  #expect(!transparency.isText && transparency.value == "0.65")
+  #expect(transparency.sliderLabel("0.3") == "30%")
+  #expect(!blur.isText && blur.value == "3.7" && blur.sliderLabel(blur.value) == "3.7")
+  #expect(!navigator.results.contains { $0.row.title == "Selected result" })
+  navigator.select(try #require(navigator.results.first { $0.row.id == transparency.id }).id)
+  #expect(navigator.stepField(1))
+  #expect(surface.presentation.surfaceStyle?.transparency == 0.7)
+  #expect(surface.presentation.surfaceStyle?.blurRadius == 3.7)
+  #expect(model.store.configuration.transparency == 0.65)
   #expect(try Data(contentsOf: file) == before)
+  #expect(await eventually { model.store.configuration.transparency == 0.7 })
+  #expect(surface.presentation.surfaceStyle == nil)
   navigator.changeField(.init(name: "transparency", value: "0.8", phase: .commit), turn: turn)
-  #expect(model.store.glassPreview.isEmpty)
+  #expect(surface.presentation.surfaceStyle == nil)
   #expect(try Configuration.load(at: file).transparency == 0.8)
   navigator.changeField(.init(name: "transparency", value: "0.9", phase: .preview), turn: turn)
   #expect(navigator.escape())
-  #expect(navigator.viewTitle == "Settings" && model.store.glassPreview.isEmpty)
+  #expect(navigator.viewTitle == "Settings" && surface.presentation.surfaceStyle == nil)
   #expect(try Configuration.load(at: file).transparency == 0.8)
 
   let extensions = try #require(navigator.results.first { $0.row.title == "Extensions" })
@@ -890,5 +903,100 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(navigator.viewTitle == "Local Apps")
   navigator.go(SettingsCommand.extensionAddress("apps"))
   #expect(navigator.viewTitle == "Apps")
+  await model.finish()
+}
+
+@MainActor @Test func panelSettingsKeepAnEditWithItsManifestKeyAcrossReloads() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  try Configuration().save(at: model.store.url)
+  model.store.load()
+  let port = ["name": "port", "type": "text", "description": "Port"]
+  let host = ["name": "host", "type": "text", "description": "Host"]
+  func install(_ settings: [[String: String]]) async throws {
+    _ = try extensionFolder(folder, fields: ["settings": settings])
+    await model.extensions.reload()
+  }
+  try await install([port])
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.extensionAddress("extension:test"))
+  let key = try #require(navigator.page?.textFields.first?.name)
+  let turn = navigator.pageTurn
+  navigator.focusPageText(key, turn: turn)
+  navigator.editPageText(key, to: "8080", turn: turn)
+  try await install([host, port])
+  #expect(navigator.pageTurn == turn && navigator.focusedPageField == key)
+  navigator.run()
+  let saved = try Configuration.load(at: model.store.url).extensions["test"]
+  #expect(saved?["port"].string == "8080" && saved?["host"].string == nil)
+
+  navigator.focusPageText(key, turn: turn)
+  navigator.editPageText(key, to: "9090", turn: turn)
+  try await install([host])
+  #expect(navigator.focusedPageField == nil)
+  navigator.blurPageText(key, turn: turn)
+  #expect(try Configuration.load(at: model.store.url).extensions["test"] == saved)
+  await model.finish()
+}
+
+@MainActor @Test func panelSettingsShowFractionalDefaultsAndCanUnsetAChoice() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  try Configuration().save(at: model.store.url)
+  model.store.load()
+  _ = try extensionFolder(
+    folder,
+    fields: [
+      "settings": [
+        [
+          "name": "fraction", "type": "number", "description": "Fraction", "min": 0, "max": 10,
+          "default": 1.25,
+        ],
+        ["name": "mode", "type": "choice", "description": "Mode", "options": ["a", "b"]],
+      ]
+    ])
+  await model.extensions.reload()
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.extensionAddress("extension:test"))
+  let fields = try #require(navigator.page?.fields)
+  let fraction = try #require(fields.values.first { $0.label == "Fraction" })
+  #expect(fraction.value == "1.25")
+  let mode = try #require(fields.values.first { $0.label == "Mode" })
+  #expect(mode.control == .choice([.init("", label: "Unset"), .init("a"), .init("b")]))
+  #expect(mode.value == "")
+  navigator.select(try #require(navigator.results.first { $0.row.id == mode.id }).id)
+  navigator.run()
+  #expect(try Configuration.load(at: model.store.url).extensions["test"]?["mode"].string == "a")
+  #expect(navigator.stepField(-1))
+  #expect(navigator.page?.fields[mode.name]?.value == "")
+  #expect(try Configuration.load(at: model.store.url).extensions["test"]?["mode"].string == nil)
+  await model.finish()
+}
+
+@MainActor @Test func panelSettingsRepairShowsFailedRegistrationForAnAvailableTarget() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.loginStatus = { .notRegistered }
+  let target = HotkeyTarget(target: "settings")
+  let shortcut = try Shortcut("ctrl+option+s")
+  var config = Configuration()
+  config.hotkeys = [.init(keys: shortcut, target: target)]
+  try config.save(at: model.store.url)
+  model.store.load()
+  model.store.bindingProblem = "Shortcut is in use."
+  model.store.bindingFailures[target] = .init(
+    shortcut: shortcut.description, resolution: .registrationFailed, problem: "Shortcut is in use.")
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.address(""))
+  let repair = try #require(navigator.results.first { $0.row.title == "Hotkey needs attention" })
+  navigator.runRow(repair)
+  let failed = try #require(navigator.results.first { $0.row.title == "Settings" })
+  #expect(failed.row.subtitle == "Shortcut is in use.")
+  #expect(failed.row.actions.map(\.kind) == [.hotkey(target, record: true), .hotkey(target, record: false)])
+  navigator.select(failed.id)
+  #expect(navigator.presentation.returnLabel == "Record")
   await model.finish()
 }
