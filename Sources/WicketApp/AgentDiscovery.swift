@@ -16,17 +16,22 @@ enum AgentDiscovery {
   static func discover(_ agent: AgentConfiguration.Agent, timeout: Duration = .seconds(10)) async throws
     -> [AgentModel]
   {
-    let cli = try AgentCLI.executable(agent)
+    let environment = AgentCLI.environment(for: agent)
+    let cli = try AgentCLI.executable(agent, in: environment)
     let listing = agent == .claude ? ClaudeTranslator.listing : CodexTranslator.listing
-    return try await models(command: [cli.path] + listing.arguments, listing: listing, timeout: timeout)
+    return try await models(
+      command: [cli.path] + listing.arguments, listing: listing, timeout: timeout, environment: environment)
   }
 
   /// Runs `command`, sends the listing request and waits for the answer. The process always stops.
-  static func models(command: [String], listing: Listing, timeout: Duration) async throws -> [AgentModel] {
+  static func models(
+    command: [String], listing: Listing, timeout: Duration,
+    environment: [String: String] = Launch.environment()
+  ) async throws -> [AgentModel] {
     let folder = FileManager.default.temporaryDirectory.appending(path: "wicket-options-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let lines = try JSONLines(command: command, folder: folder)
+    let lines = try JSONLines(command: command, folder: folder, environment: environment)
     let (found, sink) = AsyncThrowingStream<[AgentModel], any Error>.makeStream()
     lines.onMessage = { message in
       if let models = listing.models(message) {
