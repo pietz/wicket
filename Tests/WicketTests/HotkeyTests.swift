@@ -562,7 +562,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
   navigator.select(microphone.id)
   let turn = navigator.pageTurn
   controller.renderer.rememberScroll(42, for: turn)
-  #expect(navigator.page?.blocks().flatMap(\.rows).first { $0.title == "Permission" }?.value == "Denied")
+  #expect(navigator.page?.blocks.flatMap(\.rows).first { $0.title == "Permission" }?.value == "Denied")
   controller.run()
   #expect(!controller.isShown && opened.map(\.scheme) == ["x-apple.systempreferences"])
 
@@ -573,7 +573,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
     controller.toggle(eventTime: ProcessInfo.processInfo.systemUptime)
   }
   #expect(controller.isShown && navigator.viewTitle == "Voice")
-  #expect(navigator.page?.blocks().flatMap(\.rows).first { $0.title == "Permission" }?.value == "Allowed")
+  #expect(navigator.page?.blocks.flatMap(\.rows).first { $0.title == "Permission" }?.value == "Allowed")
   #expect(navigator.pageTurn == turn && navigator.selection == microphone.id)
   #expect(controller.renderer.positions[turn] == 42)
   #expect(controller.input.voice == nil)

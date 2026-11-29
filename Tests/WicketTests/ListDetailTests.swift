@@ -42,7 +42,7 @@ import Testing
   await model.navigator.settled()
   #expect(model.navigator.splits && model.navigator.selected?.row.id == "alpha")
   let alpha = try #require(model.navigator.preview)
-  #expect(alpha.page.blocks().contains(.heading(2, "Alpha")) && alpha.turn == "detail:extension:notes:alpha")
+  #expect(alpha.page.blocks.contains(.heading(2, "Alpha")) && alpha.turn == "detail:extension:notes:alpha")
   #expect(
     PaletteLayout.cardHeight(model.navigator.presentation, answer: 80, cap: 500) == PaletteLayout.rowsHeight(
       8)
@@ -51,10 +51,10 @@ import Testing
   // card keeps its height.
   model.navigator.move(1)
   #expect(
-    model.navigator.preview?.page.blocks().isEmpty == true
+    model.navigator.preview?.page.blocks.isEmpty == true
       && model.navigator.preview?.turn == "detail:extension:notes:beta")
   model.navigator.move(1)
-  #expect(model.navigator.preview?.page.blocks() == [.paragraph("Gamma body")])
+  #expect(model.navigator.preview?.page.blocks == [.paragraph("Gamma body")])
   #expect(
     PaletteLayout.cardHeight(model.navigator.presentation, answer: 300, cap: 500) == PaletteLayout.rowsHeight(
       8)
@@ -85,7 +85,7 @@ import Testing
   model.navigator.go(try #require(Address(url: URL(string: "wicket://notes")!)))
   await model.navigator.settled()
   #expect(model.navigator.splits && model.navigator.selected?.row.id == "alpha")
-  #expect(model.navigator.preview?.page.blocks().contains(.heading(2, "Alpha")) == true)
+  #expect(model.navigator.preview?.page.blocks.contains(.heading(2, "Alpha")) == true)
   model.navigator.editInput("Summarize these notes")
   #expect(model.navigator.selection == nil && model.navigator.returnAsksAgent)
   await model.finish()
@@ -123,7 +123,7 @@ import Testing
     "![x](data:image/png;base64,iVBORw0KGgo=)\n\n<img src=\"data:image/png;base64,iVBORw0KGgo=\">\n\n<row title=\"T\" icon=\"url(data:x)\"/>"
   let page = Page(body: detail, runs: true)
   #expect(page.picture == nil)
-  let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+  let blocks = page.blocks
   #expect(
     blocks.map(\.renderedText) == [
       #"<img src="data:image/png;base64,iVBORw0KGgo=">"#, "T",
@@ -166,7 +166,7 @@ import Testing
   #expect(model.navigator.selected?.row.title == "let a = \"``\"")
   let shown = try #require(model.navigator.preview?.page)
   // The text is one literal code block, then quiet properties.
-  let blocks = shown.blocks()
+  let blocks = shown.blocks
   #expect(blocks.first == .code(text, target: nil))
   #expect(shown.targets.isEmpty && shown.picture == nil)
   let properties = blocks.dropFirst().flatMap(\.rows)
@@ -177,7 +177,7 @@ import Testing
   let image = try #require(model.navigator.preview?.page)
   let id = try #require(history.clips.last?.id)
   #expect(image.picture == folder.appending(path: id + ".png"))
-  let imageProperties = image.blocks().flatMap(\.rows)
+  let imageProperties = image.blocks.flatMap(\.rows)
   #expect(imageProperties.contains(PageItem(label: "Dimensions", value: "32×24")))
   #expect(imageProperties.contains { $0.label == "File size" && $0.value?.isEmpty == false })
   #expect(await PagePictures.thumbnail(try #require(image.picture))?.value != nil)
@@ -186,12 +186,16 @@ import Testing
 
 @Test func aLongTextsDetailShowsItsBeginning() {
   let lines = (1...500).map { "line \($0)" }.joined(separator: "\n")
-  let detail = ClipboardHistory.detail(lines, lines: 500, age: "now")
-  #expect(detail.contains("line 200\n```") && !detail.contains("line 201"))
-  #expect(detail.contains("Shows the beginning") && detail.contains("value=\"500\""))
+  let detail = ClipboardHistory.detail(lines, lines: 500, age: "now").map(\.renderedText).joined(
+    separator: "\n")
+  #expect(detail.contains("line 200\n") && !detail.contains("line 201"))
+  #expect(detail.contains("Shows the beginning") && detail.contains("500"))
   let long = String(repeating: "x", count: 20_000)
-  #expect(ClipboardHistory.detail(long, lines: 1, age: "now").count < 6000)
-  #expect(!ClipboardHistory.detail("short", lines: 1, age: "now").contains("Shows the beginning"))
+  #expect(ClipboardHistory.detail(long, lines: 1, age: "now").first?.renderedText.count ?? .max < 6000)
+  #expect(
+    !ClipboardHistory.detail("short", lines: 1, age: "now").contains {
+      $0.renderedText.contains("Shows the beginning")
+    })
 }
 
 /// The panel draws the selected item's detail: each arrow key renders the new one in the shared canvas.
@@ -220,6 +224,6 @@ import Testing
   let gamma = try #require(model.navigator.results.first { $0.row.id == "gamma" })
   model.navigator.runRow(gamma)
   #expect(model.navigator.selected?.row.id == "gamma")
-  #expect(model.navigator.preview?.page.blocks() == [.paragraph("Gamma body")])
+  #expect(model.navigator.preview?.page.blocks == [.paragraph("Gamma body")])
   await model.finish()
 }

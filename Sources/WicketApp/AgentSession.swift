@@ -34,7 +34,7 @@ final class AgentSession {
   /// when read and kept while the answer stays as it is: building reads the whole answer.
   var page: Page {
     if let built, built.streaming == busy, built.body == answer { return built.page }
-    let page = Page(body: answer, runs: false, streaming: busy)
+    let page = Page(body: answer, runs: false, streaming: busy, owner: .answer)
     built = (answer, busy, page)
     return page
   }

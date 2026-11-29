@@ -2,16 +2,7 @@ import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
 
-/// A page as native blocks, with each tag, chart and field resolved from `Page.source`.
-struct PageDocument: Equatable {
-  var blocks: [PageBlock] = []
-  var picture: URL?
-  var hasTextFields = false
-  /// The revision clicks are made on (`Page.targetRevision`, else the turn).
-  var revision = ""
-}
-
-indirect enum PageBlock: Equatable {
+indirect enum PageBlock: Equatable, Sendable {
   case heading(Int, PageInline)
   case paragraph(PageInline)
   case list(ordered: Bool, start: Int, items: [[PageBlock]])
@@ -28,18 +19,29 @@ indirect enum PageBlock: Equatable {
   case badges([PageItem])
   case card(icon: String?, [PageBlock])
   case columns([PageBlock])
-  case fields([Page.Control])
+  case fields([String])
   case chart(Chart, pending: Bool)
   case timeline(Timeline)
   case confirmation(ConfirmationContent)
 
-  var firstTextField: String? {
+  func firstTextField(in fields: [String: Page.Control]) -> String? {
     switch self {
-    case .fields(let controls): controls.first(where: \.isText)?.name
+    case .fields(let names): names.first { fields[$0]?.isText == true }
     case .card(_, let blocks), .columns(let blocks), .quote(let blocks):
-      blocks.lazy.compactMap(\.firstTextField).first
-    case .list(_, _, let items): items.joined().lazy.compactMap(\.firstTextField).first
+      blocks.lazy.compactMap { $0.firstTextField(in: fields) }.first
+    case .list(_, _, let items): items.joined().lazy.compactMap { $0.firstTextField(in: fields) }.first
     default: nil
+    }
+  }
+
+  /// Rows, bars and fields written one after another are one group.
+  static func append(_ block: PageBlock, to blocks: inout [PageBlock]) {
+    switch (blocks.last, block) {
+    case (.rows(let run), .rows(let more)): blocks[blocks.count - 1] = .rows(run + more)
+    case (.properties(let run), .properties(let more)): blocks[blocks.count - 1] = .properties(run + more)
+    case (.progresses(let run), .progresses(let more)): blocks[blocks.count - 1] = .progresses(run + more)
+    case (.fields(let run), .fields(let more)): blocks[blocks.count - 1] = .fields(run + more)
+    default: blocks.append(block)
     }
   }
 
@@ -54,7 +56,7 @@ indirect enum PageBlock: Equatable {
     case .card(_, let blocks), .columns(let blocks), .quote(let blocks):
       blocks.contains { $0.holds(target) }
     case .list(_, _, let items): items.contains { $0.contains { $0.holds(target) } }
-    case .fields(let controls): controls.contains { $0.id == target }
+    case .fields(let names): names.contains { "#field:" + $0 == target }
     case .confirmation:
       target == ConfirmationContent.target(true) || target == ConfirmationContent.target(false)
     default: false
@@ -63,7 +65,7 @@ indirect enum PageBlock: Equatable {
 }
 
 /// One item tag's slots, as `Page.slots` keeps them.
-struct PageItem: Equatable {
+struct PageItem: Equatable, Sendable {
   var target: String?
   var label: String?
   var title: String?
@@ -74,18 +76,21 @@ struct PageItem: Equatable {
   var percent: Double?
   var tone: String?
   var icon: String?
-  /// A file's own icon (the target opens or reveals it), or an extension's image (`Page.iconRequests`).
+  /// A file's own icon, when the target opens or reveals it.
   var file: URL?
-  var image: ExtensionIcons.Version?
 }
 
 /// Text with inline styles and the badges written in it.
-struct PageInline: Equatable {
-  enum Run: Equatable {
+struct PageInline: Equatable, Sendable {
+  enum Run: Equatable, Sendable {
     case text(AttributedString)
     case badge(PageItem)
   }
   var runs: [Run] = []
+
+  init(runs: [Run] = []) { self.runs = runs }
+  init(_ text: String) { runs = [.text(AttributedString(text))] }
+
   var isEmpty: Bool { runs.isEmpty }
   var badgesOnly: Bool {
     runs.allSatisfy {
@@ -109,37 +114,28 @@ struct PageInline: Equatable {
   }
 }
 
-struct PageTable: Equatable {
-  enum Alignment: Equatable { case leading, center, trailing }
+struct PageTable: Equatable, Sendable {
+  enum Alignment: Equatable, Sendable { case leading, center, trailing }
   var alignments: [Alignment]
   var header: [PageInline]
   var rows: [[PageInline]]
 }
 
-extension PageDocument {
-  init(
-    _ page: Page, turn: String, streaming: Bool, icons: [String: ExtensionIcons.Version] = [:]
-  ) {
-    picture = page.picture
-    hasTextFields = !page.textFields.isEmpty
-    revision = page.targetRevision ?? turn
-    if let confirmation = page.confirmation {
-      blocks = [.confirmation(confirmation)]
-      return
-    }
-    var files: [String: URL] = [:]
-    for row in page.targets where icons[row.id] == nil {
-      if let file = row.actions.first(where: { if case .detail = $0.kind { false } else { true } })?.fileURL {
-        files[row.id] = file
-      }
-    }
-    let copies = Dictionary(page.code.map { ($0.start, $0.id) }) { first, _ in first }
-    blocks = AnswerMarkdown.withTree(page.source, streaming: streaming, fields: page.fields) {
-      reading, tree, tokens in
+extension Page {
+  static func parse(
+    _ source: String, owner: Owner, runs: Bool, streaming: Bool, copies: Bool, controls: [Control]
+  ) -> Page {
+    guard !source.isEmpty else { return Page() }
+    let declared = Dictionary(controls.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+    return AnswerMarkdown.withTree(source, streaming: streaming, copies: copies, controls: Set(declared.keys))
+    {
+      reading, tree, fences, tokens in
       var builder = Builder(
-        reading: reading, tree: tree, tokens: tokens, copies: copies, targets: page.targets, files: files,
-        icons: icons)
-      return builder.blocks(in: tree.root)
+        reading: reading, tree: tree, tokens: tokens, copies: fences, owner: owner, runs: runs,
+        controls: declared)
+      let blocks = builder.blocks(in: tree.root)
+      builder.page.blocks = blocks
+      return builder.page
     }
   }
 }
@@ -152,10 +148,18 @@ private struct Builder {
   let reading: AnswerMarkdown.Reading
   let tree: AnswerMarkdown.Tree
   let tokens: NSRegularExpression
-  let copies: [Int: String]
-  let targets: [Row]
-  let files: [String: URL]
-  let icons: [String: ExtensionIcons.Version]
+  let copies: Set<Int>
+  let owner: Page.Owner
+  let runs: Bool
+  let controls: [String: Page.Control]
+  var page = Page()
+  var namedRows: Set<String> = []
+  var position = 0
+
+  mutating func nextID() -> String {
+    defer { position += 1 }
+    return "#\(position)"
+  }
   /// Inside a card or columns each line is its own, so a soft break there is a hard one.
   var depth = 0
 
@@ -182,14 +186,14 @@ private struct Builder {
     var open: [Container] = []
     func add(_ block: PageBlock, span: Timeline.Input? = nil) {
       if open.isEmpty {
-        Self.append(block, to: &out)
+        PageBlock.append(block, to: &out)
       } else {
         if let span {
           open[open.count - 1].spans.append(span)
         } else {
           open[open.count - 1].hasOtherContent = true
         }
-        Self.append(block, to: &open[open.count - 1].blocks)
+        PageBlock.append(block, to: &open[open.count - 1].blocks)
       }
     }
     func close() {
@@ -202,7 +206,7 @@ private struct Builder {
         } else {
           for block in box.blocks { add(block) }
         }
-      case "card": add(.card(icon: Self.value("icon", box.values), box.blocks))
+      case "card": add(.card(icon: Page.symbol(Self.value("icon", box.values)), box.blocks))
       default: add(.columns(box.blocks))
       }
     }
@@ -211,24 +215,31 @@ private struct Builder {
       case CMARK_NODE_PARAGRAPH:
         if let native = soleToken(node) {
           switch native {
-          case .tag(let name, let values, let closing, let selfClosing):
-            if name == "card" || name == "columns" || name == "timeline" {
-              if closing {
+          case .tag(let tag, let detail, let unfinished):
+            let name = tag.name
+            if Page.containers.contains(name) {
+              if tag.closing {
                 if open.last?.name == name { close() }
               } else {
                 depth += 1
-                open.append(Container(name: name, values: values))
-                if selfClosing { close() }
+                open.append(Container(name: name, values: tag.values))
+                if tag.selfClosing { close() }
               }
-            } else if name == "span" {
-              let item = pageItem(values)
-              let span = open.last?.name == "timeline" ? Timeline.Input(item: item, values: values) : nil
-              add(.rows([item]), span: span)
-            } else if let block = item(name, values) {
-              add(block)
+            } else if let item = pageItem(tag, detail: detail, unfinished: unfinished) {
+              switch name {
+              case "span":
+                let span =
+                  open.last?.name == "timeline" ? Timeline.Input(item: item, values: tag.values) : nil
+                add(.rows([item]), span: span)
+              case "row": add(item.title == nil ? .properties([item]) : .rows([item]))
+              case "tile": add(.tile(item))
+              case "progress": add(.progresses([item]))
+              default: break
+              }
             }
           case .chart(let chart, let pending): add(.chart(chart, pending: pending))
-          case .field(let control): add(.fields([control]))
+          case .field(let name):
+            if let field = controls[name] { add(page.addField(field, owner: owner)) }
           }
           continue
         }
@@ -249,10 +260,17 @@ private struct Builder {
             items: children(node).map { blocks(in: $0) }))
       case CMARK_NODE_CODE_BLOCK:
         let literal = String(cString: cmark_node_get_literal(node))
-        add(
-          .code(
-            literal.hasSuffix("\n") ? String(literal.dropLast()) : literal,
-            target: copies[reading.original(tree.start(node))]))
+        let text = literal.hasSuffix("\n") ? String(literal.dropLast()) : literal
+        let offset = tree.start(node)
+        var target: String?
+        if copies.contains(offset), reading.inertTail.map({ offset < $0 }) != false {
+          let id = nextID()
+          page.addTarget(
+            Row(id: id, title: "Code", icon: "doc.on.doc", actions: [.copy(text, title: "Copy code")]),
+            owner: owner)
+          target = id
+        }
+        add(.code(text, target: target))
       case CMARK_NODE_THEMATIC_BREAK: add(.rule)
       case CMARK_NODE_HTML_BLOCK:
         // Raw HTML is text, as written.
@@ -267,45 +285,48 @@ private struct Builder {
     return out
   }
 
-  /// Rows, bars and fields written one after another are one group.
-  static func append(_ block: PageBlock, to blocks: inout [PageBlock]) {
-    switch (blocks.last, block) {
-    case (.rows(let run), .rows(let more)): blocks[blocks.count - 1] = .rows(run + more)
-    case (.properties(let run), .properties(let more)): blocks[blocks.count - 1] = .properties(run + more)
-    case (.progresses(let run), .progresses(let more)): blocks[blocks.count - 1] = .progresses(run + more)
-    case (.fields(let run), .fields(let more)): blocks[blocks.count - 1] = .fields(run + more)
-    default: blocks.append(block)
-    }
-  }
-
   static func value(_ key: String, _ values: [(String, String)]) -> String? {
     values.first { $0.0 == key }?.1
   }
 
-  func pageItem(_ values: [(String, String)]) -> PageItem {
-    func value(_ key: String) -> String? { Self.value(key, values).flatMap { $0.isEmpty ? nil : $0 } }
-    let target = value("target").flatMap { reference -> String? in
-      if reference.hasPrefix("#") { return reference }
-      guard let index = Int(reference), targets.indices.contains(index) else { return nil }
-      return targets[index].id
+  mutating func pageItem(_ tag: AnswerMarkdown.Tag, detail: String? = nil, unfinished: Bool = false)
+    -> PageItem?
+  {
+    let name = tag.name
+    func value(_ key: String) -> String? {
+      guard Page.slots[name]?.contains(key) == true || key == "icon" else { return nil }
+      return Self.value(key, tag.values).flatMap { $0.isEmpty ? nil : $0 }
+    }
+    var row: Row?
+    if Page.actionable.contains(name), !unfinished {
+      let named = Self.value("id", tag.values).flatMap { id in
+        id.wholeMatch(of: /[A-Za-z0-9_.-]{1,64}/) != nil ? "#row:" + id : nil
+      }.flatMap { namedRows.contains($0) ? nil : $0 }
+      switch Page.item(
+        name, tag.values, detail: detail, id: named ?? "#\(position)", named: named != nil, runs: runs)
+      {
+      case .dropped: return nil
+      case .shown: break
+      case .target(let target):
+        if let named { namedRows.insert(named) } else { position += 1 }
+        page.addTarget(target, owner: owner)
+        row = target
+      }
+    }
+    let tone = value("tone")
+    let icon = Page.actionable.contains(name) ? Page.symbol(value("icon")) : nil
+    let spanAction = ["open", "copy", "copy-body", "ask", "run"].contains { key in
+      Self.value(key, tag.values) != nil
     }
     return PageItem(
-      target: target, label: value("label"), title: value("title"), subtitle: value("subtitle"),
+      target: row?.id, label: value("label")?.singleLineInput, title: value("title")?.singleLineInput,
+      subtitle: value("subtitle")?.singleLineInput,
       highlighted: value("highlighted") == "true",
-      disclosure: value("disclosure") == "true",
-      value: value("value"), percent: value("percent").flatMap(Double.init), tone: value("tone"),
-      icon: value("icon"), file: target.flatMap { files[$0] }, image: target.flatMap { icons[$0] })
-  }
-
-  func item(_ name: String, _ values: [(String, String)]) -> PageBlock? {
-    let item = pageItem(values)
-    switch name {
-    case "row": return item.title == nil ? .properties([item]) : .rows([item])
-    case "tile": return .tile(item)
-    case "progress": return .progresses([item])
-    case "badge": return .badges([item])
-    default: return nil
-    }
+      disclosure: value("disclosure").map { $0 == "true" }
+        ?? (name == "row" && row.map(Page.discloses) == true),
+      value: value("value")?.singleLineInput, percent: value("percent").flatMap(Double.init),
+      tone: name == "row" && tone.flatMap(ActionTone.init) == nil ? nil : tone,
+      icon: name != "span" || spanAction ? row?.icon ?? icon : icon, file: row.flatMap(Page.file))
   }
 
   /// The placeholder a paragraph holds and nothing else.
@@ -315,7 +336,7 @@ private struct Builder {
     else { return nil }
     let literal = String(cString: cmark_node_get_literal(child))
     guard let native = reading.natives[literal] else { return nil }
-    if case .tag(let name, _, _, _) = native, name == "badge" { return nil }
+    if case .tag(let tag, _, _) = native, tag.name == "badge" { return nil }
     return native
   }
 
@@ -339,6 +360,10 @@ private struct Builder {
       switch cmark_node_get_type(child) {
       case CMARK_NODE_TEXT:
         let literal = String(cString: cmark_node_get_literal(child))
+        guard !reading.natives.isEmpty else {
+          text.append(styled(literal))
+          continue
+        }
         let ns = literal as NSString
         var cursor = 0
         for match in tokens.matches(in: literal, range: NSRange(location: 0, length: ns.length)) {
@@ -348,8 +373,8 @@ private struct Builder {
               styled(ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))))
           }
           cursor = NSMaxRange(match.range)
-          if case .tag("badge", let values, _, _) = reading.natives[key] {
-            text.runs.append(.badge(pageItem(values)))
+          if case .tag(let tag, _, _) = reading.natives[key], tag.name == "badge", let item = pageItem(tag) {
+            text.runs.append(.badge(item))
           }
         }
         if cursor < ns.length { text.append(styled(ns.substring(from: cursor))) }

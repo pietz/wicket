@@ -11,6 +11,8 @@ struct PageContext: Equatable, Sendable {
   var revision = ""
   var turn = ""
   var focusedField: String?
+  var fields: [String: Page.Control] = [:]
+  var icons: [String: ExtensionIcons.Version] = [:]
   enum TextEvent {
     case focus
     case edit(String)
@@ -27,6 +29,7 @@ struct PageContext: Equatable, Sendable {
   static func == (a: Self, b: Self) -> Bool {
     a.scale == b.scale && a.rowHeight == b.rowHeight && a.width == b.width
       && a.revision == b.revision && a.turn == b.turn && a.focusedField == b.focusedField
+      && a.fields == b.fields && a.icons == b.icons
   }
 
   func size(_ points: CGFloat) -> CGFloat { points * scale }
@@ -51,7 +54,7 @@ extension EnvironmentValues {
 
 /// The page's blocks at the panel's width, with no scroll view: what is shown and what is measured.
 struct PageBody: View {
-  let document: PageDocument
+  let document: Page
   /// Shown in a scroll view, blocks lay out as they come into view, so a long page or stream costs what
   /// is visible; measured, all of them.
   var lazy = false
@@ -95,7 +98,7 @@ struct PageBlocks: View {
 
   private var items: some View {
     let segments = Self.segments(blocks, grouped: grouped).map { range in
-      (id: Self.id(range.lowerBound, in: blocks, lazy: lazy), range: range)
+      (id: Self.id(range.lowerBound, in: blocks, lazy: lazy, fields: context.fields), range: range)
     }
     return ForEach(segments, id: \.id) { segment in
       let range = segment.range
@@ -137,8 +140,8 @@ struct PageBlocks: View {
   }
 
   /// A block's scroll id: the page's own blocks are named apart from those nested in lists and boxes.
-  static func id(_ index: Int, in blocks: [PageBlock], lazy: Bool) -> String {
-    if !lazy, let field = blocks[index].firstTextField { return "field-block-\(field)" }
+  static func id(_ index: Int, in blocks: [PageBlock], lazy: Bool, fields: [String: Page.Control]) -> String {
+    if !lazy, let field = blocks[index].firstTextField(in: fields) { return "field-block-\(field)" }
     return lazy ? "page-block-\(index)" : "block-\(index)"
   }
 
@@ -202,8 +205,8 @@ private struct PageBlockView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
       }
-    case .fields(let controls):
-      PageGroup(entries: controls.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
+    case .fields(let names):
+      PageGroup(entries: names.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
     case .confirmation(let content):
@@ -280,7 +283,7 @@ struct PageIcon: View {
 
   var body: some View {
     Group {
-      if let image = item.image {
+      if let image = item.target.flatMap({ context.icons[$0] }) {
         RowImage(version: image, fallback: item.icon ?? "app", symbolSize: size * 20 / 26)
       } else if let file = item.file {
         Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable()
@@ -297,7 +300,7 @@ private struct PageRows: View {
   let items: [PageItem]
 
   var body: some View {
-    let icons = items.contains { $0.icon != nil || $0.file != nil || $0.image != nil }
+    let icons = items.contains { $0.icon != nil || $0.file != nil }
     VStack(spacing: 2) {
       ForEach(items.indices, id: \.self) {
         PageRow(item: items[$0], showsIcon: icons, grouped: false)
@@ -515,7 +518,7 @@ private struct PageGroup: View {
   enum Entry {
     case row(PageItem)
     case properties([PageItem])
-    case field(Page.Control)
+    case field(String)
 
   }
 
@@ -532,27 +535,29 @@ private struct PageGroup: View {
         switch entries[index] {
         case .row(let item):
           PageRow(
-            item: item, showsIcon: item.icon != nil || item.image != nil || item.file != nil, grouped: true)
+            item: item, showsIcon: item.icon != nil || item.file != nil, grouped: true)
         case .properties(let items):
           PageProperties(items: items)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 6)
-        case .field(let control):
-          HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(control.label)
-              if let description = control.definition.description, description != control.label {
-                Text(description).font(context.small).foregroundStyle(Ink.secondary)
+        case .field(let name):
+          if let control = context.fields[name] {
+            HStack(spacing: 12) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(control.label)
+                if let description = control.definition.description, description != control.label {
+                  Text(description).font(context.small).foregroundStyle(Ink.secondary)
+                }
               }
+              Spacer(minLength: 12)
+              PageControl(control: control)
             }
-            Spacer(minLength: 12)
-            PageControl(control: control)
+            .font(.system(size: context.size(14)))
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(minHeight: context.rowHeight)
+            .background { if selection == control.id { Ink.selection } }
+            .id(control.id)
           }
-          .font(.system(size: context.size(14)))
-          .padding(.horizontal, 14).padding(.vertical, 6)
-          .frame(minHeight: context.rowHeight)
-          .background { if selection == control.id { Ink.selection } }
-          .id(control.id)
         }
       }
     }

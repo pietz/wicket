@@ -38,7 +38,7 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
   for streaming in [false, true] {
     let page = Page(body: input, runs: false, streaming: streaming)
     #expect(page.targets.isEmpty)
-    let blocks = page.blocks(streaming: streaming)
+    let blocks = page.blocks
     let text = blocks.map(\.renderedText).joined(separator: "\n")
     #expect(text.trimmingCharacters(in: .newlines) == expected)
     // Code spans keep their styling: the tag is shown as code, not as prose.
@@ -65,7 +65,7 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
     | \\<badge label="Table"/> |
     """#
   let page = Page(body: input, runs: false)
-  let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+  let blocks = page.blocks
   #expect(blocks.map(\.renderedText) == [#"Use <!-- <badge label="Literal"/> --> List"#, "Status\n\\Table"])
 }
 @Test func largeTagInputHasBoundedProcessingCost() {

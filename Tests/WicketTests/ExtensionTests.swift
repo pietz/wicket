@@ -225,7 +225,7 @@ func answering(_ title: String) -> String {
   await model.navigator.settled()
   #expect(model.activateReturn())
   await model.navigator.settled()
-  let blocks = model.navigator.page?.blocks() ?? []
+  let blocks = model.navigator.page?.blocks ?? []
   // The body is the heading alone; everything after it is the view's rows.
   #expect(
     blocks.first == .heading(2, "Berlin")
@@ -552,10 +552,10 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   await model.navigator.settled()
   model.navigator.go(Address(id: "extension:test", fields: ["view": "one"]))
   await model.navigator.settled()
-  #expect(model.navigator.page?.blocks() == [.paragraph("one:")])
+  #expect(model.navigator.page?.blocks == [.paragraph("one:")])
   model.navigator.input = "next"
   await model.navigator.settled()
-  #expect(model.navigator.page?.blocks() == [.paragraph("one:next")])
+  #expect(model.navigator.page?.blocks == [.paragraph("one:next")])
   #expect(model.navigator.escape() && model.navigator.command == nil)
   await model.finish()
 }

@@ -186,8 +186,7 @@ import ServiceManagement
     let query = request.input
     guard !query.allSatisfy(\.isWhitespace) else { return view }
     let candidates: [Row]
-    if let body = view.body {
-      let page = Page(body: body, runs: true, controls: view.pageControls(), hostActions: view.hostActions)
+    if let page = view.nativePage {
       candidates = page.targets.compactMap { target in
         guard target.id.hasPrefix("#field:") || target.id.hasPrefix("#row:") else { return nil }
         let focus = String(target.id.dropFirst())
@@ -502,7 +501,7 @@ import ServiceManagement
       hotkey(nil, title: "Open Wicket", keys: config.hotkey, problem: store.hotkeyProblem, page: &page),
       page.field(loginField),
       login == .requiresApproval
-        ? page.row("Open Login Items", id: "login-items", action: .init(.loginItems)) : "",
+        ? page.row("Open Login Items", id: "login-items", action: .init(.loginItems)) : nil,
       page.field(typing))
     if let automaticChecks {
       page.heading("Updates")
@@ -548,8 +547,8 @@ import ServiceManagement
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
           value: config.appearance.rawValue, action: .named("appearance"))),
-      glassField("transparency", preview: preview?.transparency).map { page.field($0) } ?? "",
-      glassField("blurRadius", preview: preview?.blurRadius).map { page.field($0) } ?? "",
+      glassField("transparency", preview: preview?.transparency).flatMap { page.field($0) },
+      glassField("blurRadius", preview: preview?.blurRadius).flatMap { page.field($0) },
       page.field(
         .init(
           name: "textSize", type: .choice, label: "Text size", options: sizes,
@@ -623,7 +622,7 @@ import ServiceManagement
       page.field(agentOption("Reasoning effort", key: "effort")),
       page.field(agentOption("Permission mode", key: "mode")),
       AgentOptions.offersFast(settings, models: store.models)
-        ? page.field(agentOption("Speed", key: "speed")) : "",
+        ? page.field(agentOption("Speed", key: "speed")) : nil,
       page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)))
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
     if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
@@ -721,7 +720,7 @@ import ServiceManagement
     let command = extensions.commands[id]
     let location = extensions.locations[id]
     if let about = description(id) {
-      page.blocks.append(AnswerMarkdown.literal(about))
+      page.paragraph(about)
     }
     if let problem = extensions.problems[id] {
       page.card(
@@ -828,7 +827,7 @@ import ServiceManagement
     var page = SettingsPage(title: listTitle(folder, list))
     let saved = entries(in: list, folder: folder)
     let owner = "extension:" + folder
-    var rows = saved.compactMap { values -> String? in
+    var rows = saved.compactMap { values -> PageBlock? in
       guard let entry = values["id"] else { return nil }
       // A page drops a row without a title, which would leave the entry unreachable to edit or delete.
       let title = list.title(values)
@@ -953,7 +952,7 @@ import ServiceManagement
     let restores = location.bundledFolder != nil
     let title = title(id)
     let item = restores ? "the \(copy.retired ? "old" : "local") copy of “\(title)”" : "“\(title)”"
-    var rows: [String] = []
+    var rows: [PageBlock] = []
     if location.shadowsBuiltIn || location.source == .brokenFallback {
       let status =
         if let base = location.version, let builtIn = location.builtInVersion, base.precedes(builtIn) {
@@ -1077,7 +1076,7 @@ import ServiceManagement
 
   private func hotkey(
     _ target: HotkeyTarget?, title: String, keys: Shortcut?, problem: String?, page: inout SettingsPage
-  ) -> String {
+  ) -> PageBlock {
     let canRemove = target != nil && keys != nil
     let rejection = store.rejection.flatMap { $0.target == target ? $0.problem : nil }
     var value = keys?.symbols ?? "Record Hotkey"
@@ -1094,46 +1093,56 @@ import ServiceManagement
   }
 }
 
-/// Writes the same page primitives an extension speaks, with the host's actions attached in memory.
 private struct SettingsPage {
   let title: String
-  var blocks: [String] = []
-  var fields: [Field] = []
-  var actions: [String: [RowAction]] = [:]
+  private static let owner = Page.Owner.command("settings")
+  private var page = Page()
+  private var nextID = 0
+
+  init(title: String) { self.title = title }
 
   var view: ProviderView {
-    var view = ProviderView(body: blocks.joined(separator: "\n\n"), fields: fields, title: title)
-    view.hostActions = actions
+    var view = ProviderView(title: title)
+    view.nativePage = page
     return view
   }
 
-  mutating func paragraph(_ text: String) { blocks.append(AnswerMarkdown.literal(text)) }
-  mutating func heading(_ heading: String) { blocks.append("### " + heading) }
-  mutating func card(_ rows: String...) { card(rows) }
-  mutating func card(_ rows: [String]) {
-    blocks.append((["<card>"] + rows.filter { !$0.isEmpty } + ["</card>"]).joined(separator: "\n\n"))
+  mutating func paragraph(_ text: String) { page.blocks.append(.paragraph(PageInline(text))) }
+  mutating func heading(_ text: String) { page.blocks.append(.heading(3, PageInline(text))) }
+
+  mutating func card(_ rows: PageBlock?...) { card(rows) }
+  mutating func card(_ rows: [PageBlock?]) {
+    var blocks: [PageBlock] = []
+    for row in rows.compactMap({ $0 }) { PageBlock.append(row, to: &blocks) }
+    page.blocks.append(.card(icon: nil, blocks))
   }
 
-  mutating func field(_ field: Field) -> String {
-    fields.append(field)
-    return "<field name=\(Page.quoted(field.name))/>"
+  mutating func field(_ field: Field) -> PageBlock? {
+    guard let control = Page.Control(field), page.fields[control.name] == nil else { return nil }
+    return page.addField(control, owner: Self.owner)
   }
 
   mutating func row(
     _ title: String, id: String? = nil, subtitle: String? = nil, value: String? = nil, icon: String? = nil,
     action: RowAction? = nil, extra: [RowAction] = []
-  ) -> String {
-    var attributes = [("title", title)]
-    if let id { attributes.append(("id", id)) }
-    if let subtitle { attributes.append(("subtitle", subtitle)) }
-    if let value { attributes.append(("value", value)) }
-    if let icon { attributes.append(("icon", icon)) }
-    if let action {
-      if let tone = action.tone { attributes.append(("tone", tone.rawValue)) }
-      let key = "host-\(actions.count)"
-      actions[key] = [action] + extra
-      attributes.append(("run", key))
+  ) -> PageBlock {
+    let target: Row?
+    if id != nil || action != nil {
+      let key = id.map { "#row:" + $0 } ?? "#\(nextID)"
+      if id == nil { nextID += 1 }
+      let row = Row(
+        id: key, title: title, subtitle: subtitle, icon: icon, actions: action.map { [$0] + extra } ?? [],
+        tone: action?.tone)
+      page.addTarget(row, owner: Self.owner)
+      target = row
+    } else {
+      target = nil
     }
-    return "<row" + attributes.map { " \($0.0)=\(Page.quoted($0.1))" }.joined() + "/>"
+    return .rows([
+      PageItem(
+        target: target?.id, title: title.singleLineInput, subtitle: subtitle?.singleLineInput,
+        disclosure: target.map(Page.discloses) == true, value: value?.singleLineInput,
+        tone: action?.tone?.rawValue, icon: icon, file: target.flatMap(Page.file))
+    ])
   }
 }

@@ -204,8 +204,7 @@ final class Navigator {
       }
       return listed
     }
-    let provider = conversing ? "answer" : command?.id ?? ""
-    return page.targets.map { Result(provider: provider, row: $0) }
+    return page.ownedTargets.map { Result(provider: $0.owner.provider, row: $0.row) }
   }
   /// The page shown: an open detail, the conversation's answer, or the open command's body.
   var page: Page? {
@@ -220,18 +219,26 @@ final class Navigator {
   /// search so ordinary keystrokes only lay out the list.
   var splits: Bool {
     !conversing && command != nil && page == nil && overlay == nil
-      && listed.contains { $0.row.detail != nil }
+      && listed.contains { $0.row.detail != nil || $0.row.detailBlocks != nil }
   }
   /// The selected item's detail, written with the view, so an arrow key shows it with no request; empty
   /// for an item without one. Its turn names the command, so the pane shows no other screen's page.
   var preview: (page: Page, turn: String)? {
     guard splits, let command else { return nil }
     let row = selectedRow?.row
-    return (
-      Page(body: row?.detail ?? "", runs: true, picture: row?.picture, copies: false),
-      Self.previewTurn(command.id, row?.id)
-    )
+    let turn = Self.previewTurn(command.id, row?.id)
+    if let blocks = row?.detailBlocks { return (Page(blocks: blocks, picture: row?.picture), turn) }
+    let body = row?.detail ?? ""
+    if let parsedPreview, parsedPreview.turn == turn, parsedPreview.body == body,
+      parsedPreview.page.picture == row?.picture
+    {
+      return (parsedPreview.page, turn)
+    }
+    let page = Page(body: body, runs: true, picture: row?.picture, copies: false, owner: .command(command.id))
+    parsedPreview = (turn, body, page)
+    return (page, turn)
   }
+  @ObservationIgnored private var parsedPreview: (turn: String, body: String, page: Page)?
   /// The pictures of the items beside the selected one, which the canvas prepares ahead of an arrow key.
   var nearbyPictures: [URL] {
     guard splits, let index = listed.firstIndex(where: { $0.id == selection }) else { return [] }
@@ -299,7 +306,10 @@ final class Navigator {
   func openDetail(_ markdown: String, action: Row?, from result: Result?) {
     screen.open(
       Detail(
-        page: Page(body: markdown, items: action.map { [$0] } ?? [], runs: !conversing), base: baseTurn,
+        page: Page(
+          body: markdown, items: action.map { [$0] } ?? [], runs: !conversing,
+          owner: conversing ? .answer : command.map { .command($0.id) } ?? .host),
+        base: baseTurn,
         turn: pageTurn + ">" + (result?.row.id ?? "")))
     draw()
   }
@@ -1467,8 +1477,9 @@ final class Navigator {
     case .ask: askAgent()
     case .detail(let markdown, let action): openDetail(markdown, action: action, from: result)
     case .confirm(let content, let action):
-      let page = Page(confirmation: content)
-      let cancel = Result(provider: conversing ? "answer" : command?.id ?? "", row: page.targets[0])
+      let owner: Page.Owner = conversing ? .answer : command.map { .command($0.id) } ?? .host
+      let page = Page(confirmation: content, owner: owner)
+      let cancel = Result(provider: owner.provider, row: page.targets[0])
       screen.open(
         Detail(
           page: page, base: baseTurn, turn: pageTurn + ">" + UUID().uuidString,

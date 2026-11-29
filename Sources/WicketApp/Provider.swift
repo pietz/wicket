@@ -64,7 +64,8 @@ struct ProviderView: Codable, Sendable, Equatable {
   /// Escape from this page reruns the same command with these field overrides.
   var back: [String: String]?
   let fields: [Field]?
-  var hostActions: [String: [RowAction]] = [:]
+  /// A host command can supply the native page directly. Never part of the wire format.
+  var nativePage: Page?
   var keepsTurnOnRefresh = false
   var surfaceStyle: PaletteSurfaceStyle?
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
@@ -94,7 +95,8 @@ struct ProviderView: Codable, Sendable, Equatable {
 
   /// A submitted command can hand off directly to the native editor.
   func saveAction(reservedFields: [Field] = []) -> RowAction? {
-    guard pageBody(reservedFields: reservedFields) == nil, items.isEmpty, actions.count == 1,
+    guard nativePage == nil, pageBody(reservedFields: reservedFields) == nil, items.isEmpty,
+      actions.count == 1,
       let action = actions.first, case .save = action.kind
     else { return nil }
     return action
@@ -157,6 +159,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   /// Markdown with the six tags, like a tag row's content: in a command's list it shows beside the list
   /// while the item is selected, and on a page Return opens it.
   let detail: String?
+  /// Host only, never decoded: typed blocks for the split preview.
+  var detailBlocks: [PageBlock]? = nil
   /// Host only, never decoded: an image file the host shows above the detail, such as a copied image.
   var picture: URL? = nil
   /// Host only, never decoded: the list owning this indexed entry.

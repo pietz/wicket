@@ -125,7 +125,7 @@ struct ChartTests {
       #expect(page.targets.map(\.title) == (runs ? ["Before", "After", "Code"] : ["Before", "Code"]))
       #expect(page.targets.map(\.id) == (runs ? ["#0", "#1", "#2"] : ["#0", "#1"]))
 
-      let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+      let blocks = page.blocks
       #expect(blocks.filter { if case .chart = $0 { true } else { false } }.count == 2)
       #expect(!blocks.map(\.renderedText).joined().contains("Hidden"))
       #expect(blocks.last == .code("code", target: runs ? "#2" : "#1"))
@@ -155,7 +155,7 @@ struct ChartTests {
     let body = #"<chart><bar label="Readable" value="1"/><chart>"#
     let item = Row(id: "after", title: "After", actions: [.copy("after")])
     let page = Page(body: body, items: [item], runs: true)
-    let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+    let blocks = page.blocks
     #expect(page.targets.map(\.id) == ["after"])
     #expect(blocks.count == 2 && blocks.last?.holds("after") == true)
   }

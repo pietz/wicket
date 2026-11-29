@@ -1452,7 +1452,7 @@ func panelCapture(_ state: String) async throws {
   await navigator.settled()
   try #require(
     surface.presentation.agent == nil
-      && surface.presentation.page?.blocks().contains(.heading(2, "Report")) == true)
+      && surface.presentation.page?.blocks.contains(.heading(2, "Report")) == true)
 
   let reportRevision = try #require(surface.presentation.page?.targetRevision)
   try #require(navigator.clickTarget("#0", revision: reportRevision))
@@ -1460,7 +1460,7 @@ func panelCapture(_ state: String) async throws {
   try #require(surface.presentation.splits)
   navigator.move(1)
   let preview = try #require(surface.presentation.preview)
-  #expect(preview.page.blocks() == [.paragraph("Finished")])
+  #expect(preview.page.blocks == [.paragraph("Finished")])
   #expect(controller.renderer.renderedTurn == preview.turn)
   #expect(controller.renderer.width == PaletteLayout.splitDetail)
   #expect(controller.renderer.document.blocks.map(\.renderedText) == ["Finished"])
@@ -1469,7 +1469,7 @@ func panelCapture(_ state: String) async throws {
   await navigator.settled()
   try #require(
     !surface.presentation.splits
-      && surface.presentation.page?.blocks().contains(.heading(2, "Report")) == true)
+      && surface.presentation.page?.blocks.contains(.heading(2, "Report")) == true)
   #expect(controller.renderer.width == PaletteLayout.pageWidth)
   await controller.finish()
 }
@@ -1494,7 +1494,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
         == ["arrival-typed": "fin", "arrival-dictated": "Finished yet?"][state, default: ""])
   case "arrival-page-ready":
     #expect(
-      model.navigator.page?.blocks().contains(.heading(2, "Weekly report")) == true
+      model.navigator.page?.blocks.contains(.heading(2, "Weekly report")) == true
         && model.navigator.results.count == 1)
   case "arrival-back-held", "conversation-back-command":
     #expect(
@@ -1507,7 +1507,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
         && model.navigator.results.map(\.row.title) == ["Copy", "Refresh"])
   case "answer-actions": #expect(model.navigator.actionsTitle == "Swift Testing" && model.agent.active)
   case "extension-nested-detail":
-    #expect(model.navigator.inDetail && model.navigator.page?.blocks().first == .heading(2, "Known issues"))
+    #expect(model.navigator.inDetail && model.navigator.page?.blocks.first == .heading(2, "Known issues"))
   case "extension-copy-actions":
     #expect(
       model.navigator.actionsTitle == "Known issues"
@@ -1589,7 +1589,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
         && model.agent.answer.contains("Build something useful"))
   case "chart-nested":
     let body = try #require(ChartFixture.all[state]?.body)
-    #expect(model.navigator.command != nil && model.navigator.page?.blocks() == document(body).blocks)
+    #expect(model.navigator.command != nil && model.navigator.page?.blocks == document(body).blocks)
   case _ where ChartFixture.all[state] != nil:
     #expect(model.agent.active && model.agent.answer == ChartFixture.all[state]?.body)
     #expect(model.agent.busy == (state == "chart-pending"))
@@ -1600,14 +1600,14 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "extension-detail", "extension-detail-larger":
     #expect(
       model.navigator.command != nil
-        && model.navigator.page?.blocks().contains(.heading(2, "A useful extension")) == true)
+        && model.navigator.page?.blocks.contains(.heading(2, "A useful extension")) == true)
     #expect(model.navigator.results.isEmpty && model.navigator.askingAbout == "Extension report")
   case "asking", "asking-extension":
     #expect(model.agent.active && model.agent.question.isEmpty && model.navigator.returnsOnEscape)
     #expect(model.navigator.askingAbout == (state == "asking" ? nil : "Extension report"))
   case "extension-both":
     #expect(
-      model.navigator.page?.blocks().contains(.heading(2, "A useful extension")) == true
+      model.navigator.page?.blocks.contains(.heading(2, "A useful extension")) == true
         && model.navigator.results.count == 2)
     #expect(model.navigator.selected?.row.id == "detail")
   case "actions": #expect(model.navigator.actionsTitle == "Settings" && model.navigator.results.count == 2)
@@ -1631,17 +1631,17 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "calendar-agenda", "calendar-empty-day":
     #expect(model.navigator.command?.id == "extension:calendar")
     #expect(
-      model.navigator.page?.blocks().contains(.heading(3, "Tomorrow")) == true
+      model.navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true
         && model.navigator.viewActions.count >= 1)
   case "calendar-week":
     #expect(model.navigator.command?.id == "extension:calendar")
-    #expect(model.navigator.page?.blocks().contains(where: \.isTimeline) == true)
+    #expect(model.navigator.page?.blocks.contains(where: \.isTimeline) == true)
   case "calendar-detail": #expect(model.navigator.inDetail)
   case "calendar-denied": #expect(Permissions.isGate(model.navigator.results))
   case "history": #expect(model.navigator.command?.id == "history" && model.navigator.results.count == 2)
   case "clipboard":
     #expect(model.navigator.splits && model.navigator.selected?.row.title.hasPrefix("func greet") == true)
-    #expect(model.navigator.preview?.page.blocks().first?.renderedText.contains("Hello") == true)
+    #expect(model.navigator.preview?.page.blocks.first?.renderedText.contains("Hello") == true)
   case "clipboard-image":
     #expect(model.navigator.splits && model.navigator.selected?.row.title == "Image 1200×800")
     #expect(model.navigator.preview?.page.picture != nil)
@@ -1686,7 +1686,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.results.filter { $0.provider == "extension:weather" }.count == 1)
   case "weather-page", "weather-default":
     #expect(model.navigator.command?.id == "extension:weather")
-    #expect(model.navigator.page?.blocks().contains(.heading(3, "Next days")) == true)
+    #expect(model.navigator.page?.blocks.contains(.heading(3, "Next days")) == true)
     if state == "weather-default" { #expect(model.navigator.input.isEmpty) }
   case "listening":
     #expect(scenario.controller?.input.speaking == true && model.navigator.input == "How do rainbows form?")

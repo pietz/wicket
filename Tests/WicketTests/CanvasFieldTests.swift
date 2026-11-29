@@ -53,7 +53,9 @@ import Testing
     """
   let controls = view.pageControls(
     reservedFields: [.init(name: "overlap", type: .bool, description: "Overlap")])
-  let page = Page(body: body, runs: true, controls: controls)
+  let owner = Page.Owner.command("extension:test")
+  let page = Page(body: body, runs: true, controls: controls, owner: owner)
+  #expect(page.ownedTargets.allSatisfy { $0.owner == owner })
   #expect(
     page.targets.map(\.id) == [
       "#field:toggle", "#0", "#field:dial", "#field:when", "#field:popup", "#field:noBounds",
@@ -71,9 +73,9 @@ import Testing
   #expect(dial.definition.canonical("1.50") == "1.5")
   #expect(dial.steppedValue() == "0.75")
   for bad in ["nan", "1.25e1000", "0x1p0", "1.51", "1.4"] { #expect(dial.definition.canonical(bad) == nil) }
-  let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+  let blocks = page.blocks
   let shown = blocks.flatMap { block -> [Page.Control] in
-    if case .fields(let fields) = block { fields } else { [] }
+    if case .fields(let names) = block { names.compactMap { page.fields[$0] } } else { [] }
   }
   #expect(
     shown.map(\.name) == [
@@ -206,7 +208,7 @@ import Testing
   navigator.surface = surface
   var firstBlocks: [PageBlock] = []
   surface.onDraw = { [weak surface] in
-    if let first = surface?.presentation.page?.blocks().first { firstBlocks.append(first) }
+    if let first = surface?.presentation.page?.blocks.first { firstBlocks.append(first) }
   }
   navigator.go(Address(id: "test"))
   await navigator.settled()
@@ -243,7 +245,7 @@ import Testing
   #expect(log.dropFirst().map { $0.fields["dial"] } == ["1", "3", "3"])
   #expect(log.last?.fields["switch"] == "true")
   #expect(!firstBlocks.contains(.paragraph("Intermediate")))
-  #expect(navigator.page?.blocks().first == .paragraph("Settled") && navigator.pageTurn == turn)
+  #expect(navigator.page?.blocks.first == .paragraph("Settled") && navigator.pageTurn == turn)
   #expect(navigator.fieldValues == ["dial": "4", "switch": "false", "draft": "true"])
   #expect(navigator.returnAction?.kind == .ask)
   let revision = try #require(surface.presentation.page?.targetRevision)
@@ -1011,7 +1013,7 @@ import Testing
   }
   let detail = Page(body: "", items: [try #require(action)], runs: true)
   #expect(detail.targets.first?.actions.first?.tone == .destructive)
-  #expect(detail.blocks().flatMap(\.rows).first?.tone == "destructive")
+  #expect(detail.blocks.flatMap(\.rows).first?.tone == "destructive")
 
   let raw = #"{"items":[{"id":"reset","title":"Reset","tone":"destructive","actions":[]}]}"#
   let list = try JSONDecoder().decode(ProviderView.self, from: Data(raw.utf8))

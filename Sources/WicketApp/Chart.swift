@@ -1,14 +1,14 @@
 import Foundation
 
 /// A bounded, inert block of page data. The visible marks and the table share the same parsed values.
-struct Chart: Equatable {
-  enum Kind: String, CaseIterable {
+struct Chart: Equatable, Sendable {
+  enum Kind: String, CaseIterable, Sendable {
     case bar, share, line, area, column, rule
 
     var isSeries: Bool { self == .line || self == .area || self == .column }
   }
 
-  struct Number: Equatable {
+  struct Number: Equatable, Sendable {
     let text: String
     let value: Double
 
@@ -19,7 +19,7 @@ struct Chart: Equatable {
     }
   }
 
-  struct Mark: Equatable {
+  struct Mark: Equatable, Sendable {
     let kind: Kind
     let label: String
     let points: [Number?]

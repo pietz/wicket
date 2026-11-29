@@ -5,7 +5,7 @@ import SwiftUI
 /// The page shown and its height. The panel measures and commits them in the same turn.
 @MainActor @Observable
 final class NativePageRenderer {
-  private(set) var document = PageDocument()
+  private(set) var document = Page()
   private(set) var height: Double = PaletteLayout.answerMin
   /// Before the panel's bounds. Past the cap, at least this much content.
   @ObservationIgnored private(set) var contentHeight: Double = 0
@@ -22,8 +22,7 @@ final class NativePageRenderer {
   @ObservationIgnored var onText: ((String, PageContext.TextEvent, String) -> Void)?
   @ObservationIgnored var onFieldFocus: ((String) -> Void)?
   @ObservationIgnored let open: @MainActor (URL) -> Void
-  @ObservationIgnored private var source: Page?
-  @ObservationIgnored private var icons: [String: ExtensionIcons.Version] = [:]
+  private(set) var icons: [String: ExtensionIcons.Version] = [:]
   @ObservationIgnored private var appearance: NSAppearance?
   @ObservationIgnored private var measuredCap: Double = 0
   /// Where a page or list was left, so going back to it returns there.
@@ -35,11 +34,12 @@ final class NativePageRenderer {
   }
 
   var context: PageContext {
-    let revision = document.revision
+    let revision = document.targetRevision ?? renderedTurn
     let turn = renderedTurn
     return PageContext(
       scale: textSize.scale, rowHeight: textSize.rowHeight, width: width, revision: revision, turn: turn,
-      focusedField: focusedField, text: { [weak self] name, event in self?.onText?(name, event, turn) },
+      focusedField: focusedField, fields: document.fields, icons: icons,
+      text: { [weak self] name, event in self?.onText?(name, event, turn) },
       open: open,
       click: { [weak self] id in
         guard let self else { return }
@@ -65,7 +65,7 @@ final class NativePageRenderer {
     textSize: Configuration.TextSize = .medium, appearance: NSAppearance = .currentDrawing()
   ) {
     let reset = turn != renderedTurn
-    let changed = source != page || self.streaming != streaming || reset
+    let changed = document != page || self.streaming != streaming || reset
     let sizeChanged =
       self.width != width || self.textSize != textSize
       || self.appearance != appearance || measuredCap != cap
@@ -78,13 +78,11 @@ final class NativePageRenderer {
     renderedTurn = turn
     measuredCap = cap
     if changed {
-      if source?.iconRequests != page.iconRequests || reset {
+      if document.iconRequests != page.iconRequests || reset {
         icons = page.iconRequests.mapValues(\.version)
       }
-      source = page
-      streamLength = streaming ? page.source.utf8.count : 0
-      let next = PageDocument(page, turn: turn, streaming: streaming, icons: icons)
-      if next != document { document = next }
+      streamLength = streaming ? page.streamLength : 0
+      if page != document { document = page }
     }
     contentHeight = measure(document, appearance: appearance)
     height = PaletteLayout.answerHeight(
@@ -92,15 +90,13 @@ final class NativePageRenderer {
   }
 
   func refreshExtensionIcons() {
-    guard let source else { return }
-    let versions = source.iconRequests.mapValues(\.version)
+    let versions = document.iconRequests.mapValues(\.version)
     guard versions != icons else { return }
     icons = versions
-    document = PageDocument(source, turn: renderedTurn, streaming: streaming, icons: versions)
   }
 
   /// The ideal height of a growing prefix, to avoid laying out content beyond the panel's cap.
-  private func measure(_ document: PageDocument, appearance: NSAppearance) -> Double {
+  private func measure(_ document: Page, appearance: NSAppearance) -> Double {
     let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     measurer.view.appearance = appearance
     var count = 8
@@ -173,7 +169,9 @@ struct NativePageView: View {
           let segment = PageBlocks.segments(blocks).first(where: { $0.contains(block) })
         {
           proxy.scrollTo(
-            PageBlocks.id(segment.lowerBound, in: blocks, lazy: !renderer.document.hasTextFields))
+            PageBlocks.id(
+              segment.lowerBound, in: blocks, lazy: !renderer.document.hasTextFields,
+              fields: renderer.document.fields))
           DispatchQueue.main.async { [weak renderer = renderer] in
             guard renderer?.renderedTurn == location.turn, renderer?.selected == id else { return }
             proxy.scrollTo(id)
