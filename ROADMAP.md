@@ -6,13 +6,13 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 ## 1. UI architecture cleanup
 
-Three independent reviews of the UI (Astra, Fable, Neon) agreed that pages and Settings have outgrown the shared machinery: a page is a Markdown string parsed twice with one trust switch for the whole page, field values live in five or six places, `Navigator` (about 1,950 lines) tracks about 45 overlapping flags, and Settings' own rules (save on leave, hidden search bar, the System Settings round trip, the `SettingsCommand` downcast) sit in `Navigator`, the panel and the shared field type. Each step is its own change with a review, before Settings navigation, onboarding and the catalog, which all build on it:
+Three independent reviews of the UI (Astra, Fable, Neon) agreed that the shared machinery had outgrown itself. Done so far: pages are typed blocks parsed once, and Settings owns its forms. Each remaining step is its own change with a review, and lands only if it leaves the code smaller:
 
-0. Move test assertions off the intermediate string (`page.source`) onto blocks, targets and fields.
-1. **One typed document with owned targets.** Markdown is parsed once; Settings and onboarding build blocks directly; Wicket's own actions become named runs whose effects come back as command results. Deletes `Page.source`, the `host-N` side table and about nine action kinds.
-2. **One value store per view** (`values` plus `dirty`), replacing `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`. Fixes the two field entries in ISSUES.md.
-3. **An explicit panel mode**, with Settings' special cases moved onto its command and out of `Navigator` and the panel.
-4. Then decide, with real numbers, whether visits become one stack where Escape always pops.
+1. **One value store per view** (`values` plus `dirty`), replacing `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`. Fixes the two field entries in ISSUES.md.
+2. **An explicit panel mode** instead of about 45 overlapping flags in `Navigator`, with the remaining Settings special cases (hidden search bar, System Settings round trip) moved onto its command.
+3. Then decide, with real numbers, whether visits become one stack where Escape always pops.
+
+Wicket's own action kinds stay typed: turning them into string-named runs was tried and made the code bigger.
 
 Still open from the 0.10 review, folded in where they touch the same code: one dispatch outcome per extension request (view, permission gate or program work) instead of four places deciding; host commands returning `CommandOutcome`; one agent turn owning its connection and timers; Quicklinks special cases moved into the extension; one row view for list and page rows; unused `window` `capture` action deleted.
 
