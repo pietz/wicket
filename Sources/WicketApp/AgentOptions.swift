@@ -87,8 +87,9 @@ enum AgentOptions {
     let value: String
     let available: Bool
   }
+  /// Smallest to largest. Settings stores the tier, so a turn always takes its newest model.
   static let tiers: [AgentConfiguration.Agent: [String]] = [
-    .claude: ["Fable", "Opus", "Sonnet", "Haiku"], .codex: ["Astra", "Sol", "Terra", "Luna"],
+    .claude: ["Haiku", "Sonnet", "Opus", "Fable"], .codex: ["Luna", "Terra", "Sol", "Astra"],
   ]
   static let modes: [AgentConfiguration.Agent: [String]] = [
     .claude: ["default", "acceptEdits", "auto", "bypassPermissions"],
@@ -102,18 +103,35 @@ enum AgentOptions {
   {
     let tier = tier.lowercased()
     if agent == .claude { return models.first { $0.id == tier } }
-    return models.filter {
-      $0.id.lowercased().split(whereSeparator: { !$0.isLetter }).contains(Substring(tier))
-    }.sorted { $0.id.compare($1.id, options: .numeric) == .orderedDescending }.first
+    return models.filter { names(tier, $0.id) }
+      .sorted { $0.id.compare($1.id, options: .numeric) == .orderedDescending }.first
   }
-  /// Sonnet, or the latest Terra. Without a listing, the tier name.
-  static func defaultModel(_ models: [AgentModel], agent: AgentConfiguration.Agent) -> String {
-    agent == .claude ? "sonnet" : latest("Terra", in: models, agent: agent)?.id ?? "terra"
+  private static func names(_ tier: String, _ id: String) -> Bool {
+    id.lowercased().split(whereSeparator: { !$0.isLetter }).contains(Substring(tier))
   }
-  /// The model this turn uses.
+  /// The tier a saved model belongs to: its own name, an alias like `opus[1m]`, or a versioned ID
+  /// saved by an earlier version or by the agent.
+  static func tier(of model: String, agent: AgentConfiguration.Agent) -> String? {
+    tiers[agent, default: []].map { $0.lowercased() }.first { names($0, model) }
+  }
+  static func defaultModel(agent: AgentConfiguration.Agent) -> String {
+    agent == .claude ? "sonnet" : "terra"
+  }
+  /// The model this turn uses. Claude gets the saved value as is, an alias or an exact ID; ChatGPT gets
+  /// the newest model of the saved tier, also for a version an earlier Wicket saved.
   static func model(_ settings: AgentConfiguration, in models: [AgentModel]) -> AgentModel? {
-    let id = settings.model ?? defaultModel(models, agent: settings.agent)
-    return models.first { $0.id == id }
+    let agent = settings.agent
+    let saved = settings.model ?? defaultModel(agent: agent)
+    let exact = models.first { $0.id == saved }
+    if agent == .claude, let exact { return exact }
+    return tier(of: saved, agent: agent).flatMap { latest($0, in: models, agent: agent) } ?? exact
+  }
+  /// What a Codex turn names: its tier's newest listed model, or the saved ID. Nil leaves the choice to
+  /// Codex, since a bare tier name is not a Codex model.
+  static func codexModel(_ settings: AgentConfiguration, in models: [AgentModel]) -> String? {
+    if let id = model(settings, in: models)?.id { return id }
+    let saved = settings.model ?? defaultModel(agent: .codex)
+    return tier(of: saved, agent: .codex) == saved ? nil : saved
   }
   static func choices(_ models: [AgentModel], key: String, for settings: AgentConfiguration)
     -> [Choice]
@@ -122,10 +140,11 @@ enum AgentOptions {
     let chosen = model(settings, in: models)
     switch key {
     case "model":
+      // Before a listing arrives every tier is offered, so the choices don't change as it loads.
       return tiers[agent, default: []].map { title in
-        let found = latest(title, in: models, agent: agent)
-        let name = found?.name.replacing(/-(?=[A-Za-z]+$)/, with: " ")
-        return Choice(title: name ?? title, value: found?.id ?? title.lowercased(), available: found != nil)
+        Choice(
+          title: title, value: title.lowercased(),
+          available: models.isEmpty || latest(title, in: models, agent: agent) != nil)
       }
     case "effort":
       let known = chosen?.efforts ?? models.flatMap(\.efforts)
@@ -142,12 +161,13 @@ enum AgentOptions {
       ]
     }
   }
+  /// The value a turn uses for `key`, as saved or by default.
   static func resolved(_ settings: AgentConfiguration, key: String, models: [AgentModel]) -> String {
     switch key {
     case "mode": settings.permissionMode
     case "effort": settings.effort ?? "low"
     case "speed": settings.speed ?? "off"
-    default: settings.model ?? defaultModel(models, agent: settings.agent)
+    default: settings.model ?? defaultModel(agent: settings.agent)
     }
   }
   /// Each agent's most restrictive mode, for a run of the agent not configured now. Settings' labels do

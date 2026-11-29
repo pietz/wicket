@@ -1542,7 +1542,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.page?.fields["listenOnOpen"]?.value == "false")
   case "settings-agent":
     #expect(model.navigator.viewTitle == "Agent")
-    #expect(model.navigator.page?.fields["speed"]?.value == "")
+    #expect(model.navigator.page?.fields["speed"]?.value == "off")
   case "settings-agent-history":
     #expect(model.navigator.selected?.row.title == "Clear History…")
   case "settings-agent-confirm":

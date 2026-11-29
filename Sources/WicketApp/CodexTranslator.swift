@@ -101,9 +101,12 @@ struct CodexTranslator: Translator {
     return flush()
   }
 
-  /// Starts the queued turn once the thread exists, and the model list if the model is the default.
+  /// Starts the queued turn once the thread exists, and the model list unless a full model ID is saved:
+  /// a tier takes its newest listed model.
   private mutating func flush() -> Step {
-    guard let thread, let queued, queued.settings.model != nil || models != nil else { return Step() }
+    guard let thread, let queued,
+      models != nil || queued.settings.model.map({ AgentOptions.tier(of: $0, agent: .codex) != $0 }) == true
+    else { return Step() }
     self.queued = nil
     let settings = queued.settings
     guard let policy = Self.policies[settings.permissionMode] else {
@@ -115,20 +118,17 @@ struct CodexTranslator: Translator {
     }
     turnRequest = nextID
     nextID += 1
-    return Step(send: [
-      Self.request(
-        turnRequest, "turn/start",
-        [
-          "threadId": .string(thread),
-          "input": .array([.object("type", .string("text"), "text", .string(queued.text))]),
-          "model": .string(settings.model ?? AgentOptions.defaultModel(models ?? [], agent: .codex)),
-          "effort": .string(settings.effort ?? "low"),
-          // "default" is standard speed even for a model whose catalog default is the fast tier.
-          "serviceTierForTurn": .string(settings.speed == "on" ? "priority" : "default"),
-          "approvalPolicy": .string(policy.approval), "approvalsReviewer": .string(policy.reviewer),
-          "sandboxPolicy": .object("type", .string(policy.policy)),
-        ])
-    ])
+    var params: [String: JSONValue] = [
+      "threadId": .string(thread),
+      "input": .array([.object("type", .string("text"), "text", .string(queued.text))]),
+      "effort": .string(settings.effort ?? "low"),
+      // "default" is standard speed even for a model whose catalog default is the fast tier.
+      "serviceTierForTurn": .string(settings.speed == "on" ? "priority" : "default"),
+      "approvalPolicy": .string(policy.approval), "approvalsReviewer": .string(policy.reviewer),
+      "sandboxPolicy": .object("type", .string(policy.policy)),
+    ]
+    if let model = AgentOptions.codexModel(settings, in: models ?? []) { params["model"] = .string(model) }
+    return Step(send: [Self.request(turnRequest, "turn/start", params)])
   }
 
   mutating func receive(_ message: JSONValue) -> Step {

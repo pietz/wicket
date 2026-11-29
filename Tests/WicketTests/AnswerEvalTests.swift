@@ -93,7 +93,11 @@ private func evalAgents(_ value: String?) async throws -> [EvalAgent] {
   guard let value else {
     let models = (try? await AgentDiscovery.discover(.codex)) ?? []
     return [AgentConfiguration.Agent.claude, .codex].map {
-      EvalAgent(provider: $0, model: AgentOptions.defaultModel(models, agent: $0))
+      var settings = AgentConfiguration()
+      settings.agent = $0
+      return EvalAgent(
+        provider: $0,
+        model: AgentOptions.model(settings, in: models)?.id ?? AgentOptions.defaultModel(agent: $0))
     }
   }
   var names: Set<String> = []

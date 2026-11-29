@@ -1074,15 +1074,15 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(
     modelField.control
       == .choice([
-        .init("", label: "Default"), .init("fable", label: "Fable (unavailable)", enabled: false),
-        .init("opus", label: "Opus (unavailable)", enabled: false), .init("sonnet", label: "Sonnet"),
-        .init("haiku", label: "Haiku (unavailable)", enabled: false),
+        .init("haiku", label: "Haiku (unavailable)", enabled: false), .init("sonnet", label: "Sonnet"),
+        .init("opus", label: "Opus (unavailable)", enabled: false),
+        .init("fable", label: "Fable (unavailable)", enabled: false),
         .init("saved-model", label: "Saved: saved-model", enabled: false),
       ]))
   #expect(navigator.page?.source.contains("claude auth login") == true)
   #expect(navigator.page?.fields["speed"]?.value == "on")
   #expect(navigator.page?.fields["effort"]?.value == "xhigh")
-  #expect(navigator.page?.fields["effort"]?.steppedValue() == "")
+  #expect(navigator.page?.fields["effort"]?.steppedValue() == "low")
   #expect(navigator.page?.fields["model"]?.steppedValue(-1, wrapping: false) == "sonnet")
 
   func set(_ name: String, _ value: String) {
@@ -1090,9 +1090,10 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   }
   set("model", "opus")
   #expect(model.configuration.agent.model == "saved-model")
-  set("model", "")
-  #expect(try Configuration.load(at: model.store.url).agent.model == nil)
   set("model", "sonnet")
+  #expect(try Configuration.load(at: model.store.url).agent.model == "sonnet")
+  // Unsaved choices show what a turn uses, never an empty "Default".
+  #expect(navigator.page?.fields["mode"]?.value == "auto")
   set("mode", "acceptEdits")
   set("effort", "high")
   set("streamAnswers", "false")
