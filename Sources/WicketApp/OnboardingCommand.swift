@@ -22,6 +22,8 @@ import SwiftUI
   private var writing = false
   private static let defaults: Set<String> = ["calculator", "units", "links-search", "caffeinate"]
   private var choices = defaults
+  /// Turned on by an earlier Continue in this visit, so going back and switching one off undoes it.
+  private var started: Set<String> = []
   private var asked: [Permission] = []
   private var voice: Bool?
 
@@ -48,6 +50,7 @@ import SwiftUI
     guard address.fields?["step"] == nil else { return address }
     choices = Self.defaults
     asked = []
+    started = []
     voice = nil
     store.refreshSignIn()
     return Step.welcome.address()
@@ -85,7 +88,10 @@ import SwiftUI
       case "install":
         if offersExtensions {
           asked = pendingPermissions
-          for entry in chosen { settings.toggleCatalogEntry(entry.id, enabled: true) }
+          for entry in entries where choices.contains(entry.id) || started.contains(entry.id) {
+            settings.toggleCatalogEntry(entry.id, enabled: choices.contains(entry.id))
+          }
+          started = choices
           if !asked.isEmpty { return .immediate(.navigate(Step.permissions.address())) }
         }
         done = true
@@ -125,7 +131,7 @@ import SwiftUI
   private func page(for step: Step) -> ProviderView {
     let title =
       switch step {
-      case .welcome: Self.title
+      case .welcome: ""
       case .agent: "Your agent"
       case .extensions: "Extensions"
       case .permissions: "Permissions"
@@ -176,12 +182,15 @@ import SwiftUI
           .joined(separator: ", ")
         let request = permission.requestRow(status, neededBy: names, rerun: step.address())
         return page.row(
-          permission.title, id: permission.rawValue, subtitle: request?.subtitle,
+          permission.title, id: permission.rawValue, subtitle: request.map { _ in "\(names) needs this." },
           value: status == .granted ? "Allowed" : "Not allowed", icon: request?.icon ?? "checkmark.circle",
           action: request?.actions.first)
       }
       page.card(rows)
-      page.card(page.field(settings.toggle("voice", "Voice: listen when Wicket opens", voice ?? false)))
+      page.card(
+        page.field(
+          settings.toggle(
+            "voice", "Voice: listen when Wicket opens", voice ?? store.configuration.voice.listenOnOpen)))
       next = step.address(action: "done")
       label = "Done"
     }
@@ -189,12 +198,12 @@ import SwiftUI
     if step == .welcome {
       let recording = settings.recording
       page.card(
+        page.row(keep ?? label, id: "continue", action: .run(next, title: label)),
         page.row(
           "Record another shortcut…", id: "shortcut",
           subtitle: store.rejection?.problem ?? store.hotkeyProblem,
           value: recording.map { $0.rejected ? "Use ⌘, ⌃, ⌥ or an F-key" : "Press a shortcut" },
-          action: .init(.hotkey(nil, record: true), title: "Record")),
-        page.row(keep ?? label, id: "continue", action: .run(next, title: label)))
+          action: .init(.hotkey(nil, record: true), title: "Record")))
     } else {
       page.card(page.row(label, id: "continue", action: .run(next, title: label)))
     }

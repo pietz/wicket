@@ -1614,7 +1614,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(
       model.navigator.viewTitle
         == [
-          "onboarding-welcome": "Setup", "onboarding-agent": "Your agent",
+          "onboarding-welcome": nil, "onboarding-agent": "Your agent",
           "onboarding-agent-not-ready": "Your agent", "onboarding-extensions": "Extensions",
           "onboarding-permissions": "Permissions",
         ][state])
