@@ -754,6 +754,7 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
     """
     #!/bin/sh
     [ "$WICKET_EXECUTABLE" = /test/Wicket ] || exit 42
+    [ -z "${MCP_CONNECTION_NONBLOCKING+x}" ] || exit 43
     for a in "$@"; do printf '%s\\037' "$a"; done >> '\(calls.path)'; printf '\\036' >> '\(calls.path)'
     tee -a '\(input.path)' | /usr/bin/python3 '\(fixtureURL("cli-peer.py").path)' \
       '\(fixtureURL("claude-logout.jsonl").path)'
@@ -763,7 +764,9 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   let folder = root.appending(path: "work")
   let model = LauncherModel.testing(in: folder, bundled: nil)
   let log = AgentLog(folder: root.appending(path: "logs"))
-  let environment = ["PATH": bin.path, "WICKET_EXECUTABLE": "/test/Wicket"]
+  let environment = [
+    "PATH": bin.path, "WICKET_EXECUTABLE": "/test/Wicket", "MCP_CONNECTION_NONBLOCKING": "0",
+  ]
   model.agent.connect = {
     try AgentCLI.connect($0, folder: $1, resume: $2, log: log, environment: environment)
   }

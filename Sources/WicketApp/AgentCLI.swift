@@ -23,6 +23,16 @@ enum AgentCLI {
 
   static func installed(_ agent: AgentConfiguration.Agent) -> Bool { Launch.which(agent.rawValue) != nil }
 
+  static func environment(
+    for agent: AgentConfiguration.Agent,
+    inheriting base: [String: String] = ProcessInfo.processInfo.environment
+  ) -> [String: String] {
+    var environment = Launch.environment(base)
+    // Claude Code can export this as 0, making the next CLI wait for every MCP connector at startup.
+    if agent == .claude { environment.removeValue(forKey: "MCP_CONNECTION_NONBLOCKING") }
+    return environment
+  }
+
   enum SignIn: Sendable { case signedIn, signedOut, unknown }
 
   /// The CLI's own status command, with no model call, for Settings. A question never waits for
@@ -81,8 +91,8 @@ enum AgentCLI {
     _ settings: AgentConfiguration, folder: URL, resume: String?, log: AgentLog,
     environment: [String: String] = ProcessInfo.processInfo.environment, instructionTemplate: String? = nil
   ) throws -> any AgentConnection {
-    let environment = Launch.environment(environment)
     let agent = settings.agent
+    let environment = Self.environment(for: agent, inheriting: environment)
     let cli = try executable(agent, in: environment)
     let instructions = instructions(
       in: folder, textSize: settings.textSize, environment: environment,
