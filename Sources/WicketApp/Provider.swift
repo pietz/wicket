@@ -69,6 +69,8 @@ struct ProviderView: Codable, Sendable, Equatable {
   /// A native form's Return action, kept out of the header.
   var formAction: RowAction?
   var keepsTurnOnRefresh = false
+  var footerTitle: String?
+  var escapeLabel: String?
   var surfaceStyle: PaletteSurfaceStyle?
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
     guard let fields, !fields.isEmpty else { return [] }
@@ -205,7 +207,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
 /// command (empty anywhere else), without `fields` the command's current values. Two spellings, one value: JSON for an
 /// extension's own rows, `{"type":"run","extension":"weather","input":"berlin","fields":{"view":"hourly"}}`,
 /// and a URL for outsiders, `wicket://weather?input=berlin`, which carries no fields. `agent`,
-/// `settings`, `clipboard` and `history` are reserved targets: `agent` fills the input and never sends,
+/// Settings, Clipboard, Agent History and Setup have reserved targets. `agent` fills the input and never sends,
 /// `clipboard` and `history` are the Clipboard and Agent History commands, and an empty
 /// `extension`, as in a URL without one, is a root query.
 struct Address: Codable, Sendable, Equatable {
@@ -233,7 +235,7 @@ struct Address: Codable, Sendable, Equatable {
     case input, fields, action, hidden, promptIfEmpty, focus
   }
   static let schemes = ["wicket", "wicket-dev"]
-  static let reserved = ["agent", "settings", "clipboard", "history"]
+  static let reserved = ["agent", "settings", "clipboard", "history", "onboarding"]
 
   init(
     extensionName: String? = nil, input: String? = nil, fields: [String: String]? = nil,

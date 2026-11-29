@@ -32,6 +32,22 @@ private let controlStates = [
   "canvas-text-fields", "canvas-text-invalid", "canvas-form", "canvas-control-details",
 ]
 
+private let onboardingText = [
+  "onboarding-welcome": [
+    "Welcome to Wicket", "Space", "Record another shortcut", "Step 1", "Continue", "Close",
+  ],
+  "onboarding-agent": [
+    "Your agent", "Claude Code", "Signed in", "Codex", "Not installed", "Continue", "Step 2",
+  ],
+  "onboarding-agent-not-ready": [
+    "Your agent", "Not installed", "brew install --cask codex", "Copy", "Continue",
+  ],
+  "onboarding-extensions": [
+    "Extensions", "Calculator", "Quicklinks", "Needs Accessibility", "Continue", "Step 3",
+  ],
+  "onboarding-permissions": ["Permissions", "Accessibility", "Not allowed", "Voice", "Done", "Step 4"],
+]
+
 private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
   "settings-root-search": ["transparency", "Appearance"],
@@ -114,6 +130,7 @@ private let states =
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
+  + onboardingText.keys.sorted()
 
 /// Moments in the middle of a switch, recorded before the screens move to their own owners: each is
 /// drawn at its checkpoint, not once everything settled, so a broken transition cannot pass.
@@ -127,7 +144,7 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
-  if let text = transitionText[name] ?? settingsPanelText[name] { return text }
+  if let text = transitionText[name] ?? settingsPanelText[name] ?? onboardingText[name] { return text }
   if let chart = ChartFixture.all[name] { return chart.text }
   if name == "weather-keyword" { return ["weather", "Ask agent"] }
   if name == "weather-root" { return ["Berlin", "overcast", "Ask agent"] }
@@ -408,6 +425,9 @@ private func reportedExtensions() throws -> URL {
     _ = NSApplication.shared
     let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let folder = try name.map(captureFolder) ?? scratch()
+    if onboardingText[state] != nil {
+      return try await onboardingPanel(state, folder: folder, appearance: appearance)
+    }
     if settingsPanelText[state] != nil, state != "extension-grouped-card",
       state != "settings-window-move-form"
     {
@@ -1108,6 +1128,57 @@ private func reportedExtensions() throws -> URL {
     }
   }
 
+  private static func onboardingPanel(
+    _ state: String, folder: URL, appearance: NSAppearance?
+  ) async throws -> Scenario {
+    let config = folder.appending(path: "config")
+    let model = setupModel(in: config)
+    let index = folder.appending(path: "extensions.json")
+    let entries = try FileManager.default.contentsOfDirectory(
+      at: officialExtensions, includingPropertiesForKeys: nil)
+    try writeCatalog(entries, to: index)
+    model.settingsCommand.catalog = try Catalog(folder: config, index: index)
+    model.extensions.permissions = Permissions(status: { _ in .denied }, request: { _ in })
+    model.onboarding.appIcon = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/AppIcon.icns")
+    let panel = CapturePanel()
+    panel.appearance = appearance
+    let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
+    let surface = RecordingSurface(wrapping: controller)
+    let nav = model.navigator
+    nav.surface = surface
+    let scenario = Scenario(
+      model: model, controller: controller, view: panel.contentView!, folder: folder)
+    scenario.keep.append(surface)
+    controller.show(orderFront: false, listen: false)
+    #expect(nav.selectedTarget == "#row:continue")
+    if state != "onboarding-welcome" {
+      nav.run()
+      try #require(await eventually { model.store.signIn[.claude] == .signedIn })
+    }
+    if state == "onboarding-agent-not-ready" {
+      nav.runRow(try #require(nav.results.first { $0.row.title == "Codex" }))
+    }
+    if ["onboarding-extensions", "onboarding-permissions"].contains(state) {
+      nav.run()
+      let windows = try #require(nav.results.first { $0.row.title == "Windows" })
+      try #require(
+        await eventually {
+          panel.contentView?.layoutSubtreeIfNeeded()
+          return surface.tileGrid(containing: windows.row.id, turn: nav.pageTurn)?.columns == 2
+        })
+      if state == "onboarding-permissions" { nav.runRow(windows) } else { nav.select(windows.id) }
+      nav.move(1)
+      #expect(nav.selectedTarget == "#row:continue")
+      if state == "onboarding-permissions" {
+        nav.run()
+        #expect(nav.selectedTarget == "#row:continue")
+        #expect(await eventually(within: .seconds(5)) { Catalog.installs(in: config).count == 5 })
+      }
+    }
+    return scenario
+  }
+
   private static func settingsPanel(
     _ state: String, folder: URL, appearance: NSAppearance?, draw: Bool
   ) async throws -> Scenario {
@@ -1537,6 +1608,16 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   let scenario = try await Scenario.make(state, dark: false)
   let model = scenario.model
   switch state {
+  case _ where onboardingText[state] != nil:
+    #expect(model.navigator.presentation.hidesSearch)
+    #expect(model.navigator.selectedTarget == "#row:continue")
+    #expect(
+      model.navigator.viewTitle
+        == [
+          "onboarding-welcome": "Setup", "onboarding-agent": "Your agent",
+          "onboarding-agent-not-ready": "Your agent", "onboarding-extensions": "Extensions",
+          "onboarding-permissions": "Permissions",
+        ][state])
   case "arrival-root-held":
     #expect(
       model.navigator.command == nil && model.navigator.sizedRows == 8

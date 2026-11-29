@@ -231,11 +231,11 @@ import ServiceManagement
   private func apply(_ action: String, section: String, fields: [String: String]) {
     let source = Self.source(in: section)
     let command = source.flatMap { extensions.commands[$0] }
-    if section == "extension-catalog", let catalog,
-      let entry = catalog.entries.first(where: { Self.settingID($0.id) == action }),
+    if section == "extension-catalog",
+      let entry = catalog?.entries.first(where: { Self.settingID($0.id) == action }),
       let enabled = fields[action].flatMap(Bool.init)
     {
-      toggleCatalogEntry(entry.id, enabled: enabled, catalog: catalog)
+      toggleCatalogEntry(entry.id, enabled: enabled)
       return
     }
     if action == "enabled", let id = fields["source"] ?? source,
@@ -325,7 +325,7 @@ import ServiceManagement
     }
   }
 
-  private static func settingID(_ name: String) -> String {
+  static func settingID(_ name: String) -> String {
     if name.wholeMatch(of: /[A-Za-z0-9_.-]{1,56}/) != nil { return "setting-" + name }
     // Manifest keys can use characters and lengths outside the page field name grammar.
     let digest = Data(SHA256.hash(data: Data(name.precomposedStringWithCanonicalMapping.utf8)))
@@ -379,6 +379,11 @@ import ServiceManagement
         ]
       } ?? []
     return problems + rows.map { row($0.0, $0.1, $0.2, icon: $0.3, action: $0.4) }
+      + [
+        Row(
+          id: "onboarding", title: "Run Setup Again", icon: "sparkles",
+          actions: [.run(OnboardingCommand.start, title: "Open")])
+      ]
   }
 
   private nonisolated static let settings: [(section: String, title: String, focus: String)] = [
@@ -555,30 +560,35 @@ import ServiceManagement
   }
 
   private func catalogPage() -> ProviderView {
-    var page = SettingsPage(title: "Get Extensions")
-    let entries = (catalog?.entries ?? []).sorted {
-      $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
-    }
-    let tiles = entries.compactMap { entry in
-      let id = "extension:" + entry.id
-      let installed = extensions.locations[id]?.install != nil
-      let busy = installing.contains(entry.id)
-      let enabled = !busy && installed && config.isEnabled(id, extensions: extensions.ids)
-      let permissions = entry.manifest.permissions.map(\.title).joined(separator: " and ")
-      let subtitle =
-        busy ? "Installing…" : permissions.isEmpty ? entry.manifest.description : "Needs " + permissions
-      let field = toggle(Self.settingID(entry.id), entry.manifest.name, enabled)
-      return page.switchTile(
-        field, subtitle: subtitle, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension",
-        busy: busy,
-        extra: installed ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : []
-      )
-    }
-    page.columns(tiles)
+    var page = CommandPage(title: "Get Extensions")
+    catalogTiles(in: &page)
     return page.view
   }
 
-  private func toggleCatalogEntry(_ name: String, enabled: Bool, catalog: Catalog) {
+  func catalogTiles(in page: inout CommandPage, choices: Set<String>? = nil) {
+    let entries =
+      catalog?.entries.sorted {
+        $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
+      } ?? []
+    let tiles = entries.compactMap { entry in
+      let id = "extension:" + entry.id
+      let installed = extensions.locations[id]?.install != nil
+      let busy = choices == nil && installing.contains(entry.id)
+      let enabled =
+        choices?.contains(entry.id)
+        ?? (!busy && installed && config.isEnabled(id, extensions: extensions.ids))
+      let field = toggle(Self.settingID(entry.id), entry.manifest.name, enabled)
+      return page.switchTile(
+        field, subtitle: busy ? "Installing…" : entry.tileSubtitle,
+        icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: busy,
+        extra: choices == nil && installed
+          ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
+    }
+    page.columns(tiles)
+  }
+
+  func toggleCatalogEntry(_ name: String, enabled: Bool) {
+    guard let catalog else { return }
     let id = "extension:" + name
     guard !installing.contains(name) else { return }
     if extensions.locations[id]?.install != nil {
@@ -602,7 +612,7 @@ import ServiceManagement
   }
 
   private func general() -> ProviderView {
-    var page = SettingsPage(title: "General")
+    var page = CommandPage(title: "General")
     let login = loginStatus()
     let loginDetail =
       loginProblem ?? (login == .requiresApproval ? "Waiting for approval in Login Items." : nil)
@@ -649,7 +659,7 @@ import ServiceManagement
   }
 
   private func appearance(preview: PaletteSurfaceStyle? = nil) -> ProviderView {
-    var page = SettingsPage(title: "Appearance")
+    var page = CommandPage(title: "Appearance")
     let modes = Configuration.Appearance.allCases.map {
       Field.Option($0.rawValue, label: $0.rawValue.capitalized)
     }
@@ -695,7 +705,7 @@ import ServiceManagement
   }
 
   private func voice() -> ProviderView {
-    var page = SettingsPage(title: "Voice")
+    var page = CommandPage(title: "Voice")
     page.card(
       page.field(
         toggle(
@@ -724,7 +734,7 @@ import ServiceManagement
   }
 
   private func agent() -> ProviderView {
-    var page = SettingsPage(title: "Agent")
+    var page = CommandPage(title: "Agent")
     let settings = config.agent
     let agents = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
     page.card(
@@ -812,7 +822,7 @@ import ServiceManagement
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {
-    var page = SettingsPage(title: "Settings")
+    var page = CommandPage(title: "Settings")
     page.card(
       page.row("Config needs attention", subtitle: problem, icon: "exclamationmark.triangle"),
       page.row("Open Config Folder", id: "config-folder", icon: "folder", action: .open(configFolder)),
@@ -826,7 +836,7 @@ import ServiceManagement
   }
 
   private func extensionPage(_ id: String) -> ProviderView {
-    var page = SettingsPage(title: id.isEmpty ? "Extensions" : "Extensions › " + title(id))
+    var page = CommandPage(title: id.isEmpty ? "Extensions" : "Extensions › " + title(id))
     guard sources.contains(where: { $0.id == id }) else {
       page.card(page.row("Extension unavailable", subtitle: "This extension is no longer installed."))
       return page.view
@@ -938,7 +948,7 @@ import ServiceManagement
     return title.allSatisfy(\.isWhitespace) ? id : title
   }
 
-  private func listSection(_ folder: String, _ list: SettingList, page: inout SettingsPage) {
+  private func listSection(_ folder: String, _ list: SettingList, page: inout CommandPage) {
     page.heading(list.label)
     let owner = "extension:" + folder
     var rows = entries(in: list, folder: folder).compactMap { values -> PageBlock? in
@@ -989,7 +999,7 @@ import ServiceManagement
 
   private func entryForm(_ folder: String, _ list: SettingList, fields: [String: String]) -> ProviderView {
     let verb = fields["entry"] == nil ? "Add " : "Edit "
-    var page = SettingsPage(
+    var page = CommandPage(
       title: "Extensions › " + title("extension:" + folder) + " › " + verb + list.entryName)
     page.card(
       list.editableFields.map { original in
@@ -1066,7 +1076,7 @@ import ServiceManagement
     return store.writeProblem
   }
 
-  private func clipboardRows(_ clipboard: ClipboardHistory, page: inout SettingsPage) {
+  private func clipboardRows(_ clipboard: ClipboardHistory, page: inout CommandPage) {
     func size(_ bytes: Int) -> String {
       ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
@@ -1107,7 +1117,7 @@ import ServiceManagement
     field.availableOptions { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
   }
 
-  private func toggle(_ name: String, _ label: String, _ value: Bool, description: String? = nil) -> Field {
+  func toggle(_ name: String, _ label: String, _ value: Bool, description: String? = nil) -> Field {
     Field(
       name: name, type: .bool, label: label, description: description, value: String(value),
       action: .named(name))
@@ -1128,7 +1138,7 @@ import ServiceManagement
   }
 
   private func hotkey(
-    _ target: HotkeyTarget?, title: String, keys: Shortcut?, problem: String?, page: inout SettingsPage
+    _ target: HotkeyTarget?, title: String, keys: Shortcut?, problem: String?, page: inout CommandPage
   ) -> PageBlock {
     let canRemove = target != nil && keys != nil
     let rejection = store.rejection.flatMap { $0.target == target ? $0.problem : nil }
@@ -1146,13 +1156,16 @@ import ServiceManagement
   }
 }
 
-private struct SettingsPage {
+struct CommandPage {
   let title: String
-  private static let owner = Page.Owner.command("settings")
-  private var page = Page()
+  private let owner: Page.Owner
+  var page = Page()
   private var nextID = 0
 
-  init(title: String) { self.title = title }
+  init(title: String, owner: String = "settings") {
+    self.title = title
+    self.owner = .command(owner)
+  }
 
   var view: ProviderView {
     var view = ProviderView(title: title)
@@ -1162,7 +1175,16 @@ private struct SettingsPage {
 
   mutating func paragraph(_ text: String) { page.blocks.append(.paragraph(PageInline(text))) }
   mutating func heading(_ text: String) { page.blocks.append(.heading(3, PageInline(text))) }
-  mutating func columns(_ tiles: [PageBlock]) { page.blocks.append(.columns(tiles)) }
+  mutating func columns(_ tiles: [PageBlock]) { page.blocks.append(.columns(tiles, maximum: 2)) }
+
+  mutating func tile(_ title: String, id: String, subtitle: String, icon: String, action: RowAction)
+    -> PageBlock
+  {
+    let target = "#row:" + id
+    page.addTarget(
+      Row(id: target, title: title, subtitle: subtitle, icon: icon, actions: [action]), owner: owner)
+    return .tile(PageItem(target: target, title: title, subtitle: subtitle, icon: icon))
+  }
 
   mutating func card(_ rows: PageBlock?...) { card(rows) }
   mutating func card(_ rows: [PageBlock?]) {
@@ -1173,7 +1195,7 @@ private struct SettingsPage {
 
   mutating func field(_ field: Field) -> PageBlock? {
     guard let control = Page.Control(field), page.fields[control.name] == nil else { return nil }
-    return page.addField(control, owner: Self.owner)
+    return page.addField(control, owner: owner)
   }
 
   mutating func switchTile(
@@ -1182,7 +1204,7 @@ private struct SettingsPage {
     guard var control = Page.Control(field), control.control == .toggle, page.fields[control.name] == nil
     else { return nil }
     control.busy = busy
-    _ = page.addField(control, owner: Self.owner, subtitle: subtitle, icon: icon, extra: extra)
+    _ = page.addField(control, owner: owner, subtitle: subtitle, icon: icon, extra: extra)
     return .tile(
       PageItem(
         target: control.id, title: control.label, subtitle: subtitle?.singleLineInput, icon: icon,
@@ -1200,7 +1222,7 @@ private struct SettingsPage {
       let row = Row(
         id: key, title: title, subtitle: subtitle, icon: icon, actions: action.map { [$0] + extra } ?? [],
         tone: action?.tone)
-      page.addTarget(row, owner: Self.owner)
+      page.addTarget(row, owner: owner)
       target = row
     } else {
       target = nil

@@ -337,7 +337,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     anchor = NSPoint(
       x: (visible.midX - PaletteLayout.width / 2).rounded(),
       y: (visible.maxY - visible.height * 0.2 + PaletteLayout.margin).rounded())
-    model.reopen()
+    model.reopen(startSetup: arriving == nil)
     renderer.cap = PaletteLayout.answerCap(available: anchor.y - visible.minY)
     isOpen = true
     arriving?()

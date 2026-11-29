@@ -1,4 +1,5 @@
 import AppKit
+import Network
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -16,15 +17,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   private var status: NSStatusItem!
   private var shortcutItem: NSMenuItem!
   private var updater: Updater?
+  private let network = NWPathMonitor()
   /// URLs AppKit delivered before setup, which can happen on a cold launch; nil once set up.
   private var launchURLs: [URL]? = []
 
   public func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
     let directory = Edition.current.configDirectory()
-    // Before `configuration.start()` creates it: a config.json means Wicket ran here before (`adoptBundled`).
-    let existing =
-      (try? ConfigurationFile(url: directory.appending(path: "config.json")).isMissing()) == false
     let history = UsageHistory(url: directory.appending(path: "usage.json"))
     let apps = AppsProvider()
     let clipboard = ClipboardHistory(
@@ -37,7 +36,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       apps: { _ in apps.index }, files: FilesProvider(), clipboard: clipboard, agentHistory: runs,
       history: history, folder: directory, extensionDataDirectory: Edition.current.extensionDataDirectory(),
       availableUpdate: { updater?.availableUpdate }, checkForUpdates: { updater?.checkForUpdates() },
-      runtime: runtime)
+      runtime: runtime, offersSetup: true)
     do {
       try ExtensionHost.installFiles(in: directory)
     } catch {
@@ -133,15 +132,23 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     model.extensions.start()
     // Only does work once after the update that unbundled extensions, or after one brought a newer
     // extension version; the extension watcher picks up what changes.
-    Task.detached(priority: .utility) { [weak model] in
-      guard let catalog = try? Catalog(folder: directory) else { return }
-      await MainActor.run { [weak model] in
-        model?.settingsCommand.catalog = catalog
-        model?.navigator.commandDataChanged()
+    if let catalog = try? Catalog(folder: directory) {
+      model.settingsCommand.catalog = catalog
+      let existing = configuration.configuration.onboarded == nil
+      Task.detached(priority: .utility) {
+        await catalog.adoptBundled(existing: existing)
+        await catalog.update()
       }
-      await catalog.adoptBundled(existing: existing)
-      await catalog.update()
     }
+    network.pathUpdateHandler = { [weak model] path in
+      let online = path.status == .satisfied
+      Task { @MainActor in
+        guard let model, model.onboarding.online != online else { return }
+        model.onboarding.online = online
+        model.navigator.commandDataChanged()
+      }
+    }
+    network.start(queue: .global(qos: .utility))
     Task { await apps.start() }
     palette.showOnLaunch(NSAppleEventManager.shared().currentAppleEvent, opening: launchURLs ?? [])
     launchURLs = nil

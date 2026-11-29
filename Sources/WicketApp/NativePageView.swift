@@ -218,8 +218,8 @@ private struct PageBlockView: View {
     case .badges(let items):
       PageFlow(spacing: 6) { ForEach(items.indices, id: \.self) { PageBadge(item: items[$0]) } }
     case .card(let icon, let blocks): PageCard(icon: icon, blocks: blocks)
-    case .columns(let blocks):
-      PageColumns(blocks: blocks, scale: context.scale, tileGrids: context.tileGrids) {
+    case .columns(let blocks, let maximum):
+      PageColumns(blocks: blocks, scale: context.scale, tileGrids: context.tileGrids, maximum: maximum) {
         ForEach(blocks.indices, id: \.self) {
           PageBlocks(blocks: [blocks[$0]], boxed: true)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -229,6 +229,7 @@ private struct PageBlockView: View {
       PageGroup(entries: names.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
+    case .welcome(let shortcut, let icon): OnboardingWelcome(shortcut: shortcut, icon: icon)
     case .confirmation(let content):
       ConfirmationView(
         content: content, scale: context.scale,
@@ -856,13 +857,13 @@ struct PageColumns: Layout {
 }
 
 extension PageColumns {
-  init(blocks: [PageBlock], scale: CGFloat, tileGrids: PageTileGrids?) {
+  init(blocks: [PageBlock], scale: CGFloat, tileGrids: PageTileGrids?, maximum: Int) {
     let minimum =
       blocks.map { block -> CGFloat in
         if case .tile(let item) = block { return item.toggle == nil ? 72 : 170 }
         return 200
       }.max() ?? 0
-    self.init(minimum: minimum, spacing: 8 * scale)
+    self.init(minimum: minimum, spacing: 8 * scale, most: maximum)
     let targets = blocks.map(\.tileTarget)
     if let tileGrids, targets.contains(where: { $0 != nil }) {
       onPlacement = { tileGrids.record(targets, columns: $0) }

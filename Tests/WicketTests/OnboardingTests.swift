@@ -1,0 +1,161 @@
+import Foundation
+import Testing
+import os
+
+@testable import WicketApp
+
+@MainActor func setupModel(in folder: URL) -> LauncherModel {
+  let model = LauncherModel(
+    history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder, offersSetup: true)
+  model.settingsCommand.agentInstalled = { $0 == .claude }
+  model.store.checkSignIn = { $0 == .claude ? .signedIn : .unknown }
+  model.store.start(watching: false, installed: model.settingsCommand.agentInstalled)
+  return model
+}
+
+@MainActor @Test func onboardingStartsForFreshConfigurationAndCanBeRunAgain() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  // A headless command can initialize the file before the app ever shows it.
+  let file = folder.appending(path: "config.json")
+  try ConfigurationFile(url: file).initializeIfNeeded { .claude }
+  let model = setupModel(in: folder)
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  #expect(!model.configuration.voice.listenOnOpen)
+  #expect(model.configuration.onboarded == false)
+  model.reopen()
+  #expect(surface.presentation.hidesSearch)
+  #expect(surface.presentation.selectedTarget == "#row:continue")
+  #expect(surface.presentation.escapeLabel == "Close")
+  #expect(nav.escape() == false)
+  nav.dismiss()
+  model.reopen()
+  #expect(nav.selectedTarget == "#row:continue")
+  nav.run()
+  #expect(nav.viewTitle == "Your agent")
+  nav.dismiss()
+  model.reopen()
+  #expect(nav.viewTitle == "Your agent")
+  #expect(nav.escape() && nav.viewTitle == "Setup")
+  nav.run()
+  nav.run()
+  #expect(nav.visibleCommand == nil)
+  #expect(try Configuration.load(at: file).onboarded == true)
+  model.reopen()
+  #expect(nav.visibleCommand == nil)
+
+  nav.go(SettingsCommand.address(""))
+  nav.runRow(try #require(nav.results.first { $0.row.title == "Run Setup Again" }))
+  #expect(nav.viewTitle == "Setup")
+  await model.finish()
+
+  try Data("{}".utf8).write(to: file)
+  let existing = setupModel(in: folder)
+  existing.reopen()
+  #expect(existing.navigator.visibleCommand == nil)
+  #expect(existing.configuration.voice.listenOnOpen)
+  await existing.finish()
+}
+
+@MainActor @Test(arguments: [(false, false), (true, true), (true, false)])
+func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool, granted: Bool) async throws
+{
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  let calculator = try extensionFolder(root, name: "calculator")
+  let windows = try extensionFolder(root, name: "window", fields: ["permissions": ["accessibility"]])
+  try writeCatalog([calculator, windows], to: index)
+  let model = setupModel(in: folder)
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  let allowed = OSAllocatedUnfairLock(initialState: granted)
+  model.extensions.permissions = Permissions(
+    status: { _ in allowed.withLock { $0 } ? .granted : .denied }, request: { _ in })
+  model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
+
+  model.reopen()
+  nav.run()
+  #expect(nav.viewTitle == "Your agent")
+  nav.runRow(try #require(nav.results.first { $0.row.title == "Codex" }))
+  #expect(model.configuration.agent.agent == .codex)
+  #expect(nav.results.contains { $0.row.title == "brew install --cask codex" })
+  nav.run()
+  #expect(nav.viewTitle == "Extensions")
+  #expect(surface.presentation.footerTitle == "Step 3 of 3")
+  #expect(nav.page?.fields["setting-calculator"]?.value == "true")
+  #expect(nav.page?.fields["setting-window"]?.value == "false")
+  #expect(Catalog.installs(in: folder).isEmpty)
+  if chooseWindows {
+    nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))
+    #expect(nav.page?.fields["setting-window"]?.value == "true")
+  }
+  #expect(Catalog.installs(in: folder).isEmpty)
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+  if granted || !chooseWindows {
+    #expect(nav.visibleCommand == nil)
+    #expect(!model.configuration.voice.listenOnOpen)
+  } else {
+    #expect(nav.viewTitle == "Permissions")
+    #expect(surface.presentation.footerTitle == "Step 4 of 4")
+    #expect(nav.selectedTarget == "#row:continue")
+    let access = try #require(nav.results.first { $0.row.title == "Accessibility" })
+    nav.runRow(access)
+    #expect(
+      surface.effects.last
+        == .run(.open(Permission.accessibility.pane, title: "Open Privacy & Security"), from: access))
+    nav.dismiss()
+    allowed.withLock { $0 = true }
+    model.reopen()
+    nav.refresh()
+    #expect(nav.viewTitle == "Permissions")
+    #expect(nav.results.first { $0.row.id == access.row.id }?.row.actions.isEmpty == true)
+    #expect(nav.page?.fields["voice"]?.value == "false")
+    nav.runRow(try #require(nav.results.first { $0.row.id == "#field:voice" }))
+    #expect(!model.configuration.voice.listenOnOpen)
+    nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+    #expect(nav.visibleCommand == nil)
+    #expect(model.configuration.voice.listenOnOpen)
+  }
+  let expected: Set<String> = chooseWindows ? ["calculator", "window"] : ["calculator"]
+  #expect(
+    await eventually(within: .seconds(5)) {
+      Set(Catalog.installs(in: folder).keys) == expected
+        && expected.allSatisfy { model.extensions.locations["extension:" + $0]?.install != nil }
+    })
+  #expect(model.configuration.onboarded == true)
+  await model.finish()
+}
+
+@MainActor @Test func onboardingSkipsRemoteCatalogWhileOffline() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let index = folder.appending(path: "extensions.json")
+  let manifest =
+    ["name": "Calculator", "items": [["id": "add", "title": "Add", "actions": []]]] as [String: Any]
+  try JSONSerialization.data(withJSONObject: [
+    ["id": "calculator", "url": "https://example.invalid/calculator.zip", "sha256": "", "manifest": manifest]
+  ]).write(to: index)
+  let model = setupModel(in: folder)
+  model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
+  model.onboarding.online = false
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  model.reopen()
+  nav.run()
+  #expect(nav.viewTitle == "Your agent")
+  #expect(surface.presentation.footerTitle == "Step 2 of 2")
+  #expect(
+    nav.page?.blocks.contains {
+      if case .paragraph(let text) = $0 { text.plain.contains("Get Extensions") } else { false }
+    } == true)
+  nav.run()
+  #expect(nav.visibleCommand == nil)
+  #expect(Catalog.installs(in: folder).isEmpty)
+  await model.finish()
+}

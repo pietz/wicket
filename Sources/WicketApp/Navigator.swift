@@ -529,7 +529,9 @@ final class Navigator {
   private var hasDraftFields: Bool {
     page?.textFields.contains(where: \.isDraft) == true || formAction != nil
   }
-  var hidesSearch: Bool { (hasDraftFields || confirming) && overlay == nil }
+  var hidesSearch: Bool {
+    (hasDraftFields || confirming || visibleCommand?.descriptor?.hidesSearch == true) && overlay == nil
+  }
 
   /// The open command's name, for the input placeholder and the footer.
   var commandName: String? { command?.descriptor?.name }
@@ -541,8 +543,7 @@ final class Navigator {
     return command?.descriptor?.inputField.map { $0.placeholder ?? name } ?? "Ask about \(name)…"
   }
   var returnAsksAgent: Bool {
-    !confirming && agentOwnsCommandInput && overlay == nil && selectedRow?.row.actions.first == nil
-      && !hasDraftFields
+    !hidesSearch && agentOwnsCommandInput && overlay == nil && selectedRow?.row.actions.first == nil
   }
   /// The open command or action prompt waits for Return.
   var submits: Bool { command?.submits == true }
@@ -1268,6 +1269,9 @@ final class Navigator {
     case .restore(let run):
       restore(run)
       return
+    case .navigate(let address):
+      go(address)
+      return
     }
     sizeList()
     publish()
@@ -1591,7 +1595,8 @@ final class Navigator {
     finishPageText()
     overlay = nil
     revealedRootList = false
-    if !keepingCommand {
+    let keepsScreen = keepingCommand || visibleCommand?.descriptor?.resumesAfterDismissal == true
+    if !keepsScreen {
       screen.startSelectionOver()
       base.startSelectionOver()
     }
@@ -1604,7 +1609,7 @@ final class Navigator {
     stopArriving()
     // Hiding stops a running command, also under a conversation.
     cancelWork()
-    if conversing || keepingCommand { return }
+    if conversing || keepsScreen { return }
     backSteps.removeAll()
     command = nil
     input = ""
@@ -1693,6 +1698,7 @@ final class Navigator {
       go(back, from: command.id)
       return true
     }
+    if command?.descriptor?.resumesAfterDismissal == true { return false }
     if command != nil {
       arrive(nil, input: "", back: true)
       return true
