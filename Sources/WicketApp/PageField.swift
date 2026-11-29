@@ -8,6 +8,7 @@ extension Page {
     var label: String { definition.label ?? (isText ? definition.description ?? name : definition.title) }
     var isText: Bool { control == .text }
     var isDraft: Bool { isText && action == nil }
+    var busy = false
     var invalidText: String?
     var text: String { (invalidText ?? value).singleLineInput }
     var problem: String? {
@@ -120,6 +121,7 @@ extension Page {
     }
 
     func steppedValue(_ delta: Int = 1, wrapping: Bool = true) -> String {
+      guard !busy else { return value }
       switch control {
       case .text: return value
       case .toggle: return wrapping ? (value == "true" ? "false" : "true") : String(delta > 0)

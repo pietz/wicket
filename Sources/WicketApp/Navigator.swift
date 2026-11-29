@@ -466,6 +466,15 @@ final class Navigator {
       select(rows[0].id)
       return
     }
+    if let tile = tilePosition(rows[current].row.id) {
+      let next = tile.index + delta * tile.columns
+      if tile.blocks.indices.contains(next), let target = tile.blocks[next].tileTarget,
+        let row = rows.first(where: { $0.row.id == target })
+      {
+        select(row.id)
+        return
+      }
+    }
     if current == 0, delta < 0, itemsWait {
       select(nil)
       return
@@ -487,7 +496,7 @@ final class Navigator {
   /// click that raced a new answer or view is ignored.
   @discardableResult func clickTarget(_ id: String, revision: String) -> Bool {
     guard let page, overlay == nil, revision == (page.targetRevision ?? pageTurn),
-      let target = results.first(where: { $0.row.id == id }), !id.hasPrefix("#field:")
+      let target = results.first(where: { $0.row.id == id })
     else {
       return false
     }
@@ -729,8 +738,19 @@ final class Navigator {
   /// Horizontal arrows belong to the search editor until it is empty.
   func stepField(_ delta: Int) -> Bool {
     guard input.isEmpty, focusedField == nil, focusedPageField == nil, overlay == nil, arriving == nil,
-      case .field(let name)? = selectedRow?.row.actions.first?.kind,
-      let field = page?.fields[name], !field.isText
+      let selected = selectedRow
+    else { return false }
+    if let tile = tilePosition(selected.row.id) {
+      let next = tile.index + delta
+      if tile.blocks.indices.contains(next), next / tile.columns == tile.index / tile.columns,
+        let target = tile.blocks[next].tileTarget, let row = results.first(where: { $0.row.id == target })
+      {
+        select(row.id)
+      }
+      return true
+    }
+    guard case .field(let name)? = selected.row.actions.first?.kind, let field = page?.fields[name],
+      !field.isText
     else { return false }
     let value = field.steppedValue(delta, wrapping: false)
     if value != field.value {
@@ -741,6 +761,13 @@ final class Navigator {
       }
     }
     return true
+  }
+
+  private func tilePosition(_ target: String) -> (blocks: [PageBlock], index: Int, columns: Int)? {
+    guard overlay == nil, let page else { return nil }
+    return PageBlock.tilePosition(
+      target, in: page.blocks, width: PaletteLayout.pageWidth - 2 * PageMetrics.pageInset,
+      scale: configuration.textSize.scale)
   }
 
   private var fieldStep: (change: Page.Control.Change, turn: String, timer: Task<Void, Never>)?

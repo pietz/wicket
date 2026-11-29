@@ -61,7 +61,10 @@ private let settingsPanelText = [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
   "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%"],
-  "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
+  "settings-extensions": ["Extensions", "Extension Catalog", "Clipboard", "Off", "Calculator"],
+  "settings-catalog": ["Extension Catalog", "Calculator", "Quicklinks", "Weather", "Needs Accessibility"],
+  "settings-catalog-installing": ["Extension Catalog", "Windows", "Installing"],
+  "settings-catalog-selected": ["Extension Catalog", "Calendar", "Needs Calendar", "Turn On"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
   "settings-extension-window": [
@@ -369,6 +372,7 @@ private func reportedExtensions() throws -> URL {
   let view: NSView
   let folder: URL
   private var keep: [AnyObject] = []
+  private var finishWork: (() async -> Void)?
   init(model: LauncherModel, controller: PaletteController?, view: NSView, folder: URL) {
     self.model = model
     self.controller = controller
@@ -376,6 +380,7 @@ private func reportedExtensions() throws -> URL {
     self.folder = folder
   }
   func finish() async {
+    await finishWork?()
     if let controller {
       controller.recorder.stop()
       await controller.finish()
@@ -1115,7 +1120,8 @@ private func reportedExtensions() throws -> URL {
         interval: nil) : nil
     clipboard?.capture("First saved clip")
     clipboard?.capture("Second saved clip")
-    linkOfficialExtensions(into: folder)
+    let catalogGrid = state.hasPrefix("settings-catalog")
+    if !catalogGrid { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
       history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
@@ -1143,6 +1149,21 @@ private func reportedExtensions() throws -> URL {
     model.settingsCommand.version = "0.10.0"
     var initial = Configuration()
     initial.voice.listenOnOpen = false
+    let installGate = state == "settings-catalog-installing" ? DispatchSemaphore(value: 0) : nil
+    if catalogGrid || state == "settings-extensions" {
+      let entries = try FileManager.default.contentsOfDirectory(
+        at: officialExtensions, includingPropertiesForKeys: nil)
+      let index = folder.appending(path: "extensions.json")
+      try writeCatalog(entries, to: index)
+      var catalog = try Catalog(folder: folder, index: index)
+      if catalogGrid {
+        try await catalog.install("calculator")
+        try await catalog.install("weather")
+        initial.providers.append(.init("extension:weather", enabled: false))
+      }
+      if let installGate { catalog.willPlace = { _ = installGate.wait(timeout: .now() + 30) } }
+      model.settingsCommand.catalog = catalog
+    }
     if state.hasPrefix("settings-agent") {
       initial.agent.model = "opus"
       initial.agent.effort = "high"
@@ -1212,6 +1233,7 @@ private func reportedExtensions() throws -> URL {
         "agent"
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
+      case _ where catalogGrid: "extensions"
       case "settings-extension-broken": "extensions/site-status"
       case "settings-extension-weather", "settings-extension-trash": "extensions/weather"
       case "settings-clipboard": "extensions/clipboard"
@@ -1227,6 +1249,13 @@ private func reportedExtensions() throws -> URL {
     }
     if !state.hasPrefix("settings-launcher-") { navigator.go(SettingsCommand.address(section)) }
     switch state {
+    case _ where catalogGrid:
+      navigator.runRow(try #require(navigator.results.first { $0.row.id == "extension-catalog" }))
+      if state == "settings-catalog-selected" || installGate != nil {
+        let title = installGate == nil ? "Calendar" : "Windows"
+        navigator.select(try #require(navigator.results.first { $0.row.title == title }).id)
+        if installGate != nil { navigator.run() }
+      }
     case "settings-launcher-extensions":
       navigator.input = "extensions"
       await navigator.settled()
@@ -1335,10 +1364,20 @@ private func reportedExtensions() throws -> URL {
       }
     default: break
     }
-    return Scenario(
+    let scenario = Scenario(
       model: model, controller: controller, view: controller?.panel.contentView ?? NSView(),
       folder: folder
     )
+    if let installGate {
+      scenario.finishWork = {
+        installGate.signal()
+        #expect(
+          await eventually(within: .seconds(5)) {
+            navigator.page?.fields["setting-window"]?.busy == false
+          })
+      }
+    }
+    return scenario
   }
 
 }
@@ -1582,6 +1621,12 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.selectedTarget == "#row:clear-history")
   case "settings-extension-weather":
     #expect(model.navigator.viewTitle == "Extensions › Weather")
+  case "settings-catalog", "settings-catalog-selected", "settings-catalog-installing":
+    let nav = model.navigator
+    #expect(nav.page?.fields["setting-calculator"]?.value == "true")
+    #expect(nav.page?.fields["setting-weather"]?.value == "false")
+    if state == "settings-catalog-selected" { #expect(nav.selectedTarget == "#field:setting-calendar") }
+    if state == "settings-catalog-installing" { #expect(nav.page?.fields["setting-window"]?.busy == true) }
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
   case _ where state.hasPrefix("permission"): #expect(model.agent.permissions.count == 1)

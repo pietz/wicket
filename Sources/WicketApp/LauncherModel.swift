@@ -59,6 +59,10 @@ final class LauncherModel {
     }
     self.history = history
     navigator.footerProblem = { [weak self] in self?.problem }
+    settingsCommand.catalogInstallFinished = { [weak navigator] problem in
+      if let problem { navigator?.actionProblem = problem }
+      navigator?.commandDataChanged()
+    }
     // Tests and headless runs react with the services alone; the app reacts in its own order, these
     // first (`AppDelegate`).
     store.onAgentOptionsChange = { [weak navigator] in navigator?.commandDataChanged() }

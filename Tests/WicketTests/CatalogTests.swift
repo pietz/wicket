@@ -30,6 +30,89 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil) thr
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
+@MainActor @Test func catalogTilesMoveByColumnAndReturnTogglesTheSelectedSwitch() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  let entries = try ["alpha", "bravo", "charlie", "delta"].map { name in
+    try extensionFolder(root, name: name)
+  }
+  try writeCatalog(entries, to: index)
+  let catalog = try Catalog(folder: folder, index: index)
+  try await catalog.install("alpha")
+  _ = try extensionFolder(folder, name: "personal")
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.catalog = catalog
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("extensions"))
+  #expect(nav.results.contains { $0.row.id == "extension:personal" })
+  nav.runRow(try #require(nav.results.first { $0.row.id == "extension-catalog" }))
+  #expect(nav.results.map(\.row.title) == ["alpha", "bravo", "charlie", "delta"])
+
+  nav.move(1)
+  #expect(nav.selectedTarget == "#field:setting-alpha")
+  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-bravo")
+  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-charlie")
+  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-charlie")
+  #expect(nav.stepField(-1) && nav.selectedTarget == "#field:setting-bravo")
+  #expect(nav.stepField(-1) && nav.selectedTarget == "#field:setting-alpha")
+  nav.move(1)
+  #expect(nav.selectedTarget == "#field:setting-delta")
+  nav.move(-1)
+  #expect(nav.selectedTarget == "#field:setting-alpha")
+
+  #expect(nav.page?.fields["setting-alpha"]?.value == "true")
+  nav.run()
+  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
+  #expect(!model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
+  #expect(exists(folder.appending(path: "extensions/alpha/main.sh")))
+  nav.run()
+  #expect(nav.page?.fields["setting-alpha"]?.value == "true")
+  await model.finish()
+}
+
+@MainActor @Test(arguments: [true, false])
+func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  let source = try extensionFolder(root, name: "echo", fields: ["version": "1.0.0"])
+  try writeCatalog([source], to: index, sha256: succeeds ? nil : String(repeating: "0", count: 64))
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
+  try saveProviders([.init("extension:echo", enabled: false)], in: folder)
+  model.store.load()
+  await model.extensions.reload()
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  nav.go(SettingsCommand.address("extension-catalog"))
+  let field = "setting-echo"
+  #expect(nav.page?.fields[field]?.value == "false")
+  let revision = nav.page?.targetRevision ?? nav.pageTurn
+  #expect(nav.clickTarget("#field:" + field, revision: revision))
+  #expect(nav.page?.fields[field]?.busy == true)
+  #expect(nav.page?.fields[field]?.value == "false")
+  #expect(nav.returnAction == nil)
+  #expect(await eventually(within: .seconds(5)) { nav.page?.fields[field]?.busy == false })
+
+  #expect(nav.page?.fields[field]?.value == String(succeeds))
+  #expect((Catalog.installs(in: folder)["echo"]?.version == "1.0.0") == succeeds)
+  #expect(model.configuration.isEnabled("extension:echo", extensions: model.extensions.ids) == succeeds)
+  if succeeds {
+    #expect(surface.presentation.footerProblem == nil)
+    #expect(exists(folder.appending(path: "extensions/echo/main.sh")))
+  } else {
+    #expect(surface.presentation.footerProblem?.contains("does not match the catalog") == true)
+    #expect(!exists(folder.appending(path: "extensions/echo")))
+  }
+  await model.finish()
+}
+
 @MainActor @Test func catalogInstallVerifiesTheDownloadEnablesAndRemoves() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
