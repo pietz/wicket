@@ -467,33 +467,81 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   await model.finish()
 }
 
-/// The status menu's separate Settings window leaves the answer unseen until the panel shows.
-@MainActor @Test func theMenuBarDotOutlastsSettings() async throws {
+/// The menu item and the panel's key routing both deliver the same Settings command.
+@MainActor @Test func theSettingsMenuAndCommandCommaOpenThePanelAndKeepItsPage() async throws {
+  _ = NSApplication.shared
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, _) = try await windowLike(root)
-  let controller = PaletteController(model: model, panel: FrontRecordingPanel())
-  model.navigator.surface = controller
-  let fake = FakeAgent()
-  model.agent.connect = { _, _, _ in fake }
-  controller.show(orderFront: false, listen: false)
-  model.navigator.input = "Question"
-  model.navigator.send()
-  #expect(await eventually { fake.running })
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  let panel = FrontRecordingPanel()
+  let controller = PaletteController(model: model, panel: panel)
+  let item = controller.settingsMenuItem()
+  #expect(item.keyEquivalent == "," && item.keyEquivalentModifierMask == .command)
+  let action = try #require(item.action)
+  #expect(NSApp.sendAction(action, to: item.target, from: item))
+  let navigator = model.navigator
+  #expect(controller.isShown && navigator.viewTitle == "Settings")
+  navigator.go(SettingsCommand.address("appearance", focus: "field:blurRadius"))
+  let turn = navigator.pageTurn
+  #expect(panel.route(voiceKey(43, ",", [.command])))
+  #expect(navigator.pageTurn == turn && navigator.selectedTarget == "#field:blurRadius")
+  #expect(NSApp.sendAction(action, to: item.target, from: item))
+  #expect(navigator.pageTurn == turn && navigator.selectedTarget == "#field:blurRadius")
+
   controller.hide()
-  fake.text("Answer")
-  fake.end()
-  #expect(await eventually { !model.agent.busy })
-  #expect(model.agent.waiting)
-  controller.showSettings()
-  #expect(model.agent.waiting)
   controller.show(orderFront: false, listen: false)
-  #expect(!model.agent.waiting)
+  #expect(navigator.command == nil)
+  #expect(panel.route(voiceKey(43, ",", [.command])))
+  #expect(navigator.viewTitle == "Settings")
+  await model.finish()
+}
+
+@MainActor @Test(arguments: [false, true])
+func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  model.settingsCommand.microphoneStatus = { .denied }
+  var opened: [URL] = []
+  let panel = FrontRecordingPanel()
+  let controller = PaletteController(
+    model: model, panel: panel,
+    openURL: {
+      opened.append($0)
+      return true
+    })
+  controller.showSettings()
+  let navigator = model.navigator
+  let voice = try #require(navigator.results.first { $0.row.title == "Voice" })
+  navigator.runRow(voice)
+  let microphone = try #require(navigator.results.first { $0.row.id == "#row:microphone-settings" })
+  navigator.select(microphone.id)
+  let turn = navigator.pageTurn
+  controller.renderer.rememberScroll(42, for: turn)
+  #expect(navigator.page?.source.contains("Denied") == true)
+  controller.run()
+  #expect(!controller.isShown && opened.map(\.scheme) == ["x-apple.systempreferences"])
+
+  model.settingsCommand.microphoneStatus = { .authorized }
+  if reactivate {
+    controller.applicationBecameActive()
+  } else {
+    controller.toggle(eventTime: ProcessInfo.processInfo.systemUptime)
+  }
+  #expect(controller.isShown && navigator.viewTitle == "Voice")
+  #expect(navigator.page?.source.contains("Allowed") == true)
+  #expect(navigator.pageTurn == turn && navigator.selection == microphone.id)
+  #expect(controller.renderer.positions[turn] == 42)
+  #expect(controller.input.voice == nil)
+  #expect(navigator.escape() && navigator.viewTitle == "Settings" && navigator.selection == voice.id)
+  controller.hide()
+  controller.applicationBecameActive()
+  #expect(!controller.isShown && navigator.command == nil)
   await model.finish()
 }
 
 /// A panel that records what its controller holds each time it would be ordered front, and never is.
-@MainActor private final class FrontRecordingPanel: PalettePanel {
+@MainActor final class FrontRecordingPanel: PalettePanel {
   var onFront: () -> Void = {}
   override var isKeyWindow: Bool { true }
   override func makeKeyAndOrderFront(_ sender: Any?) { onFront() }

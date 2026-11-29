@@ -175,6 +175,39 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
   await model.finish()
 }
 
+@MainActor @Test func anAccessibilityHandoffReopensTheCommandWithoutSubmittingItsAction() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["submit": true])
+  let controller = PaletteController(
+    model: model, panel: FrontRecordingPanel(),
+    openURL: { url in
+      #expect(url == Permission.accessibility.pane)
+      return true
+    })
+  let navigator = model.navigator
+  controller.show(orderFront: false, listen: false) {
+    navigator.go(Address(extensionName: "gated", input: "today", action: "left"), submitted: true)
+  }
+  await navigator.settled()
+  let gate = try #require(navigator.selected)
+  controller.run()
+  #expect(!controller.isShown && requests(root).isEmpty)
+  controller.show(orderFront: false, listen: false)
+  #expect(navigator.selected?.id == gate.id && requests(root).isEmpty)
+
+  controller.run()
+  fake.granted.insert(.accessibility)
+  controller.applicationBecameActive()
+  await navigator.settled()
+  #expect(controller.isShown && navigator.command?.id == "extension:gated")
+  #expect(navigator.results.first?.row.id == "ran")
+  let request = try #require(requests(root).first)
+  #expect(requests(root).count == 1 && request.input == "today" && !request.submitted)
+  #expect(request.action == nil && fake.asked.isEmpty)
+  await model.finish()
+}
+
 /// Refused once, Calendar can no longer be asked for inline: the row opens its pane instead.
 @MainActor @Test func aRefusedCalendarOpensItsPane() async throws {
   let root = try scratch()

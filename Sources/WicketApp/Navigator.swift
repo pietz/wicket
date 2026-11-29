@@ -1065,11 +1065,17 @@ final class Navigator {
     draw()
   }
   /// `typed`: the input was edited, which a command's context ignores unless an address set it.
-  func refresh(typed: Bool = false) {
+  func refresh(typed: Bool = false, grantedPermission: Bool = false) {
     guard !conversing || arriving != nil else { return }
     let input = arriving?.input ?? self.input
     if let state = target {
-      let request = state.request(includeDrafts: state.next != .rerun)
+      var request = state.request(includeDrafts: state.next != .rerun)
+      // Recheck the preview after a System Settings grant, including submit-only commands. The
+      // action that led to the gate still requires a fresh user submission.
+      if grantedPermission, Permissions.isGate(results) {
+        request.cause = .address
+        request.action = nil
+      }
       if state.runningSubmission, state.page?.fields.isEmpty == false, state.descriptor?.submits == false {
         target?.refreshAfterSubmission(typed: typed)
         return publish()
@@ -1509,15 +1515,17 @@ final class Navigator {
     history.record(result.id, input: input)
   }
   /// Hides the panel's screens: what was over them, a switch and the work of the screen shown end. A
-  /// conversation stays with its follow-up for when the panel shows again; anything else leaves the root
-  /// with an empty input.
-  func dismiss(now: Date = Date()) {
+  /// conversation stays with its follow-up. A system handoff also keeps the command visit and back stack,
+  /// whose turns identify their scroll positions. Other dismissals leave the root with an empty input.
+  func dismiss(now: Date = Date(), keepingCommand: Bool = false) {
     finishFieldStep()
     finishPageText()
     overlay = nil
     revealedRootList = false
-    screen.startSelectionOver()
-    base.startSelectionOver()
+    if !keepingCommand {
+      screen.startSelectionOver()
+      base.startSelectionOver()
+    }
     // The root's draft stays under an empty question that is kept, for Escape to find; it goes with the
     // question's expiry (`reopen`).
     if !returnsOnEscape { base.fill([:]) }
@@ -1527,7 +1535,7 @@ final class Navigator {
     stopArriving()
     // Hiding stops a running command, also under a conversation.
     cancelWork()
-    if conversing { return }
+    if conversing || keepingCommand { return }
     backSteps.removeAll()
     command = nil
     input = ""

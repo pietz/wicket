@@ -106,8 +106,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     editor.isFieldEditor = true
     return editor
   }()
-  /// Where the Settings destination goes.
-  @ObservationIgnored private let settings: SettingsWindowController?
+  @ObservationIgnored private let openURL: (URL) -> Bool
   /// Opens an application and calls back once Launch Services answered; tests hold the answer.
   @ObservationIgnored private let openApplication: (URL, @escaping @MainActor (Error?) -> Void) -> Void
   @ObservationIgnored private var anchor = NSPoint.zero
@@ -119,13 +118,19 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   /// A fixed moment of a turn, for captures: the agent's light and the elapsed time draw it instead of
   /// the clock. A recording steps it frame by frame.
   var frozenLightElapsed: TimeInterval?
+  private enum Handoff {
+    case settings
+    case permission(Permission)
+  }
+  @ObservationIgnored private var handoff: Handoff?
 
   /// `drawsGlass` false leaves the surfaces' backing alone, for offscreen renders, which cannot show glass.
   init(
     model: LauncherModel, drawsGlass: Bool = true, panel: PalettePanel = PalettePanel(),
     frozenLightElapsed: TimeInterval? = nil,
     transcriber: @escaping () -> any Transcriber = { AppleTranscriber() },
-    settings: SettingsWindowController? = nil, pauseHotkeys: @escaping (Bool) -> Void = { _ in },
+    pauseHotkeys: @escaping (Bool) -> Void = { _ in },
+    openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
     openApplication: @escaping (URL, @escaping @MainActor (Error?) -> Void) -> Void = { url, done in
       NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, error in
         Task { @MainActor in done(error) }
@@ -136,7 +141,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     self.frozenLightElapsed = frozenLightElapsed
     self.openApplication = openApplication
     self.model = model
-    self.settings = settings
+    self.openURL = openURL
     self.pauseHotkeys = pauseHotkeys
     let navigator = model.navigator
     self.navigator = navigator
@@ -217,6 +222,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     case .dismiss: if !navigator.escape() { hide() }
     case .run: run()
     case .send: navigator.askAgent()
+    case .settings: showSettings()
     case .actions: navigator.toggleActions()
     case .permission(let allow): navigator.decide(allow)
     case .move(let delta): navigator.move(delta)
@@ -268,10 +274,24 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     }
     return true
   }
-  /// The native Settings window, which the launcher leaves for.
-  func showSettings() {
-    hide()
-    settings?.show()
+  func settingsMenuItem() -> NSMenuItem {
+    let item = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+    item.target = self
+    return item
+  }
+  @objc func showSettings() {
+    if navigator.showsSettings {
+      if !isOpen { show(listen: false) }
+    } else {
+      show(listen: false) { [navigator] in navigator.go(SettingsCommand.address("")) }
+    }
+  }
+  func applicationBecameActive() {
+    if handoff != nil {
+      show(listen: false)
+    } else if isOpen, navigator.showsSettings {
+      navigator.commandDataChanged()
+    }
   }
   func toggle(eventTime: TimeInterval) {
     if panel.isVisible { hide() } else { show(eventTime: eventTime) }
@@ -300,6 +320,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       panel.makeKey()
       return
     }
+    let returning = handoff
+    handoff = nil
     previousApp = NSWorkspace.shared.frontmostApplication
     let mouse = NSEvent.mouseLocation
     let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
@@ -311,8 +333,17 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     renderer.cap = PaletteLayout.answerCap(available: anchor.y - visible.minY)
     isOpen = true
     arriving?()
-    // What arrived may have left the panel, as the Settings window does.
+    // An arriving action can hide the panel again.
     guard isOpen else { return }
+    if arriving == nil, let returning {
+      switch returning {
+      case .settings: navigator.refresh()
+      case .permission(let permission):
+        if model.extensions.permissions.status(permission) == .granted {
+          navigator.refresh(grantedPermission: true)
+        }
+      }
+    }
     model.agent.seen()
     presentation = navigator.presentation
     renderContent()
@@ -322,7 +353,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       if panel.canBecomeKey { panel.makeKeyAndOrderFront(nil) }
       panel.orderFrontRegardless()
     }
-    if listen, !navigator.showsSettings {
+    if listen, returning == nil, !navigator.showsSettings {
       input.arm()
       updateFooter(model.problem, voice: input.status)
     }
@@ -333,17 +364,19 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       panel.makeFirstResponder(input)
       SearchField.moveCaretToEnd(of: input)
     }
-    if arriving == nil { navigator.refresh() }
+    if arriving == nil, returning == nil { navigator.refresh() }
   }
   /// A direct hotkey's effect can ask to hide the panel while it is already hidden.
-  func hide() {
+  func hide() { hide(for: nil) }
+  private func hide(for handoff: Handoff?) {
     guard isOpen else { return }
     isOpen = false
+    self.handoff = handoff
     input.stop(.hidden)
     panel.orderOut(nil)
     recorder.stop()
     model.store.rejection = nil
-    navigator.dismiss()
+    navigator.dismiss(keepingCommand: handoff != nil)
   }
   private func resize() {
     guard panel.isVisible || anchor != .zero else { return }
@@ -393,13 +426,14 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     // A hotkey's paste goes to the app in front, not the one the panel last showed over.
     if !isOpen { previousApp = NSWorkspace.shared.frontmostApplication }
     func record() { if let result { navigator.record(result) } }
+    let inSettings = navigator.showsSettings && result?.provider == "settings"
     switch action.kind {
     case .copy, .clip(_, paste: false):
       guard writePasteboard(action.kind) else { return false }
       record()
       hide()
     case .loginItems:
-      hide()
+      hide(for: inSettings ? .settings : nil)
       SMAppService.openSystemSettingsLoginItems()
     case .hotkey(let target, record: true):
       navigator.revealRootResults()
@@ -411,9 +445,10 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       .draftAgent:
       return false
     case .reveal(let url):
+      if inSettings { hide(for: .settings) }
       NSWorkspace.shared.activateFileViewerSelecting([url])
       record()
-      hide()
+      if !inSettings { hide() }
     case .paste, .clip(_, paste: true):
       guard model.extensions.permissions.status(.accessibility) == .granted, let previousApp,
         previousApp.processIdentifier != getpid(),
@@ -439,12 +474,25 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       }
     case .open(let url):
       if !url.isFileURL || url.pathExtension.lowercased() != "app" {
-        guard NSWorkspace.shared.open(url) else {
+        let handoff: Handoff? =
+          if inSettings {
+            .settings
+          } else if let result, Permissions.isGate(navigator.results),
+            let permission = Permission.allCases.first(where: { $0.pane == url }),
+            navigator.results.contains(where: { $0.id == result.id })
+          {
+            .permission(permission)
+          } else {
+            nil
+          }
+        if let handoff { hide(for: handoff) }
+        guard openURL(url) else {
+          if handoff != nil { show(listen: false) }
           navigator.actionProblem = "Could not open \(url.absoluteString)"
           return false
         }
         record()
-        hide()
+        if handoff == nil { hide() }
         return true
       }
       record()

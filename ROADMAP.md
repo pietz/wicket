@@ -8,10 +8,6 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 In progress on branch `settings-panel`. Settings moves from its own window into the panel as the `settings` host command, built only from general page pieces that extensions and agent answers can use too: text fields on pages, ← → to change the selected control, view titles, a named header action, a destructive tone, grouped inset cards for rows and fields, `suggestions` on number fields, and forms without the search pill. Appearance previews on the real glass and saves on release. Stages: General, Appearance and Extensions (built, reviewed); the owner's checkpoint on captures and live glass; then Voice, Agent, list editing and keeping the view across a System Settings round trip; then delete `SettingsWindow` and point ⌘, and the status menu at the panel. The selection keeps today's neutral look.
 
-## 2. Settings in the panel
-
-In progress on branch `settings-panel`. Settings moves from its own window into the panel as the `settings` host command, built only from general page pieces that extensions and agent answers can use too: text fields on pages, ← → to change the selected control, view titles, a named header action, a destructive tone, confirmations, grouped inset cards for rows and fields, `suggestions` on number fields, and forms without the search pill. Appearance previews on the real glass and saves on release. Stages: General, Appearance and Extensions (built, reviewed); the owner's checkpoint on captures and live glass; Voice and Agent (built); keyboard search and navigation (built), with full-name matches at the launcher root, filterable pages, and focused destinations; list editing, local-copy actions, and Clipboard storage controls (built); then keep the view across a System Settings round trip, delete `SettingsWindow` and point ⌘, and the status menu at the panel. The selection keeps today's neutral look.
-
 ## 3. Extension catalog
 
 Move extensions out of the app bundle into an official GitHub repository so users install only what they choose. Build headless first so the agent can install before any UI exists.

@@ -2,6 +2,7 @@
 enum PaletteKeyAction: Equatable, Sendable {
   enum Edit: Equatable, Sendable { case cut, copy, paste, selectAll, undo, redo }
   case dismiss, run, send
+  case settings
   /// ⌘K: the selected row's actions (`Navigator.toggleActions`).
   case actions
   case permission(Bool)
@@ -51,6 +52,7 @@ enum PaletteKeyAction: Equatable, Sendable {
       case "a": return .edit(.selectAll)
       case "z": return .edit(.undo)
       // A pending permission keeps the keys: its card stays in view.
+      case ",": return permissionPending ? .consume : .settings
       case "k": return permissionPending ? .consume : .actions
       default: return .consume
       }

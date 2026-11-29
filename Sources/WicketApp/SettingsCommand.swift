@@ -1036,7 +1036,7 @@ import ServiceManagement
     }
     page.card(
       page.row("Saved clips", value: String(clipboard.clips.count)),
-      page.row("Image storage", value: size(clipboard.imageBytes)),
+      page.row("Image storage", value: clipboard.imageBytes == 0 ? "0 KB" : size(clipboard.imageBytes)),
       page.row(
         "Clear Clipboard History", id: "clear-clipboard", icon: "trash",
         action: clipboard.canClear

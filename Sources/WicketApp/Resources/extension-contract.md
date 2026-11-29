@@ -72,7 +72,7 @@ A scalar `choice` option can declare an app bundle ID as `requiresApp`, for exam
 **List settings:** A setting with `"type":"list"` declares a name, a description used as its Settings section label, and a nonempty `fields` array. Fields are one level deep. Each field uses one of the four types above and can set `"optional":true` and a valid `default`. Defaults prefill new entries. Values supplied by a `save` action take precedence. Entries in `config.json` must supply their required values explicitly. Text inputs are single-line. A field with `"hidden":true` stays out of the form. Supply its value through a default, a program’s `save` action, or in config.json. It still follows type and required-field validation and travels in requests. Field names are unique and `id` is reserved. List names cannot contain a slash. An optional singular `itemName` supplies the form title, such as **Add Bookmark**. In the form, use `placeholder` for a short field label and `description` for help below it. The label uses `label`, `placeholder`, `description`, or the field name, in that order. Invalid numbers show a message beside the field and prevent saving.
 
 ```json
-{"name":"links","type":"list","description":"Links","itemName":"Bookmark","editable":true,
+{"name":"links","type":"list","description":"Bookmarks","itemName":"Bookmark","editable":true,
  "fields":[{"name":"title","type":"text","description":"Title"},
            {"name":"url","type":"text","placeholder":"URL","description":"Use a complete URL, including its scheme"},
            {"name":"keyword","type":"text","description":"Keyword","optional":true}],

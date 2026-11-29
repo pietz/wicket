@@ -133,15 +133,14 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
 
 @MainActor @Test func resultsOnlyWhenTypingToggleWritesOnlyTheNewKey() throws {
   try withSettings(#"{"compactOnOpen":true}"#) { file in
-    let root = file.url.deletingLastPathComponent()
-    let store = ConfigurationStore(url: file.url)
-    store.start(watching: false)
-    let pane = SettingsPane(
-      showExtensions: false, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
-      updater: nil, pauseHotkey: { _ in })
-    #expect(pane.resultsOnlyWhenTyping.wrappedValue)
-    pane.resultsOnlyWhenTyping.wrappedValue = false
-    #expect(!pane.resultsOnlyWhenTyping.wrappedValue)
+    let model = LauncherModel.testing(in: file.url.deletingLastPathComponent(), bundled: nil)
+    model.store.start(watching: false)
+    model.settingsCommand.loginStatus = { .notRegistered }
+    let navigator = model.navigator
+    navigator.go(SettingsCommand.address("general", focus: "field:resultsOnlyWhenTyping"))
+    #expect(navigator.page?.fields["resultsOnlyWhenTyping"]?.value == "true")
+    navigator.run()
+    #expect(navigator.page?.fields["resultsOnlyWhenTyping"]?.value == "false")
     let written = try #require(
       JSONSerialization.jsonObject(with: Data(contentsOf: file.url)) as? [String: Any])
     #expect(written["resultsOnlyWhenTyping"] == nil)
@@ -267,23 +266,6 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   #expect(store.problem == nil && store.writeProblem != nil)
   store.change { try $0.set("enabled", to: false, in: "voice") }
   #expect(await eventually { !store.configuration.voice.listenOnOpen })
-}
-
-@MainActor @Test func transparencyDragCommitsOnceOnReleaseAndRoundsToHundredths() throws {
-  try withSettings { file in
-    let store = ConfigurationStore(url: file.url)
-    let original = try Data(contentsOf: file.url)
-    var slider = SliderEdit("transparency")
-    slider.editingChanged(true, store: store)
-    for tick in [0.61, 0.638, 0.654] { slider.value = tick }
-    #expect(try Data(contentsOf: file.url) == original && slider.value == 0.654)
-    slider.editingChanged(false, store: store)
-    #expect(try Configuration.load(at: file.url).transparency == 0.65)
-    let written = try Data(contentsOf: file.url)
-    slider.editingChanged(false, store: store)
-    #expect(slider.value == nil)
-    #expect(try Data(contentsOf: file.url) == written)
-  }
 }
 
 @MainActor @Test func hotkeyRegistersBeforePersistingAndConflictNeverWrites() throws {
@@ -1280,7 +1262,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(nav.viewTitle == "Extensions › Windows › Saved Moves")
   let link = try #require(URL(string: "wicket://settings?input=links-search/links&focus=item:example"))
   nav.go(try #require(Address(url: link)))
-  #expect(nav.viewTitle == "Extensions › Quicklinks › Links")
+  #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks")
   #expect(nav.selectedTarget == "#row:entry-example")
   #expect(nav.escape())
   #expect(nav.viewTitle == "Extensions › Quicklinks" && nav.selectedTarget == "#row:setting-links")
