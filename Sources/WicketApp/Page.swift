@@ -164,12 +164,12 @@ struct Page: Equatable, Sendable {
 
   /// What an item names to do: nothing, one action, or something that must not exist (several,
   /// or one that is refused), whose tag is then dropped so nothing it names can ever run.
-  private enum Named {
+  enum Named {
     case none
     case one(RowAction, beforeDetail: Bool = false)
     case refused
   }
-  private static func action(_ values: [(String, String)], detail: String?, runs: Bool) -> Named {
+  static func action(_ values: [(String, String)], detail: String?, runs: Bool) -> Named {
     let named = values.filter { key, _ in actionNames.contains(key) && (runs || key != "run") }
     guard let (kind, value) = named.first else { return .none }
     guard named.count == 1 else { return .refused }
@@ -203,13 +203,13 @@ struct Page: Equatable, Sendable {
   }
   static func item(
     _ name: String, _ values: [(String, String)], detail: String?, id: String, named addressable: Bool,
-    runs: Bool
+    action: Named
   ) -> Kind {
     func value(_ key: String) -> String? { values.first { $0.0 == key }?.1 }
     let title = value("title")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     var named: RowAction?
     let beforeDetail: Bool
-    switch action(values, detail: detail, runs: runs) {
+    switch action {
     case .refused: return .dropped
     case .none: (named, beforeDetail) = (nil, false)
     case .one(let action, let primary):
