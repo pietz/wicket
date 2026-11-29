@@ -42,13 +42,12 @@ struct PaletteSurfaceStyle: Equatable, Sendable {
 /// and the native frame is sized from it (`PaletteLayout.cardHeight`), so both take the same values in
 /// the same turn. What is typed into the input and the slots is the fields' own, read as it is.
 struct PalettePresentation: Equatable {
-  var rootResultsHidden = false
+  var showsCard = true
   var footerProblem: String?
   var rootResultsProblem: String?
   var footerMessage: String? { footerProblem ?? rootResultsProblem }
   var voiceStatus: String?
   var hidesSearch = false
-  var showsCard: Bool { !rootResultsHidden }
   var pillStatus: String? { showsCard ? nil : voiceStatus ?? footerMessage }
   /// What the arrow keys walk: the action panel's rows, the page's targets, else the list.
   var rows: [Result] = []
@@ -58,14 +57,12 @@ struct PalettePresentation: Equatable {
   /// The rows the list card is sized for (`Navigator.sizedRows`), and their height at the text size.
   var sizedRows = 1
   var rowHeight = Configuration.TextSize.medium.rowHeight
-  var prominentFirst = false
-  /// A command's list with the selected item's detail beside it (`preview`).
-  var splits = false
   var preview: Preview?
-  var nearbyPictures: [URL] = []
   struct Preview: Equatable {
     let page: Page
     let turn: String
+    /// Neighboring items' pictures, prepared ahead of an arrow key.
+    let nearbyPictures: [URL]
   }
   /// The title of the action panel; nil while it is closed.
   var actionsTitle: String?
@@ -73,7 +70,7 @@ struct PalettePresentation: Equatable {
   var agent: AgentPresentation?
   var headerHeight: CGFloat = 32
   var confirmationHeight: CGFloat = 210
-  var permissionPending = false
+  var permissionPending: Bool { actionsTitle == nil && agent?.permission != nil }
   /// The open command: its id, name, failure, whether it is running and has for long enough to say so
   /// (`Navigator.showsBusy`), and its view's own actions.
   var command: String?
@@ -81,7 +78,7 @@ struct PalettePresentation: Equatable {
   var viewTitle: String?
   var commandPlaceholder: String?
   var problem: String?
-  var busy = false
+  var waitingForRows = false
   var showsBusy = false
   var viewActions: [RowAction] = []
   var viewRow: Result?
@@ -96,10 +93,6 @@ struct PalettePresentation: Equatable {
   var askingAbout: String?
   var returnAsksAgent = false
   var askingName = ""
-  /// A pattern that matched what is typed is still running at the root (`Navigator.awaitsPattern`).
-  var awaitsPattern = false
-  /// Return does nothing on the selected row (`Navigator.returnPlan`), so the footer offers only ⌘↩.
-  var refusesReturn = false
   var returnLabel: String?
   var surfaceStyle: PaletteSurfaceStyle?
 }
@@ -108,24 +101,24 @@ extension Navigator {
   /// The screens as the panel draws them now.
   var presentation: PalettePresentation {
     PalettePresentation(
-      rootResultsHidden: rootResultsHidden, footerProblem: footerProblem(),
+      showsCard: showsCard, footerProblem: footerProblem(),
       rootResultsProblem: rootResultsProblem,
       voiceStatus: speech?.status, hidesSearch: hidesSearch,
       rows: results, selection: selection, selected: selected, sizedRows: sizedRows,
-      rowHeight: configuration.textSize.rowHeight, prominentFirst: prominentFirst, splits: splits,
-      preview: preview.map { PalettePresentation.Preview(page: $0.page, turn: $0.turn) },
-      nearbyPictures: nearbyPictures, actionsTitle: actionsTitle, agent: agentScreen,
+      rowHeight: configuration.textSize.rowHeight, preview: preview,
+      actionsTitle: actionsTitle, agent: agentScreen,
       headerHeight: conversationHeaderHeight, confirmationHeight: confirmationHeight,
-      permissionPending: permissionPending, command: command?.id, commandName: commandName,
+      command: command?.id, commandName: commandName,
       viewTitle: viewTitle,
-      commandPlaceholder: commandPlaceholder, problem: command?.problem, busy: command?.busy == true,
+      commandPlaceholder: commandPlaceholder, problem: command?.problem,
+      waitingForRows: command?.busy == true || awaitsPattern,
       showsBusy: showsBusy, viewActions: command?.headerActions ?? [],
       viewRow: viewRow,
       page: page, pageTurn: pageTurn, inDetail: inDetail, selectedTarget: selectedTarget,
       focusedPageField: focusedPageField,
       offersActions: offersActions, returnsOnEscape: returnsOnEscape, askingAbout: askingAbout,
-      returnAsksAgent: returnAsksAgent, askingName: askingName, awaitsPattern: awaitsPattern,
-      refusesReturn: returnPlan() == .refuse, returnLabel: returnAction?.label,
-      surfaceStyle: command != nil && agentScreen == nil ? command?.shown.view.surfaceStyle : nil)
+      returnAsksAgent: returnAsksAgent, askingName: askingName,
+      returnLabel: returnPlan() == .refuse ? nil : returnAction?.label,
+      surfaceStyle: visibleCommand?.shown.view.surfaceStyle)
   }
 }

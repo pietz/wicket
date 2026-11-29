@@ -53,8 +53,8 @@ final class LauncherModel {
     root = RootCommand(apps: apps, files: files, directory: directory, store: store, history: history)
     navigator = Navigator(agent: agent, directory: directory, root: root, store: store, history: history)
     clipboard?.onChange = { [weak navigator] in
-      if let navigator, navigator.showsSettings,
-        navigator.command?.shown.fields["section"] == "extensions/clipboard"
+      if let navigator, let command = navigator.visibleCommand,
+        command.descriptor?.refreshesOnClipboardChange(command.shown.fields) == true
       {
         navigator.commandDataChanged()
       }

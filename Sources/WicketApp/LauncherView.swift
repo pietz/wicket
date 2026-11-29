@@ -361,7 +361,7 @@ struct LauncherView: View {
     return VStack(spacing: 0) {
       // The action panel lists over a conversation or page, which stay as they were, hidden, for Escape.
       let actions = shown.actionsTitle != nil
-      let hasPageContent = agent != nil || shown.problem != nil || shown.page != nil || shown.splits
+      let hasPageContent = agent != nil || shown.problem != nil || shown.page != nil || shown.preview != nil
       ZStack(alignment: .top) {
         if hasPageContent {
           pageContent.opacity(actions ? 0 : 1).allowsHitTesting(!actions).accessibilityHidden(actions)
@@ -421,7 +421,7 @@ struct LauncherView: View {
           let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
           if shown.returnAsksAgent {
             Text("↩ " + ask).lineLimit(1)
-          } else if !shown.refusesReturn, let label = shown.returnLabel {
+          } else if let label = shown.returnLabel {
             Text("↩ " + label).lineLimit(1)
           }
           if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
@@ -526,7 +526,7 @@ struct LauncherView: View {
       ) {
         LazyVStack(spacing: 2) {
           if shown.rows.isEmpty {
-            Text(shown.showsBusy ? "Running…" : shown.busy || shown.awaitsPattern ? " " : "No results")
+            Text(shown.showsBusy ? "Running…" : shown.waitingForRows ? " " : "No results")
               .foregroundStyle(Ink.secondary).frame(height: PaletteLayout.header)
           }
           ForEach(shown.rows) { result in resultRow(result) }
@@ -541,10 +541,10 @@ struct LauncherView: View {
     let showsFullPage =
       conversation.map { $0.permission == nil && $0.problem == nil && !$0.working }
       ?? (showsExtension && shown.problem == nil)
-    let splitHeight = shown.splits ? PaletteLayout.listHeight(shown) : nil
+    let splitHeight = shown.preview.map { _ in PaletteLayout.listHeight(shown) }
     let pageHeight = splitHeight ?? (showsFullPage ? renderer.height : 0)
     return HStack(spacing: 0) {
-      if shown.splits {
+      if splitHeight != nil {
         list.frame(width: PaletteLayout.splitList)
         Divider()
       }
@@ -590,7 +590,7 @@ struct LauncherView: View {
           .layoutPriority(
             1)
         // Beside a detail the list is narrow, and the detail says more.
-        if let subtitle = result.row.subtitle, result.provider != "apps", !shown.splits {
+        if let subtitle = result.row.subtitle, result.provider != "apps", shown.preview == nil {
           Text(subtitle).font(.system(size: 14 * textSize.scale)).foregroundStyle(Ink.secondary)
             .lineLimit(1)
         }

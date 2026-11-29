@@ -626,7 +626,7 @@ import Testing
 
   navigator.editInput("slow")
   #expect(await eventually(within: .seconds(5)) { (try? requests(in: folder).count) == 3 })
-  #expect(surface.presentation.busy && surface.presentation.page == nil)
+  #expect(surface.presentation.waitingForRows && surface.presentation.page == nil)
   let hotkey = HotkeyTarget(target: "extension:test", item: "staging")
   model.press(hotkey)
   try Data().write(to: folder.appending(path: "release"))
@@ -722,7 +722,7 @@ import Testing
 
   let question = "What does this switch do?"
   navigator.editInput(question)
-  #expect(surface.presentation.returnAsksAgent && surface.presentation.busy)
+  #expect(surface.presentation.returnAsksAgent && surface.presentation.waitingForRows)
   navigator.run()
   #expect(model.agent.question == question)
   try release(root, "test")
@@ -761,7 +761,7 @@ import Testing
     await eventually(within: .seconds(5)) {
       FileManager.default.fileExists(atPath: folder.appending(path: "saving").path)
     })
-  try #require(surface.presentation.busy)
+  try #require(surface.presentation.waitingForRows)
 
   let url = try #require(URL(string: "wicket://test?input=linked"))
   navigator.open(try #require(Address(url: url)))
@@ -771,7 +771,7 @@ import Testing
   #expect(log.map(\.input) == ["", "", "linked"])
   #expect(log.map(\.submitted) == [false, true, false])
   #expect(surface.presentation.page?.fields["enabled"]?.value == "false")
-  #expect(!surface.presentation.busy)
+  #expect(!surface.presentation.waitingForRows)
   try Data().write(to: folder.appending(path: "release"))
   navigator.changeField(
     .init(name: "enabled", value: "true", phase: .commit), turn: surface.presentation.pageTurn)
@@ -812,13 +812,13 @@ import Testing
   navigator.changeField(.init(name: "second", value: "true", phase: .commit), turn: turn)
   try Data().write(to: folder.appending(path: "release"))
   try #require(await eventually(within: .seconds(5)) { (try? requests(in: folder).count) == 3 })
-  #expect(surface.presentation.busy)
+  #expect(surface.presentation.waitingForRows)
   #expect(surface.presentation.footerProblem?.contains("12") == true)
   try Data().write(to: folder.appending(path: "finish"))
   await navigator.settled()
 
   #expect(try requests(in: folder).map(\.action) == [nil, "set-first", "set-second"])
-  #expect(surface.presentation.page != nil && !surface.presentation.busy)
+  #expect(surface.presentation.page != nil && !surface.presentation.waitingForRows)
   #expect(surface.presentation.footerProblem?.contains("12") == true)
   navigator.changeField(.init(name: "second", value: "true", phase: .commit), turn: turn)
   await navigator.settled()

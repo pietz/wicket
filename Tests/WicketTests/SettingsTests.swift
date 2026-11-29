@@ -561,7 +561,7 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   #expect(prompt.contains("Resolve shared-source symlinks from the tag"))
   #expect(prompt.contains("\" --diagnose extensions") && prompt.contains("activeFolder"))
   #expect(model.agent.active && model.agent.question.isEmpty && !model.agent.busy)
-  #expect(nav.escape() && nav.showsSettings)
+  #expect(nav.escape() && nav.visibleCommand?.id == "settings")
 
   _ = try extensionFolder(root, name: "window", fields: ["contract": 1])
   await host.reload()
@@ -572,7 +572,7 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   #expect(host.problems[id]?.usingBundled == true)
   #expect(
     repair.contains("two-way merge") && repair.contains("(contract 1)") && repair.contains("(contract 2)"))
-  #expect(nav.escape() && nav.showsSettings)
+  #expect(nav.escape() && nav.visibleCommand?.id == "settings")
 
   let remove = try #require(nav.results.first { $0.row.title == "Move to Trash" }?.row.actions.first)
   host.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
