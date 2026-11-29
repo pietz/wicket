@@ -38,8 +38,8 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
   for streaming in [false, true] {
     let page = Page(body: input, runs: false, streaming: streaming)
     #expect(page.targets.isEmpty)
-    #expect(page.source == input)
-    #expect(text(page.source, streaming: streaming).trimmingCharacters(in: .newlines) == expected)
+    let text = page.blocks(streaming: streaming).map(\.renderedText).joined(separator: "\n")
+    #expect(text.trimmingCharacters(in: .newlines) == expected)
   }
 }
 @Test func tagsStillRenderAfterCommentsAndEscapedBackslashes() {

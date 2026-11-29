@@ -42,7 +42,7 @@ import Testing
   await model.navigator.settled()
   #expect(model.navigator.splits && model.navigator.selected?.row.id == "alpha")
   let alpha = try #require(model.navigator.preview)
-  #expect(alpha.page.source.contains("## Alpha") && alpha.turn == "detail:extension:notes:alpha")
+  #expect(alpha.page.blocks().contains(.heading(2, "Alpha")) && alpha.turn == "detail:extension:notes:alpha")
   #expect(
     PaletteLayout.cardHeight(model.navigator.presentation, answer: 80, cap: 500) == PaletteLayout.rowsHeight(
       8)
@@ -51,10 +51,10 @@ import Testing
   // card keeps its height.
   model.navigator.move(1)
   #expect(
-    model.navigator.preview?.page.source == ""
+    model.navigator.preview?.page.blocks().isEmpty == true
       && model.navigator.preview?.turn == "detail:extension:notes:beta")
   model.navigator.move(1)
-  #expect(model.navigator.preview?.page.source == "Gamma body")
+  #expect(model.navigator.preview?.page.blocks() == [.paragraph("Gamma body")])
   #expect(
     PaletteLayout.cardHeight(model.navigator.presentation, answer: 300, cap: 500) == PaletteLayout.rowsHeight(
       8)
@@ -85,7 +85,7 @@ import Testing
   model.navigator.go(try #require(Address(url: URL(string: "wicket://notes")!)))
   await model.navigator.settled()
   #expect(model.navigator.splits && model.navigator.selected?.row.id == "alpha")
-  #expect(model.navigator.preview?.page.source.contains("## Alpha") == true)
+  #expect(model.navigator.preview?.page.blocks().contains(.heading(2, "Alpha")) == true)
   model.navigator.editInput("Summarize these notes")
   #expect(model.navigator.selection == nil && model.navigator.returnAsksAgent)
   await model.finish()
@@ -165,19 +165,21 @@ import Testing
   // The newest clip is selected, so its detail shows as the history opens.
   #expect(model.navigator.selected?.row.title == "let a = \"``\"")
   let shown = try #require(model.navigator.preview?.page)
-  // The text is one literal code block, its fence longer than any backtick run, then quiet properties.
-  #expect(shown.source.hasPrefix("`````\n" + text + "\n`````\n\n"))
+  // The text is one literal code block, then quiet properties.
+  let blocks = shown.blocks()
+  #expect(blocks.first == .code(text, target: nil))
   #expect(shown.targets.isEmpty && shown.picture == nil)
-  #expect(shown.source.contains("<row label=\"Lines\" value=\"4\"/>"))
-  #expect(shown.source.contains("<row label=\"Characters\" value=\"\(text.count)\"/>"))
-  #expect(PageDocument(shown, turn: "t", streaming: false).blocks.first == .code(text, target: nil))
+  let properties = blocks.dropFirst().flatMap(\.rows)
+  #expect(properties.contains(PageItem(label: "Lines", value: "4")))
+  #expect(properties.contains(PageItem(label: "Characters", value: String(text.count))))
   // The image's detail is its picture, named by the host, and its pixel and file size.
   model.navigator.move(1)
   let image = try #require(model.navigator.preview?.page)
   let id = try #require(history.clips.last?.id)
   #expect(image.picture == folder.appending(path: id + ".png"))
-  #expect(image.source.contains("<row label=\"Dimensions\" value=\"32×24\"/>"))
-  #expect(image.source.contains("<row label=\"File size\""))
+  let imageProperties = image.blocks().flatMap(\.rows)
+  #expect(imageProperties.contains(PageItem(label: "Dimensions", value: "32×24")))
+  #expect(imageProperties.contains { $0.label == "File size" && $0.value?.isEmpty == false })
   #expect(await PagePictures.thumbnail(try #require(image.picture))?.value != nil)
   await model.finish()
 }
@@ -218,6 +220,6 @@ import Testing
   let gamma = try #require(model.navigator.results.first { $0.row.id == "gamma" })
   model.navigator.runRow(gamma)
   #expect(model.navigator.selected?.row.id == "gamma")
-  #expect(model.navigator.preview?.page.source == "Gamma body")
+  #expect(model.navigator.preview?.page.blocks() == [.paragraph("Gamma body")])
   await model.finish()
 }

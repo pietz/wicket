@@ -22,23 +22,25 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
   let turn = surface.presentation.pageTurn
   #expect(surface.presentation.agent?.working == true)
 
-  func checkAnswer(_ source: String, _ text: String, busy: Bool) async {
+  func checkAnswer(_ items: [String], busy: Bool) async {
+    let blocks: [PageBlock] = [.list(ordered: true, start: 1, items: items.map { [.paragraph($0)] })]
     #expect(
       await eventually(within: .seconds(3)) {
-        surface.presentation.agent?.busy == busy && surface.presentation.page?.source == source
+        surface.presentation.agent?.busy == busy
+          && surface.presentation.page?.blocks(streaming: busy) == blocks
       })
     #expect(surface.presentation.pageTurn == turn && surface.presentation.agent?.working == false)
     #expect(surface.presentation.agent?.streaming == true)
     #expect(controller.renderer.renderedTurn == turn)
-    #expect(controller.renderer.document.blocks.map(\.renderedText).joined(separator: "\n") == text)
+    #expect(controller.renderer.document.blocks == blocks)
   }
 
   // Each next event is withheld until the previous canvas has rendered.
-  await checkAnswer("1. Ashen", "Ashen", busy: true)
+  await checkAnswer(["Ashen"], busy: true)
   lines.send(.string("next delta"))
-  await checkAnswer("1. Ashenvale\n2. Brindlemoor", "Ashenvale\nBrindlemoor", busy: true)
+  await checkAnswer(["Ashenvale", "Brindlemoor"], busy: true)
   lines.send(.string("complete turn"))
-  await checkAnswer("1. Ashenvale\n2. Brindlemoor", "Ashenvale\nBrindlemoor", busy: false)
+  await checkAnswer(["Ashenvale", "Brindlemoor"], busy: false)
   await model.finish()
 }
 
@@ -127,7 +129,7 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
 
   if kept {
     #expect(surface.presentation.agent?.question == "Question")
-    #expect(surface.presentation.page?.source == "Answer" && surface.presentation.showsCard)
+    #expect(surface.presentation.page?.blocks() == [.paragraph("Answer")] && surface.presentation.showsCard)
     #expect(navigator.input == "Draft follow-up")
     if seconds == -1 {
       #expect(navigator.escape() && surface.presentation.agent == nil)
@@ -247,14 +249,14 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
 
   let viewed = hidden.addingTimeInterval(1800)
   model.reopen(now: viewed)
-  #expect(model.agent.waiting && surface.presentation.page?.source == "Answer")
+  #expect(model.agent.waiting && surface.presentation.page?.blocks() == [.paragraph("Answer")])
   model.agent.seen()
   #expect(!model.agent.waiting)
 
   let hiddenAgain = viewed.addingTimeInterval(120)
   navigator.dismiss(now: hiddenAgain)
   model.reopen(now: hiddenAgain.addingTimeInterval(59))
-  #expect(surface.presentation.page?.source == "Answer")
+  #expect(surface.presentation.page?.blocks() == [.paragraph("Answer")])
   model.agent.seen()
   navigator.dismiss(now: hiddenAgain.addingTimeInterval(59))
   model.reopen(now: hiddenAgain.addingTimeInterval(120))
@@ -316,7 +318,7 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
 
   model.navigator.go(Address(id: "weather", input: "Hamburg", fields: ["view": "day"]))
   await model.navigator.settled()
-  #expect(model.navigator.body?.hasPrefix("## Hamburg") == true)
+  #expect(model.navigator.page?.blocks().first == .heading(2, "Hamburg"))
   let open = try #require(model.navigator.command?.id)
   let path = try #require(model.extensions.commands[open]).folder.path
   #expect(path.hasSuffix(folder.path))

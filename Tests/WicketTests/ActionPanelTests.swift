@@ -208,7 +208,8 @@ func returnAndCommandKCopyTheBodyOfASelectedRow(extensionPage: Bool) async throw
   navigator.toggleActions()
   navigator.move(1)
   navigator.run()
-  #expect(navigator.inDetail && navigator.page?.source.hasPrefix("## Draft\n\n\(draft)") == true)
+  let expected = [.heading(2, "Draft")] + document(draft).blocks
+  #expect(navigator.inDetail && navigator.page?.blocks().prefix(expected.count) == ArraySlice(expected))
   #expect(navigator.escape() && navigator.selectedTarget == target.row.id)
   await model.finish()
 }
@@ -268,7 +269,7 @@ func actionFirstJoinsOnReturnAndClickAndKeepsDetailsInCommandK(tag: String) asyn
   #expect(navigator.results.map(\.row.title) == ["Join", "Show details"])
   navigator.move(1)
   #expect(model.activateReturn() && navigator.inDetail)
-  #expect(navigator.page?.source.contains("Room 2") == true)
+  #expect(navigator.page?.blocks().contains(.paragraph("Room 2")) == true)
   #expect(navigator.page?.targets.map(\.title) == ["Join"])
   #expect(navigator.escape())
   navigator.move(1)

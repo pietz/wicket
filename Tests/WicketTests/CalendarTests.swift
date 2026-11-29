@@ -443,22 +443,22 @@ private func detailOf(_ row: Row?) -> String? {
   await navigator.settled()
   #expect(try request().fields["view"] == "week")
   #expect(try request().submitted)
-  #expect(navigator.body?.contains("<timeline") == true)
+  #expect(navigator.page?.blocks().contains(where: \.isTimeline) == true)
 
   #expect(navigator.escape())
   await navigator.settled()
-  #expect(navigator.body?.contains("### Tomorrow") == true)
+  #expect(navigator.page?.blocks().contains(.heading(3, "Tomorrow")) == true)
   model.press(try #require(HotkeyTarget("wicket://calendar?item=week")))
   await navigator.settled()
   #expect(try request().fields["view"] == "week")
   #expect(try request().submitted)
-  #expect(navigator.body?.contains("<timeline") == true)
+  #expect(navigator.page?.blocks().contains(where: \.isTimeline) == true)
   let event = try #require(navigator.results.first { $0.row.title == "Design review" })
   navigator.select(event.id)
   #expect(model.activateReturn())
   #expect(navigator.inDetail)
   #expect(navigator.escape())
-  #expect(navigator.body?.contains("<timeline") == true)
+  #expect(navigator.page?.blocks().contains(where: \.isTimeline) == true)
 
   navigator.input = "studio"
   await navigator.settled()
@@ -466,7 +466,7 @@ private func detailOf(_ row: Row?) -> String? {
   await navigator.settled()
   #expect(try request().fields == ["view": "agenda", "query": "studio"])
   #expect(try !request().submitted)
-  #expect(navigator.body?.contains("### Tomorrow") == true)
+  #expect(navigator.page?.blocks().contains(.heading(3, "Tomorrow")) == true)
   await model.finish()
 }
 
