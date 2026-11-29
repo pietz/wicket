@@ -405,7 +405,7 @@ private func command(_ json: String) throws -> ExtensionCommand {
   let index = SearchIndex([app("Visual Studio Code")])
   let model = LauncherModel(
     apps: { _ in index }, history: UsageHistory(url: folder.appending(path: "usage.json")),
-    folder: folder, bundled: nil)
+    folder: folder)
   await model.extensions.reload()
   model.navigator.input = "code visual"
   await model.navigator.settled()

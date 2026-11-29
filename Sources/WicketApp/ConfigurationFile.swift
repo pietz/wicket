@@ -120,7 +120,6 @@ struct ConfigurationFile {
         object[group] = nested.isEmpty ? nil : nested
       } else {
         object[key] = replacement
-        if key == "resultsOnlyWhenTyping" { object["compactOnOpen"] = nil }
       }
     }
   }
@@ -138,7 +137,7 @@ struct ConfigurationFile {
     try edit { object in
       var entries = object["hotkeys"] as? [[String: Any]] ?? []
       let index = entries.firstIndex {
-        ($0["address"] as? String).flatMap { HotkeyTarget($0, allowLegacy: true) } == target
+        ($0["address"] as? String).flatMap { HotkeyTarget($0) } == target
       }
       switch (keys, index) {
       case (let keys?, let index?): entries[index]["keys"] = keys.description

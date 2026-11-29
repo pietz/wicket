@@ -70,11 +70,8 @@ private let settingsPanelText = [
   ],
   "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
-  "settings-extension-local": [
-    "Extensions", "Weather", "Local copy", "Based on 0.9.0", "Built-in is",
-    "Use Built-in", "Ask Agent to Merge", "Show in Finder", "Enabled",
-  ],
-  "settings-extension-trash": ["Move the local copy", "Weather", "Move to Trash", "Cancel"],
+  "settings-extension-weather": ["Extensions", "Weather", "Enabled", "Move to Trash", "Show in Finder"],
+  "settings-extension-trash": ["Move “Weather” to the Trash", "Move to Trash", "Cancel"],
   "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "0 KB", "Clear Clipboard History"],
   "settings-quicklinks": [
     "Quicklinks", "Bookmarks", "Wicket Docs", "Swift", "Add Bookmark", "Site Searches", "YouTube",
@@ -328,7 +325,7 @@ private func captureFolder(_ name: String) throws -> URL {
 }
 
 /// Extensions whose failure report a capture draws (`extension-error`, `hotkey-command-error`): the
-/// report shows the extension's folder, so these are the model's bundled ones at a path that is the same
+/// report shows the extension's folder, so these are the model's extensions at a path that is the same
 /// in every run. Every run writes the same files and none removes them, so runs at the same time cannot
 /// break each other.
 private func reportedExtensions() throws -> URL {
@@ -421,11 +418,16 @@ private func reportedExtensions() throws -> URL {
         url: folder.appending(path: "private/clipboard-history.json"), pasteboard: FakePasteboard(),
         interval: nil) : nil
     let apps = FixedApps()
+    if ["extension-error", "hotkey-command-error"].contains(name) {
+      // Linked as a whole, so the reported folders resolve to the same path in every run.
+      try FileManager.default.createSymbolicLink(
+        at: folder.appending(path: "extensions"), withDestinationURL: try reportedExtensions())
+    } else {
+      linkOfficialExtensions(into: folder)
+    }
     let model = LauncherModel(
       apps: apps.search, clipboard: clipboard, agentHistory: runs,
-      history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder,
-      bundled: ["extension-error", "hotkey-command-error"].contains(name)
-        ? try reportedExtensions() : bundledExtensions)
+      history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
     model.store.update {
       $0.voice.listenOnOpen = name == "listening" || name == "arrival-dictated"
       $0.textSize = size
@@ -483,11 +485,11 @@ private func reportedExtensions() throws -> URL {
       }
     case "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on", "caffeinate-started":
       if name == "caffeinate-started" {
-        // A local Caffeinate that answers what the bundled one answered to a submitted `caff 2`, so
+        // A local Caffeinate that answers what the official one answered to a submitted `caff 2`, so
         // nothing keeps the Mac awake.
         var manifest = try #require(
           JSONSerialization.jsonObject(
-            with: Data(contentsOf: bundledExtensions.appending(path: "caffeinate/wicket.json")))
+            with: Data(contentsOf: officialExtensions.appending(path: "caffeinate/wicket.json")))
             as? [String: Any])
         manifest["command"] = nil
         let script = "cat >/dev/null\nprintf '%s' '" + (try recordedCaffeinateConfirmation()) + "'"
@@ -580,7 +582,7 @@ private func reportedExtensions() throws -> URL {
       if state == "settings-window-move-form" {
         let manifest = try JSONDecoder().decode(
           ExtensionManifest.self,
-          from: Data(contentsOf: bundledExtensions.appending(path: "window/wicket.json")))
+          from: Data(contentsOf: officialExtensions.appending(path: "window/wicket.json")))
         let list = try #require(manifest.settings.compactMap(\.list).first)
         let fields = list.editableFields.map { field in
           var field = field
@@ -744,7 +746,7 @@ private func reportedExtensions() throws -> URL {
   ) async throws {
     let model = scenario.model
     let controller = try #require(scenario.controller)
-    // The hotkey's failing program is in `reportedExtensions`, as the model's bundled one.
+    // The hotkey's failing program is in `reportedExtensions`.
     try installTransitionExtensions(model.agent.folder, mover: name != "hotkey-command-error")
     model.extensions.onCatalogChange = nil
     await model.extensions.reload()
@@ -969,7 +971,7 @@ private func reportedExtensions() throws -> URL {
       await model.navigator.settled()
       for _ in 0..<3 { model.navigator.move(1) }
     } else if state == "extension-error" {
-      // Its extension is in `reportedExtensions`, as the model's bundled one.
+      // Its extension is in `reportedExtensions`.
       await host.reload()
       model.navigator.input = "demo"
       await model.navigator.settled()
@@ -1024,17 +1026,19 @@ private func reportedExtensions() throws -> URL {
     }
   }
 
-  /// The bundled Calendar's manifest, printing what its program prints for the recorded week
-  /// (`CalendarWeek`): during a call, after the day's last event, an event's detail, and without access.
+  /// The official Calendar's manifest, in place of the linked extension, printing what its program prints
+  /// for the recorded week (`CalendarWeek`): during a call, after the day's last event, an event's detail,
+  /// and without access.
   private static func configureCalendar(_ state: String, _ model: LauncherModel) async throws {
     let view = try CalendarWeek.recorded().view(
       minutes: state == "calendar-empty-day" ? 4 * 60 : 0,
       view: state == "calendar-week" ? "week" : nil)
     let folder = model.agent.folder.appending(path: "extensions/calendar")
+    try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var manifest = try #require(
       try JSONSerialization.jsonObject(
-        with: Data(contentsOf: bundledExtensions.appending(path: "calendar/wicket.json"))) as? [String: Any])
+        with: Data(contentsOf: officialExtensions.appending(path: "calendar/wicket.json"))) as? [String: Any])
     manifest["command"] = ["/usr/bin/python3", "main.py"]
     try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "wicket.json"))
     try JSONEncoder().encode(view).write(to: folder.appending(path: "view.json"))
@@ -1063,6 +1067,8 @@ private func reportedExtensions() throws -> URL {
   /// and as the open command: filled, empty, and with a long input pushing the slots to the end.
   private static func configureFields(_ state: String, _ model: LauncherModel) async throws {
     let folder = model.agent.folder.appending(path: "extensions/caffeinate")
+    // In place of the linked official one.
+    try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try JSONSerialization.data(withJSONObject: [
       "contract": 2, "name": "Caffeinate", "command": ["/usr/bin/python3", "main.py"],
@@ -1109,10 +1115,10 @@ private func reportedExtensions() throws -> URL {
         interval: nil) : nil
     clipboard?.capture("First saved clip")
     clipboard?.capture("Second saved clip")
+    linkOfficialExtensions(into: folder)
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
-      history: UsageHistory(url: folder.appending(path: "usage.json")),
-      folder: folder, bundled: bundledExtensions)
+      history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
     if state.hasPrefix("settings-agent") {
       runs.save(
         .init(
@@ -1180,15 +1186,6 @@ private func reportedExtensions() throws -> URL {
         """
       try Data(manifest.utf8).write(to: local.appending(path: "wicket.json"))
     }
-    if state == "settings-extension-local" || state == "settings-extension-trash" {
-      let local = folder.appending(path: "extensions/weather")
-      try FileManager.default.copyItem(at: bundledExtensions.appending(path: "weather"), to: local)
-      let manifest = local.appending(path: "wicket.json")
-      var json = try #require(
-        JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
-      json["version"] = "0.9.0"
-      try JSONSerialization.data(withJSONObject: json).write(to: manifest)
-    }
     await model.extensions.reload()
     if state == "settings-config-broken" {
       try Data("{".utf8).write(to: model.store.url, options: .atomic)
@@ -1216,7 +1213,7 @@ private func reportedExtensions() throws -> URL {
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
       case "settings-extension-broken": "extensions/site-status"
-      case "settings-extension-local", "settings-extension-trash": "extensions/weather"
+      case "settings-extension-weather", "settings-extension-trash": "extensions/weather"
       case "settings-clipboard": "extensions/clipboard"
       case _ where state.hasPrefix("settings-quicklinks"): "extensions/links-search"
       case "settings-window-add", "settings-window-invalid": "window/moves"
@@ -1445,7 +1442,7 @@ func panelCapture(_ state: String) async throws {
           ;;
       esac
       """#)
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   model.extensions.onCatalogChange = nil
   await model.extensions.reload()
   let panel = CapturePanel()
@@ -1583,7 +1580,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.results.map(\.row.title) == ["Launch at Login"])
   case "settings-agent-search-landing":
     #expect(model.navigator.selectedTarget == "#row:clear-history")
-  case "settings-extension-local":
+  case "settings-extension-weather":
     #expect(model.navigator.viewTitle == "Extensions › Weather")
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")

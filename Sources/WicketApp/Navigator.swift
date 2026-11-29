@@ -262,7 +262,6 @@ final class Navigator {
   private var revealedRootList = false
   /// Snapshot at open so a background update cannot replace the row under the selection.
   private var rootNotice: Result?
-  private var migrationNotice: Result?
   private var dismissedNotices: Set<String> = []
   private static let noticeProvider = "notices"
   private var rootListProblem: String?
@@ -1449,18 +1448,13 @@ final class Navigator {
       } else {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
       }
-    case .trashExtension(let id, let copy):
+    case .trashExtension(let id):
       guard let settings = directory.host(visibleCommand?.id) as? SettingsCommand else { return true }
       do {
-        if let address = try settings.trashExtension(id, copy: copy) { go(address) }
+        if let address = try settings.trashExtension(id) { go(address) }
       } catch {
         reportActionProblem(error.localizedDescription)
       }
-    case .draftAgent(let text):
-      guard !agent.busy, !conversing else { return true }
-      speech?.stop(.edit)
-      askAgent(drafting: true)
-      editInput(text)
     case .save(let setting, let values):
       saveEntry(setting, values: values, from: result?.provider)
     case .send(let text): send(text)
@@ -1507,7 +1501,6 @@ final class Navigator {
     case .dismissNotice:
       guard let result, result == rootNotice else { return true }
       dismissedNotices.insert(result.row.id)
-      if result == migrationNotice { migrationNotice = nil }
       rootNotice = nil
       resetSelection()
       sizeList(now: true)
@@ -1579,20 +1572,6 @@ final class Navigator {
     input = ""
     sizeList(now: true)
   }
-  func personalItemsMigrated(_ count: Int) {
-    let notice = Result(
-      provider: Self.noticeProvider,
-      row: Row(
-        id: "personal-items-migrated", title: "Moved \(count) saved \(count == 1 ? "item" : "items")",
-        subtitle: "Find your lists and migrated items in Settings → Extensions",
-        icon: "checkmark.circle", actions: [RowAction(.dismissNotice)]))
-    migrationNotice = notice
-    rootNotice = notice
-    pendingReturn = nil
-    resetSelection()
-    sizeList(now: true)
-    publish()
-  }
   /// The panel shows again. A conversation or empty question kept past its time is gone, and the root
   /// starts over.
   func reopen(now: Date, availableUpdate: String?) {
@@ -1612,7 +1591,7 @@ final class Navigator {
           id: "update", title: "Update Wicket to \($0)", subtitle: "Return shows what’s new",
           icon: "arrow.down.circle", actions: [RowAction(.checkForUpdates), RowAction(.dismissNotice)]))
     }
-    let notice = migrationNotice ?? update.flatMap { dismissedNotices.contains($0.row.id) ? nil : $0 }
+    let notice = update.flatMap { dismissedNotices.contains($0.row.id) ? nil : $0 }
     guard notice != rootNotice else { return }
     rootNotice = notice
     // A Return made before the notice appeared must never answer it.
@@ -1763,13 +1742,13 @@ final class Navigator {
   }
   /// Cmd+Return: asks what is typed. With nothing typed it opens an empty question about what is on
   /// screen, which Escape leaves for exactly that screen again.
-  func askAgent(drafting: Bool = false) {
+  func askAgent() {
     guard !confirming else { return }
     let form = hasDraftFields
     finishFieldStep()
     finishPageText()
     closeActions()
-    guard form || drafting || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    guard form || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return send()
     }
     guard !conversing else { return }

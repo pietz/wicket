@@ -125,7 +125,7 @@ import Testing
   let manifest = try JSONDecoder().decode(ExtensionManifest.self, from: Data(manifestJSON.utf8))
   let command = ExtensionCommand(id: "extension:documents", folder: root, manifest: manifest)
   let rootRows = command.rootItems(SearchQuery("document")).map(\.row)
-  let host = ExtensionHost(folder: root, bundled: nil)
+  let host = ExtensionHost(folder: root)
   guard case .view(let view) = host.dispatch(command, request: .init(input: "")) else {
     Issue.record("Expected the static document list")
     return
@@ -147,7 +147,7 @@ import Testing
   let folder = try extensionFolder(root, name: "status", fields: ["icon": "icon.png"])
   let icon = folder.appending(path: "icon.png")
   try FileManager.default.copyItem(at: fixtureURL("image-icons/release.png"), to: icon)
-  let host = ExtensionHost(folder: root, bundled: nil)
+  let host = ExtensionHost(folder: root)
   host.start()
   await host.firstScan()
   let command = try #require(host.commands["extension:status"])

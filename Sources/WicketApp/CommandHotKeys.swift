@@ -6,23 +6,17 @@ struct HotkeyTarget: Hashable, Sendable, CustomStringConvertible {
   let input: String?
   let item: String?
   let entryList: String?
-  /// Only read from existing config files so migration can replace the binding without losing its keys.
-  let legacyItem: Bool
 
-  init(
-    target: String?, input: String? = nil, item: String? = nil, entryList: String? = nil,
-    legacyItem: Bool = false
-  ) {
+  init(target: String?, input: String? = nil, item: String? = nil, entryList: String? = nil) {
     self.target = target
     self.input = input
     self.item = item
     self.entryList = entryList
-    self.legacyItem = legacyItem
   }
-  init?(_ spelling: String, allowLegacy: Bool = false) {
+  init?(_ spelling: String) {
     guard let url = URL(string: spelling), let address = Address(url: url) else { return nil }
     let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    let references = query.filter { ["item", "entry", "user-item"].contains($0.name) }
+    let references = query.filter { ["item", "entry"].contains($0.name) }
     guard references.count <= 1 else { return nil }
     guard let reference = references.first else {
       self.init(target: address.targetID, input: address.input)
@@ -37,9 +31,7 @@ struct HotkeyTarget: Hashable, Sendable, CustomStringConvertible {
       self.init(
         target: address.targetID, input: address.input, item: String(parts[1]), entryList: String(parts[0]))
     } else {
-      let legacy = reference.name == "user-item"
-      guard !legacy || allowLegacy else { return nil }
-      self.init(target: address.targetID, input: address.input, item: item, legacyItem: legacy)
+      self.init(target: address.targetID, input: address.input, item: item)
     }
   }
   var address: Address {
@@ -51,7 +43,7 @@ struct HotkeyTarget: Hashable, Sendable, CustomStringConvertible {
     if let item {
       let reference: URLQueryItem =
         if let entryList { URLQueryItem(name: "entry", value: entryList + "/" + item) } else {
-          URLQueryItem(name: legacyItem ? "user-item" : "item", value: item)
+          URLQueryItem(name: "item", value: item)
         }
       url.queryItems = (url.queryItems ?? []) + [reference]
     }
@@ -91,7 +83,7 @@ struct HotkeyRegistrations: Codable, Equatable, Sendable {
   {
     var conflicts: [HotkeyTarget: Resolution] = [:]
     var claimed: Set<Shortcut> = []
-    for binding in hotkeys where !binding.target.legacyItem {
+    for binding in hotkeys {
       if binding.keys == launcher {
         conflicts[binding.target] = .conflictsWithLauncher
       } else if !claimed.insert(binding.keys).inserted {
@@ -102,9 +94,7 @@ struct HotkeyRegistrations: Codable, Equatable, Sendable {
   }
 
   static func target(_ target: HotkeyTarget) -> String {
-    HotkeyTarget(
-      target: target.target, item: target.item, entryList: target.entryList, legacyItem: target.legacyItem
-    ).description
+    HotkeyTarget(target: target.target, item: target.item, entryList: target.entryList).description
   }
 }
 
@@ -141,7 +131,6 @@ final class CommandHotKeys {
   /// Registers every binding, keeping those already in effect, and drops those no longer listed.
   /// `launcher` is the launcher's shortcut, which no binding takes. One line per problem, or nil.
   func apply(_ hotkeys: [Configuration.Hotkey], launcher: Shortcut?) -> String? {
-    let hotkeys = hotkeys.filter { !$0.target.legacyItem }
     let listed = Set(hotkeys.map(\.target))
     registrations = registrations.filter { listed.contains($0.key) }
     let conflicts = HotkeyRegistrations.conflicts(hotkeys, launcher: launcher)

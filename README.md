@@ -45,7 +45,7 @@ You need an Apple silicon Mac with macOS 27. For the agent, install and sign in 
 
 ### Hackable to the core
 
-Almost everything in Wicket is an extension, the built-ins included: a plain folder you can add, write, or copy and change. Your launcher becomes exactly what you make it.
+Almost everything in Wicket is an extension, the official ones included: a plain folder you can add, write, or change. Your launcher becomes exactly what you make it.
 
 ### Your agent at the center
 

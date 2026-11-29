@@ -3,8 +3,10 @@ import Testing
 
 @testable import WicketApp
 
-func cli(_ folder: URL, _ arguments: [String]) async throws -> (Int32, JSONValue) {
-  _ = bundledExtensions  // Beside the executable, where an unbundled Wicket looks for them.
+/// Runs the built Wicket headless on `folder`, with the official extensions linked in unless `official`
+/// is false.
+func cli(_ folder: URL, _ arguments: [String], official: Bool = true) async throws -> (Int32, JSONValue) {
+  if official { linkOfficialExtensions(into: folder) }
   let executable = testProducts.appending(path: "Wicket")
   let p = Process()
   let output = Pipe()
@@ -84,7 +86,7 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(notDirectory == 1 && workingFolderProblem["error"].string?.hasPrefix("Config: ") == true)
 }
 
-/// Built-ins and bundled extensions the list omits are switched off here, so a test names exactly what
+/// Built-ins and official extensions the list omits are switched off here, so a test names exactly what
 /// runs and the real disk (file search) never decides a result unless asked.
 func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   var config = Configuration()
@@ -118,7 +120,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   _ = try extensionFolder(otherRoot, name: "example", script: script)
   let directory = Edition.current.extensionDataDirectory(environment: ["WICKET_CONFIG_DIR": root.path])
   let model = LauncherModel(
-    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, bundled: nil,
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
     extensionDataDirectory: directory)
   await model.extensions.reload()
   #expect(!FileManager.default.fileExists(atPath: directory.path))
@@ -151,113 +153,6 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
     URL(fileURLWithPath: otherPath, isDirectory: true).deletingLastPathComponent().path
       == scratch.appending(path: "other-config-private-extension-data").path)
   #expect(other["items"].array.first?["subtitle"].string == "first")
-}
-
-@Test func bundledUnitsAndUserUnitsHaveDistinctDataFolders() async throws {
-  let scratch = try scratch()
-  defer { try? FileManager.default.removeItem(at: scratch) }
-  let config = scratch.appending(path: "config")
-  _ = try extensionFolder(config, name: "Units", script: answering("User units"))
-  let directory = Edition.release.extensionDataDirectory(environment: ["WICKET_CONFIG_DIR": config.path])
-
-  let (bundledStatus, conversion) = try await cli(config, ["--extension", "units", "--input", "10 km in mi"])
-  #expect(bundledStatus == 0 && conversion["items"].array.first != nil)
-  let bundledData = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-  #expect(bundledData.count == 1)
-
-  let (userStatus, user) = try await cli(config, ["--extension", "Units"])
-  #expect(userStatus == 0 && user["items"].array.first?["title"].string == "User units")
-  let data = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-  #expect(data.count == 2)
-  #expect(Set(data.map { $0.lowercased() }).count == 2)
-  #expect(Set(bundledData).isSubset(of: Set(data)))
-}
-
-@Test func headlessQueryFindsMigratedRawItemsInTheirOwnExtension() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let local = root.appending(path: "extensions/window")
-  try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
-  try Data(
-    #"{"items":[{"id":"coding","title":"Coding layout","actions":[{"type":"run","action":"left","hidden":true}]}]}"#
-      .utf8
-  ).write(to: local.appending(path: "user.json"))
-  try saveProviders([.init("extension:window")], in: root)
-  let (status, result) = try await cli(root, ["--query", "Coding layout"])
-  #expect(status == 0)
-  let item = try #require(result["items"].array.first { $0["provider"].string == "extension:my-items" })
-  #expect(item["row"]["id"].string == "item:coding")
-}
-
-@MainActor @Test func contractOneCopiesKeepBundledItemsHotkeysAndHeadlessCommandsAvailable() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let units = try extensionFolder(root, name: "units", fields: ["contract": 1])
-  let window = try extensionFolder(root, name: "window", fields: ["contract": 1])
-  try saveProviders([.init("extension:units"), .init("extension:window")], in: root)
-  try ConfigurationFile(url: root.appending(path: "config.json")).set(
-    "window", to: ["moves": [codingMove]], in: "extensions")
-
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  model.extensions.permissions = Permissions(status: { _ in .denied }, request: { _ in })
-  model.store.start(watching: false)
-  await model.extensions.reload()
-  model.navigator.input = "left half"
-  await model.navigator.settled()
-  #expect(model.navigator.results.contains { $0.provider == "extension:window" && $0.row.id == "item:left" })
-  for local in [units, window] {
-    let id = "extension:" + local.lastPathComponent
-    let command = try #require(model.extensions.commands[id])
-    #expect(command.folder == model.extensions.locations[id]?.bundledFolder)
-    #expect(
-      model.extensions.ownFolder(id)?.resolvingSymlinksInPath().path == local.resolvingSymlinksInPath().path)
-    let repairs = model.navigator.results.filter { $0.provider == id && $0.row.id == "discovery-error" }
-    #expect(repairs.count == 1)
-    let row = try #require(repairs.first?.row)
-    #expect(row.title == id + " needs repair")
-    #expect(row.subtitle == "Built-in in use until the local copy is fixed or removed")
-    guard case .run(let brief)? = row.actions.first?.kind else {
-      Issue.record("Expected a repair brief")
-      return
-    }
-    #expect(brief.input?.contains(local.resolvingSymlinksInPath().path) == true)
-    #expect(brief.input?.contains("uses extension contract 1") == true)
-  }
-
-  let bindings = [
-    ("ctrl+option+2", "wicket://window?item=left"),
-    ("ctrl+option+3", "wicket://window?entry=moves/coding"),
-  ]
-  for (keys, address) in bindings {
-    model.store.bind(try Shortcut(keys), to: try #require(HotkeyTarget(address)))
-  }
-  #expect(model.configuration.hotkeys.count == bindings.count)
-  let directory = CommandDirectory(extensions: model.extensions, hosts: [], store: model.store)
-  #expect(directory.hotkeyResolutions().values.allSatisfy { $0 == .missingPermission })
-  for address in bindings.map(\.1) {
-    model.press(try #require(HotkeyTarget(address)))
-    await model.navigator.settled()
-    #expect(model.navigator.command?.id == "extension:window")
-    #expect(model.navigator.results.first?.row.title == "Allow Accessibility for Wicket")
-  }
-  await model.finish()
-
-  let (conversionStatus, conversion) = try await cli(root, ["--query", "10 km in mi"])
-  #expect(conversionStatus == 0)
-  #expect(conversion["items"].array.contains { $0["row"]["id"].string == "result" })
-  let (windowStatus, windowQuery) = try await cli(root, ["--query", "Coding layout"])
-  #expect(windowStatus == 0)
-  let rows = windowQuery["items"].array.filter { $0["provider"].string == "extension:window" }
-  #expect(rows.contains { $0["row"]["id"].string == "entry:moves/coding" })
-  #expect(rows.filter { $0["row"]["id"].string == "discovery-error" }.count == 1)
-  let (runStatus, run) = try await cli(root, ["--extension", "window"])
-  if runStatus == 0 {
-    #expect(run["items"].array.contains { $0["id"].string == "left" })
-  } else {
-    #expect(runStatus == 1)
-    #expect(run["error"].string?.contains("Windows needs Accessibility") == true)
-    #expect(run["permissions"].array == [.string("accessibility")])
-  }
 }
 
 @Test func headlessQueryUsesOnlyEnabledSourcesAndExtensionRunsEvenWhenOff() async throws {
@@ -404,7 +299,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   let runs = AgentHistory(url: root.appending(path: "agent-history.json"))
   let model = LauncherModel(
     agentHistory: runs, history: UsageHistory(url: root.appending(path: "usage.json")),
-    folder: root, bundled: nil)
+    folder: root)
   model.store.start(watching: false)
   await model.extensions.reload()
   let nav = model.navigator
@@ -452,7 +347,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   }
 }
 
-@Test func headlessRunsTheBundledExtensionsByName() async throws {
+@Test func headlessRunsTheOfficialExtensionsByName() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let units = try await cli(root, ["--extension", "units", "--input", "10 km in mi"])

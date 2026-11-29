@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// The official extensions Wicket can install, from `extensions.json`, which each build writes beside
-/// the bundled extensions. The signed app vouches for the index, and each entry pins its zip by SHA-256,
+/// The official extensions Wicket can install, from `extensions.json`, which each build writes into the
+/// app's resources. The signed app vouches for the index, and each entry pins its zip by SHA-256,
 /// so there is no other key. An install updates when the index has a newer manifest `version`; the
 /// hashes only verify downloads, since every build zips anew. Installs go to `extensions/<id>` and are
 /// recorded in `extensions-lock.json` in the working folder, beside the folders it describes, so a copied
@@ -26,7 +26,7 @@ struct Catalog: Sendable {
   let entries: [Entry]
   private var extensions: URL { folder.appending(path: "extensions") }
 
-  /// Beside the bundled extensions: `Contents/Resources` in the app. `swift run` has none, an empty catalog.
+  /// `Contents/Resources` in the app. `swift run` has none, an empty catalog.
   static let index = Bundle.main.resourceURL?.appending(path: "extensions.json")
 
   init(folder: URL, index: URL? = Self.index) throws {
@@ -60,11 +60,35 @@ struct Catalog: Sendable {
 
   /// Deletes an install's folder and its record. Turning an extension off stays a setting.
   func remove(_ id: String) throws {
-    try Self.mutate(in: folder) { all in
-      guard all[id] != nil else { throw ExtensionFailure("“\(id)” is not installed from the catalog") }
+    try Self.mutate(in: folder) { lock in
+      guard lock.installs[id] != nil else {
+        throw ExtensionFailure("“\(id)” is not installed from the catalog")
+      }
       try FileManager.default.removeItem(at: extensions.appending(path: id))
-      all[id] = nil
+      lock.installs[id] = nil
     }
+  }
+
+  /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one
+  /// an `existing` user had on and has no folder for, so updating keeps them; a same-named folder of the
+  /// user's own stays theirs. One that fails, such as offline, is tried again on the next launch. A new
+  /// user gets none, since onboarding offers the choice. The mark means a later removal is never undone.
+  func adoptBundled(existing: Bool) async {
+    guard !entries.isEmpty, Self.lock(in: folder).unbundled != true else { return }
+    if existing {
+      guard let configuration = try? Configuration.load(at: folder.appending(path: "config.json"))
+      else { return }
+      let ids = entries.map { "extension:" + $0.id }
+      var failed = false
+      for entry in entries
+      where configuration.isEnabled("extension:" + entry.id, extensions: ids)
+        && !FileManager.default.fileExists(atPath: extensions.appending(path: entry.id).path)
+      {
+        do { try await place(entry, over: nil) } catch { failed = true }
+      }
+      guard !failed else { return }
+    }
+    try? Self.mutate(in: folder) { $0.unbundled = true }
   }
 
   /// Replaces each unmodified install the index has a newer version of and keeps changed ones. One that
@@ -109,17 +133,17 @@ struct Catalog: Sendable {
     let install = Install(version: entry.manifest.version?.rawValue, files: try Self.hashes(of: unpacked))
     let target = extensions.appending(path: entry.id)
     willPlace()
-    try Self.mutate(in: folder) { all in
+    try Self.mutate(in: folder) { lock in
       if let old {
-        guard all[entry.id] == old, !Self.changed(target, from: old) else {
+        guard lock.installs[entry.id] == old, !Self.changed(target, from: old) else {
           throw ExtensionFailure("\(name) changed while downloading, so it was kept")
         }
         _ = try files.replaceItemAt(target, withItemAt: unpacked)
       } else {
-        try vacant(entry, all)
+        try vacant(entry, lock.installs)
         try files.moveItem(at: unpacked, to: target)
       }
-      all[entry.id] = install
+      lock.installs[entry.id] = install
     }
   }
 
@@ -131,9 +155,16 @@ struct Catalog: Sendable {
         : "extensions/\(entry.id) already exists: move it away to install the catalog copy")
   }
 
+  /// `extensions-lock.json`.
+  struct Lock: Codable {
+    var installs: [String: Install]
+    /// Set once `adoptBundled` is done.
+    var unbundled: Bool?
+  }
+
   /// Changes the folders and their record while other Wicket processes wait, so two at once cannot each
   /// save only their own record. The lock is on the `extensions` folder, which the record never replaces.
-  static func mutate(in folder: URL, _ change: (inout [String: Install]) throws -> Void) throws {
+  static func mutate(in folder: URL, _ change: (inout Lock) throws -> Void) throws {
     let extensions = folder.appending(path: "extensions")
     try FileManager.default.createDirectory(at: extensions, withIntermediateDirectories: true)
     let descriptor = open(extensions.path, O_RDONLY)
@@ -142,24 +173,28 @@ struct Catalog: Sendable {
     }
     defer { close(descriptor) }
     flock(descriptor, LOCK_EX)
-    var all = installs(in: folder)
-    try change(&all)
+    var lock = lock(in: folder)
+    try change(&lock)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    try encoder.encode(all).write(to: lockFile(in: folder), options: .atomic)
+    try encoder.encode(lock).write(to: folder.appending(path: "extensions-lock.json"), options: .atomic)
   }
 
-  static func lockFile(in folder: URL) -> URL { folder.appending(path: "extensions-lock.json") }
-
-  /// Every record whose folder still exists, by extension ID. One deleted by hand is not installed, and
-  /// the next change drops its record.
-  static func installs(in folder: URL) -> [String: Install] {
-    let records = try? JSONDecoder().decode(
-      [String: Install].self, from: Data(contentsOf: lockFile(in: folder)))
-    return (records ?? [:]).filter {
+  /// Only records whose folder still exists. One deleted by hand is not installed, and the next change
+  /// drops its record.
+  static func lock(in folder: URL) -> Lock {
+    var lock =
+      (try? JSONDecoder().decode(
+        Lock.self, from: Data(contentsOf: folder.appending(path: "extensions-lock.json"))))
+      ?? Lock(installs: [:])
+    lock.installs = lock.installs.filter {
       FileManager.default.fileExists(atPath: folder.appending(path: "extensions/" + $0.key).path)
     }
+    return lock
   }
+
+  /// Every install by extension ID.
+  static func installs(in folder: URL) -> [String: Install] { lock(in: folder).installs }
 
   /// Any added, removed or edited file. Finder's `.DS_Store` is not a change.
   static func changed(_ folder: URL, from install: Install) -> Bool {

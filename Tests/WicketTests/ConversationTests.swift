@@ -8,7 +8,7 @@ import Testing
 func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.update { $0.agent.streamAnswers = true }
   let lines = try JSONLines(
     command: ["/usr/bin/python3", fixtureURL("cli-peer.py").path, fixtureURL("claude-stream.jsonl").path],
@@ -107,7 +107,7 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
 ) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let url = model.store.url
   try Data(#"{"resultsOnlyWhenTyping":true}"#.utf8).write(to: url)
   model.store.start(installed: { _ in false })
@@ -205,7 +205,7 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
 func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPermission: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.update { $0.agent.answerRetention = .immediately }
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -233,7 +233,7 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
 @MainActor @Test func anUnseenAnswerKeepsTheConversationUntilItsNextHide() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface

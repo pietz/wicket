@@ -37,7 +37,7 @@ private func convert(
   if stale { _ = await exchangeRate(from: pair.0, to: pair.1, in: directory, now: now) { _, _ in nil } }
   var request = ProviderRequest(input: input, locale: locale)
   request.settings = settings.mapValues(JSONValue.string)
-  return try await runner.run(bundled("units"), request: request).items.first
+  return try await runner.run(official("units"), request: request).items.first
 }
 
 @Test func conversionPrecisionAndCopyUnitApplyToUnitsAndCurrencies() async throws {
@@ -62,7 +62,7 @@ private func convert(
 }
 
 @Test func convertDecimalPlacesPickerLoadsOldConfigValues() async throws {
-  let command = try bundled("units")
+  let command = try official("units")
   let setting = try #require(command.manifest.settings.first { $0.name == "decimals" })
   guard case .field(let field) = setting else { throw ExtensionFailure("Expected a scalar setting") }
   #expect(field.type == .choice && field.options?.map(\.value) == ["0", "1", "2", "3", "4", "5"])
@@ -72,7 +72,7 @@ private func convert(
   ] {
     var request = ProviderRequest(input: "10 km in mi", locale: .init(decimal: ".", grouping: ","))
     request.settings = command.settings(.object("decimals", saved))
-    let view = try await runBundled("units", request: request)
+    let view = try await runOfficial("units", request: request)
     #expect(view.items.first?.title == expected)
   }
 }
@@ -131,8 +131,8 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
 @MainActor @Test func conversionPatternLeavesDimensionlessArithmeticToCalculator() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let units = try bundled("units").manifest
-  let calculator = try bundled("calculator").manifest
+  let units = try official("units").manifest
+  let calculator = try official("calculator").manifest
   for input in ["10 km", "100 usd", "100 usd * 3", "€50 to gbp", "50€ to gbp", "10km in mi"] {
     #expect(units.matches(input), "\(input)")
     #expect(!calculator.matches(input), "\(input)")
@@ -140,7 +140,7 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
   #expect(!units.matches("12*7"))
   #expect(calculator.matches("12*7"))
   try await seedRecordedUSDToEUR(in: ExtensionRunner(dataDirectory: folder.appending(path: "extension-data")))
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   model.store.start(watching: false)
   model.store.change { try $0.set("decimals", to: "4", forExtension: "units") }
   model.store.change { try $0.set("homeCurrency", to: "EUR", forExtension: "units") }

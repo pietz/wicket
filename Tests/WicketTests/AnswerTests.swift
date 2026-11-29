@@ -161,9 +161,7 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
 @MainActor @Test func agentRowLeadsOnlyWhenNothingMatchesStrongly() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(
-    in: folder,
-    bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   await model.extensions.reload()
   model.navigator.input = "What is the answer?"
   #expect(await eventually { !model.root.isSearching })

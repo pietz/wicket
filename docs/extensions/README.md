@@ -1,6 +1,6 @@
 # Official extensions
 
-Specs, shared decisions, and status for official extensions. Wicket-wide roadmap lives in [ROADMAP.md](../../ROADMAP.md); extension authoring rules live in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md). When an extension moves to the catalog, its spec becomes its catalog README and leaves this folder.
+Specs, shared decisions, and status for official extensions. Wicket-wide roadmap lives in [ROADMAP.md](../../ROADMAP.md); extension authoring rules live in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md). Official extensions install from the catalog; their specs live here beside their sources.
 
 ## Tier 1 (on by default, each switchable)
 
@@ -8,11 +8,11 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 | --- | --- | --- | --- |
 | Calculator | [calculator.md](calculator.md) | Phase 1 shipped | Inline arithmetic with `=` for the full grammar. Programmer, date math, and History are planned. |
 | Convert | [convert.md](convert.md) | Phase 1 shipped | Inline unit conversions offline and currency via Frankfurter. Typed arithmetic with units is planned. |
-| Weather | [weather.md](weather.md) | Bundled | Current conditions and a five-day forecast by city. |
+| Weather | [weather.md](weather.md) | Shipped | Current conditions and a five-day forecast by city. |
 | Quicklinks | [quicklinks.md](quicklinks.md) | Shipped | Personal bookmarks and site searches with optional keywords and hotkeys. |
 | Windows | [window-manager.md](window-manager.md) | Phases 1–3 shipped | Stock moves, verified readback, Capture, and saved moves in Settings; multi-window layouts next. |
-| Caffeinate | [caffeinate.md](caffeinate.md) | Bundled | Keeps the Mac awake for a typed duration or until turned off. |
-| Calendar | [calendar.md](calendar.md) | Version 1 bundled; owner's permission checks pending | Read-only 7-day EventKit agenda with Join and headless read. |
+| Caffeinate | [caffeinate.md](caffeinate.md) | Shipped | Keeps the Mac awake for a typed duration or until turned off. |
+| Calendar | [calendar.md](calendar.md) | Version 1 shipped; owner's permission checks pending | Read-only 7-day EventKit agenda with Join and headless read. |
 
 **Parked:** System ([system.md](system.md))—waiting on Automation and per-action permission design.
 **Tier 2 (not yet specified):** Snippets, Capture, Processes & Ports, Monitor. Clipboard stays in core because it polls the pasteboard continuously.
@@ -20,7 +20,7 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 ## Decisions every spec follows
 
 - **User data & settings:** Follow the contract’s compatibility rules for saved data and program state. API keys live in Keychain. [Extension contract](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
-- **Built-in versions:** Bump `version` in `wicket.json` whenever the extension changes, including changes in a shared source it ships. Keep the version when copying a built-in so it records the base for merging. [Changing a built-in](../../Sources/WicketApp/Resources/extension-contract.md#changing-a-built-in)
+- **Versions:** Bump `version` in `wicket.json` whenever the extension changes, including changes in a shared source it ships: a newer version is what updates catalog installs. [Official extensions](../../Sources/WicketApp/Resources/extension-contract.md#official-extensions)
 - **Existing mechanisms first:** Prefer static items, `run` (`hidden:true` where appropriate), fields, and pages. Add a core mechanism only when two real users need it.
 - **Inline answers and hotkeys.** Give an extension a keyword and command page when the page adds to the inline answer. Offer hotkeys for openable commands and items with a distinct action.
 - **Compatibility:** Follow the contract’s evolution rules for permanent names, widening accepted values, and keeping existing list entries visible. [Contract evolution policy](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)

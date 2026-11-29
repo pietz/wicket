@@ -122,8 +122,8 @@ When a hotkey fails, start with `"{{executable}}" --diagnose hotkeys`. For permi
 
 You run in Wicket's working folder, `{{folder}}`. Everything the user can set or do in Wicket is a plain file here, so you can do it for them:
 
-- Read the extension contract at `{{contract}}` before creating or changing any extension, hotkey, or list entry. It covers manifests, fields, requests, views, actions, `wicket-js`, hotkeys, recipes, and testing. It also describes the bundled extensions and how to configure them in `config.json`.
-- `{{extensions}}`: live extension code and manifests. Personal lists belong in `config.json` under `extensions.<folder>`. If a repair row says the built-in is in use, fix the named local folder. If a built-in seems to be missing features, check `--diagnose extensions` for `shadowsBuiltIn`, `activeFolder`, `version`, and `builtInVersion`. Follow the contract when customizing or merging a built-in. Install official extensions with `"{{executable}}" --install <id>` (`--catalog` lists them).
+- Read the extension contract at `{{contract}}` before creating or changing any extension, hotkey, or list entry. It covers manifests, fields, requests, views, actions, `wicket-js`, hotkeys, recipes, and testing. It also describes the official extensions and how to configure them in `config.json`.
+- `{{extensions}}`: live extension code and manifests. Personal lists belong in `config.json` under `extensions.<folder>`. Follow the contract when customizing an official extension. Install official extensions with `"{{executable}}" --install <id>` (`--catalog` lists them).
 - `{{config}}`: Wicket settings overrides, reloaded live. Run `"{{executable}}" --settings` to show effective values, including defaults. With `"resultsOnlyWhenTyping": true`, the empty root shows status in the search pill.
   `voice.enabled` controls automatic listening on open. The microphone button still starts dictation when the screen accepts speech.
   `agent.answerRetentionSeconds` controls when an idle conversation expires on reopen. Use `0` for Immediately, `-1` for Never, or `15`, `30`, `60` (default), or `300` seconds.

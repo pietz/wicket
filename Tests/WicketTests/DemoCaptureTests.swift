@@ -252,7 +252,7 @@ func demoCapture(dark: Bool) async throws {
   // remove something that is not a recording.
   try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
 
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   model.store.update {
     $0.resultsOnlyWhenTyping = true
     $0.voice.listenOnOpen = false

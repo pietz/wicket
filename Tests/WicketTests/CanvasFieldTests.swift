@@ -117,7 +117,7 @@ import Testing
       printf '%s\n' "$request" >>log.jsonl
       printf '%s' '\(response)'
       """, fields: ["fields": []])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   navigator.go(Address(id: "test"))
@@ -201,7 +201,7 @@ import Testing
         *) printf '%s' '\(try reply(body))' ;;
       esac
       """, fields: ["fields": [], "submit": true])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -279,7 +279,7 @@ import Testing
       esac
       printf '%s' '\(response)'
       """, fields: ["fields": []])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   navigator.go(Address(id: "test"))
@@ -329,7 +329,7 @@ import Testing
       esac
       printf '%s' '"}'
       """, fields: ["fields": []])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -357,7 +357,7 @@ import Testing
 }
 
 @MainActor private func openCanvas(in root: URL) async -> (LauncherModel, RecordingSurface) {
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let surface = RecordingSurface()
   model.navigator.surface = surface
@@ -431,7 +431,7 @@ import Testing
         ],
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -475,7 +475,7 @@ import Testing
         ],
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -612,7 +612,7 @@ import Testing
         ]
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -664,7 +664,7 @@ import Testing
       printf '%s' '{"fields":[{"name":"enabled","type":"bool","action":true}],'
       printf '"actions":[{"type":"copy","text":"%s"}]}' "$text"
       """)
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -706,7 +706,7 @@ import Testing
       esac
       echo '{"fields":[{"name":"enabled","type":"bool"}]}'
       """, fields: ["fields": []])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let fake = FakeAgent()
   model.agent.connect = { _, _, _ in fake }
   await model.extensions.reload()
@@ -748,7 +748,7 @@ import Testing
       esac
       printf '%s\n' '{"fields":[{"name":"enabled","type":"bool","action":true}]}'
       """)
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -799,7 +799,7 @@ import Testing
       {"fields":[{"name":"first","type":"bool","action":true},{"name":"second","type":"bool","action":true}]}
       PAGE
       """, fields: ["fields": [], "submit": true])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -1069,7 +1069,7 @@ import Testing
       printf '%s' '{"body":"<field name=\"name\"/>\n<field name=\"note\"/>","fields":[{"name":"name","type":"text"},{"name":"note","type":"text"}],"actions":[{"type":"run","action":"save","title":"Save"}]}'
       """#, fields: ["fields": []])
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let navigator = model.navigator
   navigator.go(Address(id: "test", focus: "field:note", link: true))

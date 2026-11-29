@@ -1,4 +1,3 @@
-import CryptoKit
 import Darwin
 import Foundation
 import Observation
@@ -70,8 +69,7 @@ struct ExtensionCommand: Sendable, Equatable {
   }
 
   func item(for target: HotkeyTarget) -> Row? {
-    guard !target.legacyItem else { return nil }
-    return items.first { $0.id == target.item && $0.entryList == target.entryList }
+    items.first { $0.id == target.item && $0.entryList == target.entryList }
   }
   /// What a failed run shows: where the extension is, what it was asked, and why it failed.
   func report(_ request: ProviderRequest, error: any Error) -> String {
@@ -138,40 +136,25 @@ struct ExtensionCommand: Sendable, Equatable {
 @MainActor @Observable
 final class ExtensionHost {
   struct Problem: Equatable, Sendable {
-    static let fallbackMessage = "Built-in in use until the local copy is fixed or removed"
     var manifest: String? = nil
     var settings: String? = nil
     var name: String? = nil
     var contract: Int? = nil
-    var usingBundled = false
     var detail: String { [manifest, settings].compactMap { $0 }.joined(separator: "\n") }
-    var message: String { usingBundled ? detail + "\n" + Self.fallbackMessage : detail }
-  }
-  struct LocalCopy: Equatable, Sendable {
-    let folder: URL
-    let retired: Bool
   }
 
   enum Source: String, Encodable, Sendable {
-    case bundled, local
-    case localOverride = "local overriding bundled"
-    case retired = "retired local copy ignored"
-    case brokenFallback = "broken local copy, using bundled"
+    case local
     case installed = "installed from catalog"
   }
+  /// Each folder with a manifest, valid or not.
   struct Location: Equatable, Sendable {
-    var source: Source
-    let localFolder: URL?
-    let bundledFolder: URL?
+    var source = Source.local
+    let folder: URL
     var version: ExtensionManifest.Version? = nil
-    var builtInVersion: ExtensionManifest.Version? = nil
-    var localContract: Int? = nil
-    var bundledContract: Int? = nil
-    /// The catalog's record of this local folder, and whether its files differ from what it installed.
+    /// The catalog's record of this folder, and whether its files differ from what it installed.
     var install: Catalog.Install? = nil
     var changed = false
-    var shadowsBuiltIn: Bool { source == .localOverride }
-    var localCopy: LocalCopy? { localFolder.map { LocalCopy(folder: $0, retired: source == .retired) } }
   }
 
   private(set) var commands: [String: ExtensionCommand] = [:]
@@ -182,11 +165,6 @@ final class ExtensionHost {
   /// Called with the IDs whose command or problem changed, appeared or went away.
   var onCatalogChange: ((Set<String>) -> Void)?
   let folder: URL
-  /// The extensions that ship inside Wicket, each a folder with its binary and source.
-  /// A valid local manifest with the same folder name wins.
-  let bundled: URL?
-  /// Beside the running executable's resources: `Contents/Resources/Extensions` in the app.
-  nonisolated static let bundledFolder = Bundle.main.resourceURL?.appending(path: "Extensions")
   private let runner: ExtensionRunner
   private static let quicklinksID = "extension:links-search"
   private(set) var iconRevision = 0 {
@@ -201,21 +179,11 @@ final class ExtensionHost {
   /// The `extensions` of config.json: each folder's saved settings.
   private var settings: [String: JSONValue] = [:]
   private var discoveryProblems: [String: Problem] = [:]
-  var migrateLists: (([String: ExtensionCommand], [String: Location]) -> ListMigration.Result)?
-  private var migrating = false
-  private var retryMigrationOnConfigChange = false
-  private var migrationProblems: [String: String] = [:]
 
   func applySettings(_ saved: [String: JSONValue]) -> Set<String> {
     guard saved != settings else { return [] }
     let previous = settings
     settings = saved
-    if migrateLists != nil, !migrating, !retryMigrationOnConfigChange, saved["window"] != previous["window"],
-      let list = ListMigration.windowMoveList(commands["extension:window"]),
-      ListMigration.hasLegacyWindowMoves(saved["window"], list: list)
-    {
-      rescan()
-    }
     var updated = commands
     for (id, command) in commands {
       let name = command.folder.lastPathComponent
@@ -233,7 +201,6 @@ final class ExtensionHost {
 
   private func install(_ commands: [String: ExtensionCommand]) -> Set<String> {
     var problems = discoveryProblems
-    for (id, detail) in migrationProblems { problems[id, default: Problem()].settings = detail }
     for (id, command) in commands {
       if let detail = command.entryProblem {
         let prior = problems[id]?.settings
@@ -271,11 +238,8 @@ final class ExtensionHost {
   }
   private var running: [UUID: Task<ProviderView, any Error>] = [:]
 
-  init(
-    folder: URL, bundled: URL? = bundledFolder, dataDirectory: URL? = nil, runtime: RuntimeRecorder? = nil
-  ) {
+  init(folder: URL, dataDirectory: URL? = nil, runtime: RuntimeRecorder? = nil) {
     self.folder = folder
-    self.bundled = bundled
     self.runtime = runtime
     // A fixture host can keep its data in the same scratch folder as its manifests.
     runner = ExtensionRunner(dataDirectory: dataDirectory ?? folder.appending(path: "extension-data"))
@@ -316,38 +280,22 @@ final class ExtensionHost {
     rescan()
     await scan?.value
   }
-  func configChanged() {
-    if retryMigrationOnConfigChange, !migrating { rescan() }
-  }
   func rescan() {
     let root = folder.appending(path: "extensions")
-    let bundled = bundled
     let watching = watchRoots != nil
     scan?.cancel()
     scan = Task { [weak self] in
       while !Task.isCancelled {
         let (paths, (commands, problems, locations)) = await Task.detached {
           let paths = watching ? Self.watchPaths(in: root) : nil
-          return (paths, Self.discover(root, bundled: bundled))
+          return (paths, Self.discover(root))
         }.value
         guard let self, !Task.isCancelled else { return }
         if let paths, paths != watchRoots {
-          let stage = root.resolvingSymlinksInPath().appending(path: ListMigration.stagingDirectory).path
-          watcher = FileWatcher(paths: paths.sorted(), latency: 0.2) { [weak self] changed in
-            // A failing config write can discard a stage. Its own events must not keep retrying it.
-            if changed.contains(where: { $0 != stage && !$0.hasPrefix(stage + "/") }) { self?.rescan() }
-          }
+          watcher = FileWatcher(paths: paths.sorted(), latency: 0.2) { [weak self] _ in self?.rescan() }
           watchRoots = paths
           // Read again after subscribing, in case a change arrived before the stream started.
           continue
-        }
-        if let migrateLists {
-          migrating = true
-          let result = migrateLists(commands, locations)
-          migrating = false
-          retryMigrationOnConfigChange = result.retryOnConfigChange
-          migrationProblems = result.problems
-          if result.createdItems { continue }
         }
         defer {
           scanned = true
@@ -416,90 +364,48 @@ final class ExtensionHost {
     paths.insert(directory.path)
     return paths
   }
-  /// Try the local manifest first.
-  nonisolated static func discover(_ root: URL, bundled: URL?) -> (
+  nonisolated static func discover(_ root: URL) -> (
     [String: ExtensionCommand], [String: Problem], [String: Location]
   ) {
     var commands: [String: ExtensionCommand] = [:]
     var problems: [String: Problem] = [:]
     var locations: [String: Location] = [:]
     // Listing does not follow a linked root itself.
-    func entries(_ root: URL?) -> [URL] {
-      guard let root = root?.resolvingSymlinksInPath() else { return [] }
-      return (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-    }
-    func hasEntry(_ url: URL) -> Bool {
-      var info = stat()
-      return lstat(url.path, &info) == 0
-    }
-    func hasManifest(_ folder: URL) -> Bool { hasEntry(folder.appending(path: "wicket.json")) }
+    let entries =
+      (try? FileManager.default.contentsOfDirectory(
+        at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)) ?? []
+    let installs = Catalog.installs(in: root.deletingLastPathComponent())
     let decoder = JSONDecoder()
     func readManifest<T: Decodable>(_ folder: URL, as type: T.Type) throws -> T {
       try decoder.decode(type, from: Data(contentsOf: folder.appending(path: "wicket.json")))
     }
-    let builtIns = Dictionary(
-      entries(bundled).filter(hasManifest).map { ($0.lastPathComponent, $0) },
-      uniquingKeysWith: { _, last in last })
-    let locals = Dictionary(
-      entries(root).map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { _, last in last })
-    let installs = Catalog.installs(in: root.deletingLastPathComponent())
-    for name in Set(builtIns.keys).union(locals.keys) {
-      let local = locals[name].flatMap { hasManifest($0) ? $0 : nil }
-      let builtIn = builtIns[name]
-      guard var folder = local ?? builtIn else { continue }
+    for folder in entries {
+      var info = stat()
+      guard lstat(folder.appending(path: "wicket.json").path, &info) == 0 else { continue }
+      let name = folder.lastPathComponent
       let id = "extension:" + name
-      locations[id] = .init(
-        source: local == nil ? .bundled : .local, localFolder: local, bundledFolder: builtIn)
-      let install = local == nil ? nil : installs[name]
-      if let local, let install {
+      locations[id] = .init(folder: folder)
+      if let install = installs[name] {
+        locations[id]?.source = .installed
         locations[id]?.install = install
-        locations[id]?.changed = Catalog.changed(local, from: install)
+        locations[id]?.changed = Catalog.changed(folder, from: install)
       }
       // Addresses name these host targets, so a folder of that name could never be reached.
       if Address.reserved.contains(name.lowercased()) {
         problems[id] = Problem(manifest: "\(folder.path)\n\(name) is a reserved name. Rename the folder.")
         continue
       }
-      let fallback =
-        local == nil ? nil : builtIn.flatMap { try? readManifest($0, as: ExtensionManifest.self) }
-      let manifest: ExtensionManifest
       do {
-        manifest = try readManifest(folder, as: ExtensionManifest.self)
-        if local != nil {
-          locations[id]?.version = manifest.version
-          locations[id]?.localContract = manifest.contract
-          // A catalog install is an official copy, not a customization of the built-in.
-          if install != nil {
-            locations[id]?.source = .installed
-          } else if builtIn != nil {
-            locations[id]?.source = .localOverride
-          }
-        }
+        let manifest = try readManifest(folder, as: ExtensionManifest.self)
+        locations[id]?.version = manifest.version
+        commands[id] = ExtensionCommand(id: id, folder: folder, manifest: manifest)
       } catch {
         let reason = error is ExtensionManifest.ContractError ? "\(error)" : "Invalid wicket.json: \(error)"
-        let detail = "\(folder.path)\n\(reason)"
         let header = try? readManifest(folder, as: ExtensionManifest.Header.self)
-        if local != nil {
-          locations[id]?.version = header?.version
-          locations[id]?.localContract = header?.contract
-        }
-        guard let local, let builtIn, let fallback else {
-          problems[id] = Problem(manifest: detail, name: header?.name, contract: header?.contract)
-          continue
-        }
-        if install == nil, retiredFiles(in: local) != nil {
-          locations[id]?.source = .retired
-        } else {
-          problems[id] = Problem(manifest: detail, usingBundled: true)
-          locations[id]?.source = .brokenFallback
-        }
-        folder = builtIn
-        manifest = fallback
+        locations[id]?.version = header?.version
+        problems[id] = Problem(
+          manifest: "\(folder.path)\n\(reason)", name: header?.name, contract: header?.contract)
       }
-      let packaged = local == nil ? manifest : fallback
-      locations[id]?.builtInVersion = packaged?.version
-      locations[id]?.bundledContract = packaged?.contract
-      commands[id] = ExtensionCommand(id: id, folder: folder, manifest: manifest)
     }
     return (commands, problems, locations)
   }
@@ -589,67 +495,13 @@ final class ExtensionHost {
     for task in tasks { _ = await task.result }
   }
 
-  /// A local copy has a manifest.
-  func ownFolder(_ id: String) -> URL? {
-    locations[id]?.localFolder
-  }
-
-  /// A retired override can be removed without interrupting its built-in or moving unrelated files.
-  /// `confirmed` is the copy the user agreed to remove; if a rescan changed it since, nothing moves.
-  func trash(_ id: String, confirmed: LocalCopy? = nil) throws {
-    guard let copy = locations[id]?.localCopy else {
-      throw ExtensionFailure("Only your own extensions can be moved to the Trash.")
-    }
-    if let confirmed, confirmed != copy {
-      throw ExtensionFailure("The local copy changed. Review it before moving it to the Trash.")
-    }
+  func trash(_ id: String) throws {
+    guard let location = locations[id] else { throw ExtensionFailure("No extension folder for \(id)") }
     defer { rescan() }
-    if copy.retired {
-      guard let code = Self.retiredFiles(in: copy.folder) else {
-        throw ExtensionFailure("The local copy changed. Review it before moving it to the Trash.")
-      }
-      let entries = try FileManager.default.contentsOfDirectory(atPath: copy.folder.path)
-      if !Set(entries).isSubset(of: Set(code)) {
-        try trashRetiredFiles(code, in: copy.folder)
-        return
-      }
-    }
-    try moveToTrash(copy.folder)
+    try moveToTrash(location.folder)
     // A record left behind would let removing a later folder of that name delete the user's own.
-    if locations[id]?.install != nil {
-      try Catalog.mutate(in: folder) { $0[copy.folder.lastPathComponent] = nil }
-    }
-  }
-
-  private func trashRetiredFiles(_ names: [String], in local: URL) throws {
-    let files = FileManager.default
-    let staging = try files.url(
-      for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: local, create: true)
-    let oldCopy = staging.appending(path: local.lastPathComponent)
-    var moved: [String] = []
-    defer {
-      if moved.isEmpty { try? files.removeItem(at: staging) }
-    }
-    do {
-      try files.createDirectory(at: oldCopy, withIntermediateDirectories: false)
-      for name in names {
-        try files.moveItem(at: local.appending(path: name), to: oldCopy.appending(path: name))
-        moved.append(name)
-      }
-      // Keep the old copy together in the Trash and leave unrelated files where they are.
-      try moveToTrash(oldCopy)
-      moved.removeAll()
-    } catch {
-      // Restore the manifest last, after its program. Keep anything that cannot be moved back.
-      while let name = moved.last {
-        do {
-          try files.moveItem(at: oldCopy.appending(path: name), to: local.appending(path: name))
-          moved.removeLast()
-        } catch {
-          break
-        }
-      }
-      throw error
+    if location.install != nil {
+      try Catalog.mutate(in: folder) { $0.installs[location.folder.lastPathComponent] = nil }
     }
   }
 
@@ -672,41 +524,5 @@ final class ExtensionHost {
         try FileManager.default.copyItem(at: url, to: target.appending(path: destination))
       }
     }
-  }
-
-  /// Only consult these fingerprints after a local manifest fails to load. Match the shipped sources
-  /// because the executable varies with architecture and signing. Personal items are independent.
-  nonisolated private static let releasedCopies: [String: Set<String>] = [
-    "units": [
-      "2e2fc50d60375a1bbcb2b44473e3770ae54c4a6b653a1989548f8923e616a913",  // 0.1.0–0.1.2 (Python)
-      "49c113315f8660efe5ae712bf6dfd0dcf4e70dfd92953242b2209bfbb3a0c1c7",  // 0.1.3–0.3.4 (Python)
-      "454a37227c89194c6bb31a840e231e5f96fcdbd8ad241e0f8205e79fef46f97c",  // 0.3.5–0.3.10
-      "0233260e83fd192ac1bb286c3ab664d4559345ecc283d6a9300384ab04072409",  // 0.4.0–0.5.1
-      "f994d83ff2c7b75b14032c537c4ee9d0dcd0e84988dcb3639f525acd3ceb3bee",  // 0.6.0
-    ],
-    "window": [
-      "5dc4346c7bc1b75df4acd52020530050b8c88e3edd48bcbb45603dff64a17423",  // 0.3.5–0.3.7
-      "3e3cc69264bb21bcc78b04b72fb8a49850a0010754ee1d539263d9e18d22365a",  // 0.3.8–0.3.10
-      "a244c611e78cb50c66dade79b38b572b1d0cf4f73cd63c485f464855dd00dbe1",  // 0.4.0
-      "6818c51e8eca95ec1c3d6c7509a68f64ee9b6c88b15650b85541fb0036458b6d",  // 0.5.0–0.5.1
-      "e4d81e5982661a10418626a1f84c027fd94e13f9f12c5ad1405be4e37acfad92",  // 0.6.0
-    ],
-  ]
-  nonisolated private static func retiredFiles(in folder: URL) -> [String]? {
-    guard let known = releasedCopies[folder.lastPathComponent],
-      let manifest = try? Data(contentsOf: folder.appending(path: "wicket.json")),
-      let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
-    else { return nil }
-    var hash = SHA256()
-    hash.update(data: manifest)
-    let sources = files.filter { $0.hasSuffix(".swift") }.sorted()
-    let program = sources.isEmpty ? ["main.py"] : sources
-    for name in program {
-      guard let source = try? Data(contentsOf: folder.appending(path: name)) else { return nil }
-      if !sources.isEmpty { hash.update(data: Data((name + "\0").utf8)) }
-      hash.update(data: source)
-    }
-    guard known.contains(hash.finalize().map { String(format: "%02x", $0) }.joined()) else { return nil }
-    return ["wicket.json"] + program + (files.contains("main") && !sources.isEmpty ? ["main"] : [])
   }
 }

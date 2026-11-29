@@ -86,7 +86,7 @@ private func request(
 }
 
 @Test func shellHandsTheFileToItsChosenTerminal() throws {
-  let manifest = try bundled("shell").manifest
+  let manifest = try official("shell").manifest
   guard case .field(let field) = try #require(manifest.settings.first) else {
     Issue.record("Expected a terminal setting")
     return
@@ -193,12 +193,12 @@ private func request(
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   var manifest =
     try JSONSerialization.jsonObject(
-      with: Data(contentsOf: bundledExtensions.appending(path: "shell/wicket.json"))) as! [String: Any]
+      with: Data(contentsOf: officialExtensions.appending(path: "shell/wicket.json"))) as! [String: Any]
   manifest["command"] = [
-    "/usr/bin/env", "TMPDIR=" + temporary.path, bundledExtensions.appending(path: "shell/main").path,
+    "/usr/bin/env", "TMPDIR=" + temporary.path, officialExtensions.appending(path: "shell/main").path,
   ]
   try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "wicket.json"))
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.input = "> touch x"
   await model.navigator.settled()

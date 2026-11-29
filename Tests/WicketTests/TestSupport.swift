@@ -30,10 +30,11 @@ extension LauncherModel {
     navigator.pick().map { navigator.activate($0.action, from: $0.from) } ?? false
   }
   /// A model with no built-in providers that keeps its settings and usage in `folder`, holding every
-  /// permission without asking macOS.
-  static func testing(in folder: URL, bundled: URL? = ExtensionHost.bundledFolder) -> LauncherModel {
+  /// permission without asking macOS. `official` links the official extensions into its `extensions`.
+  static func testing(in folder: URL, official: Bool = false) -> LauncherModel {
+    if official { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
-      history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder, bundled: bundled)
+      history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
     model.extensions.permissions = Permissions(status: { _ in .granted }, request: { _ in })
     return model
   }
@@ -77,10 +78,9 @@ func finishTurn(_ session: AgentSession, _ question: String, _ answer: String) a
 
 /// A model and its panel with a fake microphone. The panel routes keys and never shows.
 @MainActor func voicedPanel(
-  in folder: URL, bundled: URL? = ExtensionHost.bundledFolder, panel: PalettePanel = RoutingPanel(),
-  transcriber: @escaping () -> any Transcriber
+  in folder: URL, panel: PalettePanel = RoutingPanel(), transcriber: @escaping () -> any Transcriber
 ) -> (LauncherModel, PaletteController) {
-  let model = LauncherModel.testing(in: folder, bundled: bundled)
+  let model = LauncherModel.testing(in: folder)
   return (model, PaletteController(model: model, panel: panel, transcriber: transcriber))
 }
 

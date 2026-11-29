@@ -25,7 +25,6 @@ import ServiceManagement
   let extensions: ExtensionHost
   let runs: AgentHistory?
   let clipboard: ClipboardHistory?
-  var agentBusy: () -> Bool = { false }
   var microphoneStatus: () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .audio) }
   var agentInstalled: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed
   var automaticChecks: (() -> Bool)?
@@ -132,11 +131,10 @@ import ServiceManagement
 
   func refreshesAfterDataChange() -> Bool { !writing }
 
-  func trashExtension(_ id: String, copy: ExtensionHost.LocalCopy) throws -> Address? {
+  func trashExtension(_ id: String) throws -> Address? {
     guard store.problem == nil else { return nil }
-    let restores = extensions.locations[id]?.bundledFolder != nil
-    try extensions.trash(id, confirmed: copy)
-    return restores ? nil : Self.address("extensions", focus: "item:" + id)
+    try extensions.trash(id)
+    return Self.address("extensions", focus: "item:" + id)
   }
 
   func rootActions(for result: Result) -> [RowAction] {
@@ -509,7 +507,7 @@ import ServiceManagement
         ? location?.install?.version.map { "Based on \($0) · Changed" } ?? "Changed" : nil
       let status = [
         !source.enabled ? "Off" : nil,
-        problem != nil ? "Needs repair" : location?.shadowsBuiltIn == true ? "Local copy" : changed,
+        problem != nil ? "Needs repair" : changed,
         problem.map(problemSummary) ?? description(id),
       ].compactMap { $0 }.joined(separator: " · ")
       let icon = problem != nil ? "exclamationmark.triangle" : Self.builtins[id]?.1 ?? command?.manifest.icon
@@ -756,8 +754,8 @@ import ServiceManagement
   }
 
   private func problemSummary(_ problem: ExtensionHost.Problem) -> String {
-    let lines = problem.message.split(separator: "\n")
-    return lines.first(where: { !$0.hasPrefix("/") }).map(String.init) ?? problem.message
+    let lines = problem.detail.split(separator: "\n")
+    return lines.first(where: { !$0.hasPrefix("/") }).map(String.init) ?? problem.detail
   }
 
   private func extensionPage(_ id: String) -> ProviderView {
@@ -767,7 +765,6 @@ import ServiceManagement
       return page.view
     }
     let command = extensions.commands[id]
-    let location = extensions.locations[id]
     if let about = description(id) {
       page.paragraph(about)
     }
@@ -775,10 +772,7 @@ import ServiceManagement
       page.card(
         page.row(
           "Needs repair", id: "repair", subtitle: problemSummary(problem), icon: "exclamationmark.triangle",
-          action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.message)))))
-    }
-    if let location, location.localCopy != nil {
-      localCopyRows(id, location: location, page: &page)
+          action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.detail)))))
     }
     var controls = [
       page.field(toggle("enabled", "Enabled", config.isEnabled(id, extensions: extensions.ids)))
@@ -839,8 +833,17 @@ import ServiceManagement
       }
       page.card(rows)
     }
-    if location?.localCopy == nil, let folder = command?.folder {
-      page.card(page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(folder)))
+    if let folder = extensions.locations[id]?.folder {
+      page.card([
+        page.row(
+          "Move to Trash", id: "trash", icon: "trash",
+          action: destructive(
+            "Move to Trash", question: "Move “\(title(id))” to the Trash?",
+            message:
+              "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.",
+            allow: "Move to Trash", then: .init(.trashExtension(id)))),
+        page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(folder)),
+      ])
     }
     return page.view
   }
@@ -994,72 +997,6 @@ import ServiceManagement
       extensions.cacheQuicklinkIcon(url)
     }
     return store.writeProblem
-  }
-
-  private func localCopyRows(_ id: String, location: ExtensionHost.Location, page: inout SettingsPage) {
-    guard let copy = location.localCopy else { return }
-    let restores = location.bundledFolder != nil
-    let title = title(id)
-    let item = restores ? "the \(copy.retired ? "old" : "local") copy of “\(title)”" : "“\(title)”"
-    var rows: [PageBlock] = []
-    if location.shadowsBuiltIn || location.source == .brokenFallback {
-      let status =
-        if let base = location.version, let builtIn = location.builtInVersion, base.precedes(builtIn) {
-          "Based on \(base.rawValue) · Built-in is \(builtIn.rawValue)"
-        } else { location.shadowsBuiltIn ? "This copy replaces the built-in version." : nil }
-      rows.append(page.row("Local copy", subtitle: status, icon: "square.on.square"))
-    }
-    let label = location.shadowsBuiltIn ? "Use Built-in" : "Move to Trash"
-    rows.append(
-      page.row(
-        label, id: "trash", icon: "trash",
-        action: destructive(
-          label, question: "Move \(item) to the Trash?",
-          message: restores
-            ? "Wicket will use the built-in with your saved settings and hotkeys."
-            : "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.",
-          allow: "Move to Trash", then: .init(.trashExtension(id, copy)))))
-    if let prompt = mergePrompt(location) {
-      let busy = agentBusy()
-      rows.append(
-        page.row(
-          "Ask Agent to Merge", id: "merge", subtitle: busy ? "Wait for the current agent turn" : nil,
-          icon: "sparkles", action: busy ? nil : .init(.draftAgent(prompt), title: "Draft Question")))
-    }
-    rows.append(page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(copy.folder)))
-    page.card(rows)
-  }
-
-  private func mergePrompt(_ location: ExtensionHost.Location) -> String? {
-    guard location.shadowsBuiltIn || location.source == .brokenFallback,
-      let local = location.localFolder, let builtIn = location.bundledFolder,
-      let bundledContract = location.bundledContract
-    else { return nil }
-    let name = builtIn.lastPathComponent
-    let localContract = location.localContract.map(String.init) ?? "unknown"
-    let strategy: String
-    if let base = location.version?.rawValue {
-      let sources = "https://github.com/pietz/wicket/tree/\(name)/v\(base)/Sources/Extensions/\(name)"
-      strategy = """
-        My copy is based on version \(base). Find the base sources at \(sources). Resolve shared-source \
-        symlinks from the tag before diffing my copy against the base. Apply those changes to the current \
-        built-in. If the base sources are unavailable, do a two-way merge.
-        """
-    } else {
-      strategy =
-        "My copy’s base version is unknown. Do a two-way merge between my copy and the current built-in."
-    }
-    let version = location.builtInVersion.map { "Set `version` in `wicket.json` to \($0.rawValue). " } ?? ""
-    let wicket = (Bundle.main.executableURL?.path ?? "Wicket").debugDescription
-    return
-      """
-      Please merge my local Wicket extension at \(local.path.debugDescription) (contract \(localContract)) \
-      onto the current built-in version at \(builtIn.path.debugDescription) (contract \(bundledContract)). \
-      Read the extension contract first. \(strategy) Keep my customizations, the built-in’s current \
-      features, and my saved settings and hotkeys. Write the merge to my local folder. \(version)Rebuild, \
-      then run `\(wicket) --diagnose extensions` to verify the discovery error is gone and `activeFolder` \
-      is my local copy. Exercise the customized behavior with `\(wicket) --extension \(name)`.
-      """
   }
 
   private func clipboardRows(_ clipboard: ClipboardHistory, page: inout SettingsPage) {

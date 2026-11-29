@@ -26,7 +26,7 @@ func queryLatency() async throws {
         ]
       ],
     ])
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   try writeQuicklinks(in: folder)
   model.store.load()
   await model.extensions.reload()
@@ -98,7 +98,7 @@ func queryLatency() async throws {
     "queryLatency: first list \(String(format: "%.2f", cold.first)) ms, first result \(String(format: "%.2f", cold.result ?? .nan)) ms; warm \(summary(warm)); typing \(summary(fast))"
   )
 
-  let units = try bundled("units").manifest
+  let units = try official("units").manifest
   for query in ["10 km in mi"] where units.matches(query) {
     var times: [Double] = []
     var rapid: [Double] = []

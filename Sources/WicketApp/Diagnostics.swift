@@ -86,12 +86,8 @@ enum Diagnostics {
     let name: String
     let enabled: JSONValue
     let source: ExtensionHost.Source
-    let shadowsBuiltIn: Bool
     let version: String?
-    let builtInVersion: String?
-    let activeFolder: String?
-    let localFolder: String?
-    let bundledFolder: String?
+    let folder: String
     let contract: Int?
     let permissions: [Permission]
     let missingPermissions: [Permission]
@@ -168,7 +164,7 @@ enum Diagnostics {
   }
 
   static func report(
-    folder: URL, section: Section? = nil, bundled: URL? = ExtensionHost.bundledFolder,
+    folder: URL, section: Section? = nil,
     permissions: Permissions = .system,
     edition: Edition = .current, environment: [String: String] = ProcessInfo.processInfo.environment,
     process: (Int32) -> RuntimeRecord.ProcessIdentity? = RuntimeRecord.ProcessIdentity.read,
@@ -176,7 +172,7 @@ enum Diagnostics {
   ) async throws -> Data {
     let store = ConfigurationStore(url: folder.appending(path: "config.json"))
     store.load()
-    let host = ExtensionHost(folder: folder, bundled: bundled)
+    let host = ExtensionHost(folder: folder)
     _ = host.applySettings(store.configuration.extensions)
     let directory = CommandDirectory(extensions: host, hosts: [], store: store)
     await host.reload()
@@ -308,10 +304,7 @@ enum Diagnostics {
       id: id, name: command?.manifest.name ?? problem?.name ?? name,
       enabled: configuration.map { .bool($0.isEnabled(id, extensions: host.ids)) }
         ?? .string(unreadableConfig),
-      source: location.source, shadowsBuiltIn: location.shadowsBuiltIn,
-      version: location.version?.rawValue, builtInVersion: location.builtInVersion?.rawValue,
-      activeFolder: command?.folder.path,
-      localFolder: location.localFolder?.path, bundledFolder: location.bundledFolder?.path,
+      source: location.source, version: location.version?.rawValue, folder: location.folder.path,
       contract: command?.manifest.contract ?? problem?.contract,
       permissions: command?.manifest.permissions ?? [],
       missingPermissions: command?.manifest.permissions.filter { permissionStatus($0) != .granted } ?? [],
@@ -328,7 +321,7 @@ enum Diagnostics {
       return Hotkeys(
         launcher: .init(resolution: unreadableConfig, recorded: running?.launcher),
         bindings: (running?.bindings ?? []).map { entry in
-          let targetTitle = entry.target.flatMap { HotkeyTarget($0, allowLegacy: true) }
+          let targetTitle = entry.target.flatMap { HotkeyTarget($0) }
             .flatMap(directory.hotkeyTitle)
           return .init(targetTitle: targetTitle, resolution: unreadableConfig, recorded: entry)
         },

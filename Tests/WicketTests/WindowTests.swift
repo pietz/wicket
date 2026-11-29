@@ -610,12 +610,12 @@ func enhancedInterfaceCleanupRetriesATimeoutAndReportsFailure(resultOfRetry: AXE
 private func windowView(_ action: String? = nil, submitted: Bool = false) async throws
   -> ProviderView
 {
-  try await runBundled(
+  try await runOfficial(
     "window", request: ProviderRequest(input: "", action: action, submitted: submitted))
 }
 
 @Test func theItemsAreTheMovesAndTheProgramListsThemWithoutMoving() async throws {
-  let manifest = try bundled("window").manifest
+  let manifest = try official("window").manifest
   #expect(manifest.name == "Windows" && manifest.keyword == "window")
   #expect(!manifest.matches("window"))
   let rows = try #require(manifest.items)
@@ -648,9 +648,9 @@ private func windowView(_ action: String? = nil, submitted: Bool = false) async 
 /// Wicket checks Accessibility before running the program: without it the command answers Wicket's row,
 /// which opens the pane and says what to do when Wicket's switch is already on, and no move runs.
 @MainActor @Test func withoutAccessibilityWicketAnswersForTheWindowCommands() throws {
-  let window = try bundled("window")
+  let window = try official("window")
   #expect(window.manifest.permissions == [.accessibility])
-  let host = ExtensionHost(folder: URL(filePath: "/nonexistent"), bundled: bundledExtensions)
+  let host = ExtensionHost(folder: URL(filePath: "/nonexistent"))
   host.permissions = Permissions(status: { _ in .denied }, request: { _ in })
   guard
     case .gate(let view) = host.dispatch(
@@ -676,7 +676,7 @@ func apiDisabledOffersTheSameRecoveryAsTheHost(duringWrite: Bool) throws {
   } else {
     ax.focusError = .apiDisabled
   }
-  let command = try bundled("window")
+  let command = try official("window")
   let hostRow = try #require(
     Permission.accessibility.requestRow(
       .denied, neededBy: command.manifest.name, rerun: Address(extensionName: "window")))
@@ -691,7 +691,7 @@ func apiDisabledOffersTheSameRecoveryAsTheHost(duringWrite: Bool) throws {
 @Test func theDocsNameEveryWindowCommand() throws {
   let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent()
-  let rows = try #require(try bundled("window").manifest.items)
+  let rows = try #require(try official("window").manifest.items)
   let text = try String(contentsOf: root.appending(path: "docs/manual-checks.md"), encoding: .utf8)
   let missing = rows.map(\.title).filter { !text.contains($0) }
   #expect(missing.isEmpty, "docs/manual-checks.md does not name \(missing)")
@@ -946,17 +946,12 @@ let codingMove = [
   #expect(restore.0 == 0 && restore.1 == .object([:]))
   #expect(try observedFrame() == original)
 
-  let bundled = root.appending(path: "bundled")
-  let bundledWindow = bundled.appending(path: "window")
-  try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: true)
-  try FileManager.default.moveItem(at: folder, to: bundledWindow)
-  _ = try extensionFolder(root, name: "window", fields: ["contract": 1])
   let model = LauncherModel(
-    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, bundled: bundled,
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
     extensionDataDirectory: history)
   model.store.start(watching: false)
   await model.extensions.reload()
-  #expect(model.extensions.problems["extension:window"]?.usingBundled == true)
+  #expect(model.extensions.commands["extension:window"]?.folder.lastPathComponent == folder.lastPathComponent)
   let surface = RecordingSurface()
   surface.shown = false
   model.navigator.surface = surface

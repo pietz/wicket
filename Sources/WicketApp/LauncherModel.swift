@@ -29,7 +29,7 @@ final class LauncherModel {
   init(
     apps: AppSearch? = nil, files: FilesProvider? = nil, clipboard: ClipboardHistory? = nil,
     agentHistory: AgentHistory? = nil, history: UsageHistory,
-    folder: URL = FileManager.default.temporaryDirectory, bundled: URL? = ExtensionHost.bundledFolder,
+    folder: URL = FileManager.default.temporaryDirectory,
     extensionDataDirectory: URL? = nil, availableUpdate: @escaping () -> String? = { nil },
     checkForUpdates: @escaping () -> Void = {}, runtime: RuntimeRecorder? = nil
   ) {
@@ -41,11 +41,9 @@ final class LauncherModel {
     store = ConfigurationStore(url: folder.appending(path: "config.json"))
     agent = AgentSession(folder: folder)
     agent.history = agentHistory
-    extensions = ExtensionHost(
-      folder: folder, bundled: bundled, dataDirectory: extensionDataDirectory, runtime: runtime)
+    extensions = ExtensionHost(folder: folder, dataDirectory: extensionDataDirectory, runtime: runtime)
     settingsCommand = SettingsCommand(
       store: store, extensions: extensions, runs: agentHistory, clipboard: clipboard)
-    settingsCommand.agentBusy = { [weak agent] in agent?.busy == true }
     directory = CommandDirectory(
       extensions: extensions,
       hosts: [settingsCommand, clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
@@ -61,13 +59,6 @@ final class LauncherModel {
     }
     self.history = history
     navigator.footerProblem = { [weak self] in self?.problem }
-    extensions.migrateLists = { [weak self] commands, locations in
-      guard let self else { return .init() }
-      let result = ListMigration.run(
-        commands, locations: locations, root: folder.appending(path: "extensions"), store: store)
-      if result.count > 0 { navigator.personalItemsMigrated(result.count) }
-      return result
-    }
     // Tests and headless runs react with the services alone; the app reacts in its own order, these
     // first (`AppDelegate`).
     store.onAgentOptionsChange = { [weak navigator] in navigator?.commandDataChanged() }
@@ -88,7 +79,6 @@ final class LauncherModel {
       applied = configuration
     }
     navigator.applied(switching: updated.isEmpty ? switched : updated.union(switched ?? []))
-    if store.problem == nil { extensions.configChanged() }
   }
 
   /// Each source owns its message. Configuration and hotkey problems live in the store, the last

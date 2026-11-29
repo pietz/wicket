@@ -18,19 +18,17 @@ let testProducts: URL = {
   preconditionFailure("No Wicket executable beside the test products. Run Scripts/check.sh to build it.")
 }()
 
-/// The bundled extensions as the app ships them (`Scripts/build-app.sh`): each folder's manifest and
-/// source with the binary SwiftPM built, assembled once beside the Wicket executable, where an
-/// unbundled Wicket finds them (`ExtensionHost.bundledFolder`) for the headless tests. In-process
-/// models get this folder only when a test passes it.
-let bundledExtensions: URL = {
+/// The official extensions as the catalog ships them (`Scripts/build-app.sh`): each folder's manifest and
+/// source with the binary SwiftPM built, assembled once beside the Wicket executable.
+let officialExtensions: URL = {
   let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent()
   let fm = FileManager.default
-  let folder = testProducts.appending(path: "Extensions")
+  let folder = testProducts.appending(path: "OfficialExtensions")
   let names = ["calculator", "units", "weather", "window", "shell", "links-search", "caffeinate", "calendar"]
   precondition(
     names.allSatisfy { fm.isExecutableFile(atPath: testProducts.appending(path: $0).path) },
-    "Missing bundled extension executables beside Wicket. Run Scripts/check.sh to build them.")
+    "Missing official extension executables beside Wicket. Run Scripts/check.sh to build them.")
   for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !names.contains(name) {
     try! fm.removeItem(at: folder.appending(path: name))
   }
@@ -54,19 +52,30 @@ let bundledExtensions: URL = {
   return folder
 }()
 
-func bundled(_ name: String) throws -> ExtensionCommand {
-  let (commands, problems, _) = ExtensionHost.discover(
-    URL(filePath: "/nonexistent"), bundled: bundledExtensions)
+/// Links each official extension into `folder/extensions`, as installed, beside any folder of that name
+/// already there. The shared binaries skip macOS's first-run check.
+func linkOfficialExtensions(into folder: URL) {
+  let extensions = folder.appending(path: "extensions")
+  guard (try? FileManager.default.createDirectory(at: extensions, withIntermediateDirectories: true)) != nil
+  else { return }
+  for name in try! FileManager.default.contentsOfDirectory(atPath: officialExtensions.path) {
+    try? FileManager.default.createSymbolicLink(
+      at: extensions.appending(path: name), withDestinationURL: officialExtensions.appending(path: name))
+  }
+}
+
+func official(_ name: String) throws -> ExtensionCommand {
+  let (commands, problems, _) = ExtensionHost.discover(officialExtensions)
   guard let command = commands["extension:" + name] else {
-    throw ExtensionFailure(problems["extension:" + name]?.message ?? "No bundled \(name)")
+    throw ExtensionFailure(problems["extension:" + name]?.detail ?? "No official \(name)")
   }
   return command
 }
 
-func runBundled(_ name: String, request: ProviderRequest) async throws -> ProviderView {
+func runOfficial(_ name: String, request: ProviderRequest) async throws -> ProviderView {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  return try await ExtensionRunner(dataDirectory: root).run(bundled(name), request: request)
+  return try await ExtensionRunner(dataDirectory: root).run(official(name), request: request)
 }
 
 private let us = ProviderRequest.NumberMarks(decimal: ".", grouping: ",")
@@ -81,8 +90,8 @@ private func calculatorRow(
 ) async throws -> Row? {
   var request = ProviderRequest(input: input, locale: locale)
   request.rootMatch = true
-  request.settings = try settings?.mapValues(JSONValue.string) ?? bundled("calculator").settings(nil)
-  return try await runBundled("calculator", request: request).items.first
+  request.settings = try settings?.mapValues(JSONValue.string) ?? official("calculator").settings(nil)
+  return try await runOfficial("calculator", request: request).items.first
 }
 
 private func calculate(_ input: String, _ locale: ProviderRequest.NumberMarks = us) async throws -> Answer? {
@@ -204,7 +213,7 @@ func datesVersionsAndPhonesAreNotMath(input: String) async throws {
 }
 
 @Test func theCalculatorsPatternLetsCalculationsThrough() throws {
-  let manifest = try bundled("calculator").manifest
+  let manifest = try official("calculator").manifest
   for input in [
     "12*7", "200 + 10%", "=10% of 200", "12 ÷ 3 × 2 − 1", "(2+3)*4", "1.234,5 + 0", "15%",
     " =sqrt(9)", "=1e6", "=", "١٬٢٣٤٫٥ + 0",
@@ -317,7 +326,7 @@ func calculatorStatusesHaveNoCopyAction(input: String, title: String) async thro
 }
 
 @Test func calculatorPrecisionPickerLoadsOldConfigValues() throws {
-  let command = try bundled("calculator")
+  let command = try official("calculator")
   let setting = try #require(command.manifest.settings.first { $0.name == "precision" })
   guard case .field(let field) = setting else { throw ExtensionFailure("Expected a scalar setting") }
   #expect(field.type == .choice && field.options?.map(\.value) == ["0", "1", "2", "3", "4", "5"])
@@ -331,7 +340,7 @@ func calculatorStatusesHaveNoCopyAction(input: String, title: String) async thro
 @MainActor @Test func calculatorReturnCopiesAndUseResultContinuesAtTheRoot() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -355,7 +364,7 @@ func calculatorStatusesHaveNoCopyAction(input: String, title: String) async thro
 @MainActor @Test func calculatorTakesFullExpressionsAtTheRootWithEquals() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   let navigator = model.navigator
   await model.extensions.reload()
 
@@ -394,7 +403,7 @@ func calculatorStatusesHaveNoCopyAction(input: String, title: String) async thro
   ("20 celsius in fahrenheit", "68 °F"), ("1 gallon in liters", "3.79 liters"),
 ])
 func unitsConvert(input: String, expected: String) async throws {
-  let view = try await runBundled("units", request: ProviderRequest(input: input, locale: us))
+  let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: us))
   #expect(view.items.map(\.title) == [expected])
   let number = String(expected.prefix { $0 != " " })
   #expect(view.items.first?.actions == [.copy(number)])
@@ -405,9 +414,9 @@ func unitsConvert(input: String, expected: String) async throws {
 /// comma; a point still reads as a decimal.
 @Test(arguments: [("1,5 km in mi", "0,93 mi"), ("2.5 km to m", "2500 m"), ("-0,5 c in f", "31,1 °F")])
 func unitsReadAndWriteTheDecimalComma(input: String, expected: String) async throws {
-  let units = try bundled("units")
+  let units = try official("units")
   #expect(units.manifest.matches(input))
-  let view = try await runBundled("units", request: ProviderRequest(input: input, locale: de))
+  let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: de))
   #expect(view.items.map(\.title) == [expected])
   #expect(view.items.first?.actions == [.copy(String(expected.prefix { $0 != " " }))])
 }
@@ -416,11 +425,11 @@ func unitsReadAndWriteTheDecimalComma(input: String, expected: String) async thr
 func unitsAcceptFrenchGroupingSpaces(_ space: String) async throws {
   let french = ProviderRequest.NumberMarks(decimal: ",", grouping: "\u{202F}")
   let input = "1\(space)000 km to m"
-  #expect(try bundled("units").manifest.matches(input))
-  let view = try await runBundled("units", request: ProviderRequest(input: input, locale: french))
+  #expect(try official("units").manifest.matches(input))
+  let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: french))
   #expect(view.items.map(\.title) == ["1000000 m"])
   #expect(view.items.first?.actions == [.copy("1000000")])
-  let invalid = try await runBundled(
+  let invalid = try await runOfficial(
     "units", request: ProviderRequest(input: "1\(space)00 km to m", locale: french))
   #expect(invalid.items.isEmpty)
 }
@@ -430,55 +439,8 @@ func unitsAcceptFrenchGroupingSpaces(_ space: String) async throws {
   "1e5 km in mi", "abc", "10 km in", "10 km to frogs", "10 km + 5 mi",
 ])
 func unitsWithoutAResultGiveNoRow(input: String) async throws {
-  let view = try await runBundled("units", request: ProviderRequest(input: input, locale: us))
+  let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: us))
   #expect(view.items.isEmpty)
-}
-
-// MARK: - Bundled and own folders
-
-private func path(_ command: ExtensionCommand?) -> String? { command.map { path($0.folder) } }
-private func path(_ folder: URL) -> String { folder.resolvingSymlinksInPath().path }
-
-@Test func aFolderOfTheUsersOwnReplacesABundledOneButAnUnmodifiedOldCopyDoesNot() throws {
-  let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
-  let extensions = root.appending(path: "extensions")
-  // The Python units 0.1.3 to 0.3.4 installed: still on disk, no longer what runs.
-  let old = extensions.appending(path: "units")
-  try FileManager.default.createDirectory(at: extensions, withIntermediateDirectories: true)
-  try FileManager.default.copyItem(at: fixtureURL("retired-units"), to: old)
-  var (commands, problems, _) = ExtensionHost.discover(extensions, bundled: bundledExtensions)
-  #expect(path(commands["extension:units"]) == path(bundledExtensions.appending(path: "units")))
-  #expect(commands["extension:units"]?.manifest.command == ["./main"])
-  #expect(FileManager.default.fileExists(atPath: old.appending(path: "main.py").path))
-  #expect(problems.isEmpty)
-  // An edited copy needs repair. The bundled command keeps running.
-  let program = old.appending(path: "main.py")
-  try (Data(contentsOf: program) + Data("# mine\n".utf8)).write(to: program)
-  let (edited, repairs, _) = ExtensionHost.discover(extensions, bundled: bundledExtensions)
-  #expect(path(edited["extension:units"]) == path(bundledExtensions.appending(path: "units")))
-  #expect(repairs["extension:units"]?.usingBundled == true)
-  #expect(
-    repairs["extension:units"]?.detail.contains("Update wicket.json and the program to contract 2") == true)
-  // This program already uses input and items, so updating the manifest is enough.
-  let manifestURL = old.appending(path: "wicket.json")
-  var manifest = try #require(
-    JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
-  manifest["contract"] = 2
-  try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
-  let calculator = extensions.appending(path: "calculator")
-  try FileManager.default.copyItem(at: bundledExtensions.appending(path: "calculator"), to: calculator)
-  (commands, problems, _) = ExtensionHost.discover(extensions, bundled: bundledExtensions)
-  #expect(path(commands["extension:units"]) == path(old))
-  #expect(path(commands["extension:calculator"]) == path(calculator))
-  #expect(problems.isEmpty)
-  try Data("{".utf8).write(to: calculator.appending(path: "wicket.json"))
-  (commands, problems, _) = ExtensionHost.discover(extensions, bundled: bundledExtensions)
-  #expect(path(commands["extension:calculator"]) == path(bundledExtensions.appending(path: "calculator")))
-  #expect(problems.count == 1)
-  let problem = try #require(problems["extension:calculator"])
-  #expect(problem.usingBundled)
-  #expect(problem.detail.contains("Invalid wicket.json"))
 }
 
 @Test func localeNumberMarksSendNoSeparatorWhenGroupingIsOff() {

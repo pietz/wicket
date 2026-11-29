@@ -83,7 +83,7 @@ private let linksID = "extension:links-search"
     fields: ["settings": [records]])
   _ = try extensionFolder(root, name: "broken", fields: ["settings": [records]])
   _ = try extensionFolder(root, name: "malformed", fields: ["settings": [records]])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   try Data(
     #"""
     {"textSize":"small","extensions":{
@@ -140,7 +140,7 @@ private let linksID = "extension:links-search"
         ]
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.start(watching: false)
   await model.extensions.reload()
   let entry = HotkeyTarget(target: "extension:local", item: "one", entryList: "saved")
@@ -194,65 +194,6 @@ private let linksID = "extension:links-search"
   await model.finish()
 }
 
-@MainActor @Test func migrationRewritesThreeKindsOfHotkeysInOneWriteAndNeverReadsTheFileAgain() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let local = root.appending(path: "extensions/links-search")
-  try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
-  let source = local.appending(path: "user.json")
-  let original = Data(
-    #"""
-    {"items":[
-      {"id":"docs","title":"Docs","url":"https://example.com/"},
-      {"id":"search","title":"Search","url":"https://example.com/?q={query}","keyword":"eg"},
-      {"id":"fixed","title":"Fixed","actions":[{"type":"run","action":"open-link","hidden":true,
-        "fields":{"query":"fixed","template":"https://example.com/?q={query}","bundleID":"example.browser"}}]}
-    ]}
-    """#.utf8)
-  try original.write(to: source)
-
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  try Data(
-    #"""
-    {"future":true,"providers":[{"id":"extension:links-search","enabled":false}],"hotkeys":[
-      {"keys":"ctrl+option+1","address":"wicket://links-search?user-item=docs"},
-      {"keys":"ctrl+option+2","address":"wicket://links-search?user-item=search","future":"keep"},
-      {"keys":"ctrl+option+3","address":"wicket://links-search?user-item=fixed"}]}
-    """#.utf8
-  ).write(to: model.store.url)
-  model.store.start(watching: false)
-  await model.extensions.reload()
-  #expect(try Data(contentsOf: source) == original)
-  #expect(
-    model.configuration.hotkeys.map { $0.target.description } == [
-      "wicket://links-search?entry=links/docs", "wicket://links-search?entry=searches/search",
-      "wicket://my-items?item=fixed",
-    ])
-  #expect(!model.configuration.isEnabled("extension:my-items", extensions: model.extensions.ids))
-  let destination = try #require(model.extensions.commands["extension:my-items"]?.items.first?.actions.first)
-  guard case .run(let address) = destination.kind else {
-    Issue.record("Expected a migrated run")
-    return
-  }
-  #expect(address.targetID == linksID && address.fields?["query"] == "fixed")
-  #expect(address.fields?["bundleID"] == "example.browser")
-  let saved = try Data(contentsOf: model.store.url)
-  let json = try JSONDecoder().decode(JSONValue.self, from: saved)
-  #expect(json["future"].bool && json["hotkeys"].array[1]["future"].string == "keep")
-  #expect(model.navigator.results.first?.row.title == "Moved 3 saved items")
-  await model.finish()
-
-  try Data("The old file is unreadable now".utf8).write(to: source)
-  let relaunch = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  relaunch.store.start(watching: false)
-  await relaunch.extensions.reload()
-  #expect(try Data(contentsOf: relaunch.store.url) == saved)
-  #expect(relaunch.extensions.problems[linksID] == nil)
-  #expect(relaunch.navigator.results.first?.row.title != "Moved 3 saved items")
-  #expect(relaunch.extensions.commands[linksID]?.items.count == 2)
-  await relaunch.finish()
-}
-
 @MainActor @Test func saveActionsPrefillOnlyAListOwnedByTheSubmittingProgram() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
@@ -265,7 +206,7 @@ private let linksID = "extension:links-search"
   _ = try extensionFolder(
     root, name: "owner", script: "echo '\(response)'", fields: ["settings": [list]])
   _ = try extensionFolder(root, name: "other", script: "echo '\(response)'")
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.start(watching: false)
   await model.extensions.reload()
   let surface = RecordingSurface()
@@ -309,7 +250,7 @@ private let linksID = "extension:links-search"
         ]
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.start(watching: false)
   #expect(
     model.store.change {
@@ -329,7 +270,7 @@ private let linksID = "extension:links-search"
 @MainActor @Test func reopeningQuicklinksWithItsHotkeyRestoresLiveFiltering() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   #expect(
     model.store.change {
@@ -364,7 +305,7 @@ private let linksID = "extension:links-search"
 @MainActor @Test func quicklinksEmptyRowOpensSettingsWithAddBookmarkSelected() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   await model.extensions.reload()
   let surface = RecordingSurface()
   model.navigator.surface = surface
@@ -379,128 +320,10 @@ private let linksID = "extension:links-search"
   await model.finish()
 }
 
-@MainActor @Test func listFreeMigrationPublishesOnlyAfterConfigReplacementAndRetriesInSession() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let legacy = try extensionFolder(root, name: "custom")
-  let source = legacy.appending(path: "user.json")
-  try Data(#"{"items":[{"id":"one","title":"Legacy item","actions":[{"type":"run","action":"one"}]}]}"#.utf8)
-    .write(to: source)
-  let configFolder = root.appending(path: "config-files")
-  let files = FileManager.default
-  try files.createDirectory(at: configFolder, withIntermediateDirectories: true)
-  let configuration = configFolder.appending(path: "config.json")
-  let original = Data(
-    #"""
-    {"providers":[{"id":"extension:custom","enabled":false}],
-     "hotkeys":[{"keys":"ctrl+option+1","address":"wicket://custom?user-item=one"}]}
-    """#.utf8)
-  try original.write(to: configuration)
-  // An existing lock remains writable while the directory refuses the atomic replacement.
-  try Data().write(to: configFolder.appending(path: ".config.json.lock"))
-  let model = LauncherModel.testing(in: root, bundled: nil)
-  try files.createSymbolicLink(at: model.store.url, withDestinationURL: configuration)
-  model.store.start(watching: false)
-  try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: configFolder.path)
-  defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: configFolder.path) }
-
-  await model.extensions.reload()
-  let extensions = root.appending(path: "extensions")
-  let staged = extensions.appending(path: ".wicket-migration")
-  #expect(files.fileExists(atPath: staged.path))
-  #expect(try files.contentsOfDirectory(atPath: staged.path).isEmpty)
-  #expect(model.extensions.problems["extension:custom"]?.settings?.contains("Couldn’t migrate") == true)
-  #expect(try Data(contentsOf: configuration) == original)
-  await model.extensions.reload()
-  #expect(model.extensions.commands["extension:my-items"] == nil)
-  #expect(!files.fileExists(atPath: extensions.appending(path: "my-items").path))
-
-  try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: configFolder.path)
-  model.store.load()
-  #expect(await eventually { model.extensions.commands["extension:my-items"] != nil })
-  #expect(model.extensions.problems["extension:custom"] == nil)
-  let target = try #require(HotkeyTarget("wicket://my-items?item=one"))
-  #expect(model.configuration.hotkeys.first?.target == target)
-  #expect(!model.configuration.isEnabled("extension:my-items", extensions: model.extensions.ids))
-  let item = try #require(model.extensions.commands["extension:my-items"]?.item(for: target))
-  #expect(item.actions == [.run(Address(extensionName: "custom", action: "one"))])
-  #expect(model.configuration.pendingPersonalItems.isEmpty)
-  #expect(model.configuration.migratedPersonalItems.contains("custom"))
-  #expect(files.fileExists(atPath: source.path))
-  await model.finish()
-}
-
-@MainActor @Test(arguments: [false, true])
-func pendingMigrationResumesAtTheRecordedDestination(published: Bool) async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let staging = UUID()
-  let model = LauncherModel.testing(in: root, bundled: nil)
-  let destination = root.appending(path: "extensions/my-items")
-  let staged = root.appending(path: "extensions/.wicket-migration/\(staging.uuidString)")
-  let manifest = Data(
-    #"""
-    {"name":"My Items","items":[{"id":"one","title":"Edited item","actions":[{"type":"copy","text":"text"}]}]}
-    """#.utf8)
-  let folder = published ? destination : staged
-  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  try manifest.write(to: folder.appending(path: "wicket.json"))
-  var config = Configuration()
-  config.hotkeys = [
-    .init(keys: try Shortcut("ctrl+option+1"), target: .init(target: "extension:my-items", item: "one"))
-  ]
-  config.pendingPersonalItems["old"] = .init(destination: "my-items", staging: staging, count: 1)
-  try config.save(at: model.store.url)
-  model.store.start(watching: false)
-  await model.extensions.reload()
-  #expect(model.configuration.pendingPersonalItems.isEmpty)
-  #expect(model.configuration.migratedPersonalItems == ["old"])
-  #expect(model.extensions.commands["extension:my-items"]?.items.first?.title == "Edited item")
-  #expect(model.extensions.commands["extension:my-items-2"] == nil)
-  #expect(try Data(contentsOf: destination.appending(path: "wicket.json")) == manifest)
-  await model.finish()
-}
-
-@MainActor @Test func repairingALegacyFileRetriesMigrationThroughTheExtensionWatcher() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let legacy = try extensionFolder(root, name: "custom")
-  let source = legacy.appending(path: "user.json")
-  try Data("{".utf8).write(to: source)
-  let model = LauncherModel.testing(in: root, bundled: nil)
-  model.store.start(watching: false)
-  model.extensions.start()
-  await model.extensions.firstScan()
-  #expect(model.extensions.problems["extension:custom"]?.settings != nil)
-
-  try Data(#"{"items":[{"id":"one","title":"Legacy item","actions":[{"type":"copy","text":"item"}]}]}"#.utf8)
-    .write(to: source, options: .atomic)
-  #expect(await eventually { model.extensions.commands["extension:my-items"] != nil })
-  #expect(model.extensions.problems["extension:custom"] == nil)
-  await model.finish()
-}
-
-@MainActor @Test func anOldQuicklinksOverrideMigratesShortLinksToMyItems() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let folder = try extensionFolder(root, name: "links-search")
-  try Data(
-    #"{"items":[{"id":"old","title":"Old Bookmark","url":"https://example.org/","keyword":"old"}]}"#.utf8
-  )
-  .write(to: folder.appending(path: "user.json"))
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  model.store.start(watching: false)
-  await model.extensions.reload()
-  #expect(model.extensions.commands[linksID]?.manifest.settings.isEmpty == true)
-  let item = try #require(model.extensions.commands["extension:my-items"]?.items.first)
-  #expect(item.keywords == ["old"] && item.actions == [.open(URL(string: "https://example.org/")!)])
-  await model.finish()
-}
-
 @MainActor @Test func entrySavesMergeWithAgentEditsAndValidateTheExpandedBookmarkURL() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   await model.extensions.reload()
   let list = try #require(model.extensions.commands[linksID]?.manifest.settings.first?.list)
@@ -543,154 +366,6 @@ func pendingMigrationResumesAtTheRecordedDestination(published: Bool) async thro
   await model.finish()
 }
 
-@MainActor @Test func savedWindowMovesMigrateInPlaceWithoutChangingTheirBindings() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let file = ConfigurationFile(url: root.appending(path: "config.json"))
-  let target = try #require(HotkeyTarget("wicket://window?entry=moves/legacy"))
-  let shortcut = try Shortcut("ctrl+option+1")
-  let legacy = [
-    "id": "legacy", "title": "Coding", "keyword": "code", "future": "kept",
-    "definition":
-      #"{"kind":"move","placement":{"display":"12345678-1234-4321-1234-ABCDEFABCDEF","fallback":"current","rect":[0.01,0.17,0.3333,0.8],"gap":0}}"#,
-  ]
-  let tiny = [
-    "id": "tiny", "title": "Tiny",
-    "definition": #"{"kind":"move","placement":{"display":"current","rect":[0,0,0.04,0.08]}}"#,
-  ]
-  var malformed = legacy
-  malformed["id"] = "malformed"
-  malformed["definition"] = #"{"kind":"layout"}"#
-  try Configuration().save(at: file.url)
-  try file.bind(shortcut, to: target)
-  try file.set("window", to: ["moves": [legacy, tiny, malformed, codingMove], "gap": "8"], in: "extensions")
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  model.store.start(watching: false)
-  await model.extensions.reload()
-
-  let saved = try Configuration.load(at: file.url)
-  #expect(saved.hotkeys == [.init(keys: shortcut, target: target)])
-  #expect(saved.extensions["window"]?["gap"].string == "8")
-  let entries = saved.extensions["window"]?["moves"].array ?? []
-  let expected = [
-    "id": "legacy", "title": "Coding", "keyword": "code", "future": "kept",
-    "anchor": "bottom-left", "width": "33.33", "height": "80",
-  ]
-  #expect(
-    entries
-      == [
-        expected, ["id": "tiny", "title": "Tiny", "anchor": "top-left", "width": "10", "height": "10"],
-        malformed, codingMove,
-      ].map { .object($0.mapValues(JSONValue.string)) })
-  let item = model.extensions.commands["extension:window"]?.item(for: target)
-  #expect(item?.title == "Coding" && item?.keywords == ["code"])
-  #expect(
-    item?.actions.first?.kind
-      == .run(
-        Address(
-          fields: ["anchor": "bottom-left", "width": "33.33", "height": "80"], action: "apply-placement",
-          hidden: true)))
-  #expect(model.extensions.problems["extension:window"]?.settings?.contains("moves entry 3") == true)
-
-  let disk = try Data(contentsOf: file.url)
-  await model.extensions.reload()
-  #expect(try Data(contentsOf: file.url) == disk)
-
-  malformed["definition"] = legacy["definition"]
-  try file.set("window", to: ["moves": [expected, malformed, codingMove], "gap": "8"], in: "extensions")
-  model.store.load()
-  let repaired = try #require(HotkeyTarget("wicket://window?entry=moves/malformed"))
-  #expect(
-    await eventually(within: .seconds(3)) {
-      model.extensions.commands["extension:window"]?.item(for: repaired) != nil
-    })
-  #expect(model.configuration.extensions["window"]?["moves"].array[1]["definition"].string == nil)
-  await model.finish()
-}
-
-@MainActor @Test(arguments: [false, true])
-func anOlderLocalWindowsExtensionKeepsItsOwnMoveSchema(disconnected: Bool) async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let list: [String: Any] = [
-    "name": "moves", "type": "list", "description": "Saved Moves",
-    "fields": [
-      ["name": "title", "type": "text", "description": "Title"],
-      ["name": "definition", "type": "text", "description": "Definition", "hidden": true],
-    ],
-    "item": ["title": "{title}", "actions": [["type": "run", "action": "apply-definition"]]],
-  ]
-  let local = try extensionFolder(root, name: "window", script: "echo '{}'", fields: ["settings": [list]])
-  let file = ConfigurationFile(url: root.appending(path: "config.json"))
-  try Configuration().save(at: file.url)
-  let legacy = [
-    "id": "legacy", "title": "Coding",
-    "definition": #"{"kind":"move","placement":{"display":"current","rect":[0,0,0.5,1]}}"#,
-  ]
-  try file.set("window", to: ["moves": [legacy]], in: "extensions")
-  let disk = try Data(contentsOf: file.url)
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  model.store.start(watching: false)
-  await model.extensions.reload()
-  #expect(try Data(contentsOf: file.url) == disk)
-  #expect(model.extensions.commands["extension:window"]?.items.first?.id == "legacy")
-  #expect(model.extensions.problems["extension:window"]?.settings == nil)
-  let manifest = local.appending(path: "wicket.json")
-  let data = try Data(contentsOf: manifest)
-  let backup = root.appending(path: "backup")
-  let remote = root.appending(path: "remote")
-  if disconnected {
-    try FileManager.default.moveItem(at: local, to: backup)
-    try FileManager.default.createSymbolicLink(at: local, withDestinationURL: remote)
-  } else {
-    try Data("{".utf8).write(to: manifest, options: .atomic)
-  }
-  await model.extensions.reload()
-  #expect(model.extensions.commands["extension:window"]?.manifest.name == "Windows")
-  #expect(try Data(contentsOf: file.url) == disk)
-  if disconnected {
-    try FileManager.default.moveItem(at: backup, to: remote)
-  } else {
-    try data.write(to: manifest, options: .atomic)
-  }
-  await model.extensions.reload()
-  #expect(try Data(contentsOf: file.url) == disk)
-  #expect(model.extensions.commands["extension:window"]?.items.first?.id == "legacy")
-  await model.finish()
-}
-
-@MainActor @Test(arguments: [false, true])
-func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool) async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  var links: [String: Any] = [
-    "name": "links", "type": "list", "description": "Bookmarks",
-    "fields": [
-      ["name": "title", "type": "text", "description": "Title"],
-      ["name": "url", "type": "text", "description": "URL"],
-    ],
-  ]
-  if hasDifferentAction {
-    links["item"] = ["title": "{title}", "actions": [["type": "copy", "text": "{url}"]]]
-  }
-  let folder = try extensionFolder(root, name: "links-search", fields: ["settings": [links]])
-  try Data(#"{"items":[{"id":"old","title":"Old Bookmark","url":"https://example.org/"}]}"#.utf8)
-    .write(to: folder.appending(path: "user.json"))
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
-  try Data(#"{"hotkeys":[{"keys":"ctrl+option+1","address":"wicket://links-search?user-item=old"}]}"#.utf8)
-    .write(to: model.store.url)
-  model.store.start(watching: false)
-  await model.extensions.reload()
-
-  #expect(model.configuration.extensions["links-search"] == nil)
-  let target = try #require(HotkeyTarget("wicket://my-items?item=old"))
-  #expect(model.configuration.hotkeys.first?.target == target)
-  let item = try #require(model.extensions.commands["extension:my-items"]?.item(for: target))
-  let url = try #require(URL(string: "https://example.org/"))
-  #expect(item.actions == [.open(url)])
-  await model.finish()
-}
-
 @Test func aRequiredHiddenFieldRulesOutAddingByHandAndMustComeFromSave() throws {
   func list(_ hidden: String) throws -> SettingList {
     let data = Data(
@@ -713,7 +388,7 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
 @MainActor @Test func editingAListEntryKeepsOtherOnDiskEditsAndRestoresItsSelection() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   let original = ["id": "docs", "title": "Docs", "url": "https://example.com/docs"]
   func write(_ entry: [String: String]) throws {
@@ -764,7 +439,7 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
     ] as [String: Any]
   _ = try extensionFolder(
     root, name: "owner", script: "echo '\(response)'", fields: ["settings": [list]])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.start(watching: false)
   await model.extensions.reload()
   let surface = RecordingSurface()
@@ -801,7 +476,7 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
 @MainActor @Test func leavingAnEditedSettingsFormSavesItAndAnInvalidOneAsksBeforeDiscarding() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   await model.extensions.reload()
   let nav = model.navigator
@@ -859,7 +534,7 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
     "fields": [["name": "mode", "type": "choice", "description": "Mode", "options": ["a", "b"]]],
   ]
   _ = try extensionFolder(root, name: "owner", fields: ["settings": [list]])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.start(watching: false)
   try ConfigurationFile(url: model.store.url).set(
     "owner", to: ["modes": [["id": "mode", "mode": "a"]]], in: "extensions")

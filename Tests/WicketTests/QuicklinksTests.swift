@@ -55,7 +55,7 @@ func headlessSiteKeywordsFillTheOriginalQuery(_ input: String, id: String, query
 @MainActor @Test func aLocalQuicklinksProgramRendersItsOwnView() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   let navigator = model.navigator
   let title = "My Quicklinks view"
   _ = try extensionFolder(root, name: "links-search", script: answering(title))
@@ -91,7 +91,7 @@ func writeQuicklinks(in root: URL) throws {
   let folder = root.appending(path: "extensions/links-search")
   try FileManager.default.createDirectory(
     at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-  try FileManager.default.copyItem(at: bundledExtensions.appending(path: "links-search"), to: folder)
+  try FileManager.default.copyItem(at: officialExtensions.appending(path: "links-search"), to: folder)
   let binary = folder.appending(path: "main")
   try FileManager.default.removeItem(at: binary)
   let favicon =
@@ -198,19 +198,23 @@ private func fields(_ values: [String: String]) throws -> String {
   let folder = try await installLinkProbe(in: root)
   try Data(
     #"""
-    {"items":[
-      {"id":"mdn","title":"MDN Web Docs","keyword":"mdn","url":"https://developer.mozilla.org/"},
-      {"id":"youtube","title":"Search YouTube","keyword":"yt","url":"https://www.youtube.com/results?search_query={query}"},
-      {"id":"docs","title":"Search Docs","keywords":["docs"],"subtitle":"Test Browser","actions":[
-        {"type":"run","action":"open-link","promptIfEmpty":true,"fields":{"template":"https://example.com/search?q={query}","bundleID":"test.browser"},"hidden":true}]},
-      {"id":"missing","title":"Search Archive","keywords":["archive"],"actions":[
-        {"type":"run","action":"open-link","promptIfEmpty":true,"fields":{"template":"https://example.com/search?q={query}","bundleID":"missing.browser"},"hidden":true}]},
-      {"id":"fixed","title":"Saved Search","keywords":["fixed"],"actions":[
-        {"type":"run","action":"open-link","input":"","fields":{"template":"https://example.com/search?q={query}","query":"fixed value"},"hidden":true}]}
-    ]}
+    {"extensions":{"links-search":{
+      "links":[{"id":"mdn","title":"MDN Web Docs","keyword":"mdn","url":"https://developer.mozilla.org/"}],
+      "searches":[{"id":"youtube","title":"Search YouTube","keyword":"yt","url":"https://www.youtube.com/results?search_query={query}"}]}}}
     """#.utf8
-  ).write(to: folder.appending(path: "user.json"))
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  ).write(to: root.appending(path: "config.json"))
+  let items = try JSONSerialization.jsonObject(
+    with: Data(
+      #"""
+      [{"id":"docs","title":"Search Docs","keywords":["docs"],"subtitle":"Test Browser","actions":[
+        {"type":"run","extension":"links-search","action":"open-link","promptIfEmpty":true,"fields":{"template":"https://example.com/search?q={query}","bundleID":"test.browser"},"hidden":true}]},
+      {"id":"missing","title":"Search Archive","keywords":["archive"],"actions":[
+        {"type":"run","extension":"links-search","action":"open-link","promptIfEmpty":true,"fields":{"template":"https://example.com/search?q={query}","bundleID":"missing.browser"},"hidden":true}]},
+      {"id":"fixed","title":"Saved Search","keywords":["fixed"],"actions":[
+        {"type":"run","extension":"links-search","action":"open-link","input":"","fields":{"template":"https://example.com/search?q={query}","query":"fixed value"},"hidden":true}]}]
+      """#.utf8))
+  _ = try extensionFolder(root, name: "my-items", fields: ["items": items])
+  let model = LauncherModel.testing(in: root, official: true)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -307,73 +311,12 @@ private func fields(_ values: [String: String]) throws -> String {
   await model.finish()
 }
 
-@MainActor @Test func migratedEntriesKeepRootSearchAndHotkeys() async throws {
-  let root = try scratch()
-  defer { removeHeadlessScratch(root) }
-  let bundled = try await installLinkProbe(in: root.appending(path: "bundle"))
-  let local = root.appending(path: "extensions/links-search")
-  try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
-  try Data(
-    #"""
-    {"items":[
-      {"id":"mdn","title":"MDN Web Docs","keyword":"mdn","url":"https://developer.mozilla.org/"},
-      {"id":"osm","title":"Search OpenStreetMap","keyword":"osm","url":"https://www.openstreetmap.org/search?query={query}"}
-    ]}
-    """#.utf8
-  ).write(to: local.appending(path: "user.json"))
-  let model = LauncherModel.testing(in: root, bundled: bundled.deletingLastPathComponent())
-  let navigator = model.navigator
-  let surface = RecordingSurface()
-  navigator.surface = surface
-  model.store.start(watching: false)
-  await model.extensions.reload()
-  let command = try #require(model.extensions.commands[links])
-  #expect(command.folder == model.extensions.locations[command.id]?.bundledFolder)
-
-  navigator.go(Address(id: links, link: true))
-  await navigator.settled()
-  #expect(navigator.results.count == 2)
-  navigator.editInput("osm")
-  await navigator.settled()
-  let search = try #require(navigator.results.first)
-  #expect(search.row.id == "entry:searches/osm")
-  #expect(
-    navigator.hotkeyTarget(of: search) == HotkeyTarget(target: links, item: "osm", entryList: "searches"))
-  navigator.dismiss()
-
-  navigator.input = "mdn"
-  await navigator.settled()
-  let bookmark = RowAction.open(try #require(URL(string: "https://developer.mozilla.org/")))
-  #expect(navigator.results.first?.row.id == "entry:links/mdn")
-  #expect(navigator.returnAction == bookmark)
-  model.press(try #require(HotkeyTarget("wicket://links-search?entry=links/mdn")))
-  #expect(surface.effects.last == .run(bookmark, from: nil))
-
-  navigator.input = "osm New York"
-  await navigator.settled()
-  #expect(navigator.results.first?.row.id == "entry:searches/osm")
-  #expect(navigator.results.first?.row.subtitle == "Quicklinks · New York")
-
-  surface.shown = false
-  navigator.dismiss()
-  model.press(try #require(HotkeyTarget("wicket://links-search?entry=searches/osm")))
-  await navigator.settled()
-  #expect(surface.shows == 1 && navigator.command?.id == links && navigator.input.isEmpty)
-  try #require(navigator.commandPlaceholder == "Search query" && !didOpenURL(in: bundled))
-  navigator.editInput("New York")
-  navigator.run()
-  await navigator.settled()
-  #expect(try takeOpenedURL(in: bundled) == "https://www.openstreetmap.org/search?query=New%20York")
-  #expect(try FileManager.default.contentsOfDirectory(atPath: local.path) == ["user.json"])
-  await model.finish()
-}
-
 @MainActor @Test func youtubeHotkeyShowsQueryOverAKeptConversation() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let folder = try await installLinkProbe(in: root)
   try writeQuicklinks(in: root)
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -410,7 +353,7 @@ private func fields(_ values: [String: String]) throws -> String {
   let (server, base) = try await serveHTTPFixture(in: root, source: faviconServer)
   defer { server.terminate() }
 
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -523,7 +466,7 @@ func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bo
     at: fixtureURL("image-icons/favicon.png"), to: root.appending(path: "favicon.png"))
   let (server, base) = try await serveHTTPFixture(in: root, source: faviconServer)
   defer { server.terminate() }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   await model.extensions.reload()
   let command = try #require(model.extensions.commands[links])

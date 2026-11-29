@@ -11,12 +11,8 @@ private let deniedPermissions = Permissions(
 @MainActor @Test func diagnosticsDescribeTheCatalogAndHotkeysWithoutRunningExtensions() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let bundledBase = root.appending(path: "bundle")
-  let bundled = bundledBase.appending(path: "extensions")
   let script = "touch ran; exit 1"
-  for name in ["built-in", "override", "broken", "units", "mixed", "personal"] {
-    _ = try extensionFolder(bundledBase, name: name, script: script, fields: ["version": "1.4.0"])
-  }
+  for name in ["built-in", "units"] { _ = try extensionFolder(root, name: name, script: script) }
   let local = try extensionFolder(root, name: "local", script: script, fields: ["permissions": ["calendar"]])
   let moves: [String: Any] = [
     "name": "moves", "type": "list", "description": "Saved moves",
@@ -34,13 +30,11 @@ private let deniedPermissions = Permissions(
   _ = try extensionFolder(root, name: "stranded", script: script, fields: ["contract": 1])
   _ = try extensionFolder(root, name: "typo", script: script, fields: ["keywrod": "typo"])
   let mixed = try extensionFolder(root, name: "Mixed", script: script)
-  let retired = root.appending(path: "extensions/units")
-  try FileManager.default.copyItem(at: fixtureURL("retired-units"), to: retired)
 
   var config = Configuration()
   let moveID = "18e28565-45f4-4e0e-ac2e-29766147cc47"
   config.resultsOnlyWhenTyping = true
-  config.extensions["broken"] = .number(1)
+  config.extensions["built-in"] = .number(1)
   config.extensions["override"] = .object(
     "moves", .array([.object("id", .string(moveID), "title", .string("Coding"))]))
   config.providers = [.init("extension:built-in", enabled: false)]
@@ -85,7 +79,7 @@ private let deniedPermissions = Permissions(
   try await waitForRecordedConfig()
 
   let data = try await Diagnostics.report(
-    folder: root, bundled: bundled, permissions: deniedPermissions, environment: env)
+    folder: root, permissions: deniedPermissions, environment: env)
   let report = try JSONDecoder().decode(JSONValue.self, from: data)
   let entries = Dictionary(
     uniqueKeysWithValues: try report["extensions"].array.map {
@@ -95,40 +89,22 @@ private let deniedPermissions = Permissions(
     let path = try #require(entries[id]?[key].string)
     return Edition.sameFolder(URL(fileURLWithPath: path), folder)
   }
-  #expect(entries["extension:built-in"]?["source"] == .string("bundled"))
-  #expect(entries["extension:built-in"]?["shadowsBuiltIn"] == .bool(false))
   #expect(entries["extension:built-in"]?["version"] == .null)
   #expect(entries["extension:built-in"]?["enabled"] == .bool(false))
+  #expect(
+    entries["extension:built-in"]?["settingsProblem"].string?.contains("Extension settings must be an object")
+      == true)
   #expect(entries["extension:local"]?["source"] == .string("local"))
-  #expect(entries["extension:local"]?["bundledFolder"] == .null)
-  #expect(try pointsTo("extension:local", "activeFolder", local))
+  #expect(try pointsTo("extension:local", "folder", local))
   #expect(entries["extension:local"]?["missingPermissions"] == .array([.string("calendar")]))
-  #expect(entries["extension:override"]?["source"] == .string("local overriding bundled"))
-  #expect(entries["extension:override"]?["shadowsBuiltIn"] == .bool(true))
   #expect(entries["extension:override"]?["version"] == .string("1.2.0"))
-  #expect(entries["extension:override"]?["builtInVersion"] == .string("1.4.0"))
-  #expect(try pointsTo("extension:override", "activeFolder", override))
-  #expect(try pointsTo("extension:override", "localFolder", override))
-  #expect(try pointsTo("extension:override", "bundledFolder", bundled.appending(path: "override")))
-  #expect(entries["extension:units"]?["source"] == .string("retired local copy ignored"))
-  #expect(try pointsTo("extension:units", "localFolder", retired))
-  #expect(entries["extension:Mixed"]?["source"] == .string("local"))
-  #expect(try pointsTo("extension:Mixed", "activeFolder", mixed))
-  #expect(entries["extension:mixed"]?["source"] == .string("bundled"))
-  #expect(entries["extension:personal"]?["source"] == .string("bundled"))
-  #expect(entries["extension:personal"]?["localFolder"] == .null)
-  #expect(entries["extension:broken"]?["source"] == .string("broken local copy, using bundled"))
-  #expect(entries["extension:broken"]?["shadowsBuiltIn"] == .bool(false))
+  #expect(try pointsTo("extension:override", "folder", override))
+  #expect(try pointsTo("extension:Mixed", "folder", mixed))
   #expect(entries["extension:broken"]?["version"] == .string("1.2.0"))
-  #expect(entries["extension:broken"]?["contract"] == .number(2))
+  #expect(entries["extension:broken"]?["contract"] == .number(1))
   #expect(
     entries["extension:broken"]?["discoveryProblem"].string?.contains("uses extension contract 1") == true)
-  #expect(
-    entries["extension:broken"]?["settingsProblem"].string?.contains("Extension settings must be an object")
-      == true)
   #expect(entries["extension:stranded"]?["contract"] == .number(1))
-  #expect(entries["extension:stranded"]?["activeFolder"] == .null)
-  #expect(entries["extension:typo"]?["activeFolder"] == .null)
   #expect(entries["extension:typo"]?["discoveryProblem"].string?.contains("Unknown key `keywrod`") == true)
 
   #expect(report["config"]["resultsOnlyWhenTyping"].bool)
@@ -174,7 +150,7 @@ private let deniedPermissions = Permissions(
     try JSONDecoder().decode(
       JSONValue.self,
       from: await Diagnostics.report(
-        folder: root, bundled: bundled, permissions: deniedPermissions, environment: env))
+        folder: root, permissions: deniedPermissions, environment: env))
   }
   let changed = try await diagnose()
   #expect(changed["configReloadPending"] == .bool(true))
@@ -294,7 +270,7 @@ private func diagnosticsKeepsStaleRuntimeHistory(_ writer: OldRuntimeWriter) asy
   try encoder.encode(record).write(to: url)
 
   let data = try await Diagnostics.report(
-    folder: root, bundled: nil, permissions: deniedPermissions, environment: env,
+    folder: root, permissions: deniedPermissions, environment: env,
     process: { pid in
       #expect(pid == record.pid)
       switch writer {
@@ -360,7 +336,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
     microphone: deniedPermissions.microphone)
 
   let data = try await Diagnostics.report(
-    folder: root, bundled: nil, permissions: livePermissions, environment: env,
+    folder: root, permissions: livePermissions, environment: env,
     process: { candidate in
       #expect(candidate == pid)
       guard writer != .unverified, let path = record.executablePath else { return nil }
@@ -412,7 +388,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   defer { try? FileManager.default.removeItem(at: root) }
   let recorder = RuntimeRecorder()
   let model = LauncherModel(
-    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, bundled: nil,
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
     runtime: recorder)
   model.extensions.permissions = Permissions(
     status: { permission in
@@ -453,7 +429,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   let url = root.appending(path: "runtime.json")
   let recorder = RuntimeRecorder(url: url)
   let model = LauncherModel(
-    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, bundled: nil,
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
     runtime: recorder)
   model.extensions.permissions = deniedPermissions
   recorder.observePermissions(deniedPermissions.snapshot())
@@ -519,7 +495,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   let folder = try extensionFolder(
     root, script: "cat >/dev/null; echo repair >&2; exit 1",
     fields: ["settings": [["name": "token", "type": "text", "description": "Token"]]])
-  let host = ExtensionHost(folder: root, bundled: nil, runtime: recorder)
+  let host = ExtensionHost(folder: root, runtime: recorder)
   let sentinel = "private-request-sentinel"
   _ = host.applySettings(["test": .object(["token": .string(sentinel)])])
   await host.reload()

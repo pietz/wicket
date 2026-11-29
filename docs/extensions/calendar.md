@@ -2,7 +2,7 @@
 
 ## 1. Summary
 
-Calendar is a bundled read-only EventKit extension for accounts already configured on the Mac. It shows a seven-day agenda with **Join** for the next meeting, the current week, and a headless agenda read for the agent. Permissions and onboarding follow the [shared permission model](README.md#decisions-every-spec-follows).
+Calendar is an official read-only EventKit extension for accounts already configured on the Mac. It shows a seven-day agenda with **Join** for the next meeting, the current week, and a headless agenda read for the agent. Permissions and onboarding follow the [shared permission model](README.md#decisions-every-spec-follows).
 
 ## 2. User experience
 
@@ -20,7 +20,7 @@ References: [Raycast Calendar](https://manual.raycast.com/calendar) · [Fantasti
 ### Agenda and settings
 
 - Contract 2 manifest: ID/keyword `calendar`, name **Calendar**, icon `calendar`, command `["./main"]`, `"permissions":["calendar"]`, one text field `query`. Reads only on open, search edits, and refresh—never on root typing or idle.
-- Swift 6 with EventKit and Foundation, bundled with Wicket ([`Sources/Extensions/calendar`](../../Sources/Extensions/calendar)) until it moves to the [extension catalog](README.md#shared-work) (shared work 10). One `EKEventStore` per run behind a fixture-testable boundary. Uses local calendar boundaries. The agenda reads seven days from today and includes in-progress timed events. Week includes elapsed timed events in the displayed period. Agenda preserves all-day dates. Both views exclude cancellations and user-declined occurrences, use EventKit recurrence expansion, keep IDs stable across reads (a one-off event's identifier; a repeat adds its original occurrence: the instant for fixed-time events, the local date or date and time for all-day and floating ones), and sort deterministically. Agenda lists up to 100 events and Week shows up to 100 timed entries. Distinguishes no calendars, all calendars hidden, no events, no search matches, and denied access, each as one row whose action is the fix. Logs counts and timings only.
+- Swift 6 with EventKit and Foundation ([`Sources/Extensions/calendar`](../../Sources/Extensions/calendar)), installed from the catalog. One `EKEventStore` per run behind a fixture-testable boundary. Uses local calendar boundaries. The agenda reads seven days from today and includes in-progress timed events. Week includes elapsed timed events in the displayed period. Agenda preserves all-day dates. Both views exclude cancellations and user-declined occurrences, use EventKit recurrence expansion, keep IDs stable across reads (a one-off event's identifier; a repeat adds its original occurrence: the instant for fixed-time events, the local date or date and time for all-day and floating ones), and sort deterministically. Agenda lists up to 100 events and Week shows up to 100 timed entries. Distinguishes no calendars, all calendars hidden, no events, no search matches, and denied access, each as one row whose action is the fix. Logs counts and timings only.
 - Settings in `config.json`: `hiddenCalendars` (comma-separated EventKit IDs; empty shows all so new calendars appear automatically) and `showAllDay` (bool, default true). An in-page calendar chooser waits on shared work 9 ([saving a page's choices](README.md#shared-work)).
 
 ### Join and headless reads
@@ -51,7 +51,7 @@ Wicket already carries `com.apple.security.personal-information.calendars` (`Res
    - **Working-folder extension:** Check 6 in [manual checks §7](../manual-checks.md#7-extensions).
    - **Release-update pair:** Compare `codesign -dr -` across two consecutive Developer ID releases; grant Calendar and Accessibility on the first, update via Sparkle, and verify both still work without resetting.
    - **Agent sandbox:** Run `Wicket --extension calendar --submitted --action read-agenda` from Wicket-launched Claude Code and Codex in each permission mode.
-   - **Built-in Calendar:** Check 13 in [manual checks §7](../manual-checks.md#7-extensions).
+   - **Calendar:** Check 13 in [manual checks §7](../manual-checks.md#7-extensions).
 1. **Agenda and Join:** Built (section 4).
 2. **Later:** Calendar chooser (shared work 9) and onboarding permission flow ([ROADMAP step 4](../../ROADMAP.md#4-onboarding)).
 

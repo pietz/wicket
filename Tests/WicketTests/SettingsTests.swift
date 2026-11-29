@@ -112,35 +112,9 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   }
 }
 
-@Test(arguments: [
-  (#"{"resultsOnlyWhenTyping":true}"#, true),
-  (#"{"compactOnOpen":true}"#, true),
-  (#"{"compactOnOpen":true,"resultsOnlyWhenTyping":false}"#, false),
-  (#"{"compactOnOpen":false,"resultsOnlyWhenTyping":true}"#, true),
-  (#"{"compactOnOpen":true,"resultsOnlyWhenTyping":null}"#, false),
-])
-func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: String, expected: Bool) throws {
-  try withSettings(json) { file in
-    let configuration = try Configuration.load(at: file.url)
-    #expect(configuration.resultsOnlyWhenTyping == expected)
-  }
-}
-
-@Test func savingOtherSettingsKeepsTheLegacyResultsPreference() throws {
-  try withSettings(#"{"compactOnOpen":true,"future":42}"#) { file in
-    try file.set("appearance", to: "dark")
-    let written = try #require(
-      JSONSerialization.jsonObject(with: Data(contentsOf: file.url)) as? [String: Any])
-    #expect(written["resultsOnlyWhenTyping"] == nil)
-    #expect(written["compactOnOpen"] as? Bool == true)
-    #expect(try Configuration.load(at: file.url).resultsOnlyWhenTyping)
-    #expect(written["future"] as? Int == 42)
-  }
-}
-
-@MainActor @Test func resultsOnlyWhenTypingToggleWritesOnlyTheNewKey() throws {
-  try withSettings(#"{"compactOnOpen":true}"#) { file in
-    let model = LauncherModel.testing(in: file.url.deletingLastPathComponent(), bundled: nil)
+@MainActor @Test func resultsOnlyWhenTypingToggleWritesTheDefaultAsNoKey() throws {
+  try withSettings(#"{"resultsOnlyWhenTyping":true}"#) { file in
+    let model = LauncherModel.testing(in: file.url.deletingLastPathComponent())
     model.store.start(watching: false)
     model.settingsCommand.loginStatus = { .notRegistered }
     let navigator = model.navigator
@@ -151,7 +125,6 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
     let written = try #require(
       JSONSerialization.jsonObject(with: Data(contentsOf: file.url)) as? [String: Any])
     #expect(written["resultsOnlyWhenTyping"] == nil)
-    #expect(written["compactOnOpen"] == nil)
   }
 }
 
@@ -371,11 +344,11 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   await model.finish()
 }
 
-@MainActor @Test func bundledExtensionsSupersedeExamplesWithoutChangingExistingInstalls() throws {
+@MainActor @Test func examplesInstallWithoutChangingExistingExtensions() throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   try ExtensionHost.installFiles(in: root)
-  // Official extensions ship inside the app, so nothing is installed into extensions.
+  // Official extensions come from the catalog, so nothing is installed into extensions.
   #expect(
     try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "extensions").path).isEmpty)
   #expect(
@@ -394,10 +367,9 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   for folder in installed {
     #expect(try String(contentsOf: folder.appending(path: "main.sh"), encoding: .utf8) == "echo keep")
   }
-  let (commands, problems, _) = ExtensionHost.discover(
-    root.appending(path: "extensions"), bundled: bundledExtensions)
+  let (commands, problems, _) = ExtensionHost.discover(root.appending(path: "extensions"))
   #expect(problems.isEmpty)
-  for name in names + ["units", "links-search"] {
+  for name in names {
     #expect(commands["extension:" + name] != nil)
   }
 }
@@ -483,13 +455,12 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
     ])
 }
 
-@MainActor @Test func shadowBannerActionsUseTheLocalCopyAndRestoreBundledSettings() async throws {
+@MainActor @Test func settingsRevealsAndTrashesAnExtensionKeepingItsSettings() async throws {
   let root = try scratch()
   let files = FileManager.default
   defer { try? files.removeItem(at: root) }
-  let local = try extensionFolder(root, name: "window", fields: ["version": "0.9.0"])
-  _ = try extensionFolder(root, name: "custom")
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let local = try extensionFolder(root, name: "window", fields: ["contract": 1])
+  let model = LauncherModel.testing(in: root)
   var config = Configuration()
   config.extensions = ["window": .object(["gap": .string("8")])]
   config.providers = [.init("extension:window", enabled: false)]
@@ -502,13 +473,7 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   await model.extensions.reload()
   let host = model.extensions
   let id = "extension:window"
-  let location = try #require(host.locations[id])
-  let builtIn = try #require(location.bundledFolder)
-  #expect(location.shadowsBuiltIn)
-  #expect(host.commands[id]?.folder == location.localFolder)
-  #expect(!Edition.sameFolder(builtIn, local))
-  #expect(host.locations["extension:custom"]?.shadowsBuiltIn == false)
-  #expect(host.locations["extension:calculator"]?.shadowsBuiltIn == false)
+  #expect(host.problems[id] != nil)
 
   let nav = model.navigator
   let surface = RecordingSurface()
@@ -518,93 +483,39 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   nav.select(finder.id)
   nav.run()
   guard case .run(let action, let from) = surface.effects.last, case .reveal(let revealed) = action.kind
-  else { throw ExtensionFailure("Expected Show in Finder to reveal the local copy") }
+  else { throw ExtensionFailure("Expected Show in Finder to reveal the folder") }
   #expect(Edition.sameFolder(revealed, local) && from == finder)
-  let merge = try #require(nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.first)
-  #expect(
-    nav.page?.blocks.flatMap(\.rows).first { $0.title == "Local copy" }?
-      .subtitle?.hasPrefix("Based on 0.9.0 · Built-in is") == true)
-  nav.go(SettingsCommand.extensionAddress("extension:custom"))
-  #expect(nav.results.contains { $0.row.title == "Move to Trash" })
-  #expect(!nav.results.contains { $0.row.title == "Ask Agent to Merge" })
-  nav.go(SettingsCommand.extensionAddress("extension:calculator"))
-  #expect(!nav.results.contains { $0.row.title == "Move to Trash" || $0.row.title == "Ask Agent to Merge" })
-  nav.go(SettingsCommand.extensionAddress(id))
-
-  let prior = FakeAgent()
-  model.agent.connect = { _, _, _ in prior }
-  nav.send("An earlier conversation")
-  #expect(await eventually { prior.running })
-  nav.run(merge)
-  #expect(model.agent.busy && !prior.stopped)
-  prior.text("The earlier reply")
-  prior.end()
-  #expect(await eventually { !model.agent.busy && prior.stopped })
-  #expect(nav.escape())
-  model.agent.connect = { _, _, _ in
-    Issue.record("Opening the merge draft must not start an agent")
-    throw AgentFailure("The draft was sent")
-  }
-  model.settingsCommand.agentBusy = { true }
-  nav.commandDataChanged()
-  #expect(
-    nav.page?.blocks.flatMap(\.rows).first { $0.title == "Ask Agent to Merge" }?
-      .subtitle == "Wait for the current agent turn")
-  #expect(nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.isEmpty == true)
-  model.settingsCommand.agentBusy = { false }
-  nav.commandDataChanged()
-  nav.run(merge)
-  let prompt = nav.input
-  #expect(prompt.contains(try #require(location.localFolder).path) && prompt.contains(builtIn.path))
-  #expect(prompt.contains("current built-in version") && prompt.contains("my saved settings and hotkeys"))
-  #expect(prompt.contains("https://github.com/pietz/wicket/tree/window/v0.9.0/Sources/Extensions/window"))
-  #expect(prompt.contains("Resolve shared-source symlinks from the tag"))
-  #expect(prompt.contains("\" --diagnose extensions") && prompt.contains("activeFolder"))
-  #expect(model.agent.active && model.agent.question.isEmpty && !model.agent.busy)
-  #expect(nav.escape() && nav.visibleCommand?.id == "settings")
-
-  _ = try extensionFolder(root, name: "window", fields: ["contract": 1])
-  await host.reload()
-  let mergeRepair = try #require(
-    nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.first)
-  nav.run(mergeRepair)
-  let repair = nav.input
-  #expect(host.problems[id]?.usingBundled == true)
-  #expect(
-    repair.contains("two-way merge") && repair.contains("(contract 1)") && repair.contains("(contract 2)"))
-  #expect(nav.escape() && nav.visibleCommand?.id == "settings")
 
   let remove = try #require(nav.results.first { $0.row.title == "Move to Trash" }?.row.actions.first)
   host.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
   nav.run(remove)
   #expect(nav.selectedTarget == "#cancel")
   #expect(
-    nav.page?.confirmation?.body == "Wicket will use the built-in with your saved settings and hotkeys.")
+    nav.page?.confirmation?.body
+      == "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.")
   nav.run()
-  #expect(nav.actionProblem == nil && host.locations[id]?.source == .brokenFallback)
+  #expect(nav.actionProblem == nil && host.locations[id] != nil)
   nav.run(remove)
   try confirmSettingsAction(in: nav)
   #expect(nav.actionProblem == CocoaError(.fileWriteNoPermission).localizedDescription)
-  #expect(host.locations[id]?.source == .brokenFallback)
+  #expect(host.locations[id] != nil)
   let trash = root.appending(path: "Trashed extension")
   host.moveToTrash = { try files.moveItem(at: $0, to: trash) }
   let original = try Data(contentsOf: model.store.url)
   nav.run(remove)
   try confirmSettingsAction(in: nav)
-  #expect(await eventually { host.locations[id]?.source == .bundled })
-  #expect(host.commands[id]?.folder == builtIn)
-  #expect(host.ownFolder(id) == nil)
+  #expect(await eventually { host.locations[id] == nil && host.problems[id] == nil })
   #expect(try String(contentsOf: trash.appending(path: "main.sh"), encoding: .utf8).contains("echo"))
   #expect(try Data(contentsOf: model.store.url) == original)
   await model.finish()
 }
 
-@MainActor @Test func onlyTheUsersOwnExtensionsGoToTheTrashIncludingBrokenOnes() async throws {
+@MainActor @Test func extensionsGoToTheTrashIncludingBrokenOnes() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let trash = root.appending(path: "Trash")
   try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-  let host = ExtensionHost(folder: root, bundled: bundledExtensions)
+  let host = ExtensionHost(folder: root)
   host.moveToTrash = {
     try FileManager.default.moveItem(at: $0, to: trash.appending(path: $0.lastPathComponent))
   }
@@ -614,88 +525,12 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   try Data("{".utf8).write(to: broken.appending(path: "wicket.json"))
   await host.reload()
   #expect(host.problems["extension:broken"] != nil)
-  #expect(host.ownFolder("extension:calculator") == nil)
   #expect(throws: ExtensionFailure.self) { try host.trash("extension:calculator") }
   for id in ["extension:echo", "extension:broken"] { try host.trash(id) }
   await host.reload()
   #expect(host.commands["extension:echo"] == nil && host.problems["extension:broken"] == nil)
   #expect(
     try FileManager.default.contentsOfDirectory(atPath: trash.path).sorted() == ["broken", "echo"])
-}
-
-@MainActor @Test(arguments: [false, true])
-func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async throws {
-  let root = try scratch()
-  let files = FileManager.default
-  defer { try? files.removeItem(at: root) }
-  let extensions = root.appending(path: "extensions")
-  let local = extensions.appending(path: "units")
-  let userFile = local.appending(path: "notes.txt")
-  let trash = root.appending(path: "Trash")
-  try files.createDirectory(at: extensions, withIntermediateDirectories: true)
-  try files.createDirectory(at: trash, withIntermediateDirectories: true)
-  try files.copyItem(at: fixtureURL("retired-units"), to: local)
-  let saved = try JSONEncoder().encode([
-    "items": [Row(id: "marathon", title: "Marathon", actions: [.run(Address(input: "42.195 km in mi"))])]
-  ])
-  if keepItems {
-    try saved.write(to: userFile)
-    try Data().write(to: local.appending(path: ".DS_Store"))
-  }
-  let host = ExtensionHost(folder: root, bundled: bundledExtensions)
-  let id = "extension:units"
-  await host.reload()
-  let builtIn = try #require(host.commands[id])
-  #expect(builtIn.folder == host.locations[id]?.bundledFolder && host.problems[id] == nil)
-  #expect(host.locations[id]?.shadowsBuiltIn == false)
-  #expect(host.locations[id]?.localCopy?.retired == true)
-  #expect(host.ownFolder(id).map { Edition.sameFolder($0, local) } == true)
-
-  if keepItems {
-    host.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
-    #expect(throws: CocoaError.self) { try host.trash(id) }
-    #expect(
-      Set(try files.contentsOfDirectory(atPath: local.path))
-        == ["main.py", "notes.txt", "wicket.json", ".DS_Store"])
-    #expect(try Data(contentsOf: userFile) == saved)
-  }
-  host.moveToTrash = {
-    try files.moveItem(at: $0, to: trash.appending(path: $0.lastPathComponent))
-  }
-  try host.trash(id)
-  await host.reload()
-  #expect(host.ownFolder(id) == nil)
-  #expect(host.commands[id] == builtIn && host.problems[id] == nil)
-  let trashed = trash.appending(path: "units")
-  #expect(Set(try files.contentsOfDirectory(atPath: trashed.path)) == ["main.py", "wicket.json"])
-  if keepItems {
-    #expect(Set(try files.contentsOfDirectory(atPath: local.path)) == ["notes.txt", ".DS_Store"])
-    #expect(try Data(contentsOf: userFile) == saved)
-  } else {
-    #expect(!files.fileExists(atPath: local.path))
-  }
-
-}
-
-@MainActor @Test func trashRefusesACopyThatChangedAfterTheUserConfirmed() async throws {
-  let files = FileManager.default
-  let root = try scratch()
-  defer { try? files.removeItem(at: root) }
-  let local = root.appending(path: "extensions/units")
-  try files.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
-  try files.copyItem(at: fixtureURL("retired-units"), to: local)
-  let host = ExtensionHost(folder: root, bundled: bundledExtensions)
-  let id = "extension:units"
-  await host.reload()
-  let confirmed = try #require(host.locations[id]?.localCopy)
-  #expect(confirmed.retired)
-  // Repaired into a valid override while the dialog was open.
-  try files.removeItem(at: local)
-  try files.copyItem(at: bundledExtensions.appending(path: "units"), to: local)
-  await host.reload()
-  host.moveToTrash = { _ in Issue.record("Nothing should move to the Trash") }
-  #expect(throws: ExtensionFailure.self) { try host.trash(id, confirmed: confirmed) }
-  #expect(files.fileExists(atPath: local.appending(path: "wicket.json").path))
 }
 
 @Test func anEditThatChangesNothingLeavesTheFileUntouched() throws {
@@ -707,20 +542,10 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   }
 }
 
-@Test func theCurvedSlidersOldValuesStayInTheFileButAreNotRead() throws {
-  try withSettings(#"{"backgroundTransparency":0.75,"blur":4}"#) { file in
-    #expect(try Configuration.load(at: file.url) == Configuration())
-    try file.set("transparency", to: 0.5)
-    let object = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file.url))
-    #expect(object["backgroundTransparency"] == .number(0.75) && object["blur"] == .number(4))
-    #expect(try Configuration.load(at: file.url).transparency == 0.5)
-  }
-}
-
 @MainActor @Test func anUnreadableFileAtStartRunsNoExtensionUntilAValidOneLoads() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   await model.extensions.reload()
   // The file may switch the calculator off, but it no longer reads: the defaults must not switch it on.
   try Data(#"{"providers":[{"id":"extension:calculator","enabled":false}],"#.utf8)
@@ -832,7 +657,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func panelSettingsNavigateFilterAndWriteThroughConfigurationStore() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   model.settingsCommand.loginStatus = { .notRegistered }
   var initial = Configuration()
   initial.transparency = 0.65
@@ -1017,7 +842,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func panelVoiceSettingsReadPermissionAndWriteWithoutListening() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   try Configuration().save(at: model.store.url)
   model.store.load()
   model.settingsCommand.microphoneStatus = { .notDetermined }
@@ -1060,7 +885,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func panelAgentSettingsRefreshOptionsAndPreserveAgentSpecificDefaults() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   var initial = Configuration()
   initial.agent.model = "saved-model"
   initial.agent.effort = "xhigh"
@@ -1139,7 +964,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   runs.save(.init(id: "fixture", agent: .claude, session: nil, used: Date(), source: nil, turns: []))
   let model = LauncherModel(
     agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")),
-    folder: folder, bundled: nil)
+    folder: folder)
   model.store.discover = { _ in [] }
   model.store.checkSignIn = { _ in .unknown }
   model.settingsCommand.agentInstalled = { _ in false }
@@ -1176,7 +1001,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func panelSettingsRootMatchesAreExactAndRestoreTheRootSearch() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   model.store.discover = { _ in [] }
   model.store.checkSignIn = { _ in .unknown }
   let navigator = model.navigator
@@ -1213,7 +1038,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func panelSettingsSectionFilterFindsItsOwnTargetsAndRestoresItsParent() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   model.settingsCommand.loginStatus = { .notRegistered }
   await model.extensions.reload()
   let navigator = model.navigator
@@ -1252,7 +1077,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func escapeRightAfterAnArrowStepSavesTheStep() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   try Configuration().save(at: model.store.url)
   model.store.load()
   let navigator = model.navigator
@@ -1270,7 +1095,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func aSettingsListLinkOpensItsPanelAndFocusesAnEntry() async throws {
   let folder = try scratch()
   defer { removeHeadlessScratch(folder) }
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   model.store.start(watching: false)
   #expect(
     model.store.change {
@@ -1316,7 +1141,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   clipboard.capture("First")
   let model = LauncherModel(
     clipboard: clipboard, history: UsageHistory(url: folder.appending(path: "usage.json")),
-    folder: folder, bundled: nil)
+    folder: folder)
   await model.extensions.reload()
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions/clipboard", focus: "row:clear-clipboard"))
@@ -1339,7 +1164,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
 @MainActor @Test func aSettingsLinkOrHotkeyDuringARunningAnswerKeepsTheAnswer() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   await model.extensions.reload()
   let surface = RecordingSurface()
   model.navigator.surface = surface

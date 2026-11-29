@@ -224,7 +224,7 @@ func aRootItemUsesItsRunsFields(crossExtension: Bool, byHotkey: Bool) async thro
         ]
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
@@ -250,7 +250,7 @@ func aRootItemUsesItsRunsFields(crossExtension: Bool, byHotkey: Bool) async thro
       "keyword": "weather", "submit": true,
       "fields": [["name": "city", "type": "text", "description": "City", "placeholder": "City"]],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let nav = model.navigator
   model.agent.connect = { _, _, _ in FakeAgent() }
   await model.extensions.reload()
@@ -301,7 +301,7 @@ func aRootItemUsesItsRunsFields(crossExtension: Bool, byHotkey: Bool) async thro
     ])
   _ = try extensionFolder(
     root, name: "other", fields: ["name": "KW Café + cats", "keyword": "k Café + cats"])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
@@ -379,7 +379,7 @@ func rootItemKeywordFillsTheFirstTextFieldThatIsntFixed(listEntry: Bool, byTab: 
     ]
   }
   _ = try extensionFolder(root, name: "links", fields: owner)
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   if listEntry {
     model.store.start(watching: false)
     model.store.change {
@@ -431,7 +431,7 @@ func rootItemKeywordFillsTheFirstTextFieldThatIsntFixed(listEntry: Bool, byTab: 
       "keyword": "kw", "match": "^kw ",
       "items": [["id": "a", "title": "A shortcut", "keywords": ["kw"], "actions": [["type": "run"]]]],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
@@ -463,7 +463,7 @@ func rootItemKeywordFillsTheFirstTextFieldThatIsntFixed(listEntry: Bool, byTab: 
   usage.record(
     Result(provider: "extension:git", row: Row(id: "command", title: "Git", actions: [])).id,
     input: input)
-  let model = LauncherModel(history: usage, folder: root, bundled: nil)
+  let model = LauncherModel(history: usage, folder: root)
   await model.extensions.reload()
   let nav = model.navigator
   nav.editInput(input)
@@ -495,7 +495,7 @@ func rootItemKeywordFillsTheFirstTextFieldThatIsntFixed(listEntry: Bool, byTab: 
         ["id": "web", "title": "Search the Web", "actions": [["type": "run", "extension": "search"]]]
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.update { $0.providers = [.init("extension:search", enabled: false)] }
   let nav = model.navigator
   let surface = RecordingSurface()
@@ -526,7 +526,7 @@ func aPatternResultHasNoFieldsEvenWithAManifestRowID(_ id: String) async throws 
       cat >> log.jsonl
       echo '{"items":[{"id":"\(id)","title":"Find Cats","actions":[{"type":"run","input":"cats"}]}]}'
       """, fields: ["match": "^find "])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
@@ -563,7 +563,7 @@ func aRootItemsLinkCannotReceiveTheDraftFromItsPreviousRun(byHotkey: Bool) async
       ])
   }
   let folder = try writeManifest(["type": "run"])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
@@ -941,7 +941,7 @@ func anUnclaimedCommandInputAsksAboutItsViewWithoutRerunning(submit: Bool) async
         ["name": "days", "type": "number", "description": "Days"],
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.go(Address(id: "weather", input: "Berlin"))
   await model.navigator.settled()

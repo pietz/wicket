@@ -178,9 +178,7 @@ enum Ranking {
           actions: [.run(Address(extensionName: "settings"), title: "Open Settings")]))
     }
     let repair =
-      if problem.usingBundled {
-        ExtensionHost.Problem.fallbackMessage
-      } else if hasCommand {
+      if hasCommand {
         "Invalid extension settings"
       } else if problem.detail.contains(ExtensionManifest.ContractError.olderProgramPhrase) {
         "Update the manifest and program to contract 2"

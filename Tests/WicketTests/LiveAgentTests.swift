@@ -84,7 +84,7 @@ func liveAgentScratchConversation(_ name: String) async throws {
 
 @MainActor
 func liveScratchModel(in folder: URL, instructionTemplate: String? = nil) throws -> LauncherModel {
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   let log = AgentLog(folder: folder.appending(path: "logs"))
   model.agent.connect = {
     try AgentCLI.connect($0, folder: $1, resume: $2, log: log, instructionTemplate: instructionTemplate)
