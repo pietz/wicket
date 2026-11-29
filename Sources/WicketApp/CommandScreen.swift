@@ -39,6 +39,10 @@ struct CommandDescriptor {
   var hidden = false
   /// Typing opens a filter over this view, which Escape or clearing the query leaves.
   var restoresUnfilteredView = false
+  var stopsAutomaticDictation = false
+  var resumesAfterExternalAction = false
+  var keepsRunningAnswer = false
+  var refreshesOnClipboardChange: @Sendable ([String: String]) -> Bool = { _ in false }
   /// A question asked from it goes with what it shows (`agentContext`).
   let asksAbout: Bool
 }

@@ -8,8 +8,7 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 Three independent reviews of the UI (Astra, Fable, Neon) agreed that the shared machinery had outgrown itself. Done so far: pages are typed blocks parsed once, and Settings owns its forms. Each remaining step is its own change with a review, and lands only if it leaves the code smaller:
 
-1. **An explicit panel mode** instead of about 45 overlapping flags in `Navigator`, with the remaining Settings special cases (hidden search bar, System Settings round trip) moved onto its command.
-2. Then decide, with real numbers, whether visits become one stack where Escape always pops.
+Decide, with real numbers, whether visits become one stack where Escape always pops.
 
 Wicket's own action kinds stay typed: turning them into string-named runs was tried and made the code bigger.
 

@@ -120,7 +120,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   /// the clock. A recording steps it frame by frame.
   var frozenLightElapsed: TimeInterval?
   private enum Handoff {
-    case settings
+    case command
     case permission(Permission)
   }
   @ObservationIgnored private var handoff: Handoff?
@@ -215,7 +215,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     footerUpdates?.cancel()
     panel.contentView = nil
   }
-  var permissionPending: Bool { navigator.permissionPending }
+  var permissionPending: Bool { presentation.permissionPending }
   var hasFields: Bool { navigator.hasFieldNavigation }
   func handle(_ action: PaletteKeyAction) -> Bool {
     if input.keyPressed(action) { return true }
@@ -255,7 +255,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     case .selection:
       renderer.selected = presentation.selectedTarget
       // Beside a list, the selected item's detail, with its neighbors' pictures prepared.
-      if isOpen, presentation.splits {
+      if isOpen, presentation.preview != nil {
         renderContent()
       }
       if cardChanged { resize() }
@@ -284,7 +284,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     return item
   }
   @objc func showSettings() {
-    if navigator.showsSettings {
+    if navigator.visibleCommand?.id == model.settingsCommand.id {
       if !isOpen { show(listen: false) }
     } else {
       show(listen: false) { [navigator] in navigator.go(SettingsCommand.address("")) }
@@ -293,7 +293,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   func applicationBecameActive() {
     if handoff != nil {
       show(listen: false)
-    } else if isOpen, navigator.showsSettings {
+    } else if isOpen, navigator.visibleCommand?.descriptor?.resumesAfterExternalAction == true {
       navigator.commandDataChanged()
     }
   }
@@ -341,7 +341,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     guard isOpen else { return }
     if arriving == nil, let returning {
       switch returning {
-      case .settings: navigator.refresh()
+      case .command: navigator.refresh()
       case .permission(let permission):
         if model.extensions.permissions.status(permission) == .granted {
           navigator.refresh(grantedPermission: true)
@@ -357,7 +357,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       if panel.canBecomeKey { panel.makeKeyAndOrderFront(nil) }
       panel.orderFrontRegardless()
     }
-    if listen, returning == nil, !navigator.showsSettings {
+    if listen, returning == nil {
       input.arm()
       updateFooter(model.problem, voice: input.status)
     }
@@ -402,7 +402,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       renderer.update(
         preview.page, turn: preview.turn, width: PaletteLayout.splitDetail,
         textSize: textSize, appearance: appearance)
-      for url in presentation.nearbyPictures { _ = PagePictures.thumbnail(url) }
+      for url in preview.nearbyPictures { _ = PagePictures.thumbnail(url) }
     } else if let page = presentation.page {
       renderer.selected = presentation.selectedTarget
       renderer.update(
@@ -430,14 +430,17 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     // A hotkey's paste goes to the app in front, not the one the panel last showed over.
     if !isOpen { previousApp = NSWorkspace.shared.frontmostApplication }
     func record() { if let result { navigator.record(result) } }
-    let inSettings = navigator.showsSettings && result?.provider == "settings"
+    let command = navigator.visibleCommand
+    let commandHandoff: Handoff? =
+      command?.id == result?.provider && command?.descriptor?.resumesAfterExternalAction == true
+      ? .command : nil
     switch action.kind {
     case .copy, .clip(_, paste: false):
       guard writePasteboard(action.kind) else { return false }
       record()
       hide()
     case .loginItems:
-      hide(for: inSettings ? .settings : nil)
+      hide(for: commandHandoff)
       SMAppService.openSystemSettingsLoginItems()
     case .hotkey(let target, record: true):
       navigator.revealRootResults()
@@ -450,10 +453,10 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       .draftAgent:
       return false
     case .reveal(let url):
-      if inSettings { hide(for: .settings) }
+      if let commandHandoff { hide(for: commandHandoff) }
       NSWorkspace.shared.activateFileViewerSelecting([url])
       record()
-      if !inSettings { hide() }
+      if commandHandoff == nil { hide() }
     case .paste, .clip(_, paste: true):
       guard model.extensions.permissions.status(.accessibility) == .granted, let previousApp,
         previousApp.processIdentifier != getpid(),
@@ -477,28 +480,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
           event?.postToPid(previousApp.processIdentifier)
         }
       }
-    case .open(let url):
-      if !url.isFileURL || url.pathExtension.lowercased() != "app" {
-        let handoff: Handoff? =
-          if inSettings {
-            .settings
-          } else if let result, let permission = result.row.permission, permission.pane == url,
-            navigator.results.contains(result)
-          {
-            .permission(permission)
-          } else {
-            nil
-          }
-        if let handoff { hide(for: handoff) }
-        guard openURL(url) else {
-          if handoff != nil { show(listen: false) }
-          navigator.actionProblem = "Could not open \(url.absoluteString)"
-          return false
-        }
-        record()
-        if handoff == nil { hide() }
-        return true
-      }
+    case .open(let url) where url.isFileURL && url.pathExtension.lowercased() == "app":
       record()
       hide()
       openApplication(url) { [weak self] error in
@@ -506,6 +488,21 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
         navigator.actionProblem = error.localizedDescription
         if !isOpen { show(listen: false) }
       }
+    case .open(let url):
+      var handoff = commandHandoff
+      if handoff == nil, let result, let permission = result.row.permission, permission.pane == url,
+        navigator.results.contains(result)
+      {
+        handoff = .permission(permission)
+      }
+      if let handoff { hide(for: handoff) }
+      guard openURL(url) else {
+        if handoff != nil { show(listen: false) }
+        navigator.actionProblem = "Could not open \(url.absoluteString)"
+        return false
+      }
+      record()
+      if handoff == nil { hide() }
     }
     return true
   }

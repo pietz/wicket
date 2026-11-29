@@ -42,7 +42,8 @@ extension PaletteLayout {
   /// through details of different lengths never changes it; a longer detail scrolls.
   static func listHeight(_ screens: PalettePresentation) -> CGFloat {
     rowsHeight(
-      screens.splits ? 8 : screens.sizedRows, prominentFirst: !screens.splits && screens.prominentFirst,
+      screens.preview != nil ? 8 : screens.sizedRows,
+      prominentFirst: screens.preview == nil && screens.rows.first?.row.prominent == true,
       rowHeight: screens.rowHeight)
   }
   /// `answer` is the renderer's measured page height, `cap` the most a command's page may take.

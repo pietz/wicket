@@ -1477,7 +1477,7 @@ func panelCapture(_ state: String) async throws {
   let reportRevision = try #require(surface.presentation.page?.targetRevision)
   try #require(navigator.clickTarget("#0", revision: reportRevision))
   await navigator.settled()
-  try #require(surface.presentation.splits)
+  try #require(surface.presentation.preview != nil)
   navigator.move(1)
   let preview = try #require(surface.presentation.preview)
   #expect(preview.page.blocks == [.paragraph("Finished")])
@@ -1488,7 +1488,7 @@ func panelCapture(_ state: String) async throws {
   try #require(model.activateReturn())
   await navigator.settled()
   try #require(
-    !surface.presentation.splits
+    surface.presentation.preview == nil
       && surface.presentation.page?.blocks.contains(.heading(2, "Report")) == true)
   #expect(controller.renderer.width == PaletteLayout.pageWidth)
   await controller.finish()
@@ -1662,10 +1662,11 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "calendar-denied": #expect(model.navigator.command?.showsPermissionGate == true)
   case "history": #expect(model.navigator.command?.id == "history" && model.navigator.results.count == 2)
   case "clipboard":
-    #expect(model.navigator.splits && model.navigator.selected?.row.title.hasPrefix("func greet") == true)
+    #expect(
+      model.navigator.preview != nil && model.navigator.selected?.row.title.hasPrefix("func greet") == true)
     #expect(model.navigator.preview?.page.blocks.first?.renderedText.contains("Hello") == true)
   case "clipboard-image":
-    #expect(model.navigator.splits && model.navigator.selected?.row.title == "Image 1200×800")
+    #expect(model.navigator.preview != nil && model.navigator.selected?.row.title == "Image 1200×800")
     #expect(model.navigator.preview?.page.picture != nil)
   case "history-reopened":
     #expect(model.agent.continuing && model.agent.previous.count == 1 && model.agent.sessionID == "s")
@@ -1703,7 +1704,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.input == "weather " && model.navigator.hasFieldNavigation)
   case "weather-root":
     #expect(
-      model.navigator.command == nil && model.navigator.prominentFirst && model.navigator.fieldSlots.isEmpty)
+      model.navigator.command == nil && model.navigator.results.first?.row.prominent == true
+        && model.navigator.fieldSlots.isEmpty)
     #expect(model.navigator.hasFieldNavigation)
     #expect(model.navigator.results.filter { $0.provider == "extension:weather" }.count == 1)
   case "weather-page", "weather-default":

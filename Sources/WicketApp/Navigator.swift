@@ -45,6 +45,7 @@ final class Navigator {
   private(set) var command: CommandScreen? {
     didSet { if command?.id != oldValue?.id { command?.screen.startSelectionOver() } }
   }
+  var visibleCommand: CommandScreen? { conversing ? nil : command }
   private enum BackStep {
     case root(Screen, revealed: Bool)
     case command(CommandScreen, filtering: Bool)
@@ -212,40 +213,35 @@ final class Navigator {
   }
   /// Which page is shown, for the renderer (a new one starts at its top) and its keyed controls.
   var pageTurn: String { openDetails.last?.turn ?? baseTurn }
-  /// A command's list whose items carry a `detail` shows the selected one's beside it (`preview`). Not at
-  /// the root, in a conversation, on a page or under the action panel. Keep split previews out of root
-  /// search so ordinary keystrokes only lay out the list.
-  var splits: Bool {
-    !conversing && command != nil && page == nil && overlay == nil
-      && listed.contains { $0.row.detail != nil || $0.row.detailBlocks != nil }
+  private var splits: Bool {
+    guard let command = visibleCommand, overlay == nil, page == nil else { return false }
+    return command.screen.rows.contains { $0.row.detail != nil || $0.row.detailBlocks != nil }
   }
-  /// The selected item's detail, written with the view, so an arrow key shows it with no request; empty
-  /// for an item without one. Its turn names the command, so the pane shows no other screen's page.
-  var preview: (page: Page, turn: String)? {
+  /// Split command lists show the selected item's detail, or an empty pane, without another request.
+  var preview: PalettePresentation.Preview? {
     guard splits, let command else { return nil }
-    let row = selectedRow?.row
-    let turn = Self.previewTurn(command.id, row?.id)
-    if let blocks = row?.detailBlocks { return (Page(blocks: blocks, picture: row?.picture), turn) }
+    let rows = command.screen.rows
+    let index = rows.firstIndex { $0.id == selection }
+    let row = index.map { rows[$0].row }
+    let turn = "detail:\(command.id):" + (row?.id ?? "")
     let body = row?.detail ?? ""
-    if let parsedPreview, parsedPreview.turn == turn, parsedPreview.body == body,
+    let page: Page
+    if let blocks = row?.detailBlocks {
+      page = Page(blocks: blocks, picture: row?.picture)
+    } else if let parsedPreview, parsedPreview.turn == turn, parsedPreview.body == body,
       parsedPreview.page.picture == row?.picture
     {
-      return (parsedPreview.page, turn)
+      page = parsedPreview.page
+    } else {
+      page = Page(body: body, runs: true, picture: row?.picture, copies: false, owner: .command(command.id))
+      parsedPreview = (turn, body, page)
     }
-    let page = Page(body: body, runs: true, picture: row?.picture, copies: false, owner: .command(command.id))
-    parsedPreview = (turn, body, page)
-    return (page, turn)
+    let pictures = index.map { [$0 + 1, $0 - 1] } ?? []
+    return .init(
+      page: page, turn: turn,
+      nearbyPictures: pictures.compactMap { rows.indices.contains($0) ? rows[$0].row.picture : nil })
   }
   @ObservationIgnored private var parsedPreview: (turn: String, body: String, page: Page)?
-  /// The pictures of the items beside the selected one, which the canvas prepares ahead of an arrow key.
-  var nearbyPictures: [URL] {
-    guard splits, let index = listed.firstIndex(where: { $0.id == selection }) else { return [] }
-    return [index + 1, index - 1].compactMap { listed.indices.contains($0) ? listed[$0].row.picture : nil }
-  }
-  static func previewTurn(_ command: String, _ item: String?) -> String {
-    "detail:\(command):" + (item ?? "")
-  }
-  var prominentFirst: Bool { results.first.map { $0.row.prominent == true } ?? false }
   var conversationHeaderHeight: CGFloat = 32 {
     didSet { if conversationHeaderHeight != oldValue { draw() } }
   }
@@ -278,9 +274,7 @@ final class Navigator {
   var rootResultsProblem: String? {
     rootResultsCanBeHidden ? rootListProblem : nil
   }
-  var rootResultsHidden: Bool {
-    rootResultsHeld && rootNotice == nil
-  }
+  var showsCard: Bool { !rootResultsHeld || rootNotice != nil }
 
   /// The panel the screens show in (`PaletteSurface`).
   @ObservationIgnored weak var surface: (any PaletteSurface)?
@@ -1306,16 +1300,22 @@ final class Navigator {
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
-    // Opening Settings or a command by hotkey would leave the conversation and decline its pending
-    // permissions. Drafting a follow-up only fills its input.
-    let drafts = if case .agent? = directory.destination(target) { true } else { false }
-    if answering, !drafts, target == "settings" || trigger == .hotkey { return reportAnswering() }
+    let destination = directory.destination(target)
+    if answering {
+      // A draft only fills the follow-up input. Other hotkeys must leave the answer alone.
+      switch destination {
+      case .agent: break
+      case .command(let behavior) where behavior.descriptor?.keepsRunningAnswer == true:
+        return reportAnswering()
+      default: if trigger == .hotkey { return reportAnswering() }
+      }
+    }
     var address = address
     if let host = directory.host(target) { address = host.route(address, from: own) }
     if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
       return reportActionProblem("\(command.manifest.name) has no command page.")
     }
-    guard let destination = directory.destination(target) else {
+    guard let destination else {
       actionProblem = "No extension named \(target.map { Address(id: $0).extensionName ?? $0 } ?? "")"
       if command == nil, !conversing, overlay == nil, !inDetail,
         let target, let problem = extensions.problems[target],
@@ -1450,11 +1450,9 @@ final class Navigator {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
       }
     case .trashExtension(let id, let copy):
-      guard showsSettings, store.problem == nil else { return true }
-      let restores = extensions.locations[id]?.bundledFolder != nil
+      guard let settings = directory.host(visibleCommand?.id) as? SettingsCommand else { return true }
       do {
-        try extensions.trash(id, confirmed: copy)
-        if !restores { go(SettingsCommand.address("extensions", focus: "item:" + id)) }
+        if let address = try settings.trashExtension(id, copy: copy) { go(address) }
       } catch {
         reportActionProblem(error.localizedDescription)
       }
@@ -1702,15 +1700,11 @@ final class Navigator {
   var answering: Bool { conversing && agent.busy }
   private static let stillAnswering = "The agent is still answering. Try again when it's done."
   func reportAnswering() { reportActionProblem(Self.stillAnswering) }
-  /// Settings is the screen in front, not one an agent conversation covers.
-  var showsSettings: Bool { command?.id == "settings" && conversation == nil }
   /// A long question's header shows all of it, or two lines again.
   func toggleQuestion() {
     conversation?.expanded.toggle()
     draw()
   }
-  /// The permission card has the keys: ⌘↩ allows, Escape denies, and Return does nothing.
-  var permissionPending: Bool { conversing && overlay == nil && !agent.permissions.isEmpty }
   /// Answers the permission the card asks about.
   func decide(_ allow: Bool) { agent.decide(allow) }
   /// Calls off the running turn.

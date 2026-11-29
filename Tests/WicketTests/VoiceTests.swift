@@ -889,7 +889,8 @@ func onlyThePermissionDialogBorrowsFocusDuringStartup(_ permission: Bool) async 
   model.navigator.go(SettingsCommand.address(""))
   await model.navigator.settled()
   input.screensChanged()
-  #expect(model.navigator.showsSettings && !input.speaking)
+  input.arm()
+  #expect(model.navigator.visibleCommand?.id == "settings" && !input.speaking)
   // Settings' own mic dictates on demand, across the screen changes dictation makes.
   input.toggle()
   input.screensChanged()
@@ -897,7 +898,8 @@ func onlyThePermissionDialogBorrowsFocusDuringStartup(_ permission: Bool) async 
   input.stop(.hidden)
   // A conversation asked from Settings is the screen in front, so reopening onto it listens again.
   model.navigator.askAgent()
-  #expect(!model.navigator.showsSettings)
+  input.arm()
+  #expect(input.speaking)
   await input.finish()
   await model.finish()
 }

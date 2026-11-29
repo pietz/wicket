@@ -16,7 +16,9 @@ import ServiceManagement
   }()
   nonisolated static let descriptor = CommandDescriptor(
     name: title, fields: [.init(name: "query", type: .text, placeholder: "Search Settings…")],
-    submits: false, restoresUnfilteredView: true, asksAbout: true)
+    submits: false, restoresUnfilteredView: true, stopsAutomaticDictation: true,
+    resumesAfterExternalAction: true, keepsRunningAnswer: true,
+    refreshesOnClipboardChange: { $0["section"] == "extensions/clipboard" }, asksAbout: true)
 
   let id = "settings"
   let store: ConfigurationStore
@@ -129,6 +131,13 @@ import ServiceManagement
   }
 
   func refreshesAfterDataChange() -> Bool { !writing }
+
+  func trashExtension(_ id: String, copy: ExtensionHost.LocalCopy) throws -> Address? {
+    guard store.problem == nil else { return nil }
+    let restores = extensions.locations[id]?.bundledFolder != nil
+    try extensions.trash(id, confirmed: copy)
+    return restores ? nil : Self.address("extensions", focus: "item:" + id)
+  }
 
   func rootActions(for result: Result) -> [RowAction] {
     guard Self.builtins[result.provider] != nil || extensions.ids.contains(result.provider) else { return [] }

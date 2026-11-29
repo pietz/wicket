@@ -321,7 +321,7 @@ private final class HeldFiles: @unchecked Sendable {
   model.navigator.run()
   #expect(!model.agent.active)
   // The footer offers ⌘↩ alone, not a Return that does nothing.
-  #expect(model.navigator.presentation.refusesReturn)
+  #expect(model.navigator.presentation.returnLabel == nil)
   files.send("/Users/me/needle.txt")
   #expect(await eventually { model.navigator.selected?.provider == "files" })
   try await Task.sleep(for: .milliseconds(50))
@@ -451,13 +451,13 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
     #expect(await eventually { !surface.effects.isEmpty })
     #expect(!model.agent.active)
   } else {
-    #expect(model.navigator.presentation.refusesReturn)
+    #expect(model.navigator.presentation.returnLabel == nil)
     try await Task.sleep(for: .milliseconds(50))
     #expect(!model.agent.active && surface.effects.isEmpty)
     // Picking the highlighted Ask agent lets Return ask, and the footer is drawn again with its hint.
     let drawn = surface.changes.count
     model.navigator.select(model.navigator.selection)
-    #expect(!model.navigator.presentation.refusesReturn && surface.changes.count == drawn + 1)
+    #expect(model.navigator.presentation.returnLabel != nil && surface.changes.count == drawn + 1)
   }
   await model.finish()
 }

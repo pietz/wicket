@@ -36,11 +36,11 @@ import Testing
   model.navigator.input = "note"
   await model.navigator.settled()
   #expect(model.navigator.results.contains { $0.row.title == "Alpha note" && $0.row.detail != nil })
-  #expect(!model.navigator.splits && model.navigator.preview == nil)
+  #expect(model.navigator.preview == nil)
   // Inside the command the first item is selected and its detail shows at once.
   model.navigator.go(Address(id: "notes"))
   await model.navigator.settled()
-  #expect(model.navigator.splits && model.navigator.selected?.row.id == "alpha")
+  #expect(model.navigator.selected?.row.id == "alpha")
   let alpha = try #require(model.navigator.preview)
   #expect(alpha.page.blocks.contains(.heading(2, "Alpha")) && alpha.turn == "detail:extension:notes:alpha")
   #expect(
@@ -64,17 +64,19 @@ import Testing
   #expect(model.navigator.returnAction == .copy("alpha") && model.navigator.offersActions)
   model.navigator.toggleActions()
   #expect(
-    !model.navigator.splits && model.navigator.results.map(\.row.title) == ["Copy", "Open", "Set Hotkey…"])
-  #expect(model.navigator.escape() && model.navigator.splits && model.navigator.selected?.row.id == "alpha")
+    model.navigator.preview == nil
+      && model.navigator.results.map(\.row.title) == ["Copy", "Open", "Set Hotkey…"])
+  #expect(model.navigator.escape() && model.navigator.preview?.turn == alpha.turn)
+  #expect(model.navigator.selected?.row.id == "alpha")
   // Typing filters as in any list; a list left without details is a plain list.
   model.navigator.input = "beta"
   await model.navigator.settled()
-  #expect(model.navigator.results.map(\.row.title) == ["Beta note"] && !model.navigator.splits)
+  #expect(model.navigator.results.map(\.row.title) == ["Beta note"] && model.navigator.preview == nil)
   // A conversation over the command shows no detail.
   model.navigator.input = ""
   await model.navigator.settled()
   model.navigator.askAgent()
-  #expect(model.agent.active && !model.navigator.splits && model.navigator.preview == nil)
+  #expect(model.agent.active && model.navigator.preview == nil)
   await model.finish()
 }
 
@@ -84,7 +86,7 @@ import Testing
   let model = try await notes(in: root, searchable: false)
   model.navigator.go(try #require(Address(url: URL(string: "wicket://notes")!)))
   await model.navigator.settled()
-  #expect(model.navigator.splits && model.navigator.selected?.row.id == "alpha")
+  #expect(model.navigator.selected?.row.id == "alpha")
   #expect(model.navigator.preview?.page.blocks.contains(.heading(2, "Alpha")) == true)
   model.navigator.editInput("Summarize these notes")
   #expect(model.navigator.selection == nil && model.navigator.returnAsksAgent)
@@ -161,7 +163,7 @@ import Testing
   model.store.start(watching: false)
   model.store.update { $0.providers = [.init("clipboard")] }
   model.navigator.go(Address(extensionName: "clipboard"))
-  #expect(model.navigator.command?.id == "clipboard" && model.navigator.splits)
+  #expect(model.navigator.command?.id == "clipboard" && model.navigator.preview != nil)
   // The newest clip is selected, so its detail shows as the history opens.
   #expect(model.navigator.selected?.row.title == "let a = \"``\"")
   let shown = try #require(model.navigator.preview?.page)

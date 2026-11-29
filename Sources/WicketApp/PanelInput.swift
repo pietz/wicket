@@ -53,7 +53,9 @@ final class PanelInput: Speech {
   }
   func stop(_ reason: VoiceStop) { voice?.stop(reason) }
   func arm() {
-    guard store.configuration.voice.listenOnOpen else { return }
+    guard store.configuration.voice.listenOnOpen,
+      navigator.visibleCommand?.descriptor?.stopsAutomaticDictation != true
+    else { return }
     prepare()?.arm()
   }
   func toggle() { prepare()?.toggle() }
@@ -87,14 +89,13 @@ final class PanelInput: Speech {
   func edit(field name: String, to value: String) {
     navigator.setField(name, to: value)
   }
-  /// The panel drew a screen that no longer takes speech. Arriving at Settings stops listening that began
-  /// elsewhere (a hotkey or link opens it over a listening panel); the mic there still dictates on demand.
+  /// A command can stop dictation carried over from another screen and still let its mic start again.
   func screensChanged() {
-    let settings = navigator.showsSettings
-    if speaking && (!offersVoice || settings && !inSettings) { stop(.busy) }
-    inSettings = settings
+    let stops = navigator.visibleCommand?.descriptor?.stopsAutomaticDictation == true
+    if speaking && (!offersVoice || stops && !stoppedOnArrival) { stop(.busy) }
+    stoppedOnArrival = stops
   }
-  @ObservationIgnored private var inSettings = false
+  @ObservationIgnored private var stoppedOnArrival = false
   /// Quitting: give capture the same bounded wait to close as a reopen.
   func finish() async {
     stop(.quit)
