@@ -111,8 +111,9 @@ private let linksID = "extension:links-search"
   navigator.toggleActions(row)
   let edit = try #require(navigator.results.first { $0.row.title == "Edit in Settings…" })
   navigator.run(edit.row.actions.first)
-  #expect(navigator.viewTitle == "Extensions › echo › Records")
-  #expect(navigator.selectedTarget == "#row:entry-valid")
+  #expect(navigator.viewTitle == "Extensions › echo")
+  #expect(navigator.selectedTarget == "#row:setting-records/valid")
+  #expect(navigator.results.contains { $0.row.title == "Needs repair" })
   #expect(surface.effects.isEmpty)
 
   let command = try #require(model.extensions.commands["extension:echo"])
@@ -162,7 +163,7 @@ private let linksID = "extension:links-search"
   #expect(nav.selectedTarget == "#cancel")
   nav.run()
   #expect(model.configuration.hotkeys.map(\.target) == [entry, other])
-  #expect(nav.selectedTarget == "#row:entry-one")
+  #expect(nav.selectedTarget == "#row:setting-saved/one")
   nav.toggleActions(one)
   nav.run(delete)
   try confirmSettingsAction(in: nav)
@@ -271,7 +272,7 @@ private let linksID = "extension:links-search"
   model.navigator.surface = surface
   model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
   await model.navigator.settled()
-  #expect(model.navigator.viewTitle == "Extensions › owner › Moves › Add Entry")
+  #expect(model.navigator.viewTitle == "Extensions › owner › Add Entry")
   #expect(model.navigator.page?.fields["setting-title"]?.value == "Captured")
   #expect(model.configuration.extensions["owner"] == nil)
 
@@ -281,10 +282,10 @@ private let linksID = "extension:links-search"
   #expect(model.navigator.pageTurn == turn)
   #expect(model.navigator.actionProblem?.contains("its own extension") == true)
   model.navigator.run()
-  #expect(model.navigator.viewTitle == "Extensions › owner › Moves")
-  #expect(model.navigator.results.map(\.row.title) == ["Captured"])
-  #expect(model.navigator.escape())
-  #expect(model.navigator.selectedTarget == "#row:setting-moves")
+  #expect(model.navigator.viewTitle == "Extensions › owner")
+  #expect(model.navigator.results.contains { $0.row.title == "Captured" })
+  #expect(!model.navigator.results.contains { $0.row.title == "Add Entry" })
+  #expect(model.navigator.escape() && model.navigator.command == nil)
   let foreign = response.replacingOccurrences(of: #""setting""#, with: #""extension":"owner","setting""#)
   #expect(throws: DecodingError.self) {
     try JSONDecoder().decode(ProviderView.self, from: Data(foreign.utf8))
@@ -320,7 +321,7 @@ private let linksID = "extension:links-search"
   nav.surface = surface
   nav.go(Address(extensionName: "notes", input: "Draft"), submitted: true)
   await nav.settled()
-  #expect(nav.viewTitle == "Extensions › notes › Notes › Add Entry")
+  #expect(nav.viewTitle == "Extensions › notes › Add Entry")
   #expect(nav.page?.fields["setting-title"]?.value == "Draft")
   await model.finish()
 }
@@ -360,7 +361,7 @@ private let linksID = "extension:links-search"
   await model.finish()
 }
 
-@MainActor @Test func quicklinksEmptyRowOpensTheBookmarksList() async throws {
+@MainActor @Test func quicklinksEmptyRowOpensSettingsWithAddBookmarkSelected() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
@@ -371,8 +372,9 @@ private let linksID = "extension:links-search"
   await model.navigator.settled()
   #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
   model.navigator.run()
-  #expect(model.navigator.viewTitle == "Extensions › Quicklinks › Bookmarks")
-  #expect(model.navigator.results.map(\.row.title) == ["Add Bookmark"])
+  #expect(model.navigator.viewTitle == "Extensions › Quicklinks")
+  #expect(model.navigator.selected?.row.title == "Add Bookmark")
+  #expect(model.navigator.results.contains { $0.row.title == "Add Site Search" })
   #expect(surface.effects.isEmpty)
   await model.finish()
 }
@@ -708,7 +710,7 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   #expect(optional.addable && optional.missingHidden(["title": "Left"]).isEmpty)
 }
 
-@MainActor @Test func editingAListEntryKeepsOtherOnDiskEditsAndRestoresBothSelections() async throws {
+@MainActor @Test func editingAListEntryKeepsOtherOnDiskEditsAndRestoresItsSelection() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
@@ -722,15 +724,14 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   model.store.load()
   await model.extensions.reload()
   let nav = model.navigator
-  nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-links"))
-  nav.run()
-  let row = try #require(nav.results.first { $0.row.id == "#row:entry-docs" })
+  nav.go(SettingsCommand.extensionAddress(linksID))
+  let row = try #require(nav.results.first { $0.row.id == "#row:setting-links/docs" })
   nav.select(row.id)
   nav.run()
-  #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Edit Bookmark")
+  #expect(nav.viewTitle == "Extensions › Quicklinks › Edit Bookmark")
   #expect(nav.focusedPageField == "setting-title")
   #expect(nav.escape() && nav.focusedPageField == nil)
-  #expect(nav.selectedTarget == "#row:entry-docs")
+  #expect(nav.selectedTarget == "#row:setting-links/docs")
   nav.run()
   let turn = nav.pageTurn
   nav.focusPageText("setting-url", turn: turn)
@@ -744,12 +745,11 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   nav.editPageText("setting-title", to: "Documentation", turn: turn)
   try write(original.merging(["url": "https://example.com/new"]) { _, current in current })
   nav.run()
-  #expect(nav.selectedTarget == "#row:entry-docs" && nav.selected?.row.title == "Documentation")
+  #expect(nav.selectedTarget == "#row:setting-links/docs" && nav.selected?.row.title == "Documentation")
   #expect(
     model.configuration.extensions["links-search"]?["links"].array.first?["url"].string
       == "https://example.com/new")
-  #expect(nav.escape())
-  #expect(nav.selectedTarget == "#row:setting-links")
+  #expect(nav.escape() && nav.command == nil)
   await model.finish()
 }
 
@@ -792,8 +792,9 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   #expect(model.navigator.escape() && model.navigator.hidesSearch)
   // Saved with a blank title, the entry still has a row to edit and delete.
   model.navigator.run()
-  #expect(model.navigator.viewTitle == "Extensions › owner › Moves")
-  #expect(model.navigator.results.count == 1 && model.navigator.results[0].row.title.isEmpty == false)
+  #expect(model.navigator.viewTitle == "Extensions › owner")
+  let entry = try #require(model.navigator.results.first { $0.row.id.hasPrefix("#row:setting-moves/") })
+  #expect(!entry.row.title.isEmpty)
   await model.finish()
 }
 
@@ -805,36 +806,36 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   await model.extensions.reload()
   let nav = model.navigator
   func links() -> [JSONValue] { model.configuration.extensions["links-search"]?["links"].array ?? [] }
-  func openAddForm() throws {
-    nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-links"))
+  func openAddForm() {
+    nav.go(SettingsCommand.listAddress("links-search", "links"))
+    #expect(nav.selected?.row.title == "Add Bookmark")
     nav.run()
-    nav.select(try #require(nav.results.first { $0.row.id == "#row:add" }).id)
-    nav.run()
-    #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Add Bookmark")
+    #expect(nav.viewTitle == "Extensions › Quicklinks › Add Bookmark")
     #expect(nav.presentation.viewActions.isEmpty)
   }
 
   // Untouched, or changed back, the form leaves and saves nothing.
-  try openAddForm()
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && links().isEmpty)
-  try openAddForm()
+  openAddForm()
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks" && links().isEmpty)
+  openAddForm()
   let revertTurn = nav.pageTurn
   for text in ["Draft", ""] {
     nav.focusPageText("setting-title", turn: revertTurn)
     nav.editPageText("setting-title", to: text, turn: revertTurn)
     nav.blurPageText("setting-title", turn: revertTurn)
   }
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && links().isEmpty)
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks" && links().isEmpty)
   #expect(nav.actionProblem == nil)
 
   // Typed and left mid-field: Escape keeps the text and saves.
-  try openAddForm()
+  openAddForm()
   let turn = nav.pageTurn
   nav.focusPageText("setting-url", turn: turn)
   nav.editPageText("setting-url", to: "https://example.com/", turn: turn)
   nav.focusPageText("setting-title", turn: turn)
   nav.editPageText("setting-title", to: "Example", turn: turn)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks")
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks")
+  #expect(nav.selected?.row.title == "Add Bookmark")
   #expect(links().map { $0["title"].string } == ["Example"])
 
   // An entry that can't be saved stays with the reason; a second Escape discards it.
@@ -843,9 +844,9 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   let editTurn = nav.pageTurn
   nav.focusPageText("setting-url", turn: editTurn)
   nav.editPageText("setting-url", to: "broken", turn: editTurn)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Edit Bookmark")
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Edit Bookmark")
   #expect(model.problem?.hasSuffix("Press Escape again to discard your changes.") == true)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && model.problem == nil)
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks" && model.problem == nil)
   #expect(links().map { $0["url"].string } == ["https://example.com/"])
   await model.finish()
 }

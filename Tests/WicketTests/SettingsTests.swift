@@ -1180,6 +1180,13 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   model.store.discover = { _ in [] }
   model.store.checkSignIn = { _ in .unknown }
   let navigator = model.navigator
+  for query in ["ext", "extensions"] {
+    navigator.input = query
+    #expect(navigator.selected?.row.title == "Extensions")
+    navigator.run()
+    #expect(navigator.viewTitle == "Extensions")
+    #expect(navigator.escape() && navigator.input == query)
+  }
   navigator.input = "blu"
   #expect(!navigator.results.contains { $0.provider == "settings" && $0.row.title == "Blur" })
   navigator.input = "blur"
@@ -1234,7 +1241,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(navigator.results.first?.row.title == "Saved Moves")
   navigator.run()
   #expect(navigator.viewTitle == "Extensions › Windows")
-  #expect(navigator.selected?.row.title == "Saved Moves")
+  #expect(navigator.selected?.row.title == "Add Window Move")
   navigator.input = "enabled"
   #expect(navigator.results.map(\.row.title) == ["Enabled"])
   navigator.run()
@@ -1275,13 +1282,22 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   let nav = model.navigator
   let moves = try #require(URL(string: "wicket://settings?input=window/moves"))
   nav.go(try #require(Address(url: moves)))
-  #expect(nav.viewTitle == "Extensions › Windows › Saved Moves")
+  #expect(nav.viewTitle == "Extensions › Windows" && nav.selected?.row.title == "Add Window Move")
   let link = try #require(URL(string: "wicket://settings?input=links-search/links&focus=item:example"))
   nav.go(try #require(Address(url: link)))
-  #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks")
-  #expect(nav.selectedTarget == "#row:entry-example")
-  #expect(nav.escape())
-  #expect(nav.viewTitle == "Extensions › Quicklinks" && nav.selectedTarget == "#row:setting-links")
+  #expect(nav.viewTitle == "Extensions › Quicklinks")
+  #expect(nav.selectedTarget == "#row:setting-links/example")
+  #expect(nav.escape() && nav.command == nil)
+
+  nav.go(SettingsCommand.address(""))
+  nav.input = "example"
+  #expect(nav.selected?.row.title == "Example")
+  nav.run()
+  #expect(nav.viewTitle == "Extensions › Quicklinks" && nav.selectedTarget == "#row:setting-links/example")
+  nav.input = "example"
+  #expect(nav.selected?.row.title == "Example")
+  nav.run()
+  #expect(nav.selectedTarget == "#row:setting-links/example")
   await model.finish()
 }
 

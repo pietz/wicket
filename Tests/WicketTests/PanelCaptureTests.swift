@@ -35,6 +35,7 @@ private let controlStates = [
 private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
   "settings-root-search": ["transparency", "Appearance"],
+  "settings-launcher-extensions": ["Extensions"],
   "settings-launcher-match": ["Blur", "Settings", "Appearance"],
   "settings-launcher-landing": ["Appearance", "Blur", "Transparency"],
   "settings-general-filter": ["launch at login", "General", "Launch at Login"],
@@ -63,7 +64,7 @@ private let settingsPanelText = [
   "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
-  "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Left Half"],
+  "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Coding", "Add Window Move"],
   "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
   "settings-extension-local": [
@@ -72,7 +73,10 @@ private let settingsPanelText = [
   ],
   "settings-extension-trash": ["Move the local copy", "Weather", "Move to Trash", "Cancel"],
   "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "0 KB", "Clear Clipboard History"],
-  "settings-quicklinks": ["Quicklinks", "Bookmarks", "Wicket Docs", "Swift", "Add Bookmark"],
+  "settings-quicklinks": [
+    "Quicklinks", "Bookmarks", "Wicket Docs", "Swift", "Add Bookmark", "Site Searches", "YouTube",
+    "Add Site Search",
+  ],
   "settings-quicklinks-add": ["Add Bookmark", "Title", "URL", "Keyword", "Save"],
   "settings-quicklinks-edit": ["Edit Bookmark", "Wicket Docs", "wicket.app", "Save"],
   "settings-quicklinks-search": ["Add Site Search", "Put {query} where the search text goes", "Save"],
@@ -1151,8 +1155,13 @@ private func reportedExtensions() throws -> URL {
         ["id": "wicket", "title": "Wicket Docs", "url": "https://wicket.app/docs", "keyword": "wd"],
         ["id": "swift", "title": "Swift", "url": "https://swift.org"],
       ]
+      let youtube = [
+        "id": "youtube", "title": "YouTube", "url": "https://youtube.com/results?search_query={query}",
+        "keyword": "yt",
+      ]
       initial.extensions["links-search"] = .object([
-        "links": .array(bookmarks.map { .object($0.mapValues(JSONValue.string)) })
+        "links": .array(bookmarks.map { .object($0.mapValues(JSONValue.string)) }),
+        "searches": .array([.object(youtube.mapValues(JSONValue.string))]),
       ])
       initial.hotkeys.append(
         .init(
@@ -1206,8 +1215,7 @@ private func reportedExtensions() throws -> URL {
       case "settings-extension-broken": "extensions/site-status"
       case "settings-extension-local", "settings-extension-trash": "extensions/weather"
       case "settings-clipboard": "extensions/clipboard"
-      case "settings-quicklinks", "settings-quicklinks-add", "settings-quicklinks-edit": "links-search/links"
-      case "settings-quicklinks-search": "links-search/searches"
+      case _ where state.hasPrefix("settings-quicklinks"): "extensions/links-search"
       case "settings-window-add", "settings-window-invalid": "window/moves"
       case "settings-extension-window", "settings-extension-off", "settings-text-editing",
         "settings-text-invalid":
@@ -1219,6 +1227,9 @@ private func reportedExtensions() throws -> URL {
     }
     if !state.hasPrefix("settings-launcher-") { navigator.go(SettingsCommand.address(section)) }
     switch state {
+    case "settings-launcher-extensions":
+      navigator.input = "extensions"
+      await navigator.settled()
     case "settings-launcher-match", "settings-launcher-landing":
       navigator.input = "blur"
       await navigator.settled()
@@ -1229,7 +1240,13 @@ private func reportedExtensions() throws -> URL {
       navigator.run()
     case "settings-quicklinks-add", "settings-quicklinks-search", "settings-window-add",
       "settings-window-invalid":
-      let add = try #require(navigator.results.first { $0.row.id == "#row:add" })
+      let title =
+        switch state {
+        case "settings-quicklinks-add": "Add Bookmark"
+        case "settings-quicklinks-search": "Add Site Search"
+        default: "Add Window Move"
+        }
+      let add = try #require(navigator.results.first { $0.row.title == title })
       navigator.select(add.id)
       navigator.run()
       if state == "settings-window-invalid" {
@@ -1240,7 +1257,7 @@ private func reportedExtensions() throws -> URL {
         navigator.run()
       }
     case "settings-quicklinks-edit":
-      let bookmark = try #require(navigator.results.first { $0.row.id == "#row:entry-wicket" })
+      let bookmark = try #require(navigator.results.first { $0.row.title == "Wicket Docs" })
       navigator.select(bookmark.id)
       navigator.run()
     case "settings-general-filter":
@@ -1553,6 +1570,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.page?.confirmation?.destructive == true)
     #expect(model.agentHistory?.runs.count == 1)
     #expect(model.navigator.selectedTarget == ConfirmationContent.target(false))
+  case "settings-launcher-extensions":
+    #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Extensions")
   case "settings-launcher-match":
     #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Blur")
   case "settings-launcher-landing":

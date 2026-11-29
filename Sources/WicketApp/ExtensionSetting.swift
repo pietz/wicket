@@ -36,6 +36,7 @@ struct SettingList: Decodable, Sendable, Equatable {
   let item: JSONValue?
   var editable: Bool?
   var itemName: String?
+  var label: String { description.components(separatedBy: " — ")[0] }
   var entryName: String { itemName ?? "Entry" }
   var editableFields: [Field] { fields.filter { $0.hidden != true } }
   var addable: Bool { editable != false && missingHidden([:]).isEmpty }

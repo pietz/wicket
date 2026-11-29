@@ -824,7 +824,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
   let draftHotkey = try #require(model.navigator.hotkeyTarget(of: draft))
   model.press(draftHotkey)
   #expect(surface.shows == 1 && surface.effects.isEmpty)
-  #expect(model.navigator.viewTitle == "Extensions › inline › Notes › Add Entry")
+  #expect(model.navigator.viewTitle == "Extensions › inline › Add Entry")
   #expect(model.navigator.page?.fields["setting-title"]?.value == "Example")
   await model.finish()
 }

@@ -82,7 +82,8 @@ import ServiceManagement
     _ folder: String, _ list: String, entry: String? = nil, keepingPrevious: Bool = false
   ) -> Address {
     address(
-      "extensions/" + folder + "/" + list, focus: entry.map(entryFocus), keepingPrevious: keepingPrevious)
+      "extensions/" + folder + "/" + list, focus: entry.map { "item:" + $0 }, keepingPrevious: keepingPrevious
+    )
   }
 
   static func entryAddress(
@@ -105,9 +106,17 @@ import ServiceManagement
     if address.fields == nil && address.action == nil || !address.link && origin != id {
       var section = address.input ?? ""
       let parts = section.split(separator: "/", omittingEmptySubsequences: false)
-      if parts.count == 2, list(in: "extensions/" + section) != nil { section = "extensions/" + section }
-      if list(in: section) != nil, let focus = address.focus, focus.hasPrefix("item:") {
-        address.focus = Self.entryFocus(String(focus.dropFirst("item:".count)))
+      if let (folder, list) = list(in: parts.count == 2 ? "extensions/" + section : section) {
+        if let focus = address.focus, focus.hasPrefix("item:") {
+          address.focus = "row:" + Self.entryID(list, String(focus.dropFirst("item:".count)))
+        } else if address.focus == nil {
+          address.focus =
+            "row:"
+            + (entries(in: list, folder: folder).first?["id"].map {
+              Self.entryID(list, $0)
+            } ?? Self.settingID(list.name))
+        }
+        section = Self.extensionSection("extension:" + folder)
       }
       address.fields = ["section": section]
       address.input = ""
@@ -117,11 +126,6 @@ import ServiceManagement
       store.discoverOptions()
     }
     return address
-  }
-
-  func back(from view: ProviderView) -> Address? {
-    guard let section = view.back?["section"] else { return nil }
-    return Self.address(section, focus: view.back?["focus"])
   }
 
   func refreshesAfterDataChange() -> Bool { !writing }
@@ -176,24 +180,31 @@ import ServiceManagement
     case "voice": view = voice()
     case "agent": view = agent()
     default:
-      if let (folder, list) = list(in: section) {
-        if request.fields["form"] == "true" { return entryForm(folder, list, fields: request.fields) }
-        view = entryList(folder, list)
-      } else {
-        view = extensionPage(Self.source(in: section) ?? "")
+      if request.fields["form"] == "true", let (folder, list) = list(in: section) {
+        return entryForm(folder, list, fields: request.fields)
       }
+      view = extensionPage(Self.source(in: section) ?? "")
     }
     let query = request.input
     guard !query.allSatisfy(\.isWhitespace) else { return view }
     let candidates: [Row]
     if let page = view.nativePage {
-      candidates = page.targets.compactMap { target in
+      let targets: [Row] = page.targets.compactMap { target in
         guard target.id.hasPrefix("#field:") || target.id.hasPrefix("#row:") else { return nil }
         let focus = String(target.id.dropFirst())
         let alias = Self.settings.first { $0.section == section && $0.focus == focus }?.title
         return Self.searchRow(
           alias ?? target.title, section: section, subtitle: target.subtitle ?? view.title, focus: focus,
           tone: target.tone)
+      }
+      if let id = Self.source(in: section), let command = extensions.commands[id] {
+        candidates =
+          targets
+          + command.manifest.settings.compactMap(\.list).map {
+            Self.listSearchRow($0, in: command)
+          }
+      } else {
+        candidates = targets
       }
     } else {
       candidates = view.items + (section.isEmpty || section == "root" ? searchRows() : [])
@@ -207,15 +218,21 @@ import ServiceManagement
   }
 
   private func apply(_ action: String, section: String, fields: [String: String]) {
-    if action == "enabled", let id = fields["source"] ?? Self.source(in: section),
+    let source = Self.source(in: section)
+    let command = source.flatMap { extensions.commands[$0] }
+    if action == "enabled", let id = fields["source"] ?? source,
       sources.contains(where: { $0.id == id }),
       let value = fields["enabled"], let enabled = Bool(value)
     {
       store.change { try $0.setProvider(id, enabled: enabled) }
       return
     }
-    if let (folder, list) = list(in: section), action == "delete-entry", let entry = fields["entry"] {
-      store.change { try $0.changeEntry(in: list, folder: folder, id: entry, values: nil) }
+    if action == "delete-entry", let command, let entry = fields["entry"],
+      let list = command.manifest.settings.first(where: { $0.name == fields["list"] })?.list
+    {
+      store.change {
+        try $0.changeEntry(in: list, folder: command.folder.lastPathComponent, id: entry, values: nil)
+      }
     } else if section == "extensions/clipboard", action == "clear-clipboard" {
       clipboard?.clear()
     } else if section == "general" {
@@ -255,7 +272,7 @@ import ServiceManagement
       store.change { try $0.set("enabled", to: enabled, in: "voice") }
     } else if section == "agent", let value = fields[action] {
       applyAgent(action, value: value)
-    } else if let id = Self.source(in: section), let command = extensions.commands[id],
+    } else if let command,
       let setting = command.manifest.settings.first(where: { Self.settingID($0.name) == action }),
       case .field(let field) = setting,
       let value = fields[action], value.isEmpty || field.canonical(value) != nil
@@ -379,22 +396,30 @@ import ServiceManagement
       actions: [.run(address(section, focus: focus, keepingPrevious: true), title: "Open")], tone: tone)
   }
 
-  // Settings rows compete with regular root results only for full names, never for partial typing.
+  // Individual settings compete with regular root results only for full names.
   // Keep extension-defined labels and settings that depend on services inside Settings search.
   private nonisolated static let rootIndex = SearchIndex(
-    settings.compactMap { section, title, focus in
-      switch focus {
-      case "field:automaticChecks", "row:updates", "field:speed", "row:saved-runs", "row:clear-history",
-        "row:clear-clipboard":
-        return nil
-      default:
-        return searchRow(title, section: section, subtitle: "Settings › " + section.capitalized, focus: focus)
-      }
-    })
+    [
+      Row(
+        id: "extensions", title: "Extensions", icon: "puzzlepiece.extension",
+        actions: [.run(address("extensions", keepingPrevious: true))])
+    ]
+      + settings.compactMap { section, title, focus in
+        switch focus {
+        case "field:automaticChecks", "row:updates", "field:speed", "row:saved-runs", "row:clear-history",
+          "row:clear-clipboard":
+          return nil
+        default:
+          return searchRow(
+            title, section: section, subtitle: "Settings › " + section.capitalized, focus: focus)
+        }
+      })
 
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] {
-    guard !query.scalars.isEmpty, store.problem == nil else { return [] }
-    return Self.rootIndex.scored(query).filter { $0.quality?.tier == 2 }
+    guard !query.scalars.isEmpty else { return [] }
+    return Self.rootIndex.scored(query).filter {
+      $0.row.id == "extensions" || store.problem == nil && $0.quality?.tier == 2
+    }
   }
 
   private func searchRows() -> [Row] {
@@ -418,24 +443,36 @@ import ServiceManagement
     }
     let options = extensions.commands.values.sorted { $0.manifest.name < $1.manifest.name }.flatMap {
       command in
-      command.manifest.settings.compactMap { setting -> Row? in
-        let focus: String
-        let title: String
-        let id = Self.settingID(setting.name)
+      let section = Self.extensionSection(command.id)
+      let subtitle = command.manifest.name
+      return command.manifest.settings.flatMap { setting -> [Row] in
         switch setting {
         case .field(let field):
-          if field.type == .choice, availableChoices(field)?.isEmpty == true { return nil }
-          focus = "field:" + id
-          title = field.label ?? field.title
+          if field.type == .choice, availableChoices(field)?.isEmpty == true { return [] }
+          return [
+            Self.searchRow(
+              field.label ?? field.title, section: section, subtitle: subtitle,
+              focus: "field:" + Self.settingID(field.name))
+          ]
         case .entries(let list):
-          focus = "row:" + id
-          title = list.description.components(separatedBy: " — ")[0]
+          return [Self.listSearchRow(list, in: command)]
+            + entries(in: list, folder: command.folder.lastPathComponent).compactMap { values in
+              guard let entry = values["id"] else { return nil }
+              return Self.searchRow(
+                Self.entryTitle(list, values, id: entry), section: section, subtitle: subtitle,
+                focus: "row:" + Self.entryID(list, entry))
+            }
         }
-        return Self.searchRow(
-          title, section: Self.extensionSection(command.id), subtitle: command.manifest.name, focus: focus)
       }
     }
     return core + extensionRows() + options
+  }
+
+  private static func listSearchRow(_ list: SettingList, in command: ExtensionCommand) -> Row {
+    let address = listAddress(command.folder.lastPathComponent, list.name, keepingPrevious: true)
+    return Row(
+      id: command.id + "/" + list.name, title: list.label, subtitle: command.manifest.name,
+      icon: "gearshape", actions: [.run(address, title: "Open")])
   }
 
   private static let builtins = [
@@ -731,13 +768,13 @@ import ServiceManagement
     if let location, location.localCopy != nil {
       localCopyRows(id, location: location, page: &page)
     }
-    let enabled = toggle("enabled", "Enabled", config.isEnabled(id, extensions: extensions.ids))
-    var controls = [page.field(enabled)]
-    for setting in command?.manifest.settings ?? [] {
-      switch setting {
-      case .field(var field):
+    var controls = [
+      page.field(toggle("enabled", "Enabled", config.isEnabled(id, extensions: extensions.ids)))
+    ]
+    if let command {
+      let folder = command.folder.lastPathComponent
+      for case .field(var field) in command.manifest.settings {
         field.label = field.label ?? field.title
-        let folder = command?.folder.lastPathComponent ?? ""
         let saved = field.savedSettingText(config.extensions[folder]?[field.name])
         if field.type == .choice {
           field.options = availableChoices(field)
@@ -750,18 +787,14 @@ import ServiceManagement
         field.name = action
         field.action = .named(action)
         controls.append(page.field(field))
-      case .entries(let list):
-        guard let folder = command?.folder.lastPathComponent else { continue }
-        let count = config.extensions[folder].map { list.read($0[list.name]).entries.count } ?? 0
-        let titles = list.description.components(separatedBy: " — ")
-        controls.append(
-          page.row(
-            titles[0], id: Self.settingID(list.name), subtitle: titles.dropFirst().first,
-            value: String(count),
-            action: .run(Self.listAddress(folder, list.name, keepingPrevious: true), title: "Open")))
       }
     }
     page.card(controls)
+    if let command {
+      for case .entries(let list) in command.manifest.settings {
+        listSection(command.folder.lastPathComponent, list, page: &page)
+      }
+    }
     var keys: [(String, HotkeyTarget)] = []
     if let command {
       if let target = command.commandHotkeyTarget { keys.append((command.manifest.name, target)) }
@@ -813,25 +846,22 @@ import ServiceManagement
     config.extensions[folder].map { list.read($0[list.name]).entries } ?? []
   }
 
-  private static func entryFocus(_ entry: String) -> String {
-    if entry.wholeMatch(of: /[A-Za-z0-9_.-]{1,58}/) != nil { return "row:entry-" + entry }
-    return "row:" + settingID("entry:" + entry)
+  private static func entryID(_ list: SettingList, _ entry: String) -> String {
+    settingID(list.name) + "/" + entry
   }
 
-  private func listTitle(_ folder: String, _ list: SettingList) -> String {
-    "Extensions › " + title("extension:" + folder) + " › "
-      + list.description.components(separatedBy: " — ")[0]
+  private static func entryTitle(_ list: SettingList, _ values: [String: String], id: String) -> String {
+    // A page drops a row without a title, which would leave the entry unreachable to edit or delete.
+    let title = list.title(values)
+    return title.allSatisfy(\.isWhitespace) ? id : title
   }
 
-  private func entryList(_ folder: String, _ list: SettingList) -> ProviderView {
-    var page = SettingsPage(title: listTitle(folder, list))
-    let saved = entries(in: list, folder: folder)
+  private func listSection(_ folder: String, _ list: SettingList, page: inout SettingsPage) {
+    page.heading(list.label)
     let owner = "extension:" + folder
-    var rows = saved.compactMap { values -> PageBlock? in
+    var rows = entries(in: list, folder: folder).compactMap { values -> PageBlock? in
       guard let entry = values["id"] else { return nil }
-      // A page drops a row without a title, which would leave the entry unreachable to edit or delete.
-      let title = list.title(values)
-      let name = title.allSatisfy(\.isWhitespace) ? entry : title
+      let name = Self.entryTitle(list, values, id: entry)
       let target = list.row(values).flatMap { directory.itemHotkeyTarget($0, in: owner) }
       let binding = config.hotkeys.first { binding in
         binding.target.target == owner && binding.target.item == entry
@@ -850,7 +880,7 @@ import ServiceManagement
         } else { binding?.keys.symbols ?? target.map { _ in "No hotkey" } }
       var extra = target.map { [RowAction(.hotkey($0, record: true))] } ?? []
       if let binding { extra.append(.init(.hotkey(binding.target, record: false))) }
-      var remove = Address(id: id, fields: ["entry": entry], action: "delete-entry")
+      var remove = Address(id: id, fields: ["entry": entry, "list": list.name], action: "delete-entry")
       remove.keepsSelection = true
       extra.append(
         destructive(
@@ -858,27 +888,26 @@ import ServiceManagement
           message: "This deletes the saved entry and its hotkey. This can’t be undone.",
           then: .run(remove)))
       return page.row(
-        name, id: String(Self.entryFocus(entry).dropFirst("row:".count)),
+        name, id: Self.entryID(list, entry),
         subtitle: problem ?? list.urlProblem(values), value: value,
         action: .run(Self.entryAddress(folder, list, values: values, entry: entry), title: "Edit"),
         extra: extra)
     }
-    if rows.isEmpty { rows.append(page.row("No entries")) }
-    page.card(rows)
     if list.addable {
-      page.card(
+      rows.append(
         page.row(
-          "Add " + list.entryName, id: "add", icon: "plus",
+          "Add " + list.entryName, id: Self.settingID(list.name), icon: "plus",
           action: .run(Self.entryAddress(folder, list, values: [:]), title: "Add")))
+    } else if rows.isEmpty {
+      rows.append(page.row("No entries", id: Self.settingID(list.name)))
     }
-    var view = page.view
-    view.back = ["section": Self.extensionSection(owner), "focus": "row:" + Self.settingID(list.name)]
-    return view
+    page.card(rows)
   }
 
   private func entryForm(_ folder: String, _ list: SettingList, fields: [String: String]) -> ProviderView {
     let verb = fields["entry"] == nil ? "Add " : "Edit "
-    var page = SettingsPage(title: listTitle(folder, list) + " › " + verb + list.entryName)
+    var page = SettingsPage(
+      title: "Extensions › " + title("extension:" + folder) + " › " + verb + list.entryName)
     page.card(
       list.editableFields.map { original in
         var field = original

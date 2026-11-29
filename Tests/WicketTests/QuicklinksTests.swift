@@ -532,9 +532,8 @@ func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bo
   if !on { #expect(model.store.change { try $0.setProvider(links, enabled: false) }) }
 
   let nav = model.navigator
-  nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-searches"))
-  nav.run()
-  nav.select(try #require(nav.results.first { $0.row.id == "#row:add" }).id)
+  nav.go(SettingsCommand.listAddress("links-search", "searches"))
+  #expect(nav.selected?.row.title == "Add Site Search")
   nav.run()
   let turn = nav.pageTurn
   for (name, value) in [
@@ -546,6 +545,7 @@ func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bo
   nav.run()
   #expect(
     nav.actionProblem == nil && model.configuration.extensions["links-search"]?["searches"].array.count == 1)
+  #expect(nav.viewTitle == "Extensions › Quicklinks" && nav.selected?.row.title == "Add Site Search")
   if on {
     try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
   } else {
