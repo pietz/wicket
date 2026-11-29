@@ -6,6 +6,16 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.11.3</title>
+      <pubDate>Sun, 29 Nov 2026 13:33:02 +0000</pubDate>
+      <sparkle:version>66</sparkle:version>
+      <sparkle:shortVersionString>0.11.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[- **Quicklinks stays quiet while it's off.** Saving a bookmark or site search while Quicklinks is turned off no longer fetches the site's icon.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.11.3</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.11.3/Wicket-0.11.3.dmg" type="application/octet-stream" sparkle:edSignature="ecr7774IM9nZ5PB85NlHZi4PMteJbGQHD26fA6xzzp/yvhzFB2NWC8VYc7jWV2lhvZPcbPIThdbYLScp9cQJCA==" length="5200743"/>
+    </item>
+    <item>
       <title>Wicket 0.11.2</title>
       <pubDate>Sun, 29 Nov 2026 12:53:15 +0000</pubDate>
       <sparkle:version>65</sparkle:version>
