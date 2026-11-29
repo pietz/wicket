@@ -513,6 +513,42 @@ private func fields(_ values: [String: String]) throws -> String {
   await model.finish()
 }
 
+@MainActor @Test func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUse() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let folder = try await installLinkProbe(in: root, fetchFavicons: true)
+  try "declared".write(to: root.appending(path: "mode"), atomically: true, encoding: .utf8)
+  try FileManager.default.copyItem(
+    at: fixtureURL("image-icons/favicon.png"), to: root.appending(path: "favicon.png"))
+  let (server, base) = try await serveHTTPFixture(in: root, source: faviconServer)
+  defer { server.terminate() }
+  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let command = try #require(model.extensions.commands[links])
+  let site = try #require(URL(string: base).flatMap(QuicklinkSite.init))
+  let cache = site.favicon(in: model.extensions.iconScope(for: command).data)
+
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-searches"))
+  nav.run()
+  nav.select(try #require(nav.results.first { $0.row.id == "#row:add" }).id)
+  nav.run()
+  let turn = nav.pageTurn
+  for (name, value) in [
+    ("setting-title", "Team"), ("setting-keyword", "team"), ("setting-url", base + "/search?q={query}"),
+  ] {
+    nav.focusPageText(name, turn: turn)
+    nav.editPageText(name, to: value, turn: turn)
+  }
+  nav.run()
+  #expect(
+    nav.actionProblem == nil && model.configuration.extensions["links-search"]?["searches"].array.count == 1)
+  try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
+  #expect(!didOpenURL(in: folder))
+  await model.finish()
+}
+
 private let faviconServer = """
   from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
   from pathlib import Path

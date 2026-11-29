@@ -284,8 +284,12 @@ final class ExtensionHost {
   /// Bookmarks keep their native open action. The submitted cache request runs only if it succeeds.
   /// Copies from before versions predate `cache-icon` and would start a process on every open.
   func cacheBookmarkIcon(_ url: URL, from result: Result?) {
-    guard result?.provider == Self.quicklinksID, result?.row.entryList == "links",
-      let command = commands[Self.quicklinksID], command.manifest.version != nil,
+    guard result?.provider == Self.quicklinksID, result?.row.entryList == "links" else { return }
+    cacheQuicklinkIcon(url)
+  }
+  /// Also when an entry is saved, so a new bookmark or site search shows its icon before its first use.
+  func cacheQuicklinkIcon(_ url: URL) {
+    guard let command = commands[Self.quicklinksID], command.manifest.version != nil,
       let site = QuicklinkSite(url)
     else { return }
     Task {
