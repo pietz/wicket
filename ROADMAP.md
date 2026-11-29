@@ -4,10 +4,6 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 **Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands and the Settings pages in the panel. Onboarding walks through some of those pages.
 
-## 2. Settings in the panel
-
-In progress on branch `settings-panel`. Settings moves from its own window into the panel as the `settings` host command, built only from general page pieces that extensions and agent answers can use too: text fields on pages, ← → to change the selected control, view titles, a named header action, a destructive tone, grouped inset cards for rows and fields, `suggestions` on number fields, and forms without the search pill. Appearance previews on the real glass and saves on release. Stages: General, Appearance and Extensions (built, reviewed); the owner's checkpoint on captures and live glass; then Voice, Agent, list editing and keeping the view across a System Settings round trip; then delete `SettingsWindow` and point ⌘, and the status menu at the panel. The selection keeps today's neutral look.
-
 ## 3. Extension catalog
 
 Move extensions out of the app bundle into an official GitHub repository so users install only what they choose. Build headless first so the agent can install before any UI exists.
@@ -52,6 +48,7 @@ Wicket implements an ACP v1 client in Swift (reusing `JSONLines`; no Node, no ne
 Unordered; scheduled after the steps above:
 
 - Add a **Run agent** entry in ⌘K, available even with no selection.
+- Share an extension as a link (a folder or gist) and install from one; the agent reads the code before it is enabled.
 - Add **Allow for this conversation** as a third agent permission option alongside Allow once and Don't allow.
 - Build a reusable verification harness for an unlocked Mac: launch Wicket Dev with a scratch config, open panel, drive keys, capture screenshots over light/dark/busy backgrounds, and quit cleanly.
 - Add a theme option to join the search pill and card into one glass shape (`tools/glass-lab`, ⌘J); separate stays default.
