@@ -7,20 +7,27 @@ struct AgentConfiguration: Codable, Equatable, Sendable {
   }
   enum AnswerRetention: Int, Codable, CaseIterable, Sendable {
     case immediately = 0
+    case fifteenSeconds = 15
     case thirtySeconds = 30
     case oneMinute = 60
-    case threeMinutes = 180
     case fiveMinutes = 300
-    case tenMinutes = 600
-    case fifteenMinutes = 900
     case never = -1
+
+    init(from decoder: any Decoder) throws {
+      let seconds = try decoder.singleValueContainer().decode(Int.self)
+      // Earlier steps (3, 10 and 15 min) keep a long wait instead of making the whole file invalid.
+      guard let retention = Self(rawValue: [180, 600, 900].contains(seconds) ? 300 : seconds) else {
+        throw DecodingError.dataCorrupted(
+          .init(codingPath: decoder.codingPath, debugDescription: "\(seconds)"))
+      }
+      self = retention
+    }
 
     var label: String {
       switch self {
       case .immediately: "Immediately"
-      case .thirtySeconds: "30 s"
       case .never: "Never"
-      default: "\(rawValue / 60) min"
+      default: rawValue < 60 ? "\(rawValue) s" : "\(rawValue / 60) min"
       }
     }
   }
@@ -87,9 +94,9 @@ enum AgentOptions {
     let value: String
     let available: Bool
   }
-  /// Smallest to largest. Settings stores the tier, so a turn always takes its newest model.
+  /// Largest to smallest. Settings stores the tier, so a turn always takes its newest model.
   static let tiers: [AgentConfiguration.Agent: [String]] = [
-    .claude: ["Haiku", "Sonnet", "Opus", "Fable"], .codex: ["Luna", "Terra", "Sol", "Astra"],
+    .claude: ["Fable", "Opus", "Sonnet", "Haiku"], .codex: ["Astra", "Sol", "Terra", "Luna"],
   ]
   static let modes: [AgentConfiguration.Agent: [String]] = [
     .claude: ["default", "acceptEdits", "auto", "bypassPermissions"],

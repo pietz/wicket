@@ -96,7 +96,8 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
 @MainActor
 @Test(arguments: [
   (nil as Int?, 59.0, true), (nil, 60.0, true), (nil, 61.0, false),
-  (0, 0.0, false), (180, 180.0, true), (180, 181.0, false), (-1, 86_400.0, true),
+  (0, 0.0, false), (15, 15.0, true), (15, 16.0, false), (300, 300.0, true), (300, 301.0, false),
+  (-1, 86_400.0, true),
 ])
 func anIdleConversationUsesTheCurrentAnswerRetention(
   seconds: Int?, secondsHidden: TimeInterval, kept: Bool
