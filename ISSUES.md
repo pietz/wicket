@@ -5,10 +5,11 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 ## Product
 
 - **First calculation after an update can lag.** macOS checks a new binary on first execution (40–700 ms measured for Calculator), exceeding the 30 ms root pattern hold, so the first `12*7` can briefly show a list before the result arrives (Ask agent and untouched Return wait for it). Accepted for now (once per binary per update). If it matters: a Gatekeeper assessment (`SecAssessmentCreate`) absorbs the cost without running the binary (160 → 42 ms measured); running extensions to warm them is unsafe, and treating the verdict as a health check gave false alarms.
-- **Examples go stale.** `examples/` copies only when absent, so updated apps can leave older examples on disk. Next: move examples to the catalog (ROADMAP step 3).
-- **Pattern runs are invisible.** Enabled `match` extensions run unsandboxed on matching keystrokes with no indicator, so an agent that writes to `extensions/` gains unsandboxed execution on a later keystroke regardless of its permission mode. This is the agreed trust model ([AGENTS.md](AGENTS.md)). Next: show one root notice for newly enabled extensions (ROADMAP step 3).
+- **Examples go stale.** `examples/` copies only when absent, so updated apps can leave older examples on disk. Next: move examples to the catalog (ROADMAP step 5).
+- **Pattern runs are invisible.** Enabled `match` extensions run unsandboxed on matching keystrokes with no indicator, so an agent that writes to `extensions/` gains unsandboxed execution on a later keystroke regardless of its permission mode. This is the agreed trust model ([AGENTS.md](AGENTS.md)). Next: show one root notice for newly enabled extensions (ROADMAP step 5).
 - **Root items per extension cap at 20 by fuzzy score alone**, before tier and usage, so a frequently used item in a large list can be excluded on short queries.
 - **A prompted form loses edits to a second hotkey.** If `promptIfEmpty` opens a canvas form, editing it and pressing another item's hotkey for the same command drops those values without checking overrides (`Navigator.commandState`). No extension combines both today. Next: decouple canvas form state from `promptedRun` when one does.
+- **Code examples in a row's detail can leak rows.** Two layouts the parser doesn't recognize as code: an indented code block whose first line is `</row>`, and a fenced block that opens right after a row tag inside a `>` quote. The first can expose a `<row>` from the example as a target; the second swallows the rest of the reply. Agents rarely write either, and a row the agent could write anyway gains nothing. Next: lay out a row's body for code detection with its indentation and quote prefix kept.
 - **Model picker offers only curated tiers**, so a newly advertised model outside them requires editing `config.json`.
 - **Claude can deliver most of an answer in one burst after a tool call.** With Stream answers on, Wicket shows text as Claude Code emits it. Sonnet 5.5 can hold text upstream until most of the reply is ready. Track the [Claude Code report](https://github.com/anthropics/claude-code/issues/96439).
 - **Homebrew cask `zap` misses current data:** `Casks/wicket.rb` trashes the 0.0.x `Application Support/Wicket` folder but not `Application Support/app.wicket.Wicket` (clipboard and agent history). Next: owner decides what uninstall should remove, then update at the next release.
@@ -36,9 +37,9 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 
 - **No backpressure on slow consumers.** Pipe readers stop at their byte cap but yield into an unbounded `AsyncStream`, allowing fast writers under the cap to queue read-ahead.
 - **Settings sign-in check is time-bounded (8 s), not byte-bounded:** `claude auth status` and `codex login status` stdout is read in full.
-- **Cancelling an agent turn can end as a failure.** If the CLI closes its pipes on interrupt before a terminal event, the session reports a problem and marks the hidden result unseen. Next: cancellation wins over transport closure during the grace period (with ROADMAP step 7).
-- **The agent wire log can outgrow its rotation size within one tool-heavy turn**: rotation runs only at the next question, and the per-line cap counts characters after measuring bytes. Next: a byte budget during writes (with ROADMAP step 7's off-by-default switch).
-- **Agent stderr reads are uncapped.** Only the last 4 KiB is retained, but unread chunks can pile up if the consumer lags. Next: fold into transport cleanup (ROADMAP step 7).
+- **Cancelling an agent turn can end as a failure.** If the CLI closes its pipes on interrupt before a terminal event, the session reports a problem and marks the hidden result unseen. Next: cancellation wins over transport closure during the grace period (with ROADMAP step 9).
+- **The agent wire log can outgrow its rotation size within one tool-heavy turn**: rotation runs only at the next question, and the per-line cap counts characters after measuring bytes. Next: a byte budget during writes (with ROADMAP step 9's off-by-default switch).
+- **Agent stderr reads are uncapped.** Only the last 4 KiB is retained, but unread chunks can pile up if the consumer lags. Next: fold into transport cleanup (ROADMAP step 9).
 
 ## Code
 
