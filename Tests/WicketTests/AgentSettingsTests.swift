@@ -57,7 +57,14 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   #expect(AgentOptions.codexModel(settings, in: []) == "gpt-7-sol")
   settings.model = "sol"
   #expect(AgentOptions.codexModel(settings, in: []) == nil)
-  #expect(AgentOptions.tier(of: "opus[1m]", agent: .claude) == "opus")
+  // Only a tier or `gpt-<version>-<tier>` stands for a tier; the agent's other IDs are sent as saved.
+  let custom = models + [AgentModel(id: "team-terra-preview")]
+  settings.model = "team-terra-preview"
+  #expect(AgentOptions.codexModel(settings, in: custom) == "team-terra-preview")
+  settings.model = "terra"
+  #expect(AgentOptions.codexModel(settings, in: custom) == "gpt-9.10-terra")
+  #expect(AgentOptions.tier(of: "opus[1m]", agent: .claude) == nil)
+  #expect(AgentOptions.tier(of: "claude-haiku-4-5-20251001", agent: .claude) == nil)
 }
 
 @Test func modelChoicesAreTierNamesSmallestFirstWithOrWithoutAListing() throws {

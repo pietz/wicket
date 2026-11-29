@@ -101,18 +101,28 @@ struct CodexTranslator: Translator {
     return flush()
   }
 
-  /// Starts the queued turn once the thread exists, and the model list unless a full model ID is saved:
-  /// a tier takes its newest listed model.
+  /// Starts the queued turn once the thread exists, and for a tier, the model list: the turn takes the
+  /// tier's newest listed model.
   private mutating func flush() -> Step {
-    guard let thread, let queued,
-      models != nil || queued.settings.model.map({ AgentOptions.tier(of: $0, agent: .codex) != $0 }) == true
-    else { return Step() }
-    self.queued = nil
+    guard let thread, let queued else { return Step() }
     let settings = queued.settings
+    let tier = AgentOptions.tier(
+      of: settings.model ?? AgentOptions.defaultModel(agent: .codex), agent: .codex)
+    guard models != nil || tier == nil else { return Step() }
+    self.queued = nil
     guard let policy = Self.policies[settings.permissionMode] else {
       return Step(events: [
         .failed(
           "Unsupported permission mode '\(settings.permissionMode)'. Open Agent settings to see available choices."
+        )
+      ])
+    }
+    let model = AgentOptions.codexModel(settings, in: models ?? [])
+    if model == nil, let models, !models.isEmpty {
+      // Codex would answer with its own default instead of the model the user chose.
+      return Step(events: [
+        .failed(
+          "\(tier?.capitalized ?? "This model") isn’t available to your ChatGPT account. Choose another model in Settings ▸ Agent."
         )
       ])
     }
@@ -127,7 +137,7 @@ struct CodexTranslator: Translator {
       "approvalPolicy": .string(policy.approval), "approvalsReviewer": .string(policy.reviewer),
       "sandboxPolicy": .object("type", .string(policy.policy)),
     ]
-    if let model = AgentOptions.codexModel(settings, in: models ?? []) { params["model"] = .string(model) }
+    if let model { params["model"] = .string(model) }
     return Step(send: [Self.request(turnRequest, "turn/start", params)])
   }
 

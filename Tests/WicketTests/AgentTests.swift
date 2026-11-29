@@ -235,13 +235,43 @@ func codexPermissionLabelsMapToApprovalPolicySandboxAndReviewer(
   var translator = codex(settings)
   _ = translator.start()
   _ = translator.prompt("Hi", settings: settings)
+  _ = translator.receive(.object("id", .number(3), "result", .object("thread", .object("id", .string("t")))))
   let params = try #require(
-    translator.receive(.object("id", .number(3), "result", .object("thread", .object("id", .string("t")))))
-      .send.first)["params"]
+    translator.receive(.object("id", .number(2), "result", try recorded("codex-models")[0]["result"])).send
+      .first)["params"]
   #expect(params["approvalPolicy"].string == approval && params["approvalsReviewer"].string == reviewer)
   #expect(params["sandboxPolicy"]["type"].string == sandbox)
   #expect(params["model"].string == "gpt-6.1-sol" && params["effort"].string == "xhigh")
   #expect(params["serviceTierForTurn"].string == "priority")
+}
+
+/// A version an earlier Wicket saved waits for the list like a tier, whichever reply comes first, and a
+/// chosen tier the account lacks fails instead of answering with Codex's own default.
+@Test func codexSavedVersionsTakeTheNewestOfTheirTierAndAMissingTierFails() throws {
+  let thread = JSONValue.object("id", .number(3), "result", .object("thread", .object("id", .string("t"))))
+  var settings = codexSettings()
+  settings.model = "gpt-6-terra"
+  var translator = codex()
+  _ = translator.start()
+  _ = translator.prompt("Hi", settings: settings)
+  #expect(translator.receive(thread).send.isEmpty)
+  let params = try #require(
+    translator.receive(.object("id", .number(2), "result", try recorded("codex-models")[0]["result"])).send
+      .first)["params"]
+  #expect(params["model"].string == "gpt-6.1-terra")
+
+  settings.model = "astra"
+  translator = codex()
+  _ = translator.start()
+  _ = translator.prompt("Hi", settings: settings)
+  _ = translator.receive(thread)
+  let onlyTerra = JSONValue.object("data", .array([.object("id", .string("gpt-6.1-terra"))]))
+  let step = translator.receive(.object("id", .number(2), "result", onlyTerra))
+  #expect(step.send.isEmpty)
+  #expect(
+    step.events.contains {
+      if case .failed(let message) = $0 { message.hasPrefix("Astra isn’t available") } else { false }
+    })
 }
 
 @Test func codexDefaultsAreTheLatestTerraLowEffortAutoAndRegularSpeed() throws {

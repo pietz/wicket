@@ -696,7 +696,8 @@ import ServiceManagement
     return field
   }
 
-  /// Every choice shows what the next turn uses: an unsaved one its default, and a model its tier.
+  /// Every choice shows what the next turn uses: an unsaved one its default, a model its tier, and a model
+  /// the agent pinned (like `opus[1m]`) itself, until a tier is chosen.
   private func agentOption(_ title: String, key: String) -> Field {
     let settings = config.agent
     var options = AgentOptions.choices(store.models, key: key, for: settings).map { item in
