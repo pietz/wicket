@@ -6,6 +6,24 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.11.0</title>
+      <pubDate>Sun, 29 Nov 2026 10:14:21 +0000</pubDate>
+      <sparkle:version>63</sparkle:version>
+      <sparkle:shortVersionString>0.11.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Settings inside the launcher
+
+- **Settings now opens in the launcher panel** instead of a separate window. ⌘,, the menu bar's **Settings…**, and `wicket://settings` links all go there.
+- **Made for the keyboard.** Type to filter a Settings page, use ↑ and ↓ to pick a row, ← and → to step a slider or picker, Return to toggle or open, Tab to move between fields, and Escape to step back.
+- **Extension settings, lists and hotkeys live in the same place.** Add, edit and delete list entries (like Quicklinks or window moves) in a form inside the panel, and record hotkeys right there.
+- **A running answer is kept.** Opening Settings or a capture form while the agent is answering no longer cancels the answer; Wicket asks you to wait. Escape still stops an answer.
+- **Coming back from System Settings or Finder** returns you to the same Settings page and selection, with the status updated.
+- **New app icon:** a blue doorway.
+- **For extension authors:** pages can show text fields, a destructive `tone` on rows, and links can select a specific control with `focus`. See the extension contract.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.11.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.11.0/Wicket-0.11.0.dmg" type="application/octet-stream" sparkle:edSignature="dfyyA9Z8J6a6BqwtneF5Ap/ezwcdxEgBlaSOmjw3p/a5zTrYNu47iR4K/oFR5JfwS9sabg7VA3nG78fSCP+bBg==" length="5196136"/>
+    </item>
+    <item>
       <title>Wicket 0.10.1</title>
       <pubDate>Sat, 28 Nov 2026 14:27:44 +0000</pubDate>
       <sparkle:version>62</sparkle:version>
