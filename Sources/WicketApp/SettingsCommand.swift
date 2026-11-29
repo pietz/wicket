@@ -938,7 +938,10 @@ import ServiceManagement
         in: list, folder: folder, id: entry ?? UUID().uuidString.lowercased(), values: values,
         original: entry == nil ? nil : original, inserting: entry == nil)
     }
-    if store.writeProblem == nil, folder == "links-search", let url = values["url"].flatMap(URL.init(string:))
+    // Only while Quicklinks is on: a turned-off extension contacts no site.
+    if store.writeProblem == nil, folder == "links-search",
+      directory.isAvailable("extension:links-search", in: config),
+      let url = values["url"].flatMap(URL.init(string:))
     {
       extensions.cacheQuicklinkIcon(url)
     }

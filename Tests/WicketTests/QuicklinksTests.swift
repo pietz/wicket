@@ -513,7 +513,8 @@ private func fields(_ values: [String: String]) throws -> String {
   await model.finish()
 }
 
-@MainActor @Test func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUse() async throws {
+@MainActor @Test(arguments: [true, false])
+func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bool) async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let folder = try await installLinkProbe(in: root, fetchFavicons: true)
@@ -528,6 +529,7 @@ private func fields(_ values: [String: String]) throws -> String {
   let command = try #require(model.extensions.commands[links])
   let site = try #require(URL(string: base).flatMap(QuicklinkSite.init))
   let cache = site.favicon(in: model.extensions.iconScope(for: command).data)
+  if !on { #expect(model.store.change { try $0.setProvider(links, enabled: false) }) }
 
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-searches"))
@@ -544,7 +546,12 @@ private func fields(_ values: [String: String]) throws -> String {
   nav.run()
   #expect(
     nav.actionProblem == nil && model.configuration.extensions["links-search"]?["searches"].array.count == 1)
-  try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
+  if on {
+    try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
+  } else {
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "requests").path))
+  }
   #expect(!didOpenURL(in: folder))
   await model.finish()
 }
