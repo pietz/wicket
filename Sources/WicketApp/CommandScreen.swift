@@ -344,10 +344,12 @@ enum CommandOutcome {
 
   func makePage(_ view: ProviderView) -> Page? {
     let controls = view.pageControls(reservedFields: descriptor?.fields ?? [])
-    guard view.body != nil || !controls.isEmpty else { return nil }
-    var page = Page(
-      body: view.body ?? "", items: view.items, runs: true, controls: descriptor == nil ? [] : controls,
-      iconScope: view.items.isEmpty ? nil : behavior.iconScope, hostActions: view.hostActions)
+    guard view.nativePage != nil || view.body != nil || !controls.isEmpty else { return nil }
+    var page =
+      view.nativePage
+      ?? Page(
+        body: view.body ?? "", items: view.items, runs: true, controls: descriptor == nil ? [] : controls,
+        iconScope: view.items.isEmpty ? nil : behavior.iconScope, owner: .command(id))
     page.targetRevision = UUID().uuidString
     return page
   }

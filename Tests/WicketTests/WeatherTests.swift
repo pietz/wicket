@@ -186,7 +186,7 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   }
   await navigator.settled()
   #expect(navigator.command?.id == "extension:weather" && navigator.input.isEmpty)
-  let blocks = try #require(navigator.page).blocks()
+  let blocks = try #require(navigator.page).blocks
   #expect(blocks.contains { $0.renderedText.contains("Berlin, Germany") })
   #expect(blocks.contains(.heading(3, "Next days")))
 
@@ -194,11 +194,11 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   navigator.input = "Paris"
   navigator.refresh()
   await navigator.settled()
-  #expect(navigator.page?.blocks() == blocks && navigator.command?.turn == turn)
+  #expect(navigator.page?.blocks == blocks && navigator.command?.turn == turn)
 
   model.press(HotkeyTarget(target: "extension:weather"))
   await navigator.settled()
-  #expect(navigator.page?.blocks() == blocks && navigator.input.isEmpty)
+  #expect(navigator.page?.blocks == blocks && navigator.input.isEmpty)
 }
 
 @Test func weatherUsesLiteralInSalahWhenItMatches() async throws {
@@ -231,7 +231,7 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   let result = try await view("Berlin", submitted: true, fetch: weatherFixture(place: place))
   let page = Page(body: try #require(result.body), runs: true)
   #expect(page.targets.isEmpty)
-  let text = PageDocument(page, turn: "t", streaming: false).blocks.map(\.renderedText).joined()
+  let text = page.blocks.map(\.renderedText).joined()
   #expect(text.contains("**Town**") && text.contains("<row"))
 }
 

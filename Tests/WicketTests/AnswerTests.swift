@@ -54,7 +54,7 @@ import Testing
     """
   let page = Page(body: body, runs: false)
   #expect(page.targets.isEmpty)
-  let blocks = page.blocks()
+  let blocks = page.blocks
   #expect(blocks.contains(.card(icon: "cloud", [.paragraph("Rain")])))
   #expect(blocks.contains(.rows([PageItem(title: "Late", value: "10 min")])))
   let text = blocks.map(\.renderedText).joined(separator: "\n")
@@ -84,7 +84,7 @@ import Testing
   let title = "Planning with <b>Ada</b> & <script>Co.</script>"
   let page = Page(body: "## \(title)\n<row title=\"\(title)\" copy=\"Meeting\"/>", runs: true)
   #expect(page.targets.first?.title == title)
-  #expect(PageDocument(page, turn: "t", streaming: false).blocks.map(\.renderedText) == [title, title])
+  #expect(page.blocks.map(\.renderedText) == [title, title])
 }
 
 @Test func unknownTagsInLinkLabelsKeepReferences() {
@@ -124,7 +124,7 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
   #expect(model.navigator.inDetail)
   let page = try #require(model.navigator.page)
   #expect(page.targets.isEmpty)
-  let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+  let blocks = page.blocks
   #expect(blocks.map(\.renderedText) == [title, detail.replacingOccurrences(of: "**", with: "")])
   await model.finish()
 }
@@ -141,7 +141,7 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
   #expect(page.targets.map(\.title) == ["12° 7°"] && page.targets[0].icon == "cloud.rain")
   // A tile's detail is headed by its label and title, since its title is often a figure.
   #expect(page.targets[0].actions == [RowAction(.detail("## Mon · 12° 7°\n\nRain all day"))])
-  let blocks = page.blocks()
+  let blocks = page.blocks
   #expect(
     blocks.first?.children.first
       == .tile(PageItem(target: "#0", label: "Mon", title: "12° 7°", icon: "cloud.rain")))
@@ -212,7 +212,7 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
   #expect(body.contains("Wicket.</card>"))
   #expect(!body.contains(#"<\/card>"#))
   #expect(
-    model.navigator.page?.blocks().last
+    model.navigator.page?.blocks.last
       == .card(
         icon: nil, [.paragraph("Written by a program, displayed by Wicket.")]))
   await model.finish()

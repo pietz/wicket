@@ -1,13 +1,13 @@
 import Foundation
 
 /// Ordinary page items laid out by interval within named lanes.
-struct Timeline: Equatable {
+struct Timeline: Equatable, Sendable {
   struct Input {
     let item: PageItem
     let values: [(String, String)]
   }
 
-  struct Span: Equatable {
+  struct Span: Equatable, Sendable {
     let item: PageItem
     let lane: Int
     let from: Double

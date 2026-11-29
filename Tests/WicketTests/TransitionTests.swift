@@ -45,7 +45,7 @@ import Testing
           screen: model.agent.active ? "agent" : model.navigator.command?.id ?? "root",
           input: model.navigator.input,
           rows: model.navigator.results.map(\.row.title), selection: model.navigator.selected?.row.title,
-          blocks: surface.presentation.page?.blocks(),
+          blocks: surface.presentation.page?.blocks,
           busy: model.navigator.command?.busy == true,
           height: PaletteLayout.cardHeight(
             model.navigator.presentation, answer: PaletteLayout.answerMin, cap: PaletteLayout.answerMax)))
@@ -392,7 +392,7 @@ func aProgramListSwitchesContentAndHeightTogether(passesDeadline: Bool) async th
   model.navigator.busyDelay = .seconds(5)
   model.navigator.go(Address(id: "page"), submitted: true)
   await model.navigator.settled()
-  #expect(model.navigator.page?.blocks() == [.heading(1, "First page")] && drawn.allSatisfy { !$0.busy })
+  #expect(model.navigator.page?.blocks == [.heading(1, "First page")] && drawn.allSatisfy { !$0.busy })
   model.navigator.busyDelay = .milliseconds(300)
   model.navigator.go(Address(id: "slow"), submitted: true)
   #expect(await eventually { drawn.last?.screen == "extension:slow" })
@@ -939,7 +939,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
         (
           model.agent.active ? "agent" : model.navigator.command?.id ?? "root", model.navigator.input,
           model.navigator.selected?.row.title,
-          surface.presentation.page?.blocks(), model.navigator.command?.busy == true, panel.frame
+          surface.presentation.page?.blocks, model.navigator.command?.busy == true, panel.frame
         ))
     }
   }
@@ -957,7 +957,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   let rootFrame = panel.panel.frame
   model.navigator.go(Address(id: "page"), submitted: true)
   #expect(model.navigator.command == nil && panel.panel.frame == rootFrame)
-  #expect(await eventually { model.navigator.page?.blocks() == [.heading(1, "First page")] })
+  #expect(await eventually { model.navigator.page?.blocks == [.heading(1, "First page")] })
   let measured = PaletteLayout.panelHeight(
     card: PaletteLayout.cardHeight(
       model.navigator.presentation, answer: panel.controller.renderer.height,
@@ -1465,7 +1465,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
   await model.navigator.settled()
   #expect(
     model.navigator.command?.id == "extension:page"
-      && model.navigator.page?.blocks() == [.heading(1, "First page")])
+      && model.navigator.page?.blocks == [.heading(1, "First page")])
   model.navigator.arrivalDeadline = .seconds(60)
   // The late answer of an entry called off this way shows nothing.
   model.navigator.go(Address(id: "slow"), submitted: true)
@@ -1477,7 +1477,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
   #expect(model.navigator.escape())
   #expect(
     model.navigator.command?.id == "extension:page"
-      && model.navigator.page?.blocks() == [.heading(1, "First page")])
+      && model.navigator.page?.blocks == [.heading(1, "First page")])
   #expect(try logged(root, "page").count == 1)
   await model.finish()
 }
@@ -1750,7 +1750,7 @@ private let page = String(
   let running = PaletteLayout.panelHeight(card: PaletteLayout.rowsHeight(1) + PaletteLayout.footer)
   #expect(model.navigator.command?.busy == true && panel.panel.frame.height == running)
   try release(panel.root)
-  #expect(await eventually { model.navigator.page?.blocks() == [.heading(1, "Late page")] })
+  #expect(await eventually { model.navigator.page?.blocks == [.heading(1, "Late page")] })
   let measured = PaletteLayout.panelHeight(
     card: PaletteLayout.cardHeight(
       model.navigator.presentation, answer: panel.controller.renderer.height,
@@ -1770,7 +1770,7 @@ private let page = String(
   model.navigator.arrivalDeadline = .seconds(60)
   try release(panel.root)
   model.navigator.go(Address(id: "slow"), submitted: true)
-  #expect(await eventually { model.navigator.page?.blocks() == [.heading(1, "Late page")] })
+  #expect(await eventually { model.navigator.page?.blocks == [.heading(1, "Late page")] })
   let drawn = panel.shown.count
   let frames = panel.panel.frames
   model.navigator.passDeadline()
@@ -1784,16 +1784,16 @@ private let page = String(
   let model = panel.model
   model.navigator.arrivalDeadline = .seconds(60)
   model.navigator.go(Address(id: "page"), submitted: true)
-  #expect(await eventually { model.navigator.page?.blocks() == [.heading(1, "First page")] })
+  #expect(await eventually { model.navigator.page?.blocks == [.heading(1, "First page")] })
   let first = panel.panel.frame
   let drawn = panel.shown.count
   let frames = panel.panel.frames.count
   model.navigator.go(Address(id: "other"), submitted: true)
   #expect(
     model.navigator.command?.id == "extension:page"
-      && model.navigator.page?.blocks() == [.heading(1, "First page")])
+      && model.navigator.page?.blocks == [.heading(1, "First page")])
   #expect(panel.panel.frame == first && panel.panel.frames.count == frames)
-  #expect(await eventually { model.navigator.page?.blocks() == [.heading(1, "Second page")] })
+  #expect(await eventually { model.navigator.page?.blocks == [.heading(1, "Second page")] })
   #expect(panel.shown.dropFirst(drawn).map(\.screen).last == "extension:other")
   #expect(panel.shown.allSatisfy { !$0.busy })
   // Both one-line pages measure the same, so the frame never moves.
@@ -1812,7 +1812,7 @@ private let page = String(
   model.navigator.arrivalDeadline = .seconds(60)
   panel.panel.shows = { model.navigator.command?.id ?? "root" }
   model.navigator.go(Address(id: "page"), submitted: true)
-  #expect(await eventually { model.navigator.page?.blocks() == [.heading(1, "First page")] })
+  #expect(await eventually { model.navigator.page?.blocks == [.heading(1, "First page")] })
   let first = panel.panel.frame
   let frames = panel.panel.frames.count
   model.navigator.go(Address(id: "tall"), submitted: true)

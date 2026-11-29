@@ -69,7 +69,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
     <badge label="v2"/> <badge label="beta" tone="warning"/>
     <chart labels="a,b"><line name="x" values="1,2"/></chart>
     """
-  let document = PageDocument(Page(body: body, runs: false), turn: "t", streaming: false)
+  let document = Page(body: body, runs: false)
   #expect(
     kinds(document.blocks) == [
       "h1", "p", "ul2", "ol1", "quote", "rule", "table2x2", "code#0", "rows2", "properties1",
@@ -94,11 +94,9 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 }
 
 @MainActor @Test func aStreamedTagWaitsAndAJavaScriptLinkIsText() {
-  let streaming = PageDocument(
-    Page(body: "Before\n<row title=\"Half", runs: false, streaming: true), turn: "t", streaming: true)
+  let streaming = Page(body: "Before\n<row title=\"Half", runs: false, streaming: true)
   #expect(kinds(streaming.blocks) == ["p"])
-  let link = PageDocument(
-    Page(body: "[x](javascript:alert(1)) <b>raw</b>", runs: false), turn: "t", streaming: false)
+  let link = Page(body: "[x](javascript:alert(1)) <b>raw</b>", runs: false)
   guard case .paragraph(let text) = link.blocks.first, case .text(let runs) = text.runs.first else {
     return #expect(Bool(false))
   }
@@ -112,11 +110,12 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   renderer.update(long, turn: "a", streaming: false)
   #expect(renderer.height == renderer.cap && renderer.contentHeight > renderer.cap)
   // A short page shrinks; a streamed one only grows.
-  renderer.update(Page(body: "Short", runs: false), turn: "b", streaming: true)
+  renderer.update(Page(body: "Short", runs: false, streaming: true), turn: "b", streaming: true)
   let short = renderer.height
-  renderer.update(Page(body: "Short\n\nLonger\n\nStill", runs: false), turn: "b", streaming: true)
+  renderer.update(
+    Page(body: "Short\n\nLonger\n\nStill", runs: false, streaming: true), turn: "b", streaming: true)
   #expect(short == PaletteLayout.answerMin && renderer.height >= short)
-  renderer.update(Page(body: "Short", runs: false), turn: "b", streaming: true)
+  renderer.update(Page(body: "Short", runs: false, streaming: true), turn: "b", streaming: true)
   #expect(renderer.height >= short)
 }
 
@@ -133,7 +132,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 
 /// A run of prose drawn as one text, as the page shows it.
 @MainActor private func prose(_ body: String, streaming: Bool = false) -> NSAttributedString {
-  let document = PageDocument(Page(body: body, runs: false), turn: "t", streaming: streaming)
+  let document = Page(body: body, runs: false, streaming: streaming)
   var builder = ProseBuilder(context: PageContext(), selection: nil, boxed: false, dark: false)
   builder.add(document.blocks, after: nil)
   return builder.text
@@ -142,7 +141,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 @MainActor @Test func oneDragSelectsAcrossHeadingParagraphTableAndCode() {
   let body =
     "## Plan\nShip it.\n\n| Step | When |\n|---|---|\n| Build | Now |\n\n```sh\nswift build\n```\n\n<row title=\"Open\" open=\"https://apple.com\"/>\nAfter"
-  let blocks = PageDocument(Page(body: body, runs: false), turn: "t", streaming: false).blocks
+  let blocks = Page(body: body, runs: false).blocks
   // The heading, paragraph, table and code are one run; the row stands apart from the paragraph after it.
   #expect(PageBlocks.segments(blocks) == [0..<4, 4..<5, 5..<6])
   let view = ProseTextView()
@@ -338,7 +337,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
       <span lane="Ship" from="11:30" to="12:00" title="Publish"/>
       </timeline>
       """, runs: false)
-  let document = PageDocument(page, turn: "t", streaming: false)
+  let document = page
   guard case .timeline(let timeline)? = document.blocks.first else {
     Issue.record("Expected a timeline")
     return
@@ -383,7 +382,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
       <span lane="Missing" from="2" to="4" title="Still readable" copy="x"/>
       </timeline>
       """, runs: false)
-  let blocks = PageDocument(invalid, turn: "t", streaming: false).blocks
+  let blocks = invalid.blocks
   #expect(kinds(blocks) == ["rows1"])
   #expect(blocks.first?.holds(invalid.targets[0].id) == true)
   #expect(kinds(document("`<timeline lanes='X'><span lane='X'/></timeline>`").blocks) == ["p"])
@@ -427,7 +426,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
     \(html) again.
     """
   let page = Page(body: body, runs: false)
-  let blocks = PageDocument(page, turn: "test", streaming: false).blocks
+  let blocks = page.blocks
   #expect(blocks.first?.renderedText == html)
   #expect(blocks.last?.renderedText == html + " again.")
   #expect(kinds(blocks) == ["p", "timeline1", "p"])

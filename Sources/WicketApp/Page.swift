@@ -1,258 +1,132 @@
 import AppKit
 import Foundation
 
-/// A view with a body, drawn as one page: what the user can act on stands where it was written. A
-/// target is an item (a `<row>`, `<tile>`, or `<span>`) with an action or content, a fenced code block, which
-/// copies its text, or one of the view's JSON items, which follow the body. Swift keeps every target's
-/// actions; the page gets only a reference (`target`) in a canonical tag with no action in it, so whatever the
-/// page holds can never run anything by itself. An item with neither is only shown, and a `<card>` is
-/// only a box: it keeps its icon and nothing else. Every tag keeps only the attributes its kind shows.
-///
-/// Unnamed targets follow reading order (`#0`, `#1`, …), so a streamed reply keeps their ids: text only grows at its
-/// end, an item or code block becomes a target only once it is complete, and nothing after an
-/// unfinished item exists yet. A named tag uses its own namespace. A JSON item keeps its own id, so a selection follows it across updates;
-/// one that starts with `#` gets another, so it never meets a body target's.
+/// Native blocks refer to targets by ID. Only the ordered target table carries actions and their owners.
 struct Page: Equatable, Sendable {
-  /// Markdown and tags for the renderer, each item self-closing and each container's opening tag
-  /// canonical. A chart keeps its source as one inert block.
-  var source: String
-  /// Everything the user can act on, in reading order.
-  var targets: [Row]
-  /// Image requests for appended JSON items. Markdown tags only name symbols.
-  let iconRequests: [String: ExtensionIcons.Request]
-  /// The complete fenced code blocks the source shows, each with the id of the target that copies it:
-  /// the renderer puts a copy button on the block that starts there.
-  var code: [Code]
-  /// The controls owned by the command on this page, by name.
-  private(set) var fields: [String: Control]
-  /// Command replies can keep their turn while replacing positional click targets.
-  var targetRevision: String?
-  /// An image file the host shows at the top of the page (`Row.picture`). Markdown never sets it.
-  var picture: URL?
-  var confirmation: ConfirmationContent?
+  enum Owner: Equatable, Sendable {
+    case answer
+    case command(String)
+    case host
 
-  init(confirmation: ConfirmationContent) {
-    self.init(body: "", runs: false)
-    self.confirmation = confirmation
-    targets = [false, true].map { allowed in
-      let title = allowed ? confirmation.allow : confirmation.decline
-      return Row(
-        id: ConfirmationContent.target(allowed), title: title,
-        actions: [
-          .init(
-            .decideConfirmation(allowed), title: title,
-            tone: allowed && confirmation.destructive ? .destructive : nil)
-        ],
-        tone: allowed && confirmation.destructive ? .destructive : nil)
+    var provider: String {
+      switch self {
+      case .answer: "answer"
+      case .command(let id): id
+      case .host: ""
+      }
     }
   }
 
-  struct Code: Equatable, Sendable {
-    let id: String
-    /// Where the block starts in `source`, a UTF-8 offset.
-    let start: Int
+  struct Target: Equatable, Sendable {
+    let owner: Owner
+    var row: Row
   }
 
-  /// `runs` marks an extension's own output, whose items may send a named action to that extension
-  /// (`run="show-day?day=tue"`). An agent's reply never can: there the attribute is ignored. `streaming`
-  /// says the body is still growing, so a closing fence at its very end may yet become text. Without
-  /// `copies`, as beside a list, which takes no clicks, code blocks are only shown.
+  var blocks: [PageBlock] = []
+  private(set) var ownedTargets: [Target] = []
+  var targets: [Row] { ownedTargets.map(\.row) }
+  private(set) var iconRequests: [String: ExtensionIcons.Request] = [:]
+  private(set) var fields: [String: Control] = [:]
+  /// Command replies can keep their turn while replacing positional click targets.
+  var targetRevision: String?
+  /// Metadata for following a growing answer, including changes that do not add whole blocks.
+  private(set) var streamLength = 0
+  /// An image file the host shows at the top of the page (`Row.picture`). Markdown never sets it.
+  var picture: URL?
+  var confirmation: ConfirmationContent? {
+    if case .confirmation(let content) = blocks.first { content } else { nil }
+  }
+  var hasTextFields: Bool { fields.values.contains(where: \.isText) }
+
+  init(blocks: [PageBlock] = [], picture: URL? = nil) {
+    self.blocks = blocks
+    self.picture = picture
+  }
+
+  init(confirmation: ConfirmationContent, owner: Owner) {
+    blocks = [.confirmation(confirmation)]
+    for allowed in [false, true] {
+      let title = allowed ? confirmation.allow : confirmation.decline
+      let tone: ActionTone? = allowed && confirmation.destructive ? .destructive : nil
+      addTarget(
+        Row(
+          id: ConfirmationContent.target(allowed), title: title,
+          actions: [.init(.decideConfirmation(allowed), title: title, tone: tone)], tone: tone),
+        owner: owner)
+    }
+  }
+
+  /// Only an extension's output can name a run on itself. A split preview has no code copy buttons.
   init(
     body: String, items: [Row] = [], runs: Bool, streaming: Bool = false, picture: URL? = nil,
     copies: Bool = true, controls preparedControls: [Control] = [], iconScope: ExtensionIcons.Scope? = nil,
-    hostActions: [String: [RowAction]] = [:]
+    owner: Owner = .host
   ) {
-    self.picture = picture
-    let bytes = Array(body.utf8)
-    func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
-    var source = ""
-    var targets: [Row] = []
-    var code: [Code] = []
-    var fields: [String: Control] = [:]
     let controls = runs && !streaming && copies ? preparedControls : []
-    let byName = Dictionary(uniqueKeysWithValues: controls.map { ($0.name, $0) })
-    var namedRows: Set<String> = []
-    var cursor = 0
-    // Most replies have no tag or code fence: they skip Markdown's parse.
-    let reading =
-      Self.slots.keys.contains { $0 != "span" && body.contains("<" + $0) } || body.contains("<chart")
-        || ((copies || !items.isEmpty) && (body.contains("```") || body.contains("~~~")))
-      ? AnswerMarkdown.read(body, streaming: streaming) : nil
-    /// The tag whose content is being read, with how deep its own kind nests in it.
-    var open: (tag: AnswerMarkdown.Tag, depth: Int, copiesBody: Bool)?
-    func nextID() -> String { "#\(targets.count - fields.count - namedRows.count)" }
-    func placeControl(_ field: Control) -> String {
-      fields[field.name] = field
-      targets.append(
-        Row(
-          id: field.id, title: field.label, actions: [RowAction(.field(field.name), title: field.returnLabel)]
-        ))
-      return Self.tag("field", nil, [("name", field.name)], icon: nil, close: true)
+    self = Self.parse(
+      body, owner: owner, runs: runs, streaming: streaming, copies: copies, controls: controls)
+    self.picture = picture
+    streamLength = streaming ? body.utf8.count : 0
+    for field in controls where fields[field.name] == nil {
+      let block = addField(field, owner: owner)
+      PageBlock.append(block, to: &blocks)
     }
-    /// An item's canonical tag, a target's with its id; empty when it is dropped. A bar or a badge has
-    /// no detail: what it holds is dropped.
-    func place(_ name: String, _ values: [(String, String)], detail: String?) -> String {
-      guard Self.actionable.contains(name) else { return Self.tag(name, nil, values, icon: nil, close: true) }
-      let named = values.first { $0.0 == "id" }.flatMap { _, id in
-        id.wholeMatch(of: /[A-Za-z0-9_.-]{1,64}/) != nil ? "#row:" + id : nil
-      }
-      let id = named.flatMap { namedRows.contains($0) ? nil : $0 }
-      switch Self.item(name, values, detail: detail, id: id ?? nextID(), named: id != nil, runs: runs) {
-      case .dropped: return ""
-      case .shown: return Self.tag(name, nil, values, icon: Self.symbol(values), close: true)
-      case .target(var row):
-        if case .run(let address)? = row.actions.first?.kind, let key = address.action,
-          let actions = hostActions[key]
-        {
-          row.actions = actions
-          row.icon = Self.symbol(values)
-        }
-        if let id { namedRows.insert(id) }
-        targets.append(row)
-        return Self.tag(
-          name, row.id, Self.disclosure(row, values),
-          icon: name != "span" || values.contains(where: { Self.actionNames.contains($0.0) })
-            ? row.icon : Self.symbol(values), close: true)
-      }
-    }
-    // Tags and code blocks in reading order, as the renderer reads them; a tag inside code is text.
-    var events: [(offset: Int, tag: AnswerMarkdown.Tag?, block: AnswerMarkdown.Block?)] =
-      copies ? (reading?.blocks ?? []).map { ($0.start, nil, $0) } : []
-    for tag in reading?.tags ?? [] where Self.slots[tag.name] != nil || tag.name == "chart" {
-      events.append((tag.range.lowerBound, tag, nil))
-    }
-    events.sort { $0.offset < $1.offset }
-    readEvents: for event in events {
-      guard let current = event.tag else {
-        // A code block in an item's content belongs to its detail; an unfinished one is no target yet.
-        guard open == nil, let block = event.block, block.closed else { continue }
-        let id = nextID()
-        targets.append(
-          Row(id: id, title: "Code", icon: "doc.on.doc", actions: [.copy(block.text, title: "Copy code")]))
-        code.append(Code(id: id, start: source.utf8.count + block.start - cursor))
-        continue
-      }
-      let name = current.name
-      if var item = open {
-        if name == item.tag.name { item.depth += current.closing ? -1 : current.selfClosing ? 0 : 1 }
-        open = item
-        guard item.depth == 0 else { continue }
-        open = nil
-        let content = text(item.tag.range.upperBound..<current.range.lowerBound)
-          .trimmingCharacters(in: .whitespacesAndNewlines)
-        // `<row …></row>` with nothing between is an item without a detail, not an empty page.
-        source += place(item.tag.name, item.tag.values, detail: content.isEmpty ? nil : content)
-        cursor = current.range.upperBound
-        continue
-      }
-      source += text(cursor..<current.range.lowerBound)
-      cursor = current.range.upperBound
-      if name == "chart" {
-        source += text(current.range)
-        // Bound a malformed final chart before appending the view's own targets and controls.
-        if current.unfinishedChart, !streaming { source += "\n" + AnswerMarkdown.unfinishedChartEnd }
-        continue
-      }
-      if name == "field" {
-        let names = current.values.filter { $0.0 == "name" }
-        if current.selfClosing, !current.closing, names.count == 1,
-          let field = byName[names[0].1], fields[field.name] == nil
-        {
-          source += placeControl(field)
-        }
-        continue
-      }
-      switch (name, current.closing) {
-      case (_, true) where Self.containers.contains(name): source += "</\(name)>"
-      case (_, true): break  // A stray closing tag.
-      // A container shows what it holds and keeps only its own display attributes.
-      case _ where Self.containers.contains(name):
-        source +=
-          Self.tag(
-            name, nil, current.values, icon: name == "card" ? Self.symbol(current.values) : nil, close: false)
-          + (current.selfClosing ? "</\(name)>" : "")
-      case _ where current.selfClosing: source += place(name, current.values, detail: nil)
-      default:
-        let copiesBody =
-          Self.actionable.contains(name) && current.values.contains { $0 == ("copy-body", "true") }
-        open = (current, 1, copiesBody)
-        // More text can complete a code span around what looks like a closing tag. Hold this item
-        // and what follows until the final parse so neither its copy text nor later target IDs shift.
-        if streaming, copiesBody { break readEvents }
-      }
-    }
-    if let item = open, item.copiesBody, !streaming {
-      // An interrupted draft belongs on the page. Show any tags in it as text, without targets.
-      source += "\n\n"
-      for tag in reading?.tags ?? [] where tag.range.lowerBound >= cursor {
-        source += text(cursor..<tag.range.lowerBound) + AnswerMarkdown.literal(text(tag.range))
-        cursor = tag.range.upperBound
-      }
-      open = nil
-    }
-    if let item = open {
-      // An unfinished item shows without its detail or a target.
-      let icon = Self.actionable.contains(item.tag.name) ? Self.symbol(item.tag.values) : nil
-      source += Self.tag(item.tag.name, nil, item.tag.values, icon: icon, close: true)
-    } else {
-      source += text(cursor..<bytes.count)
-    }
-    let unplaced = controls.filter { fields[$0.name] == nil }
-    if !unplaced.isEmpty || !items.isEmpty, open == nil, let fence = reading?.blocks.last?.closingFence {
-      // Keep appended controls and items outside a final unclosed top-level fence.
-      source += "\n" + fence
-    }
-    if !unplaced.isEmpty {
-      source += "\n\n" + unplaced.map(placeControl).joined(separator: "\n")
-    }
-    var iconRequests: [String: ExtensionIcons.Request] = [:]
     for item in items {
-      // An item's detail opens with Return, as a row's content does; its own actions stay in ⌘K.
-      let detail =
-        item.detail.map { [RowAction(.detail(Self.detailBody(title: item.title, content: $0)))] }
-        ?? []
+      // Return opens an item's detail, and its own actions stay in the action menu.
+      let detail = item.detail.map { [RowAction(.detail(Self.detailBody(title: item.title, content: $0)))] }
       let row = Row(
         id: item.id.hasPrefix("#") ? "#" + item.id : item.id, title: item.title, subtitle: item.subtitle,
-        icon: item.icon, actions: detail + item.actions, keywords: item.keywords, prominent: item.prominent,
-        tone: item.tone)
-      // JSON IDs survive verbatim in targets, even when they would not fit in a Markdown attribute.
-      let handle = String(targets.count)
-      targets.append(row)
-      var values = [("title", row.title)] + (row.subtitle.map { [("subtitle", $0)] } ?? [])
-      if let tone = row.tone ?? row.actions.first?.tone { values.append(("tone", tone.rawValue)) }
+        icon: item.icon, actions: (detail ?? []) + item.actions, keywords: item.keywords,
+        prominent: item.prominent, tone: item.tone)
       var symbol = row.icon ?? "app"
       if let iconScope, ExtensionIcons.nativeFile(for: item) == nil {
         let choice = ExtensionIcons.choices(row.icon, manifest: iconScope.manifest)
         symbol = choice.symbol
         if !choice.paths.isEmpty { iconRequests[row.id] = .init(paths: choice.paths, scope: iconScope) }
       }
-      source += "\n\n" + Self.tag("row", handle, Self.disclosure(row, values), icon: symbol, close: true)
+      addTarget(row, owner: owner)
+      PageBlock.append(
+        .rows([
+          PageItem(
+            target: row.id, title: row.title.singleLineInput, subtitle: row.subtitle?.singleLineInput,
+            disclosure: Self.discloses(row),
+            tone: (row.tone ?? row.actions.first?.tone)?.rawValue, icon: symbol, file: Self.file(row))
+        ]), to: &blocks)
     }
-    self.source = source
-    self.targets = targets
-    self.iconRequests = iconRequests
-    self.code = code
-    self.fields = fields
+  }
+
+  mutating func addTarget(_ row: Row, owner: Owner) {
+    ownedTargets.append(Target(owner: owner, row: row))
+  }
+
+  mutating func addField(_ field: Control, owner: Owner) -> PageBlock {
+    fields[field.name] = field
+    addTarget(
+      Row(
+        id: field.id, title: field.label, actions: [RowAction(.field(field.name), title: field.returnLabel)]),
+      owner: owner)
+    return .fields([field.name])
   }
 
   mutating func fill(_ name: String, with value: String) {
-    guard let value = fields[name]?.canonical(value) else { return }
-    fields[name]?.value = value
-    fields[name]?.invalidText = nil
-    if let field = fields[name], let index = targets.firstIndex(where: { $0.id == field.id }) {
-      targets[index].actions[0].title = field.returnLabel
+    guard var field = fields[name], let value = field.canonical(value) else { return }
+    field.value = value
+    field.invalidText = nil
+    fields[name] = field
+    if let index = ownedTargets.firstIndex(where: { $0.row.id == field.id }) {
+      ownedTargets[index].row.actions[0].title = field.returnLabel
     }
   }
+
   mutating func markInvalid(_ name: String, text: String?) {
     guard fields[name]?.isText == true else { return }
     fields[name]?.invalidText = text
   }
 
   var textFields: [Control] {
-    targets.compactMap { row in
-      guard case .field(let name)? = row.actions.first?.kind, let field = fields[name], field.isText else {
-        return nil
-      }
+    ownedTargets.compactMap { target in
+      guard case .field(let name)? = target.row.actions.first?.kind, let field = fields[name], field.isText
+      else { return nil }
       return field
     }
   }
@@ -266,48 +140,24 @@ struct Page: Equatable, Sendable {
     "progress": ["label", "value", "percent"], "badge": ["label", "tone"], "columns": [], "card": [],
     "field": ["name"],
   ]
-  private static let actionable: Set = ["row", "tile", "span"]
-  private static let containers: Set = ["columns", "card", "timeline"]
+  static let actionable: Set = ["row", "tile", "span"]
+  static let containers: Set = ["columns", "card", "timeline"]
 
-  private static func disclosure(_ row: Row, _ values: [(String, String)]) -> [(String, String)] {
-    guard !values.contains(where: { $0.0 == "disclosure" }) else { return values }
+  static func discloses(_ row: Row) -> Bool {
     switch row.actions.first?.kind {
-    case .detail, .confirm: return values + [("disclosure", "true")]
-    case .run(let address) where address.link && address.targetID != "agent":
-      return values + [("disclosure", "true")]
-    default: return values
+    case .detail, .confirm: return true
+    case .run(let address): return address.link && address.targetID != "agent"
+    default: return false
     }
   }
 
-  /// The canonical tag the renderer gets: the target id, what its kind shows and the icon, never an
-  /// action. An attribute the author called `target` is dropped.
-  private static func tag(
-    _ name: String, _ id: String?, _ values: [(String, String)], icon: String?, close: Bool
-  ) -> String {
-    let kept = values.filter { key, value in
-      slots[name]?.contains(key) == true
-        && (name != "row" || key != "tone" || ActionTone(rawValue: value) != nil)
-    }
-    let attributes = (id.map { [("target", $0)] } ?? []) + kept + (icon.map { [("icon", $0)] } ?? [])
-    return "<\(name)" + attributes.map { " \($0)=\(quoted($1))" }.joined() + (close ? "/>" : ">")
+  static func file(_ row: Row) -> URL? {
+    row.actions.first { if case .detail = $0.kind { false } else { true } }?.fileURL
   }
 
-  /// The `icon` a tag names, when that SF Symbol exists: an unknown one would draw nothing.
-  private static func symbol(_ values: [(String, String)]) -> String? {
-    values.first { $0.0 == "icon" }.flatMap {
-      NSImage(systemSymbolName: $0.1, accessibilityDescription: nil) == nil ? nil : $0.1
-    }
-  }
-
-  /// A value in the quotes it does not contain. A JSON title can contain both; its double quotes become
-  /// typographic ones, as the instructions ask of the agent. Long values are cut: an item shows a line,
-  /// and the renderer reads a tag of at most 4,096 bytes.
-  static func quoted(_ value: String) -> String {
-    var value = String(value.replacingOccurrences(of: "\n", with: " ").prefix(300))
-    if !value.contains("\"") { return "\"\(value)\"" }
-    if !value.contains("'") { return "'\(value)'" }
-    value = value.replacingOccurrences(of: "\"", with: "”")
-    return "\"\(value)\""
+  static func symbol(_ name: String?) -> String? {
+    guard let name, NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil else { return nil }
+    return name
   }
 
   private static let actionNames = ["open", "copy", "copy-body", "ask", "run"]
@@ -346,12 +196,12 @@ struct Page: Equatable, Sendable {
   /// What an item is: shown only, with no action and no content; a target, which needs a title and
   /// whose content opens as detail by default; or dropped, when
   /// its action is refused or ambiguous or a target has no title.
-  private enum Kind {
+  enum Kind {
     case shown
     case target(Row)
     case dropped
   }
-  private static func item(
+  static func item(
     _ name: String, _ values: [(String, String)], detail: String?, id: String, named addressable: Bool,
     runs: Bool
   ) -> Kind {
@@ -368,7 +218,7 @@ struct Page: Equatable, Sendable {
     if !addressable, named == nil, detail == nil { return .shown }
     guard !title.isEmpty else { return .dropped }
     // An unknown symbol would draw nothing; the action's own icon is the fallback.
-    let icon = symbol(values) ?? named?.symbol ?? (detail == nil ? nil : "text.page")
+    let icon = symbol(value("icon")) ?? named?.symbol ?? (detail == nil ? nil : "text.page")
     let tone = value("tone").flatMap(ActionTone.init)
     named?.tone = tone
     var actions = named.map { [$0] } ?? []

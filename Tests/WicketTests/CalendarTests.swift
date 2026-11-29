@@ -174,7 +174,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(!detail.contains(#"label="Location""#))
   let inner = Page(body: detail, runs: true)
   #expect(inner.targets.isEmpty)
-  let blocks = PageDocument(inner, turn: "t", streaming: false).blocks
+  let blocks = inner.blocks
   #expect(blocks.flatMap(\.inlineLinks).isEmpty)
   #expect(blocks.map(\.renderedText).joined().contains("Agenda:\n"))
   #expect(blocks.map(\.renderedText).joined().contains("<row title"))
@@ -443,22 +443,22 @@ private func detailOf(_ row: Row?) -> String? {
   await navigator.settled()
   #expect(try request().fields["view"] == "week")
   #expect(try request().submitted)
-  #expect(navigator.page?.blocks().contains(where: \.isTimeline) == true)
+  #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
 
   #expect(navigator.escape())
   await navigator.settled()
-  #expect(navigator.page?.blocks().contains(.heading(3, "Tomorrow")) == true)
+  #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
   model.press(try #require(HotkeyTarget("wicket://calendar?item=week")))
   await navigator.settled()
   #expect(try request().fields["view"] == "week")
   #expect(try request().submitted)
-  #expect(navigator.page?.blocks().contains(where: \.isTimeline) == true)
+  #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
   let event = try #require(navigator.results.first { $0.row.title == "Design review" })
   navigator.select(event.id)
   #expect(model.activateReturn())
   #expect(navigator.inDetail)
   #expect(navigator.escape())
-  #expect(navigator.page?.blocks().contains(where: \.isTimeline) == true)
+  #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
 
   navigator.input = "studio"
   await navigator.settled()
@@ -466,7 +466,7 @@ private func detailOf(_ row: Row?) -> String? {
   await navigator.settled()
   #expect(try request().fields == ["view": "agenda", "query": "studio"])
   #expect(try !request().submitted)
-  #expect(navigator.page?.blocks().contains(.heading(3, "Tomorrow")) == true)
+  #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
   await model.finish()
 }
 
@@ -518,7 +518,7 @@ private func detailOf(_ row: Row?) -> String? {
   let fixture = CalendarWeek(now: start, timeZone: "Europe/Berlin", calendars: [], events: [])
   let snapshot = Snapshot.loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: meetings)
   let week = try page(fixture.view(view: "week", snapshot: snapshot))
-  let blocks = PageDocument(week, turn: "week", streaming: false).blocks
+  let blocks = week.blocks
   guard case .timeline(let timeline)? = blocks.last else {
     Issue.record("Expected a timeline")
     return

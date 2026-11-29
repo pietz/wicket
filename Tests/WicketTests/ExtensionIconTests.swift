@@ -76,13 +76,13 @@ import Testing
   }
   let originals = items()
   #expect(originals.map(\.icon) == ["doc.on.doc", "bookmark", "bookmark", "bookmark"])
-  let version = try #require(originals[1].image)
-  #expect(originals[2].image == version)
+  let version = try #require(originals[1].target.flatMap { renderer.icons[$0] })
+  #expect(originals[2].target.flatMap { renderer.icons[$0] } == version)
   #expect(await ExtensionIcons.load(version).image != nil)
   try Data("removed image".utf8).write(to: folder.appending(path: "release.png"), options: .atomic)
   renderer.refreshExtensionIcons()
-  let changed = try #require(items()[1].image)
-  #expect(changed != version && items()[2].image == changed)
+  let changed = try #require(items()[1].target.flatMap { renderer.icons[$0] })
+  #expect(changed != version && items()[2].target.flatMap { renderer.icons[$0] } == changed)
   #expect(await ExtensionIcons.load(changed).image == nil)
 }
 

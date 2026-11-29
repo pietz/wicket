@@ -153,14 +153,8 @@ func serveHTTPFixture(in folder: URL, source: String) async throws -> (Process, 
   return (server, "http://127.0.0.1:\(port)")
 }
 
-func document(_ body: String, streaming: Bool = false) -> PageDocument {
-  PageDocument(Page(body: body, runs: false, streaming: streaming), turn: "test", streaming: streaming)
-}
-
-extension Page {
-  func blocks(streaming: Bool = false) -> [PageBlock] {
-    PageDocument(self, turn: "test", streaming: streaming).blocks
-  }
+func document(_ body: String, streaming: Bool = false) -> Page {
+  Page(body: body, runs: false, streaming: streaming)
 }
 
 extension PageBlock {

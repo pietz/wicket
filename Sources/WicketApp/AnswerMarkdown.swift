@@ -3,11 +3,10 @@ import Synchronization
 import cmark_gfm
 import cmark_gfm_extensions
 
-/// cmark owns Markdown. Only controls resolved from the host's Page can produce interactive fields.
+/// Normalize Wicket tags before handing Markdown to cmark.
 enum AnswerMarkdown {
   private static let lock = Mutex(())
   private static let tagLimit = 4096
-  static let unfinishedChartEnd = "</chart unfinished>"
   private static let tags = try! NSRegularExpression(
     pattern: #"^</?([A-Za-z][A-Za-z0-9_-]*)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?/?>$"#)
   static let attributes = try! NSRegularExpression(
@@ -25,102 +24,84 @@ enum AnswerMarkdown {
     }
     return escaped
   }
-  /// A fenced code block: where it starts (a UTF-8 offset in the source), its text without the final line
-  /// break, and whether a closing fence has ended it.
-  struct Block {
-    let start: Int
-    let text: String
-    let closed: Bool
-    let closingFence: String?
-  }
-  /// A Wicket tag in the document: its range in the source (UTF-8 offsets), name and attributes.
+  /// A Wicket tag's source range (UTF-8 offsets), name and attributes.
   struct Tag {
     let range: Range<Int>
     let name: String
     let values: [(String, String)]
     let closing: Bool
     let selfClosing: Bool
-    var unfinishedChart = false
   }
-  /// The source as cmark reads it: each Wicket tag is a placeholder token, a paragraph of its own unless
-  /// it is an inline badge, so a tag line written straight above a fence never holds the fence in an HTML
-  /// block. Code, blocks and tags are where that one parse finds them, mapped back to the source,
-  /// so `Page` and the renderer agree on what is code.
+
+  enum Native {
+    case tag(Tag, detail: String?, unfinished: Bool)
+    case chart(Chart, pending: Bool)
+    case field(String)
+  }
+
   struct Reading {
     var text = ""
-    /// Where each kept stretch of the source landed in `text`.
+    /// Where each kept stretch of the source landed in the normalized text.
     var spans: [(normalized: Int, original: Int)] = []
-    /// Where code is in the source, so tags in it stay text.
-    var code: [Range<Int>] = []
-    var blocks: [Block] = []
-    var tags: [Tag] = []
-    /// What each placeholder stands for in `PageDocument`.
     var natives: [String: Native] = [:]
-    var tree: Tree?
-    /// The source offset of an offset in `text`.
+    var hiddenDetails: [Range<Int>] = []
+    var inertTail: Int?
+    func originalRanges(_ ranges: [Range<Int>]) -> [Range<Int>] {
+      ranges.compactMap {
+        let start = original($0.lowerBound)
+        let end = original($0.upperBound)
+        return start < end ? start..<end : nil
+      }
+    }
+
     func original(_ offset: Int) -> Int {
       let span = spans.last { $0.normalized <= offset } ?? (0, 0)
       return span.original + offset - span.normalized
     }
   }
-  /// Code, fenced blocks and tags of `source` as the renderer reads them. While a reply streams, a tag
-  /// still being written ends the page, and a closing fence counts only once its line is complete.
-  static func read(_ source: String, streaming: Bool = false) -> Reading {
-    lock.withLock { _ in reading(source, streaming: streaming, nonce: "WICKET", render: false) }
-  }
-  /// `render` resolves the placeholders and keeps the tree.
-  private static func reading(
-    _ source: String, streaming: Bool, nonce: String, render: Bool, fields: [String: Page.Control] = [:]
-  ) -> Reading {
-    // Code needs a backtick, a tilde fence or an indent of four columns: without one, nothing is code.
-    if !source.utf8.contains(where: { $0 == 96 || $0 == 126 || $0 == 9 }), !source.contains("    ") {
-      var result = normalize(
-        source, protected: [], nonce: nonce, streaming: streaming, resolve: render, fields: fields)
-      if render { result.tree = Tree(result.text) }
-      return result
-    }
-    // Which tags are code depends on the parse, which depends on the tags. Tags written inline, which
-    // breaks no code span, find the code; tags as paragraphs of their own then read again until the parse
-    // finds the code it was given (once, nearly always).
-    var result = normalize(source, protected: [], nonce: nonce, streaming: streaming, inline: true)
-    var parsedText = result.text
-    var parsed = scan(parsedText, streaming: streaming)
-    var protected = parsed.code.map { result.original($0.lowerBound)..<result.original($0.upperBound) }
-    for _ in 0..<4 {
-      result = normalize(
-        source, protected: protected, nonce: nonce, streaming: streaming, resolve: render, fields: fields)
-      if result.text != parsedText {
-        parsedText = result.text
-        parsed = scan(parsedText, streaming: streaming)
-      }
-      result.tree = parsed.tree
-      result.code = parsed.code.map { result.original($0.lowerBound)..<result.original($0.upperBound) }
-      result.blocks = parsed.blocks.map {
-        Block(
-          start: result.original($0.start), text: $0.text, closed: $0.closed, closingFence: $0.closingFence)
-      }
-      if result.code == protected { break }
-      protected = result.code
-    }
-    return result
-  }
 
-  /// A placeholder's tag, chart or canvas field, as `normalize` resolved it.
-  enum Native {
-    case tag(name: String, values: [(String, String)], closing: Bool, selfClosing: Bool)
-    case chart(Chart, pending: Bool)
-    case field(Page.Control)
-  }
-  /// The page as the native renderer reads it: the parsed tree, with each placeholder's meaning in
-  /// `Reading.natives`, and the pattern of its placeholders. The tree lives as long as `body` runs.
   static func withTree<T>(
-    _ input: String, streaming: Bool, fields: [String: Page.Control],
-    _ body: (Reading, Tree, NSRegularExpression) -> T
+    _ source: String, streaming: Bool, copies: Bool, controls: Set<String>,
+    _ body: (Reading, Tree, Set<Int>, NSRegularExpression) -> T
   ) -> T {
     lock.withLock { _ in
       let nonce = "WICKET" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-      let reading = reading(input, streaming: streaming, nonce: nonce, render: true, fields: fields)
-      return body(reading, reading.tree!, try! NSRegularExpression(pattern: nonce + "T[0-9]+END"))
+      let tokens = try! NSRegularExpression(pattern: nonce + "T[0-9]+END")
+      let canContainCode =
+        source.utf8.contains { $0 == 96 || $0 == 126 || $0 == 9 } || source.contains("    ")
+      guard canContainCode else {
+        let reading = normalize(source, protected: [], nonce: nonce, streaming: streaming, controls: controls)
+        return body(reading, Tree(reading.text), [], tokens)
+      }
+      // A tag can break a Markdown paragraph but must stay literal in code. When the two mix,
+      // locate the code with inline placeholders first, then check the ranges after laying out the tags.
+      let probe =
+        source.contains("<")
+        ? normalize(source, protected: [], nonce: nonce, streaming: streaming, inline: true)
+        : Reading(text: source)
+      var parsedText = probe.text
+      var parsed = scan(parsedText, streaming: streaming, copies: copies)
+      var protected = probe.originalRanges(parsed.code)
+      var reading = probe
+      for _ in 0..<4 {
+        reading = normalize(
+          source, protected: protected, nonce: nonce, streaming: streaming, controls: controls)
+        if reading.text != parsedText {
+          parsedText = reading.text
+          parsed = scan(parsedText, streaming: streaming, copies: copies)
+        }
+        let code = reading.originalRanges(parsed.code)
+        // Code in a detail still protects its closing tags after the detail disappears from the tree.
+        let next =
+          code
+          + protected.filter { range in
+            reading.hiddenDetails.contains { $0.contains(range.lowerBound) }
+          }
+        let ranges = Array(Set(next)).sorted { $0.lowerBound < $1.lowerBound }
+        if ranges == protected { break }
+        protected = ranges
+      }
+      return body(reading, parsed.tree, parsed.copies, tokens)
     }
   }
 
@@ -154,8 +135,8 @@ enum AnswerMarkdown {
     }
   }
   /// Where code is in `text` and its fenced blocks, in `text`'s offsets.
-  private static func scan(_ text: String, streaming: Bool) -> (
-    tree: Tree, code: [Range<Int>], blocks: [Block]
+  private static func scan(_ text: String, streaming: Bool, copies: Bool) -> (
+    tree: Tree, code: [Range<Int>], copies: Set<Int>
   ) {
     let tree = Tree(text)
     let bytes = Array(text.utf8)
@@ -169,7 +150,7 @@ enum AnswerMarkdown {
     let iter = cmark_iter_new(tree.root)!
     defer { cmark_iter_free(iter) }
     var code: [Range<Int>] = []
-    var blocks: [Block] = []
+    var closedFences: Set<Int> = []
     while cmark_iter_next(iter) != CMARK_EVENT_DONE {
       let node = cmark_iter_get_node(iter)!
       let type = cmark_node_get_type(node)
@@ -198,14 +179,9 @@ enum AnswerMarkdown {
           character: UInt8(bitPattern: character), count: count)
       if !closed { last = min(lines.count - 1, first + count) }
       code.append(start..<max(start, end(last)))
-      // Without its final line break, which would run a pasted command at once.
-      let text = literal.hasSuffix("\n") ? String(literal.dropLast()) : literal
-      let closingFence =
-        !closed && cmark_node_parent(node) == tree.root
-        ? String(repeating: String(UnicodeScalar(UInt8(bitPattern: character))), count: Int(length)) : nil
-      blocks.append(Block(start: start, text: text, closed: closed, closingFence: closingFence))
+      if copies, closed { closedFences.insert(start) }
     }
-    return (tree, code, blocks)
+    return (tree, code, closedFences)
   }
   /// How many lines a code block's text has.
   private static func lineCount(_ text: String) -> Int {
@@ -246,8 +222,8 @@ enum AnswerMarkdown {
     return false
   }
   private static func normalize(
-    _ source: String, protected: [Range<Int>], nonce: String, streaming: Bool, inline: Bool = false,
-    resolve: Bool = false, fields: [String: Page.Control] = [:]
+    _ source: String, protected: [Range<Int>], nonce: String, streaming: Bool,
+    controls: Set<String> = [], inline: Bool = false, literalTags: Bool = false
   ) -> Reading {
     let bytes = Array(source.utf8)
     var result = Reading()
@@ -266,6 +242,13 @@ enum AnswerMarkdown {
     var i = 0
     var code = 0
     var timelines = 0
+    var placed: Set<String> = []
+    var open: (tag: Tag, depth: Int, copiesBody: Bool)?
+    func emit(_ native: Native, inline: Bool = false) {
+      let key = nonce + "T\(result.natives.count)END"
+      add(inline ? key : "\n\n\(key)\n\n")
+      result.natives[key] = native
+    }
     // Bound each candidate before invoking regex, and emit unchanged spans only once.
     while i < bytes.count {
       let backslash = bytes[i] == 92 && i + 1 < bytes.count
@@ -292,7 +275,7 @@ enum AnswerMarkdown {
       }
       let candidate = tagEnd(bytes, at: i)
       // A tag still being written, quotes and all, waits: nothing from its `<` on is page yet.
-      if streaming, !escaped, candidate == bytes.count,
+      if open == nil, streaming, !escaped, candidate == bytes.count,
         partial(bytes[(i + 1)...], inTimeline: timelines > 0)
       {
         keep(cursor..<i)
@@ -303,53 +286,88 @@ enum AnswerMarkdown {
         i += 1
         continue
       }
-      let (name, closing, selfClosing, values) = (tag.name, tag.closing, tag.selfClosing, tag.values)
-      // An escaped opener becomes part of the literal, so leave its backslash out of the Markdown.
-      keep(cursor..<(escaped ? i - 1 : i))
-      cursor = tag.range.upperBound
-      i = cursor
+      let (name, closing, selfClosing) = (tag.name, tag.closing, tag.selfClosing)
+      i = tag.range.upperBound
       // To find the code, a word in the tag's place, which breaks no code span, is enough.
       if inline {
+        keep(cursor..<(escaped ? tag.range.lowerBound - 1 : tag.range.lowerBound))
+        cursor = i
         add(nonce)
         continue
       }
-      if !escaped, name == "chart", !closing {
-        let chart = readChart(bytes, opening: tag, collect: resolve)
-        result.tags.append(
-          Tag(
-            range: tag.range.lowerBound..<chart.end, name: name, values: [], closing: false,
-            selfClosing: selfClosing, unfinishedChart: !chart.closed))
-        cursor = chart.end
-        i = cursor
-        let key = nonce + "T\(result.tags.count)END"
-        add("\n\n\(key)\n\n")
-        if let content = chart.content {
-          result.natives[key] = .chart(content, pending: streaming && !chart.closed)
+      if var item = open {
+        guard !escaped else { continue }
+        if name == "chart", !closing {
+          i = readChart(bytes, opening: tag, collect: false).end
+        }
+        if name == item.tag.name { item.depth += closing ? -1 : selfClosing ? 0 : 1 }
+        if item.depth == 0 {
+          let range = item.tag.range.upperBound..<tag.range.lowerBound
+          let detail = String(decoding: bytes[range], as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+          result.hiddenDetails.append(range)
+          emit(
+            .tag(item.tag, detail: detail.isEmpty ? nil : detail, unfinished: false), inline: name == "badge")
+          cursor = i
+          open = nil
+        } else {
+          open = item
         }
         continue
       }
-      // Keep literal tags as text so cmark can read them in link labels and titles.
+      keep(cursor..<(escaped ? tag.range.lowerBound - 1 : tag.range.lowerBound))
+      cursor = i
+      if literalTags {
+        add(literal(original))
+        continue
+      }
+      if !escaped, name == "chart", !closing {
+        let chart = readChart(bytes, opening: tag, collect: true)
+        cursor = chart.end
+        i = cursor
+        if let content = chart.content { emit(.chart(content, pending: streaming && !chart.closed)) }
+        continue
+      }
       guard !escaped, Page.slots[name] != nil, name != "span" || timelines > 0 else {
-        add(literal(original.isEmpty ? String(decoding: bytes[tag.range], as: UTF8.self) : original))
+        add(literal(original))
         continue
       }
       if name == "timeline", !selfClosing { timelines = max(0, timelines + (closing ? -1 : 1)) }
-      result.tags.append(tag)
-      let key = nonce + "T\(result.tags.count)END"
-      if name == "field", resolve {
-        if !streaming, selfClosing, !closing, let name = values.first(where: { $0.0 == "name" })?.1,
-          let field = fields[name]
+      if name == "field" {
+        let names = tag.values.filter { $0.0 == "name" }
+        if selfClosing, !closing, names.count == 1, controls.contains(names[0].1),
+          placed.insert(names[0].1).inserted
         {
-          add("\n\n\(key)\n\n")
-          result.natives[key] = .field(field)
+          emit(.field(names[0].1))
         }
-        continue
+      } else if Page.containers.contains(name) || selfClosing && !closing {
+        emit(.tag(tag, detail: nil, unfinished: false), inline: name == "badge")
+      } else if !closing {
+        let copiesBody = Page.actionable.contains(name) && tag.values.contains { $0 == ("copy-body", "true") }
+        open = (tag, 1, copiesBody)
+        // A later chunk can turn what looks like a closing tag into code.
+        if streaming, copiesBody { break }
       }
-      add(name == "badge" ? key : "\n\n\(key)\n\n")
-      guard resolve else { continue }
-      result.natives[key] = .tag(name: name, values: values, closing: closing, selfClosing: selfClosing)
     }
-    keep(cursor..<bytes.count)
+    if let item = open {
+      result.hiddenDetails.append(cursor..<bytes.count)
+      if item.copiesBody, !streaming {
+        add("\n\n")
+        result.inertTail = length
+        // An interrupted copy shows its draft. Tags in the draft are literal, and fenced code
+        // here never becomes a new target.
+        let tail = String(decoding: bytes[cursor...], as: UTF8.self)
+        let code = protected.compactMap { range -> Range<Int>? in
+          guard range.lowerBound >= cursor else { return nil }
+          return (range.lowerBound - cursor)..<(range.upperBound - cursor)
+        }
+        add(normalize(tail, protected: code, nonce: nonce, streaming: false, literalTags: true).text)
+      } else {
+        emit(.tag(item.tag, detail: nil, unfinished: true), inline: item.tag.name == "badge")
+      }
+    } else {
+      keep(cursor..<bytes.count)
+    }
     return result
   }
   private static func tagEnd(_ bytes: [UInt8], at start: Int) -> Int {
@@ -418,7 +436,7 @@ enum AnswerMarkdown {
       cursor = tag.range.upperBound
       if tag.name == "chart", !tag.selfClosing {
         depth += tag.closing ? -1 : 1
-        if depth == 0 || original == unfinishedChartEnd {
+        if depth == 0 {
           let suffix = original.dropFirst(7).dropLast()
           if !suffix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { chart?.invalid = true }
           return (chart, cursor, true)

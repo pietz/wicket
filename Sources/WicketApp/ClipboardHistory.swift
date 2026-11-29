@@ -341,22 +341,27 @@ final class ClipboardHistory: HostCommand {
       let delete = RowAction.run(Address(fields: ["id": clip.id], action: "delete"), title: "Delete")
       if let image = clip.image {
         let size = ByteCountFormatter.string(fromByteCount: Int64(image.bytes), countStyle: .file)
-        return Row(
+        var row = Row(
           id: clip.id, title: Self.title(image), subtitle: "\(age) · \(size)", icon: "photo",
           actions: [RowAction(.clip(clip.id, paste: true)), RowAction(.clip(clip.id, paste: false)), delete],
-          detail: Self.properties([
+          picture: imageURL(clip.id))
+        row.detailBlocks = [
+          Self.properties([
             ("Dimensions", "\(image.width)×\(image.height)"), ("File size", size), ("Copied", age),
-          ]), picture: imageURL(clip.id))
+          ])
+        ]
+        return row
       }
       // The first nonblank line with spaces collapsed, and the line count.
       let title = clip.text.drop { $0.isWhitespace }.prefix { !$0.isNewline }.prefix(300)
         .split(whereSeparator: \.isWhitespace).joined(separator: " ")
       let lines = clip.text.utf8.reduce(1) { $0 + ($1 == 10 ? 1 : 0) }
-      return Row(
+      var row = Row(
         id: clip.id, title: title, subtitle: lines > 1 ? "\(age) · \(lines) lines" : age,
         icon: "doc.on.clipboard",
-        actions: [.paste(clip.text), .copy(clip.text), delete],
-        detail: Self.detail(clip.text, lines: lines, age: age))
+        actions: [.paste(clip.text), .copy(clip.text), delete])
+      row.detailBlocks = Self.detail(clip.text, lines: lines, age: age)
+      return row
     }
   }
 
@@ -364,40 +369,34 @@ final class ClipboardHistory: HostCommand {
   /// row and to draw on each arrow key.
   nonisolated static let detailLimit = (bytes: 5000, lines: 200)
 
-  /// A text as a literal code block, its fence longer than any run of backticks in it, so nothing in it is
-  /// read as Markdown or a tag, then its properties. One pass over the bytes shown, since every row of the
-  /// view builds one.
-  nonisolated static func detail(_ text: String, lines: Int, age: String) -> String {
+  /// A literal code block and its properties, built for each row.
+  nonisolated static func detail(_ text: String, lines: Int, age: String) -> [PageBlock] {
     let bytes = text.utf8
     var end = bytes.startIndex
     var newlines = 0
-    var run = 0
-    var longest = 0
     for byte in bytes.prefix(detailLimit.bytes) {
       if byte == 10 {
         newlines += 1
         if newlines == detailLimit.lines { break }
       }
-      run = byte == 96 ? run + 1 : 0
-      longest = max(longest, run)
       bytes.formIndex(after: &end)
     }
     // Never into the middle of a character's bytes.
     while end < bytes.endIndex, UTF8.isContinuation(bytes[end]) { bytes.formIndex(before: &end) }
-    let fence = String(repeating: "`", count: max(3, longest + 1))
-    let more = end < bytes.endIndex ? "\n\nShows the beginning; Return pastes all of it." : ""
-    return "\(fence)\n\(text[..<end])\n\(fence)\(more)\n\n"
-      + properties([
-        ("Copied", age), ("Lines", count(lines)), ("Characters", count(text.count)),
-      ])
+    var blocks: [PageBlock] = [.code(String(text[..<end]), target: nil)]
+    if end < bytes.endIndex {
+      blocks.append(.paragraph(PageInline("Shows the beginning; Return pastes all of it.")))
+    }
+    blocks.append(properties([("Copied", age), ("Lines", count(lines)), ("Characters", count(text.count))]))
+    return blocks
   }
   nonisolated private static func count(_ value: Int) -> String {
     value.formatted(IntegerFormatStyle<Int>(locale: .autoupdatingCurrent))
   }
 
   /// Label and value pairs as property rows, quiet lines on the page.
-  nonisolated private static func properties(_ pairs: [(String, String)]) -> String {
-    pairs.map { "<row label=\"\($0)\" value=\"\($1)\"/>" }.joined(separator: "\n")
+  nonisolated private static func properties(_ pairs: [(String, String)]) -> PageBlock {
+    .properties(pairs.map { PageItem(label: $0, value: $1) })
   }
 
   nonisolated static func title(_ image: Clip.Image) -> String { "Image \(image.width)×\(image.height)" }
