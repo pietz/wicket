@@ -97,41 +97,41 @@ enum AgentOptions {
   ]
 
   /// The newest model of a tier. Claude's alias is the tier name; ChatGPT's is the highest
-  /// version whose ID names the tier.
+  /// version of `gpt-<version>-<tier>`.
   static func latest(_ tier: String, in models: [AgentModel], agent: AgentConfiguration.Agent)
     -> AgentModel?
   {
     let tier = tier.lowercased()
     if agent == .claude { return models.first { $0.id == tier } }
-    return models.filter { names(tier, $0.id) }
+    return models.filter { codexID($0.id, names: tier) }
       .sorted { $0.id.compare($1.id, options: .numeric) == .orderedDescending }.first
   }
-  private static func names(_ tier: String, _ id: String) -> Bool {
-    id.lowercased().split(whereSeparator: { !$0.isLetter }).contains(Substring(tier))
+  private static func codexID(_ id: String, names tier: String) -> Bool {
+    id.lowercased().wholeMatch(of: /gpt-[0-9]+(\.[0-9]+)*-([a-z]+)/)?.output.2 == Substring(tier)
   }
-  /// The tier a saved model belongs to: its own name, an alias like `opus[1m]`, or a versioned ID
-  /// saved by an earlier version or by the agent.
+  /// The tier a saved model stands for: the tier's own name, or for ChatGPT a version an earlier Wicket
+  /// saved. Anything else, like Claude's `opus[1m]` or a pinned ID, is kept and sent as saved.
   static func tier(of model: String, agent: AgentConfiguration.Agent) -> String? {
-    tiers[agent, default: []].map { $0.lowercased() }.first { names($0, model) }
+    tiers[agent, default: []].map { $0.lowercased() }.first {
+      model == $0 || agent == .codex && codexID(model, names: $0)
+    }
   }
   static func defaultModel(agent: AgentConfiguration.Agent) -> String {
     agent == .claude ? "sonnet" : "terra"
   }
-  /// The model this turn uses. Claude gets the saved value as is, an alias or an exact ID; ChatGPT gets
-  /// the newest model of the saved tier, also for a version an earlier Wicket saved.
+  /// The model this turn uses: the newest of the saved tier, or the saved ID.
   static func model(_ settings: AgentConfiguration, in models: [AgentModel]) -> AgentModel? {
     let agent = settings.agent
     let saved = settings.model ?? defaultModel(agent: agent)
-    let exact = models.first { $0.id == saved }
-    if agent == .claude, let exact { return exact }
-    return tier(of: saved, agent: agent).flatMap { latest($0, in: models, agent: agent) } ?? exact
+    guard let tier = tier(of: saved, agent: agent) else { return models.first { $0.id == saved } }
+    return latest(tier, in: models, agent: agent)
   }
-  /// What a Codex turn names: its tier's newest listed model, or the saved ID. Nil leaves the choice to
-  /// Codex, since a bare tier name is not a Codex model.
+  /// What a Codex turn names. A tier takes its newest listed model; nil when the listing has none, or
+  /// without a listing for a bare tier, which is no Codex model. Another saved ID is sent as saved.
   static func codexModel(_ settings: AgentConfiguration, in models: [AgentModel]) -> String? {
-    if let id = model(settings, in: models)?.id { return id }
     let saved = settings.model ?? defaultModel(agent: .codex)
-    return tier(of: saved, agent: .codex) == saved ? nil : saved
+    guard let tier = tier(of: saved, agent: .codex) else { return saved }
+    return latest(tier, in: models, agent: .codex)?.id ?? (models.isEmpty && tier != saved ? saved : nil)
   }
   static func choices(_ models: [AgentModel], key: String, for settings: AgentConfiguration)
     -> [Choice]
