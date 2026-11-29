@@ -499,7 +499,9 @@ final class Navigator {
     return title
   }
   private var hasDraftFields: Bool {
-    page?.textFields.contains(where: \.isDraft) == true || viewActions.first?.kind == .saveSettingsEntry
+    // A form's Save belongs to its own screen, not to a conversation asked over it.
+    page?.textFields.contains(where: \.isDraft) == true
+      || !conversing && viewActions.first?.kind == .saveSettingsEntry
   }
   var hidesSearch: Bool { (hasDraftFields || confirming) && overlay == nil }
 
@@ -1498,6 +1500,7 @@ final class Navigator {
       reportActionProblem("Save is missing \(missing.joined(separator: ", ")).")
       return
     }
+    guard !answering else { return reportAnswering() }
     let folder = owner.folder.lastPathComponent
     let showForm = { [self] in
       go(SettingsCommand.listAddress(folder, setting))
@@ -1656,6 +1659,10 @@ final class Navigator {
       AgentPresentation(agent, $0, actionProblem: actionProblem)
     }
   }
+  /// A turn is running in front. Opening another screen would end the conversation and cancel it, so
+  /// only Escape cancels an answer.
+  var answering: Bool { conversing && agent.busy }
+  func reportAnswering() { reportActionProblem("The agent is still answering. Try again when it's done.") }
   /// Settings is the screen in front, not one an agent conversation covers.
   var showsSettings: Bool { command?.id == "settings" && conversation == nil }
   /// A long question's header shows all of it, or two lines again.

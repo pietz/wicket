@@ -280,7 +280,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     return item
   }
   @objc func showSettings() {
-    if navigator.showsSettings {
+    if navigator.answering {
+      show(listen: false) { [navigator] in navigator.reportAnswering() }
+    } else if navigator.showsSettings {
       if !isOpen { show(listen: false) }
     } else {
       show(listen: false) { [navigator] in navigator.go(SettingsCommand.address("")) }
