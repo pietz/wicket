@@ -496,3 +496,47 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
   #expect(navigator.command?.id == "extension:weather" && navigator.fieldValues == ["units": "Celsius"])
   await model.finish()
 }
+
+@MainActor @Test(arguments: [false, true])
+func aCollidingPatternItemReturnsWhenTheRootDraftEnds(byMoving: Bool) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let answer = answering("Sunny").replacingOccurrences(of: #""id":"one""#, with: #""id":"command""#)
+  _ = try extensionFolder(
+    root, name: "weather",
+    script: "while [ ! -e release ]; do sleep 0.01; done\n" + answer,
+    fields: [
+      "match": "^weather$",
+      "fields": [
+        ["name": "units", "type": "text", "description": "Units"],
+        ["name": "days", "type": "number", "description": "Days"],
+      ],
+    ])
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  let navigator = model.navigator
+  let surface = RecordingSurface()
+  navigator.surface = surface
+  await model.extensions.reload()
+  navigator.editInput("weather")
+  try #require(await eventually { navigator.selected?.row.id == "command" && navigator.awaitsPattern })
+  navigator.setField("units", to: "Celsius")
+  try release(root, "weather")
+  await navigator.settled()
+  #expect(navigator.fieldValues == ["units": "Celsius"])
+  #expect(!navigator.results.contains { $0.row.title == "Sunny" })
+
+  if byMoving {
+    navigator.select(nil)
+  } else {
+    navigator.setField("units", to: "")
+  }
+  #expect(navigator.fieldValues.isEmpty)
+  if let item = surface.presentation.rows.first(where: { $0.row.title == "Sunny" }) {
+    navigator.select(item.id)
+    navigator.run()
+    #expect(surface.effects == [.run(.copy("Sunny"), from: item)])
+  } else {
+    Issue.record("The pattern item should return as soon as the draft ends.")
+  }
+  await model.finish()
+}

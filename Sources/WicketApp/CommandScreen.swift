@@ -104,6 +104,7 @@ enum CommandOutcome {
     var canvas = false
     var dirty = false
     var invalid: String?
+    var opening: String?  // A Settings refresh can echo an unsaved edit.
   }
   /// Nil is the provider query. A manifest text field mirrors it in the request.
   private var values: [String?: Value] = [:]
@@ -135,6 +136,7 @@ enum CommandOutcome {
   private(set) var context: Shown?
   /// The view's body as a page, with its items after it; nil for a list.
   private var document: Page?
+  private var hasDraftControls: Bool { document?.fields.values.contains(where: \.isDraft) == true }
   var page: Page? {
     guard var page = document else { return nil }
     for name in page.fields.keys {
@@ -145,10 +147,7 @@ enum CommandOutcome {
     return page
   }
   var formEdited: Bool {
-    document?.fields.contains { name, field in
-      guard let value = values[name] else { return false }
-      return value.invalid != nil || value.text != field.value
-    } == true
+    values.values.contains { $0.invalid != nil || $0.opening != nil && $0.opening != $0.text }
   }
   var refusedFormLeave = false
   var invalidTextField: Page.Control? { document?.textFields.first { values[$0.name]?.invalid != nil } }
@@ -200,7 +199,7 @@ enum CommandOutcome {
     if replacingFields { values.removeAll() } else if prompts { clearArguments() }
     for (name, text) in overrides where name != inputName {
       if submitting, !replacingFields, let value = document?.fields[name]?.canonical(text) {
-        values[name] = Value(text: value, canvas: true)
+        values[name] = Value(text: value, canvas: true, opening: values[name]?.opening)
       } else {
         fill(name, with: text)
       }
@@ -229,7 +228,7 @@ enum CommandOutcome {
   }
 
   func request(includeDrafts: Bool = true) -> CommandScreenRequest {
-    let omitsDrafts = !includeDrafts && document?.fields.values.contains(where: \.isDraft) == true
+    let omitsDrafts = !includeDrafts && hasDraftControls
     var fields: [String: String] = [:]
     for (name, value) in values {
       guard let name else { continue }
@@ -259,7 +258,7 @@ enum CommandOutcome {
       return .invalidDraft(invalid)
     }
     refusedFormLeave = false
-    values[change.name] = Value(text: value, canvas: true, dirty: true)
+    values[change.name] = Value(text: value, canvas: true, dirty: true, opening: values[change.name]?.opening)
     let change = Page.Control.Change(name: change.name, value: value, phase: change.phase)
     if change.phase == .commit, let action = field.action {
       let current = request()
@@ -269,9 +268,7 @@ enum CommandOutcome {
           fieldChange: change))
       // The submitted value also answers this field's last deferred preview.
       if pendingChange?.name == change.name { pendingChange = nil }
-    } else if descriptor?.submits == false,
-      field.action != nil || document?.fields.values.contains(where: \.isDraft) != true
-    {
+    } else if descriptor?.submits == false, field.action != nil || !hasDraftControls {
       pendingChange = change
     }
     return .changed
@@ -336,7 +333,7 @@ enum CommandOutcome {
     trigger = .command
     action = nil
     guard let request else { return }
-    let keepsDrafts = request.fieldChange != nil && document?.fields.values.contains(where: \.isDraft) == true
+    let keepsDrafts = request.fieldChange != nil && hasDraftControls
     for (name, value) in values where value.dirty {
       guard let name, value.text == request.fields[name] else { continue }
       if keepsDrafts, document?.fields[name]?.action == nil { continue }
@@ -384,7 +381,8 @@ enum CommandOutcome {
       let edit = old?.dirty == true ? old.flatMap { field.canonical($0.text) } : nil
       values[name] = Value(
         text: edit ?? field.value, canvas: true, dirty: edit != nil,
-        invalid: sameTurn && field.isText ? old?.invalid : nil)
+        invalid: sameTurn && field.isText ? old?.invalid : nil,
+        opening: view.formAction == nil ? nil : old?.opening ?? field.value)
     }
     problem = nil
     stop()

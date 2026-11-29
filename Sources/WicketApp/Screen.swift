@@ -53,21 +53,15 @@ struct Selection {
 struct Screen {
   var input = ""
   /// The root's draft for the selected command row, cleared when that selection moves.
-  private(set) var fields: [String: String] = [:]
+  var fields: [String: String] = [:] {
+    didSet { if fields.isEmpty { draftRow = nil } }
+  }
+  var draftRow: Result?
   private(set) var selection = Selection()
   /// The root's results or a command's items.
   var rows: [Result] = []
   /// Items' contents opened as pages over this screen's page, the last one shown.
   private(set) var details: [Detail] = []
-  let draftFollowsSelection: Bool
-
-  init(draftFollowsSelection: Bool = false) {
-    self.draftFollowsSelection = draftFollowsSelection
-  }
-  /// Fills in an field; empty is unfilled.
-  mutating func fill(_ name: String, with value: String) { fields[name] = value.isEmpty ? nil : value }
-  mutating func fill(_ fields: [String: String]) { self.fields = fields }
-
   /// The details open over the page whose turn is `base`; those of an earlier page are not.
   func details(over base: String) -> [Detail] { details.first?.base == base ? details : [] }
   /// Opens a detail over the page whose turn is `base`, after those already open over it.
@@ -81,7 +75,7 @@ struct Screen {
       details[details.count - 1].selection = new
       return
     }
-    if draftFollowsSelection, new.id != selection.id { fields = [:] }
+    if new.id != selection.id { fields = [:] }
     selection = new
   }
   /// An edit starts the selection over: on the screen, which a rerun's new page shows, and in the detail

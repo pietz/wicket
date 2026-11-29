@@ -850,3 +850,31 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   #expect(links().map { $0["url"].string } == ["https://example.com/"])
   await model.finish()
 }
+
+@MainActor @Test func escapeSavesAChoiceOnlySettingsEntryAfterItRefreshes() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let list: [String: Any] = [
+    "name": "modes", "type": "list", "description": "Modes",
+    "fields": [["name": "mode", "type": "choice", "description": "Mode", "options": ["a", "b"]]],
+  ]
+  _ = try extensionFolder(root, name: "owner", fields: ["settings": [list]])
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  model.store.start(watching: false)
+  try ConfigurationFile(url: model.store.url).set(
+    "owner", to: ["modes": [["id": "mode", "mode": "a"]]], in: "extensions")
+  model.store.load()
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.extensionAddress("extension:owner"))
+  nav.select(try #require(nav.results.first { $0.row.id == "#row:setting-modes/mode" }).id)
+  nav.run()
+  let turn = nav.pageTurn
+  #expect(nav.page?.fields["setting-mode"]?.value == "a")
+  nav.changeField(.init(name: "setting-mode", value: "b", phase: .commit), turn: turn)
+  await nav.settled()
+  #expect(nav.page?.fields["setting-mode"]?.value == "b")
+  #expect(nav.escape())
+  #expect(model.configuration.extensions["owner"]?["modes"].array.first?["mode"].string == "b")
+  await model.finish()
+}

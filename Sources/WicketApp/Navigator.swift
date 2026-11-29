@@ -41,7 +41,7 @@ final class Navigator {
   // MARK: The screens
 
   /// The root's screen. The command's is in `command`, the agent's in `conversation`.
-  private var base = Screen(draftFollowsSelection: true)
+  private var base = Screen()
   private(set) var command: CommandScreen? {
     didSet { if command?.id != oldValue?.id { command?.screen.startSelectionOver() } }
   }
@@ -160,11 +160,9 @@ final class Navigator {
 
   /// The list at search and inside a command.
   private var listed: [Result] {
-    get { command?.screen.rows ?? base.rows }
-    set {
-      if command != nil { command?.screen.rows = newValue } else { base.rows = newValue }
-      sizeList()
-    }
+    if let command { return command.screen.rows }
+    guard let draft = base.draftRow else { return base.rows }
+    return base.rows.filter { $0.id != draft.id } + [draft]
   }
   /// The rows the list card is sized for: more show at once, fewer only after 300 ms, so a late batch
   /// such as file results does not make the panel shrink and grow again while typing. The pause counts
@@ -394,6 +392,7 @@ final class Navigator {
     get { overlay?.selection ?? screen.selection(over: baseTurn) }
     set {
       let old = current.id
+      let hadDraftRow = base.draftRow != nil
       if overlay != nil {
         overlay?.selection = newValue
       } else {
@@ -402,6 +401,10 @@ final class Navigator {
       guard newValue.id != old else { return }
       // The draft is gone, so the input takes the keys again.
       if command == nil { focusTarget = nil }
+      if hadDraftRow, base.draftRow == nil {
+        sizeList()
+        return draw()
+      }
       surface?.present(.selection, presentation)
     }
   }
@@ -419,7 +422,8 @@ final class Navigator {
   }
   private func resetSelection() { screen.startSelectionOver(over: baseTurn) }
   /// The one step after a screen's content changed: the selection follows it, then the panel draws it.
-  private func publish() {
+  private func publish(resizing: Bool = false) {
+    if resizing { sizeList() }
     retainSelection()
     draw()
   }
@@ -629,8 +633,11 @@ final class Navigator {
     guard fieldSlots.contains(where: { $0.name == name }) else { return }
     let value = text.singleLineInput
     guard command != nil else {
-      base.fill(name, with: value)
-      return pickFieldRow()
+      let hadDraftRow = base.draftRow != nil
+      base.fields[name] = value.isEmpty ? nil : value
+      pickFieldRow()
+      if hadDraftRow, base.draftRow == nil { publish(resizing: true) }
+      return
     }
     command?.fill(name, with: value)
     pendingReturn = nil
@@ -1059,16 +1066,19 @@ final class Navigator {
     let conversed = conversing
     if conversed {
       closeConversation()
-      base.fill([:])
+      base.fields = [:]
     }
     let entering = arrival.command?.id != command?.id
-    if entering, command == nil { base.fill([:]) }
+    if entering, command == nil { base.fields = [:] }
     pageTextEdit = nil
     command = arrival.command
     if entering || conversed { screen.startSelectionOver() }
     if command == nil { input = arrival.input }  // The command already has its input from the address.
     stopArriving()
-    if entering { listed = [] }
+    if entering {
+      screen.rows = []
+      sizeList()
+    }
   }
   /// What sources answer changed without the user: the installed apps, the extension catalog or which
   /// sources are on. The root composes again. An open command decides whether its view depends on
@@ -1249,21 +1259,21 @@ final class Navigator {
   /// The root's list for what is typed.
   private func show(_ output: RootCommand.Output) {
     showArrival()
-    var rows = output.results
-    // Keep the row being edited when its pattern answers, even if the result reuses its ID.
+    // Keep the draft visible without replacing any search results in the stored list.
     if !base.fields.isEmpty, let draft = listed.first(where: { $0.id == base.selection(over: "").id }),
       draft.rootExtensionRow == .command,
       draft.keywordArgument == nil || output.input == composedInput,
-      !rows.contains(where: { $0.id == draft.id && $0.rootExtensionRow == .command }),
-      rows.contains(where: { $0.provider == draft.provider && search.isPatternResult($0) })
+      !output.results.contains(where: { $0.id == draft.id && $0.rootExtensionRow == .command }),
+      output.results.contains(where: { $0.provider == draft.provider && search.isPatternResult($0) })
     {
-      rows.removeAll { $0.id == draft.id }
-      rows.append(draft)
+      base.draftRow = draft
+    } else {
+      base.draftRow = nil
     }
-    listed = rows
+    base.rows = output.results
     composedInput = output.input
     rootListProblem = output.firstProblem
-    publish()
+    publish(resizing: true)
     replayReturn()
   }
   private func replayReturn() {
@@ -1563,7 +1573,7 @@ final class Navigator {
     }
     // The root's draft stays under an empty question that is kept, for Escape to find; it goes with the
     // question's expiry (`reopen`).
-    if !returnsOnEscape { base.fill([:]) }
+    if !returnsOnEscape { base.fields = [:] }
     focusTarget = nil
     pageTextEdit = nil
     agent.hidden(now: now)
@@ -1596,7 +1606,7 @@ final class Navigator {
     if agent.reopen(now: now, retention: configuration.agent.answerRetention) {
       cancelWork()
       conversation = nil
-      base.fill([:])
+      base.fields = [:]
       base.startSelectionOver()
       backSteps.removeAll()
       command = nil
@@ -1720,7 +1730,7 @@ final class Navigator {
     overlay = nil
     stopArriving()
     cancelWork()
-    base.fill([:])
+    base.fields = [:]
     conversation = AgentScreen(back: .refresh)
     start()
     // A run with no turn to reopen leaves nothing to show.
