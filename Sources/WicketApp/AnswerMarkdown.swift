@@ -265,6 +265,10 @@ enum AnswerMarkdown {
         Page.actionable.contains(tag.name)
         ? Page.action(tag.values, detail: detail, runs: runs) : Page.Named.none
       if case .refused = action { return }
+      // An untitled item with something to do is dropped too (`Page.item`): before layout, like a refusal.
+      let titled = tag.values.contains { $0.0 == "title" && !$0.1.allSatisfy(\.isWhitespace) }
+      let acts = if case .one = action { true } else { detail != nil }
+      if Page.actionable.contains(tag.name), acts, !titled { return }
       emit(.tag(tag, detail: detail, action: action), inline: tag.name == "badge")
     }
     // Bound each candidate before invoking regex, and emit unchanged spans only once.
