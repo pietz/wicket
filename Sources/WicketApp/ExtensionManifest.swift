@@ -50,20 +50,24 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   struct Version: Decodable, Sendable, Equatable {
     let rawValue: String
 
-    init(from decoder: any Decoder) throws {
-      let value = try decoder.singleValueContainer()
-      let raw = try value.decode(String.self)
+    init?(_ raw: String) {
       let number = "(?:0|[1-9][0-9]*)"
       let prerelease = "(?:\(number)|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
       let build = "[0-9A-Za-z-]+"
       let pattern =
         "\\A\(number)\\.\(number)\\.\(number)"
         + "(?:-\(prerelease)(?:\\.\(prerelease))*)?(?:\\+\(build)(?:\\.\(build))*)?\\z"
-      guard raw.range(of: pattern, options: .regularExpression) != nil else {
+      guard raw.range(of: pattern, options: .regularExpression) != nil else { return nil }
+      rawValue = raw
+    }
+
+    init(from decoder: any Decoder) throws {
+      let value = try decoder.singleValueContainer()
+      guard let version = Self(try value.decode(String.self)) else {
         throw DecodingError.dataCorruptedError(
           in: value, debugDescription: "version must be a semantic version")
       }
-      rawValue = raw
+      self = version
     }
 
     func precedes(_ other: Self) -> Bool {

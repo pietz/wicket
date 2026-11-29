@@ -53,8 +53,10 @@ Scripts/build-app.sh --release
     build/Wicket.app/Contents/MacOS/Wicket --query 1+1 >/dev/null || {
     echo "build/Wicket.app does not run without .build" >&2; exit 1
   }
-  WICKET_CONFIG_DIR="$check/config" build/Wicket.app/Contents/MacOS/Wicket --catalog >/dev/null || {
-    echo "build/Wicket.app cannot read its extensions.json" >&2; exit 1
+  # An app without its index lists nothing and still succeeds, so require an entry.
+  catalog=$(WICKET_CONFIG_DIR="$check/config" build/Wicket.app/Contents/MacOS/Wicket --catalog) &&
+    [[ $catalog == *'"id"'* ]] || {
+    echo "build/Wicket.app has no extensions in its extensions.json" >&2; exit 1
   }
 )
 identity=$(security find-identity -v -p codesigning | awk '/Developer ID Application:.*34MWWCL4H2/ {print $2; exit}')  # by hash: names with non-ASCII letters don't round-trip

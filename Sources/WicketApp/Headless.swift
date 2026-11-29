@@ -192,7 +192,7 @@ public enum Headless {
     case "--remove": try catalog.remove(id!)
     default: break
     }
-    let installs = catalog.installs()
+    let installs = Catalog.installs(in: folder)
     let listings = catalog.entries.filter { id == nil || $0.id == id }.map { entry in
       let install = installs[entry.id]
       return Listing(
