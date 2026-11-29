@@ -155,7 +155,7 @@ enum AgentOptions {
       }
     case "effort":
       let known = chosen?.efforts ?? models.flatMap(\.efforts)
-      return zip(["Low", "Medium", "High", "Extra high"], ["low", "medium", "high", "xhigh"]).map {
+      return zip(["Low", "Medium", "High", "X high"], ["low", "medium", "high", "xhigh"]).map {
         Choice(title: $0, value: $1, available: known.contains($1))
       }
     case "mode":
