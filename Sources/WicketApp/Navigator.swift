@@ -148,6 +148,7 @@ final class Navigator {
   /// is not: what shows next is drawn once it is there.
   private func agentChanged() {
     guard conversing, agent.active else { return }
+    if !agent.busy, actionProblem == Self.stillAnswering { actionProblem = nil }
     if !agent.permissions.isEmpty, overlay?.source != nil { closeActions() }
     draw()
   }
@@ -1305,8 +1306,10 @@ final class Navigator {
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
-    // Opening Settings or a command by hotkey would leave the conversation and decline its pending permissions.
-    if answering, target == "settings" || trigger == .hotkey { return reportAnswering() }
+    // Opening Settings or a command by hotkey would leave the conversation and decline its pending
+    // permissions. Drafting a follow-up only fills its input.
+    let drafts = if case .agent? = directory.destination(target) { true } else { false }
+    if answering, !drafts, target == "settings" || trigger == .hotkey { return reportAnswering() }
     var address = address
     if let host = directory.host(target) { address = host.route(address, from: own) }
     if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
@@ -1702,7 +1705,8 @@ final class Navigator {
   /// A turn is running in front. Opening another screen would end the conversation and cancel it, so
   /// only Escape cancels an answer.
   var answering: Bool { conversing && agent.busy }
-  func reportAnswering() { reportActionProblem("The agent is still answering. Try again when it's done.") }
+  private static let stillAnswering = "The agent is still answering. Try again when it's done."
+  func reportAnswering() { reportActionProblem(Self.stillAnswering) }
   /// Settings is the screen in front, not one an agent conversation covers.
   var showsSettings: Bool { command?.id == "settings" && conversation == nil }
   /// A long question's header shows all of it, or two lines again.
