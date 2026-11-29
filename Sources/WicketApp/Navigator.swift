@@ -331,9 +331,10 @@ final class Navigator {
   /// The open command's page as a row: its title and the view's own actions. Nil in a detail.
   var viewRow: Result? {
     guard !conversing, let command, body != nil, !inDetail else { return nil }
+    let actions = command.shown.view.footerSteps.map { [$0.next] } ?? viewActions
     return Result(
       provider: command.id,
-      row: Row(id: "detail", title: viewTitle ?? commandName ?? "Details", actions: viewActions))
+      row: Row(id: "detail", title: viewTitle ?? commandName ?? "Details", actions: actions))
   }
   /// Whether ⌘K has more to offer than Return, for the footer.
   var offersActions: Bool { overlay == nil && actionSource.map { actions(of: $0).count > 1 } == true }

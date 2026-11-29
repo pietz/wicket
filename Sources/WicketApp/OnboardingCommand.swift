@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A setup visit keeps its choices until Continue. The config keeps only completed choices.
+/// A setup visit keeps its choices until the user advances. The config keeps only completed choices.
 @MainActor final class OnboardingCommand: HostCommand {
   nonisolated static let title = "Setup"
   nonisolated static let start = Address(id: "onboarding", link: true)
@@ -22,7 +22,7 @@ import SwiftUI
   private var writing = false
   private static let defaults: Set<String> = ["calculator", "units", "links-search", "caffeinate"]
   private var choices = defaults
-  /// Turned on by an earlier Continue in this visit, so going back and switching one off undoes it.
+  /// Turned on when advancing from Extensions, so going back and switching one off undoes it.
   private var started: Set<String> = []
   private var asked: [Permission] = []
   private var voice: Bool?
@@ -37,8 +37,7 @@ import SwiftUI
 
     func address(action: String? = nil) -> Address {
       Address(
-        id: "onboarding", fields: ["step": String(rawValue)], action: action,
-        focus: "row:continue", link: action == nil)
+        id: "onboarding", fields: ["step": String(rawValue)], action: action, link: action == nil)
     }
   }
 
@@ -138,18 +137,19 @@ import SwiftUI
       }
     var page = CommandPage(title: title, owner: id)
     let next: Address
-    let label: String
-    var keep: String?
     switch step {
     case .welcome:
-      let hotkey = store.configuration.hotkey
-      page.page.blocks.append(.welcome(hotkey, icon: appIcon))
-      keep = "Keep " + hotkey.symbols
+      page.page.blocks.append(.welcome(store.configuration.hotkey, icon: appIcon))
+      let recording = settings.recording
+      page.card(
+        page.row(
+          "Record another shortcut…", id: "shortcut",
+          subtitle: store.rejection?.problem ?? store.hotkeyProblem,
+          value: recording.map { $0.rejected ? "Use ⌘, ⌃, ⌥ or an F-key" : "Press a shortcut" },
+          action: .init(.hotkey(nil, record: true), title: "Record")))
       next = Step.agent.address()
-      label = "Continue"
     case .agent:
       next = offersExtensions ? Step.extensions.address() : Step.agent.address(action: "done")
-      label = "Continue"
       let agent = store.configuration.agent.agent
       let tiles = AgentConfiguration.Agent.allCases.map { option in
         var address = Step.agent.address(action: "choose-agent")
@@ -174,7 +174,6 @@ import SwiftUI
         page.paragraph(Self.extensionsLater)
       }
       next = step.address(action: "install")
-      label = "Continue"
     case .permissions:
       let rows = asked.map { permission in
         let status = permissions.status(permission)
@@ -192,29 +191,16 @@ import SwiftUI
           settings.toggle(
             "voice", "Voice: listen when Wicket opens", voice ?? store.configuration.voice.listenOnOpen)))
       next = step.address(action: "done")
-      label = "Done"
     }
 
-    if step == .welcome {
-      let recording = settings.recording
-      page.card(
-        page.row(keep ?? label, id: "continue", action: .run(next, title: label)),
-        page.row(
-          "Record another shortcut…", id: "shortcut",
-          subtitle: store.rejection?.problem ?? store.hotkeyProblem,
-          value: recording.map { $0.rejected ? "Use ⌘, ⌃, ⌥ or an F-key" : "Press a shortcut" },
-          action: .init(.hotkey(nil, record: true), title: "Record")))
-    } else {
-      page.card(page.row(label, id: "continue", action: .run(next, title: label)))
-    }
     var view = page.view
     view.keepsTurnOnRefresh = true
     let steps =
       if step == .permissions || offersExtensions && !pendingPermissions.isEmpty {
         4
       } else if offersExtensions || step == .extensions { 3 } else { 2 }
-    view.footerTitle = "Step \(step.rawValue) of \(steps)"
-    view.escapeLabel = step == .welcome ? "Close" : "Back"
+    view.footerSteps = FooterSteps(
+      current: step.rawValue, total: steps, next: .run(next, title: step.rawValue == steps ? "Done" : "Next"))
     if let previous = Step(rawValue: step.rawValue - 1) { view.back = previous.address().fields }
     return view
   }

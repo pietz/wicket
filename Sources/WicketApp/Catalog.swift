@@ -16,15 +16,15 @@ struct Catalog: Sendable {
     let manifest: ExtensionManifest
 
     var tileSubtitle: String? {
-      let permissions = manifest.permissions.map(\.title).joined(separator: " and ")
-      if !permissions.isEmpty { return "Needs " + permissions }
-      return switch id {
+      switch id {
       case "calculator": "Math as you type"
       case "units": "Units and currencies"
       case "links-search": "Bookmarks and site searches"
       case "caffeinate": "Keep your Mac awake"
       case "weather": "Conditions and forecasts"
       case "shell": "Run Terminal commands"
+      case "window": "Window manager"
+      case "calendar": "Your calendar at a glance"
       default: manifest.description
       }
     }
