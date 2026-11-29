@@ -8,7 +8,6 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 - **Examples go stale.** `examples/` copies only when absent, so updated apps can leave older examples on disk. Next: move examples to the catalog (ROADMAP step 5).
 - **Pattern runs are invisible.** Enabled `match` extensions run unsandboxed on matching keystrokes with no indicator, so an agent that writes to `extensions/` gains unsandboxed execution on a later keystroke regardless of its permission mode. This is the agreed trust model ([AGENTS.md](AGENTS.md)). Next: show one root notice for newly enabled extensions (ROADMAP step 5).
 - **Root items per extension cap at 20 by fuzzy score alone**, before tier and usage, so a frequently used item in a large list can be excluded on short queries.
-- **A prompted form loses edits to a second hotkey.** If `promptIfEmpty` opens a canvas form, editing it and pressing another item's hotkey for the same command drops those values without checking overrides (`Navigator.commandState`). No extension combines both today. Next: decouple canvas form state from `promptedRun` when one does.
 - **Code examples in a row's detail can leak rows.** Two layouts the parser doesn't recognize as code: an indented code block whose first line is `</row>`, and a fenced block that opens right after a row tag inside a `>` quote. The first can expose a `<row>` from the example as a target; the second swallows the rest of the reply. Agents rarely write either, and a row the agent could write anyway gains nothing. Next: lay out a row's body for code detection with its indentation and quote prefix kept.
 - **Extension Settings slow down with long lists.** Each saved entry costs about 0.3 ms to build (hotkey resolution and row grouping), so opening Quicklinks Settings takes about 55 ms with 200 bookmarks and 0.6 s with 2,000. Next, if someone has that many: resolve entry hotkeys from one lookup and build each card's rows in one pass.
 - **Model picker offers only curated tiers**, so a newly advertised model outside them requires editing `config.json`.
@@ -19,10 +18,10 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 - **`--diagnose` reports hotkeys as registered while Set Hotkey… records**, since recording releases registrations without updating the runtime record. Next: record the pause and report `paused`.
 - **Convert accepts ASCII digits only.** Non-ASCII digits (e.g. Arabic-Indic) yield no row. Next: normalize digits in Convert's parser and regex if requested.
 - **Calculator input assumes groups of three digits.** It can reject lakh-grouped input such as `1,00,000 + 1`.
-- **Page rows have no right-click menu or hotkey label,** although the contract promises right-click on items; list rows have both. Next: one row view for list and page rows (ROADMAP, To decide).
+- **Page rows have no right-click menu or hotkey label,** although the contract promises right-click on items; list rows have both. Next: one row view for list and page rows ([UI architecture cleanup](ROADMAP.md#1-ui-architecture-cleanup)).
 - **Dragging a slider in a live command starts and kills a process per tick** (e.g. the `canvas-controls` example): preview reruns cancel the one in flight. Next: keep only the latest pending change while a preview runs, as submissions already coalesce.
-- **An extension row whose ID starts with `permission:`** is treated as Wicket's permission gate on a submit page and can take Return. Next: mark the gate in the command outcome (ROADMAP, To decide).
-- **Headless refuses a static list that the panel shows** when the extension's program lacks a permission (`Headless` checks permissions before `staticView`). Next: one dispatch decision (ROADMAP, To decide).
+- **An extension row whose ID starts with `permission:`** is treated as Wicket's permission gate on a submit page and can take Return. Next: mark the gate in the command outcome ([UI architecture cleanup](ROADMAP.md#1-ui-architecture-cleanup)).
+- **Headless refuses a static list that the panel shows** when the extension's program lacks a permission (`Headless` checks permissions before `staticView`). Next: one dispatch decision ([UI architecture cleanup](ROADMAP.md#1-ui-architecture-cleanup)).
 - **A body-tag `run="action?…"` drops everything after an unescaped `#`** and accepts malformed queries instead of refusing them (`Page` action parsing).
 - **`itemList.empty` rows skip ID validation**, and Calendar accepts event URLs only with a lowercase `https` scheme.
 - **Convert's `match` admits trailing arithmetic it never answers** (`10 km + 5`), starting a process on such keystrokes.
@@ -44,5 +43,4 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 
 ## Code
 
-- **A successful pattern drops text typed into a command's field** when its row is replaced. Next: preserve the selected command row and field values across ranking.
 - **Some tests are timing-sensitive:** a voice timing test failed once in a full run and passed on rerun, and long `panelCapture` runs occasionally miss expected text in Vision OCR though the captures are correct. Next: name the voice test when it recurs; capture states in smaller batches.

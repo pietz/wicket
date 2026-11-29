@@ -108,19 +108,16 @@ struct Page: Equatable, Sendable {
     return .fields([field.name])
   }
 
-  mutating func fill(_ name: String, with value: String) {
-    guard var field = fields[name], let value = field.canonical(value) else { return }
+  mutating func fill(_ name: String, with value: String, invalid: String?) {
+    guard var field = fields[name], field.value != value || field.invalidText != invalid else { return }
+    let returnLabel = field.returnLabel
     field.value = value
-    field.invalidText = nil
+    field.invalidText = invalid
     fields[name] = field
-    if let index = ownedTargets.firstIndex(where: { $0.row.id == field.id }) {
+    if field.returnLabel != returnLabel, let index = ownedTargets.firstIndex(where: { $0.row.id == field.id })
+    {
       ownedTargets[index].row.actions[0].title = field.returnLabel
     }
-  }
-
-  mutating func markInvalid(_ name: String, text: String?) {
-    guard fields[name]?.isText == true else { return }
-    fields[name]?.invalidText = text
   }
 
   var textFields: [Control] {

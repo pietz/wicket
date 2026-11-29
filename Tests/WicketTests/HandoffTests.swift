@@ -441,7 +441,7 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
   #expect(await eventually { model.navigator.results.map(\.row.id) == ["command"] })
   #expect(model.navigator.selected?.provider == "extension:weather" && model.navigator.awaitsPattern)
   #expect(model.navigator.moveFocus(1) && model.navigator.focusedField == "units")
-  model.navigator.setField("units", to: "Celsius")
+  if !succeeds { model.navigator.setField("units", to: "Celsius") }
   try release(root, "weather")
   #expect(
     await eventually { !model.navigator.awaitsPattern && model.navigator.selected?.row.id != "command" })
@@ -459,5 +459,40 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
     model.navigator.select(model.navigator.selection)
     #expect(!model.navigator.presentation.refusesReturn && surface.changes.count == drawn + 1)
   }
+  await model.finish()
+}
+
+@MainActor @Test func aSuccessfulPatternKeepsTheCommandRowBeingFilled() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root, name: "weather",
+    script: "while [ ! -e release ]; do sleep 0.01; done\n" + answering("Sunny"),
+    fields: [
+      "match": "^weather$",
+      "fields": [
+        ["name": "units", "type": "text", "description": "Units"],
+        ["name": "days", "type": "number", "description": "Days"],
+      ],
+    ])
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  let navigator = model.navigator
+  let surface = RecordingSurface()
+  navigator.surface = surface
+  await model.extensions.reload()
+  navigator.editInput("weather")
+  try #require(await eventually { navigator.selected?.row.id == "command" && navigator.awaitsPattern })
+  try #require(navigator.moveFocus(1))
+  navigator.setField("units", to: "Celsius")
+  #expect(navigator.focusedField == "units" && navigator.fieldValues == ["units": "Celsius"])
+  try release(root, "weather")
+  await navigator.settled()
+
+  #expect(navigator.results.contains { $0.row.title == "Sunny" })
+  #expect(navigator.selected?.row.id == "command" && navigator.focusedField == "units")
+  #expect(navigator.fieldValues == ["units": "Celsius"])
+  navigator.run()
+  await navigator.settled()
+  #expect(navigator.command?.id == "extension:weather" && navigator.fieldValues == ["units": "Celsius"])
   await model.finish()
 }
