@@ -52,20 +52,22 @@ struct Catalog: Sendable {
   func install(_ id: String) async throws {
     let entry = try entry(id)
     if Self.installs(in: folder)[id] == nil {
-      try await place(entry, as: .install)
+      try await place(entry, as: .install())
     }
     let config = ConfigurationFile(url: folder.appending(path: "config.json"))
     // Without a config.json every extension is on.
     if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: true) }
   }
 
-  /// Deletes an install's folder and its record. Turning an extension off stays a setting.
+  /// Deletes the recorded files and prunes their empty directories.
   func remove(_ id: String) throws {
     try Self.mutate(in: folder) { lock in
-      guard lock.installs[id] != nil else {
+      guard let install = lock.installs[id] else {
         throw ExtensionFailure("“\(id)” is not installed from the catalog")
       }
-      try FileManager.default.removeItem(at: extensions.appending(path: id))
+      let target = extensions.appending(path: id)
+      try Self.removeFiles(install.files.keys, from: target)
+      try Self.prune(target)
       lock.installs[id] = nil
     }
   }
@@ -86,8 +88,8 @@ struct Catalog: Sendable {
         && lock.installs[entry.id] == nil
       {
         do {
-          if let adoption = try Self.adoption(at: extensions.appending(path: entry.id)) {
-            try await place(entry, as: .adopt(adoption))
+          if try Self.filesToReplace(at: extensions.appending(path: entry.id), adopting: true) != nil {
+            try await place(entry, as: .install(adopting: true))
           }
         } catch { failed = true }
       }
@@ -98,7 +100,8 @@ struct Catalog: Sendable {
       if existing {
         // A switched-off extension may still have saved items to convert, even without a local manifest.
         let fallbacks = entries.compactMap { entry -> (String, ExtensionManifest)? in
-          guard (try? Self.adoption(at: extensions.appending(path: entry.id))) != nil else { return nil }
+          guard (try? Self.filesToReplace(at: extensions.appending(path: entry.id), adopting: true)) != nil
+          else { return nil }
           return ("extension:" + entry.id, entry.manifest)
         }
         try ListMigration.run(Dictionary(uniqueKeysWithValues: fallbacks), root: extensions)
@@ -120,9 +123,8 @@ struct Catalog: Sendable {
   }
 
   private enum Placement {
-    case install
+    case install(adopting: Bool = false)
     case update(Install)
-    case adopt(Adoption)
   }
 
   /// Checks the destination again after the download so edits made meanwhile survive.
@@ -155,64 +157,82 @@ struct Catalog: Sendable {
     let target = extensions.appending(path: entry.id)
     willPlace()
     try Self.mutate(in: folder) { lock in
+      let replacing: [String]
       switch placement {
       case .update(let old):
         guard lock.installs[entry.id] == old, !Self.changed(target, from: old) else {
           throw ExtensionFailure("\(name) changed while downloading, so it was kept")
         }
-        _ = try files.replaceItemAt(target, withItemAt: unpacked)
-      case .install:
-        guard lock.installs[entry.id] == nil else { return }
-        guard !files.fileExists(atPath: target.path) else {
+        replacing = Array(old.files.keys)
+      case .install(let adopting):
+        guard lock.installs[entry.id] == nil, !adopting || lock.unbundled != true else { return }
+        guard let paths = try Self.filesToReplace(at: target, adopting: adopting) else {
           throw ExtensionFailure(
-            "extensions/\(entry.id) already exists: move it away to install the catalog copy")
+            "extensions/\(entry.id) already has a manifest: move it away to install the catalog copy")
         }
+        replacing = paths
+      }
+      if try Self.kind(at: target) == nil {
         try files.moveItem(at: unpacked, to: target)
-      case .adopt(let adoption):
-        guard lock.unbundled != true, lock.installs[entry.id] == nil,
-          try Self.adoption(at: target) == adoption
-        else { throw ExtensionFailure("\(name) changed while downloading, so it was kept") }
-        switch adoption {
-        case .vacant: try files.moveItem(at: unpacked, to: target)
-        case .merge(let stock):
-          // Merge off to the side so a collision leaves every original file in place.
-          let merged = staging.appending(path: "merged")
-          try files.copyItem(at: target, to: merged)
-          for path in stock { try files.removeItem(at: merged.appending(path: path)) }
-          try Self.addFiles(from: unpacked, to: merged)
-          _ = try files.replaceItemAt(target, withItemAt: merged)
-        }
+      } else {
+        // Merge off to the side so a collision leaves every original file in place.
+        let merged = staging.appending(path: "merged")
+        try files.copyItem(at: target, to: merged)
+        try Self.removeFiles(replacing, from: merged)
+        try Self.addFiles(from: unpacked, to: merged)
+        _ = try files.replaceItemAt(target, withItemAt: merged)
       }
       lock.installs[entry.id] = install
     }
   }
 
-  private enum Adoption: Equatable {
-    case vacant
-    case merge(stock: [String])
+  private static func filesToReplace(at target: URL, adopting: Bool) throws -> [String]? {
+    guard let kind = try Self.kind(at: target) else { return [] }
+    if try Self.kind(at: target.appending(path: "wicket.json")) != nil {
+      return adopting && kind == S_IFDIR ? retiredFiles(in: target) : nil
+    }
+    guard kind == S_IFDIR else { throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: target]) }
+    return []
   }
 
-  private static func adoption(at target: URL) throws -> Adoption? {
+  private static func kind(at item: URL) throws -> mode_t? {
     var info = stat()
-    guard lstat(target.path, &info) == 0 else {
-      if errno == ENOENT { return .vacant }
+    if lstat(item.path, &info) == 0 { return info.st_mode & S_IFMT }
+    if errno == ENOENT || errno == ENOTDIR { return nil }
+    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+  }
+
+  private static func removeFiles(_ paths: some Sequence<String>, from target: URL) throws {
+    func remove(_ parts: ArraySlice<Substring>, from folder: URL) throws {
+      guard let name = parts.first, try kind(at: folder) == S_IFDIR else { return }
+      let item = folder.appending(path: String(name))
+      if parts.count == 1 {
+        if let kind = try kind(at: item), kind != S_IFDIR {
+          try FileManager.default.removeItem(at: item)
+        }
+      } else {
+        try remove(parts.dropFirst(), from: item)
+        try prune(item)
+      }
+    }
+    for path in paths {
+      let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+      guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { continue }
+      try remove(parts[...], from: target)
+    }
+  }
+
+  private static func prune(_ folder: URL) throws {
+    if rmdir(folder.path) != 0, errno != ENOTEMPTY, errno != ENOENT, errno != ENOTDIR {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
-    let directory = info.st_mode & S_IFMT == S_IFDIR
-    if lstat(target.appending(path: "wicket.json").path, &info) == 0 {
-      guard directory, let stock = retiredFiles(in: target) else { return nil }
-      return .merge(stock: stock)
-    }
-    guard directory else { throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: target]) }
-    return .merge(stock: [])
   }
 
   private static func addFiles(from source: URL, to destination: URL) throws {
     let files = FileManager.default
     for item in try files.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey]) {
       let target = destination.appending(path: item.lastPathComponent)
-      var info = stat()
-      if lstat(target.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+      if try kind(at: target) == S_IFDIR,
         try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
       {
         try addFiles(from: item, to: target)
@@ -263,9 +283,13 @@ struct Catalog: Sendable {
   /// Every install by extension ID.
   static func installs(in folder: URL) -> [String: Install] { lock(in: folder).installs }
 
-  /// Any added, removed or edited file. Finder's `.DS_Store` is not a change.
+  /// A recorded file was removed or edited.
   static func changed(_ folder: URL, from install: Install) -> Bool {
-    (try? hashes(of: folder)) != install.files
+    guard (try? kind(at: folder)) == S_IFDIR else { return true }
+    return install.files.contains { path, hash in
+      guard let data = try? Data(contentsOf: folder.appending(path: path)) else { return true }
+      return hex(data) != hash
+    }
   }
 
   private static func hashes(of folder: URL) throws -> [String: String] {

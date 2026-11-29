@@ -225,18 +225,28 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, le
   }
   let folder = root.appending(path: "config")
   let first = root.appending(path: "first.json")
-  try writeCatalog(try release("1.0.0"), to: first)
+  let original = try release("1.0.0")
+  let obsolete = original[0].appending(path: "assets/obsolete.txt")
+  try FileManager.default.createDirectory(
+    at: obsolete.deletingLastPathComponent(), withIntermediateDirectories: true)
+  try Data("old asset".utf8).write(to: obsolete)
+  try writeCatalog(original, to: first)
   for id in ["same", "mine"] { try await Catalog(folder: folder, index: first).install(id) }
   let mine = folder.appending(path: "extensions/mine/main.sh")
   try Data("echo mine".utf8).write(to: mine)
+  let personal = folder.appending(path: "extensions/same/assets/user.json")
+  try Data("saved data".utf8).write(to: personal)
 
   let second = root.appending(path: "second.json")
+  try FileManager.default.removeItem(at: obsolete.deletingLastPathComponent())
   try writeCatalog(try release("1.1.0"), to: second)
   let catalog = try Catalog(folder: folder, index: second)
   await catalog.update()
 
   let installs = Catalog.installs(in: folder)
   #expect(installs["same"]?.version == "1.1.0")
+  #expect(try String(contentsOf: personal, encoding: .utf8) == "saved data")
+  #expect(!exists(folder.appending(path: "extensions/same/assets/obsolete.txt")))
   #expect(
     try String(contentsOf: folder.appending(path: "extensions/same/main.sh"), encoding: .utf8) == "echo 1.1.0"
   )
@@ -312,7 +322,8 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, le
   #expect(exists(folder.appending(path: "extensions/echo/wicket.json")))
 }
 
-@MainActor @Test func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce() async throws {
+@MainActor @Test(arguments: [false, true])
+func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let sources = try ["on", "off", "mine"].map {
@@ -326,7 +337,14 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, le
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   try saveProviders(
     [.init("extension:on"), .init("extension:mine"), .init("extension:off", enabled: false)], in: folder)
-  let mine = try extensionFolder(folder, name: "mine", script: "echo mine")
+  let mine = try extensionFolder(
+    linked ? root.appending(path: "custom") : folder, name: "mine", script: "echo mine")
+  if linked {
+    let target = folder.appending(path: "extensions/mine")
+    try FileManager.default.createDirectory(
+      at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(at: target, withDestinationURL: mine)
+  }
   let catalog = try Catalog(folder: folder, index: index)
 
   // Offline: nothing is installed and the next launch tries again.
@@ -369,6 +387,9 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, le
   let files = FileManager.default
   defer { try? files.removeItem(at: root) }
   let source = try extensionFolder(root.appending(path: "source"), name: "links-search")
+  let assets = source.appending(path: "assets/icons")
+  try files.createDirectory(at: assets, withIntermediateDirectories: true)
+  try Data("stock".utf8).write(to: assets.appending(path: "stock.txt"))
   let index = root.appending(path: "extensions.json")
   try writeCatalog([source], to: index)
   let home = root.appending(path: "config")
@@ -397,6 +418,11 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, le
   #expect(try Data(contentsOf: user) == personal)
   #expect(try String(contentsOf: folder.appending(path: "personal.sh"), encoding: .utf8) == "mine")
   #expect(try Configuration.load(at: config).extensions["links-search"] == nil)
+
+  try catalog.remove("links-search")
+  #expect(Catalog.installs(in: home).isEmpty)
+  #expect(try files.contentsOfDirectory(atPath: folder.path).sorted() == ["personal.sh", "user.json"])
+  #expect(try Data(contentsOf: user) == personal)
 }
 
 @Test func legacyItemHotkeysAreDroppedBeforeAdoptingExtensions() async throws {
@@ -536,10 +562,17 @@ let testCatalog: Void = {
   #expect(entry["name"] == .string("Calculator"))
   #expect(entry["installed"] == .null)
 
+  let target = root.appending(path: "extensions/calculator")
+  try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+  let personal = target.appending(path: "user.json")
+  try Data("saved data".utf8).write(to: personal)
+  try saveProviders([.init("extension:calculator", enabled: false)], in: root)
   let (installStatus, installed) = try await cli(root, ["--install", "calculator"], official: false)
   #expect(installStatus == 0)
   #expect(installed["installed"] == entry["version"])
   #expect(installed["changed"] == .bool(false))
+  let config = try Configuration.load(at: root.appending(path: "config.json"))
+  #expect(config.isEnabled("extension:calculator", extensions: ["extension:calculator"]))
   let (_, report) = try await cli(root, ["--diagnose", "extensions"], official: false)
   let calculator = report.array.first { $0["id"] == .string("extension:calculator") }
   #expect(calculator?["source"] == .string("installed from catalog"))
@@ -550,5 +583,6 @@ let testCatalog: Void = {
 
   let (removed, _) = try await cli(root, ["--remove", "calculator"], official: false)
   #expect(removed == 0)
-  #expect(!exists(root.appending(path: "extensions/calculator")))
+  #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["user.json"])
+  #expect(try String(contentsOf: personal, encoding: .utf8) == "saved data")
 }
