@@ -813,9 +813,18 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
     #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Add Bookmark")
   }
 
-  // Untouched, the form leaves and saves nothing.
+  // Untouched, or changed back, the form leaves and saves nothing.
   try openAddForm()
   #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && links().isEmpty)
+  try openAddForm()
+  let revertTurn = nav.pageTurn
+  for text in ["Draft", ""] {
+    nav.focusPageText("setting-title", turn: revertTurn)
+    nav.editPageText("setting-title", to: text, turn: revertTurn)
+    nav.blurPageText("setting-title", turn: revertTurn)
+  }
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && links().isEmpty)
+  #expect(nav.actionProblem == nil)
 
   // Typed and left mid-field: Escape keeps the text and saves.
   try openAddForm()
@@ -834,8 +843,8 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   nav.focusPageText("setting-url", turn: editTurn)
   nav.editPageText("setting-url", to: "broken", turn: editTurn)
   #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Edit Bookmark")
-  #expect(nav.actionProblem?.hasSuffix("Press Escape again to discard your changes.") == true)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks")
+  #expect(model.problem?.hasSuffix("Press Escape again to discard your changes.") == true)
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && model.problem == nil)
   #expect(links().map { $0["url"].string } == ["https://example.com/"])
   await model.finish()
 }
