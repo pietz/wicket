@@ -157,7 +157,32 @@ func document(_ body: String, streaming: Bool = false) -> PageDocument {
   PageDocument(Page(body: body, runs: false, streaming: streaming), turn: "test", streaming: streaming)
 }
 
+extension Page {
+  func blocks(streaming: Bool = false) -> [PageBlock] {
+    PageDocument(self, turn: "test", streaming: streaming).blocks
+  }
+}
+
 extension PageBlock {
+  static func heading(_ level: Int, _ text: String) -> PageBlock {
+    .heading(level, PageInline(runs: [.text(AttributedString(text))]))
+  }
+
+  static func paragraph(_ text: String) -> PageBlock {
+    .paragraph(PageInline(runs: [.text(AttributedString(text))]))
+  }
+
+  var isTimeline: Bool {
+    if case .timeline = self { true } else { false }
+  }
+
+  var rows: [PageItem] {
+    switch self {
+    case .rows(let items), .properties(let items): items
+    default: children.flatMap(\.rows)
+    }
+  }
+
   var children: [PageBlock] {
     switch self {
     case .list(_, _, let items): items.flatMap { $0 }

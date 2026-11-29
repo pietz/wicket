@@ -369,7 +369,7 @@ func demoCapture(dark: Bool) async throws {
   try await type("AAPL")
   try await shot(0.5)
   try #require(model.activateReturn())
-  try #require(await eventually { model.navigator.page?.source.contains("284.15") == true })
+  try #require(await eventually { model.navigator.page?.blocks().first == .heading(1, "$284.15") })
   try await shot(5.5)
 
   // Pictures for the grid: an answer drawn as a page, and the glass at each step of the page's sliders.

@@ -225,7 +225,9 @@ func answering(_ title: String) -> String {
   await model.navigator.settled()
   #expect(model.activateReturn())
   await model.navigator.settled()
-  #expect(model.navigator.body == "## Berlin" && model.navigator.results.map(\.row.id) == ["a", "b"])
+  #expect(
+    model.navigator.page?.blocks().first == .heading(2, "Berlin")
+      && model.navigator.results.map(\.row.id) == ["a", "b"])
   #expect(model.navigator.viewActions == [.copy("view")])
   // A page starts with nothing selected: Return runs the view's actions until an arrow key enters the items.
   #expect(model.navigator.selection == nil && model.navigator.selected?.row.actions == [.copy("view")])
@@ -547,10 +549,10 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   await model.navigator.settled()
   model.navigator.go(Address(id: "extension:test", fields: ["view": "one"]))
   await model.navigator.settled()
-  #expect(model.navigator.body == "one:")
+  #expect(model.navigator.page?.blocks() == [.paragraph("one:")])
   model.navigator.input = "next"
   await model.navigator.settled()
-  #expect(model.navigator.body == "one:next")
+  #expect(model.navigator.page?.blocks() == [.paragraph("one:next")])
   #expect(model.navigator.escape() && model.navigator.command == nil)
   await model.finish()
 }

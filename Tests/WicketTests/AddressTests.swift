@@ -173,7 +173,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   try await press("page one") { $0.row.id == "detail" }
   #expect(
     model.navigator.command?.id == "extension:page" && model.navigator.input == "page one"
-      && model.navigator.body == "## Details")
+      && model.navigator.page?.blocks() == [.heading(2, "Details")])
   // A failed pattern: the error row enters the command with the query kept, which runs it again and
   // shows the failure with its report, where the header offers Ask agent.
   try await press("broken now") { $0.row.id == "error" }
@@ -222,15 +222,18 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   model.navigator.go(
     Address(extensionName: "two", input: "x", fields: ["p": "a", "q": "b"]), from: "extension:one")
   await model.navigator.settled()
-  #expect(model.navigator.command?.id == "extension:two" && model.navigator.body == "a/b:x")
+  #expect(
+    model.navigator.command?.id == "extension:two" && model.navigator.page?.blocks() == [.paragraph("a/b:x")])
   // Without a target it is this one, and without an input the typed one stays.
   model.navigator.go(Address(fields: ["p": "c"]), from: "extension:two")
   await model.navigator.settled()
-  #expect(model.navigator.command?.id == "extension:two" && model.navigator.body == "b/c:x")
+  #expect(
+    model.navigator.command?.id == "extension:two" && model.navigator.page?.blocks() == [.paragraph("b/c:x")])
   // Entering another extension without an input starts empty.
   model.navigator.go(Address(id: "extension:one"))
   await model.navigator.settled()
-  #expect(model.navigator.command?.id == "extension:one" && model.navigator.body == ":")
+  #expect(
+    model.navigator.command?.id == "extension:one" && model.navigator.page?.blocks() == [.paragraph(":")])
   // An unknown extension changes nothing and says so.
   model.navigator.go(Address(extensionName: "nothing", input: "x"))
   #expect(

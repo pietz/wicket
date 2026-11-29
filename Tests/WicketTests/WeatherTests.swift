@@ -186,18 +186,19 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   }
   await navigator.settled()
   #expect(navigator.command?.id == "extension:weather" && navigator.input.isEmpty)
-  let body = try #require(navigator.body)
-  #expect(body.contains("Berlin, Germany") && body.contains("### Next days"))
+  let blocks = try #require(navigator.page).blocks()
+  #expect(blocks.contains { $0.renderedText.contains("Berlin, Germany") })
+  #expect(blocks.contains(.heading(3, "Next days")))
 
   let turn = navigator.command?.turn
   navigator.input = "Paris"
   navigator.refresh()
   await navigator.settled()
-  #expect(navigator.body == body && navigator.command?.turn == turn)
+  #expect(navigator.page?.blocks() == blocks && navigator.command?.turn == turn)
 
   model.press(HotkeyTarget(target: "extension:weather"))
   await navigator.settled()
-  #expect(navigator.body == body && navigator.input.isEmpty)
+  #expect(navigator.page?.blocks() == blocks && navigator.input.isEmpty)
 }
 
 @Test func weatherUsesLiteralInSalahWhenItMatches() async throws {

@@ -117,12 +117,13 @@ func pageRendererTiming() {
   renderer.selected = nil
 
   // A large page: 150 sections, about 1,200 blocks.
-  let large = Page(body: longReply(150), runs: false)
+  let largeReply = longReply(150)
+  let large = Page(body: largeReply, runs: false)
   start = clock.now
   renderer.update(large, turn: "large", streaming: false)
   layOut()
   record(
-    "Large page, \(large.source.count) characters (ms)",
+    "Large page, \(largeReply.count) characters (ms)",
     String(format: "%.1f", milliseconds(clock.now - start)))
 
   record("Memory growth (MB)", String(format: "%.0f", footprint(getpid()) - memoryBefore))

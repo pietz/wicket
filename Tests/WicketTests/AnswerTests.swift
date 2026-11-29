@@ -54,10 +54,10 @@ import Testing
     """
   let page = Page(body: body, runs: false)
   #expect(page.targets.isEmpty)
-  #expect(page.source.contains(#"<card icon="cloud">Rain</card>"#))
-  #expect(page.source.contains(#"<row title="Late" value="10 min"/>"#))
-  let text = PageDocument(page, turn: "t", streaming: false).blocks.map(\.renderedText)
-    .joined(separator: "\n")
+  let blocks = page.blocks()
+  #expect(blocks.contains(.card(icon: "cloud", [.paragraph("Rain")])))
+  #expect(blocks.contains(.rows([PageItem(title: "Late", value: "10 min")])))
+  let text = blocks.map(\.renderedText).joined(separator: "\n")
   #expect(text.contains(#"<value label="Revenue" value="€12k" size="large"/>"#))
   #expect(text.contains(#"<grid><item title="Docs" open="https://example.com"/></grid>"#))
 }
@@ -141,8 +141,10 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
   #expect(page.targets.map(\.title) == ["12° 7°"] && page.targets[0].icon == "cloud.rain")
   // A tile's detail is headed by its label and title, since its title is often a figure.
   #expect(page.targets[0].actions == [RowAction(.detail("## Mon · 12° 7°\n\nRain all day"))])
-  #expect(page.source.contains(##"<tile target="#0" label="Mon" title="12° 7°" icon="cloud.rain"/>"##))
-  let blocks = PageDocument(page, turn: "t", streaming: false).blocks
+  let blocks = page.blocks()
+  #expect(
+    blocks.first?.children.first
+      == .tile(PageItem(target: "#0", label: "Mon", title: "12° 7°", icon: "cloud.rain")))
   #expect(blocks.first?.children.map(\.renderedText) == ["Mon 12° 7°", "Tue 15°", "Wed"])
   #expect(blocks.last?.renderedText == "Thu\nFri")
 }
@@ -209,6 +211,9 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
   let body = try #require(model.navigator.body)
   #expect(body.contains("Wicket.</card>"))
   #expect(!body.contains(#"<\/card>"#))
-  #expect(document(body).blocks.last?.renderedText == "Written by a program, displayed by Wicket.")
+  #expect(
+    model.navigator.page?.blocks().last
+      == .card(
+        icon: nil, [.paragraph("Written by a program, displayed by Wicket.")]))
   await model.finish()
 }

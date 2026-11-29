@@ -204,8 +204,10 @@ import Testing
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
-  var bodies: [String] = []
-  surface.onDraw = { [weak navigator] in if let body = navigator?.body { bodies.append(body) } }
+  var firstBlocks: [PageBlock] = []
+  surface.onDraw = { [weak surface] in
+    if let first = surface?.presentation.page?.blocks().first { firstBlocks.append(first) }
+  }
   navigator.go(Address(id: "test"))
   await navigator.settled()
   let turn = navigator.pageTurn
@@ -240,8 +242,8 @@ import Testing
   #expect(log.map(\.submitted) == [false, true, true, true])
   #expect(log.dropFirst().map { $0.fields["dial"] } == ["1", "3", "3"])
   #expect(log.last?.fields["switch"] == "true")
-  #expect(!bodies.contains { $0.hasPrefix("Intermediate") })
-  #expect(navigator.body?.hasPrefix("Settled") == true && navigator.pageTurn == turn)
+  #expect(!firstBlocks.contains(.paragraph("Intermediate")))
+  #expect(navigator.page?.blocks().first == .paragraph("Settled") && navigator.pageTurn == turn)
   #expect(navigator.fieldValues == ["dial": "4", "switch": "false", "draft": "true"])
   #expect(navigator.returnAction?.kind == .ask)
   let revision = try #require(surface.presentation.page?.targetRevision)
@@ -1009,7 +1011,7 @@ import Testing
   }
   let detail = Page(body: "", items: [try #require(action)], runs: true)
   #expect(detail.targets.first?.actions.first?.tone == .destructive)
-  #expect(detail.source.contains("tone=\"destructive\""))
+  #expect(detail.blocks().flatMap(\.rows).first?.tone == "destructive")
 
   let raw = #"{"items":[{"id":"reset","title":"Reset","tone":"destructive","actions":[]}]}"#
   let list = try JSONDecoder().decode(ProviderView.self, from: Data(raw.utf8))

@@ -521,7 +521,9 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   else { throw ExtensionFailure("Expected Show in Finder to reveal the local copy") }
   #expect(Edition.sameFolder(revealed, local) && from == finder)
   let merge = try #require(nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.first)
-  #expect(nav.body?.contains("Based on 0.9.0 · Built-in is") == true)
+  #expect(
+    nav.page?.blocks().flatMap(\.rows).first { $0.title == "Local copy" }?
+      .subtitle?.hasPrefix("Based on 0.9.0 · Built-in is") == true)
   nav.go(SettingsCommand.extensionAddress("extension:custom"))
   #expect(nav.results.contains { $0.row.title == "Move to Trash" })
   #expect(!nav.results.contains { $0.row.title == "Ask Agent to Merge" })
@@ -545,7 +547,9 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   }
   model.settingsCommand.agentBusy = { true }
   nav.commandDataChanged()
-  #expect(nav.body?.contains("Wait for the current agent turn") == true)
+  #expect(
+    nav.page?.blocks().flatMap(\.rows).first { $0.title == "Ask Agent to Merge" }?
+      .subtitle == "Wait for the current agent turn")
   #expect(nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.isEmpty == true)
   model.settingsCommand.agentBusy = { false }
   nav.commandDataChanged()
@@ -1036,7 +1040,8 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.run()
   #expect(navigator.viewTitle == "Voice")
   #expect(navigator.selectedTarget == "#row:microphone-permission")
-  #expect(navigator.page?.source.contains("Not requested yet") == true)
+  #expect(
+    navigator.page?.blocks().flatMap(\.rows).first { $0.title == "Permission" }?.value == "Not requested yet")
   #expect(navigator.page?.fields["listenOnOpen"]?.value == "true")
   let turn = navigator.pageTurn
   navigator.changeField(.init(name: "listenOnOpen", value: "false", phase: .commit), turn: turn)
@@ -1085,7 +1090,9 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
         .init("haiku", label: "Haiku (unavailable)", enabled: false),
         .init("saved-model", label: "Saved: saved-model", enabled: false),
       ]))
-  #expect(navigator.page?.source.contains("claude auth login") == true)
+  #expect(
+    navigator.page?.blocks().flatMap(\.rows).first { $0.target == "#row:cli-sign-in" }?
+      .subtitle?.contains("claude auth login") == true)
   #expect(navigator.page?.fields["speed"]?.value == "on")
   #expect(navigator.page?.fields["effort"]?.value == "xhigh")
   #expect(navigator.page?.fields["effort"]?.steppedValue() == "low")
@@ -1118,7 +1125,9 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(saved.effort == nil && saved.speed == nil)
   #expect(!saved.streamAnswers && saved.answerRetention == .fiveMinutes)
   #expect(navigator.page?.fields["speed"] == nil)
-  #expect(navigator.page?.source.contains("codex login") == true)
+  #expect(
+    navigator.page?.blocks().flatMap(\.rows).first { $0.target == "#row:cli-sign-in" }?
+      .subtitle?.contains("codex login") == true)
   await model.finish()
 }
 
@@ -1138,7 +1147,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.go(SettingsCommand.address("agent"))
   await model.store.discovery?.value
   let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
-  #expect(navigator.page?.source.contains("value=\"1\"") == true)
+  #expect(navigator.page?.blocks().flatMap(\.rows).first { $0.title == "Saved runs" }?.value == "1")
   navigator.runRow(clear)
   #expect(navigator.presentation.hidesSearch)
   #expect(navigator.results.map(\.row.title) == ["Cancel", "Clear History"])
@@ -1158,7 +1167,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   navigator.runRow(clear)
   #expect(navigator.clickTarget(ConfirmationContent.target(true), revision: navigator.pageTurn))
   #expect(runs.runs.isEmpty && navigator.viewTitle == "Agent")
-  #expect(navigator.page?.source.contains("value=\"0\"") == true)
+  #expect(navigator.page?.blocks().flatMap(\.rows).first { $0.title == "Saved runs" }?.value == "0")
   #expect(!navigator.results.contains { $0.row.title == "Clear History…" })
   await model.finish()
   #expect(AgentHistory(url: historyFile).runs.isEmpty)
@@ -1296,9 +1305,9 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions/clipboard", focus: "row:clear-clipboard"))
   #expect(nav.selected?.row.title == "Clear Clipboard History")
-  #expect(nav.body?.contains("Image storage") == true)
+  #expect(nav.page?.blocks().flatMap(\.rows).contains { $0.title == "Image storage" } == true)
   clipboard.capture("Second")
-  #expect(nav.page?.source.contains("value=\"2\"") == true)
+  #expect(nav.page?.blocks().flatMap(\.rows).first { $0.title == "Saved clips" }?.value == "2")
   nav.run()
   #expect(nav.selectedTarget == "#cancel" && nav.page?.confirmation?.destructive == true)
   nav.run()
@@ -1306,7 +1315,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   nav.run()
   try confirmSettingsAction(in: nav)
   #expect(clipboard.clips.isEmpty)
-  #expect(nav.page?.source.contains("value=\"0\"") == true)
+  #expect(nav.page?.blocks().flatMap(\.rows).first { $0.title == "Saved clips" }?.value == "0")
   #expect(nav.results.first { $0.row.title == "Clear Clipboard History" }?.row.actions.isEmpty == true)
   await model.finish()
 }

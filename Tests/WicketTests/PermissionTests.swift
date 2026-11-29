@@ -289,7 +289,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
 
   #expect(navigator.escape())
   #expect(surface.presentation.actionsTitle == nil && surface.presentation.agent?.question == "Why?")
-  #expect(navigator.page?.source.contains("Because.") == true && navigator.input == draft)
+  #expect(navigator.page?.blocks().contains(.paragraph("Because.")) == true && navigator.input == draft)
 
   model.press(hotkey)
   navigator.run()
