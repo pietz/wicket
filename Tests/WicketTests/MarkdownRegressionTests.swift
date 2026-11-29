@@ -38,8 +38,22 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
   for streaming in [false, true] {
     let page = Page(body: input, runs: false, streaming: streaming)
     #expect(page.targets.isEmpty)
-    let text = page.blocks(streaming: streaming).map(\.renderedText).joined(separator: "\n")
+    let blocks = page.blocks(streaming: streaming)
+    let text = blocks.map(\.renderedText).joined(separator: "\n")
     #expect(text.trimmingCharacters(in: .newlines) == expected)
+    // Code spans keep their styling: the tag is shown as code, not as prose.
+    if input.contains("`") {
+      let code = blocks.flatMap { block -> [String] in
+        guard case .paragraph(let inline) = block else { return [] }
+        return inline.runs.flatMap { run -> [String] in
+          guard case .text(let text) = run else { return [] }
+          return text.runs.filter { $0.inlinePresentationIntent == .code }.map {
+            String(text[$0.range].characters)
+          }
+        }
+      }
+      #expect(code == ["<Button>"])
+    }
   }
 }
 @Test func tagsStillRenderAfterCommentsAndEscapedBackslashes() {

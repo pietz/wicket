@@ -225,8 +225,11 @@ func answering(_ title: String) -> String {
   await model.navigator.settled()
   #expect(model.activateReturn())
   await model.navigator.settled()
+  let blocks = model.navigator.page?.blocks() ?? []
+  // The body is the heading alone; everything after it is the view's rows.
   #expect(
-    model.navigator.page?.blocks().first == .heading(2, "Berlin")
+    blocks.first == .heading(2, "Berlin")
+      && blocks.dropFirst().allSatisfy { if case .rows = $0 { true } else { false } }
       && model.navigator.results.map(\.row.id) == ["a", "b"])
   #expect(model.navigator.viewActions == [.copy("view")])
   // A page starts with nothing selected: Return runs the view's actions until an arrow key enters the items.

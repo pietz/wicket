@@ -34,6 +34,8 @@ import Testing
       ]),
       .paragraph(PageInline(runs: [.text(code)])),
     ])
+  let blocks = page.blocks()
+  #expect(blocks[1].holds("#0") && blocks[3].holds("#1") && blocks[3].holds("#3"))
   #expect(page.targets.map(\.id) == ["#0", "#1", "#2", "#3"])
   #expect(page.targets.map(\.title) == ["Swift Testing", "The note", "Copy it", "Why?"])
   #expect(page.targets[0].subtitle == "Apple's guide")
@@ -49,8 +51,14 @@ import Testing
 @Test func aReplyWithoutTargetsIsUnchangedAndAnUnfinishedTagWaits() {
   let plain = Page(body: "Plain <b>text</b>", runs: false)
   #expect(plain.blocks() == [.paragraph("Plain <b>text</b>")])
-  let streaming = Page(body: "Text\n<row title=\"Half\" copy=\"x", runs: false, streaming: true)
-  #expect(streaming.targets.isEmpty && streaming.blocks(streaming: true) == [.paragraph("Text")])
+  for streams in [false, true] {
+    let page = Page(body: "Text\n<row title=\"Half\" copy=\"x", runs: false, streaming: streams)
+    // Completed, the unfinished tag stays text after "Text"; streaming, it waits unseen.
+    let first = page.blocks(streaming: streams).first
+    #expect(
+      page.targets.isEmpty
+        && (streams ? first == .paragraph("Text") : first?.renderedText.hasPrefix("Text") == true))
+  }
 }
 
 @Test func unsafeOrIncompleteTargetsAreDroppedAndRowsWithoutActionsShown() throws {
@@ -190,10 +198,9 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   #expect(page.targets.map(\.id) == ["#0", "#1", "#2"])
   #expect(page.targets[0].actions == [.copy("du -ah ~ | sort -h", title: "Copy code")])
   #expect(page.targets[0].icon == "doc.on.doc")
-  #expect(page.code.map(\.id) == ["#0", "#2"])
   let blocks = page.blocks()
   #expect(blocks.contains(.code("du -ah ~ | sort -h", target: "#0")))
-  #expect(blocks.last == .quote([.code("quoted", target: "#2")]))
+  #expect(blocks.last == .quote([.code("quoted", target: "#2")]) && blocks.last?.holds("#2") == true)
   let withoutCopy = Page(body: body, runs: false, copies: false).blocks()
   #expect(withoutCopy.contains(.code("du -ah ~ | sort -h", target: nil)))
   #expect(withoutCopy.last == .quote([.code("quoted", target: nil)]))
@@ -235,7 +242,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
 /// The copy button goes on the block the page made a target, found by where it starts, never by its text.
 @Test func aCopyButtonFindsItsBlockByPosition() {
   let page = Page(body: "Indented:\n\n    ls\n\nFenced:\n\n```\nls\n```", runs: false)
-  #expect(page.targets.map(\.id) == ["#0"] && page.code.count == 1)
+  #expect(page.targets.map(\.id) == ["#0"])
   let blocks = PageDocument(page, turn: "t", streaming: false).blocks
   #expect(blocks[1] == .code("ls", target: nil) && blocks[3] == .code("ls", target: "#0"))
 }
@@ -244,7 +251,9 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
 /// counts only once its line is complete, and a tag being written shows nothing until it is.
 @Test func aFenceClosesAsCmarkReadsIt() {
   func copies(_ body: String, streaming: Bool = false) -> Int {
-    Page(body: body, runs: false, streaming: streaming).code.count
+    Page(body: body, runs: false, streaming: streaming).targets.filter {
+      $0.actions.first?.label == "Copy code"
+    }.count
   }
   // A quote marker inside an open fence is code, not the end of a quote.
   #expect(copies("```sh\nls\n> ```", streaming: true) == 0 && copies("```sh\nls\n> ```") == 0)
@@ -296,7 +305,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   let page = Page(body: body, runs: false)
   let target = try #require(page.targets.first)
   let copy = RowAction.copy(draft, title: "Copy report")
-  #expect(page.targets.count == 1 && page.code.isEmpty)
+  #expect(page.targets.count == 1)
   #expect(page.blocks() == [.rows([PageItem(target: "#0", title: "Report", icon: "doc.on.doc")])])
   #expect(
     target.actions == [
@@ -405,9 +414,10 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
       .columns([.tile(PageItem(title: "A"))]),
     ])
   // Still streaming, a bar shows and what it holds does not.
-  let streaming = Page(body: "<progress label=\"A\" percent=\"5\">Body", runs: false, streaming: true)
-  #expect(
-    streaming.blocks(streaming: true) == [.progresses([PageItem(label: "A", percent: 5)])])
+  for streams in [false, true] {
+    let page = Page(body: "<progress label=\"A\" percent=\"5\">Body", runs: false, streaming: streams)
+    #expect(page.blocks(streaming: streams) == [.progresses([PageItem(label: "A", percent: 5)])])
+  }
 }
 
 @Test func onlyAnExtensionsOwnOutputMayRunIt() {
