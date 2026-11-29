@@ -43,16 +43,17 @@ You need an Apple silicon Mac with macOS 27. For the agent, install and sign in 
 
 ## Why Wicket
 
-A few principles shape every part of Wicket:
+### Hackable to the core
 
-- **Your agent, not another subscription.** Wicket runs the `claude` or `codex` CLI already on your Mac, with its sign-in, settings, MCP servers, and permission modes. No new account, no keys stored in Wicket, and nothing runs between questions.
-- **Typing never waits for a model.** No model runs while you type; the agent starts only when you ask. Results rank by how well they match, and what you picked often and recently breaks ties, so the top row stays predictable.
-- **Answers you can act on.** Replies arrive as native pages with figures, charts, and rows you run from the keyboard, not a wall of text. Ask from inside a command and the agent can see what is on screen.
-- **Ask once, keep it.** Ask for something you check often, like your open pull requests, and the agent writes an extension for it. From then on it answers on its own, without the model.
-- **Everything is a plain file.** Settings, hotkeys, and your own extensions live in one folder you can read, edit, and version. The agent changes them on the same path as Settings, so "put Left Half on ⌃⌥←" just works.
-- **Extensions without a store.** An extension is a folder with a `wicket.json` and, when it needs one, a program: JavaScript by default or any executable. Wicket loads it live with no build, restart, or approval step; enabled extensions run with your access.
-- **One meaning per key.** Return runs, ⌘Return asks, Tab moves into fields, and Escape steps back, everywhere.
-- **Small and native.** About 5 MB of Swift and AppKit with the system's own Liquid Glass. Voice is transcribed on your Mac, and no audio is saved.
+Almost everything in Wicket is an extension, the built-ins included: a plain folder you can add, write, or copy and change. Your launcher becomes exactly what you make it.
+
+### Your agent at the center
+
+Bring your own agent (BYOA): Wicket runs the Claude Code or Codex you already use and lets it work on Wicket itself, finding out what's wrong, writing and fixing extensions, changing settings and hotkeys. Its answers arrive as native pages, not chat bubbles.
+
+### Small, fast, native
+
+About 5 MB of native Swift, no Electron, light on memory. Typing never starts a model, so search keeps up with you.
 
 Built in from day one: Apps, Files, Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and an opt-in Clipboard history.
 
