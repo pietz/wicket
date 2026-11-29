@@ -16,7 +16,7 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
     listing: agent == .claude ? ClaudeTranslator.listing : CodexTranslator.listing, timeout: .seconds(10))
 }
 
-@Test func defaultsAreSonnetOrTheLatestTerraLowEffortAutoAndRegular() throws {
+@Test func defaultsAreSonnetOrTerraLowEffortAutoAndRegular() throws {
   let claude = AgentConfiguration()
   #expect(
     ["model", "effort", "mode", "speed"].map { AgentOptions.resolved(claude, key: $0, models: []) } == [
@@ -27,8 +27,7 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   #expect(
     ["model", "effort", "mode", "speed"].map {
       AgentOptions.resolved(codex, key: $0, models: try! listed(.codex))
-    } == ["gpt-6.1-terra", "low", "agent", "off"])
-  #expect(AgentOptions.resolved(codex, key: "model", models: []) == "terra")
+    } == ["terra", "low", "agent", "off"])
   codex.model = "gpt-6-astra"
   codex.mode = "read-only"
   #expect(
@@ -36,30 +35,44 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
       && AgentOptions.resolved(codex, key: "mode", models: []) == "read-only")
 }
 
-@Test func modelTiersUseNewestReportedIDsAndUnavailableChoices() throws {
+/// Settings saves the tier; each turn takes the tier's newest listed model, so no version is ever stored.
+@Test func aSavedTierTakesItsNewestListedModelEachTurn() throws {
   var settings = AgentConfiguration()
   settings.agent = .codex
   let models = ["gpt-9.9-terra", "gpt-9.10-terra", "gpt-9-sol", "gpt-8-sol", "gpt-9-solar"].map {
     AgentModel(id: $0)
   }
   let choices = AgentOptions.choices(models, key: "model", for: settings)
-  #expect(choices.map(\.value) == ["astra", "gpt-9-sol", "gpt-9.10-terra", "luna"])
+  #expect(choices.map(\.value) == ["luna", "terra", "sol", "astra"])
   #expect(choices.map(\.available) == [false, true, true, false])
+  #expect(AgentOptions.codexModel(settings, in: models) == "gpt-9.10-terra")
+  settings.model = "sol"
+  #expect(AgentOptions.codexModel(settings, in: models) == "gpt-9-sol")
+  // A version saved by an earlier Wicket shows as its tier and moves to the newest one.
+  settings.model = "gpt-8-sol"
+  #expect(AgentOptions.tier(of: "gpt-8-sol", agent: .codex) == "sol")
+  #expect(AgentOptions.codexModel(settings, in: models) == "gpt-9-sol")
+  settings.model = "gpt-7-sol"
+  // Without a listing, a tier is no Codex model: Codex picks; a full ID is still sent.
+  #expect(AgentOptions.codexModel(settings, in: []) == "gpt-7-sol")
+  settings.model = "sol"
+  #expect(AgentOptions.codexModel(settings, in: []) == nil)
+  #expect(AgentOptions.tier(of: "opus[1m]", agent: .claude) == "opus")
 }
 
-@Test func modelChoicesShowTheCLIsVersionedNames() throws {
+@Test func modelChoicesAreTierNamesSmallestFirstWithOrWithoutAListing() throws {
   var settings = AgentConfiguration()
-  let claude = AgentOptions.choices(try listed(.claude), key: "model", for: settings)
-  #expect(
-    claude.map(\.title) == ["Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]
-      && claude.allSatisfy(\.available))
-  #expect(claude.map(\.value) == ["fable", "opus", "sonnet", "haiku"])
+  for models in [try listed(.claude), []] {
+    let claude = AgentOptions.choices(models, key: "model", for: settings)
+    #expect(claude.map(\.title) == ["Haiku", "Sonnet", "Opus", "Fable"] && claude.allSatisfy(\.available))
+    #expect(claude.map(\.value) == ["haiku", "sonnet", "opus", "fable"])
+  }
   settings.agent = .codex
-  let chatGPT = AgentOptions.choices(try listed(.codex), key: "model", for: settings)
-  #expect(chatGPT.map(\.title) == ["GPT-6 Astra", "GPT-6.1 Sol", "GPT-6.1 Terra", "GPT-6 Luna"])
-  #expect(
-    chatGPT.map(\.value) == ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]
-      && chatGPT.allSatisfy(\.available))
+  for models in [try listed(.codex), []] {
+    let chatGPT = AgentOptions.choices(models, key: "model", for: settings)
+    #expect(chatGPT.map(\.title) == ["Luna", "Terra", "Sol", "Astra"] && chatGPT.allSatisfy(\.available))
+    #expect(chatGPT.map(\.value) == ["luna", "terra", "sol", "astra"])
+  }
 }
 
 @Test func effortSpeedAndModeChoicesFollowTheChosenModel() throws {

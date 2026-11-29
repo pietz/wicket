@@ -284,8 +284,8 @@ import ServiceManagement
       }
     case "model", "effort", "mode", "speed":
       let choices = AgentOptions.choices(store.models, key: action, for: config.agent)
-      if value.isEmpty || choices.contains(where: { $0.value == value && $0.available }) {
-        store.change { try $0.set(action, to: value.isEmpty ? nil : value, in: "agent") }
+      if choices.contains(where: { $0.value == value && $0.available }) {
+        store.change { try $0.set(action, to: value, in: "agent") }
       }
     default: break
     }
@@ -634,11 +634,11 @@ import ServiceManagement
         .init(
           name: "agent", type: .choice, label: "Agent", options: agents, value: settings.agent.rawValue,
           action: .named("agent"))),
-      page.field(agentOption("Model", key: "model", saved: settings.model)),
-      page.field(agentOption("Reasoning effort", key: "effort", saved: settings.effort)),
-      page.field(agentOption("Permission mode", key: "mode", saved: settings.mode)),
+      page.field(agentOption("Model", key: "model")),
+      page.field(agentOption("Reasoning effort", key: "effort")),
+      page.field(agentOption("Permission mode", key: "mode")),
       AgentOptions.offersFast(settings, models: store.models)
-        ? page.field(agentOption("Speed", key: "speed", saved: settings.speed)) : "",
+        ? page.field(agentOption("Speed", key: "speed")) : "",
       page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)))
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
     if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
@@ -696,19 +696,20 @@ import ServiceManagement
     return field
   }
 
-  private func agentOption(_ title: String, key: String, saved: String?) -> Field {
-    var options = AgentOptions.choices(store.models, key: key, for: config.agent).map { item in
+  /// Every choice shows what the next turn uses: an unsaved one its default, and a model its tier.
+  private func agentOption(_ title: String, key: String) -> Field {
+    let settings = config.agent
+    var options = AgentOptions.choices(store.models, key: key, for: settings).map { item in
       Field.Option(
         item.value, label: item.title + (item.available ? "" : " (unavailable)"), enabled: item.available)
     }
-    if let saved, !saved.isEmpty, !options.contains(where: { $0.value == saved }) {
-      options.append(.init(saved, label: "Saved: " + saved.singleLineInput, enabled: false))
+    var value = AgentOptions.resolved(settings, key: key, models: store.models)
+    if key == "model", let tier = AgentOptions.tier(of: value, agent: settings.agent) { value = tier }
+    if !options.contains(where: { $0.value == value }) {
+      options.append(.init(value, label: "Saved: " + value.singleLineInput, enabled: false))
     }
-    var field = Field(
-      name: key, type: .choice, label: title, options: options, value: saved ?? "", action: .named(key))
-    field.optional = true
-    field.unsetLabel = "Default"
-    return field
+    return Field(
+      name: key, type: .choice, label: title, options: options, value: value, action: .named(key))
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {

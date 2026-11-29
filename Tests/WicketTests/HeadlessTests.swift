@@ -66,7 +66,7 @@ func removeHeadlessScratch(_ root: URL) {
   try AgentDiscovery.save([AgentModel(id: "gpt-6.2-terra")], agent: .codex, in: root)
   let (status, settings) = try await cli(root, ["--settings"])
   #expect(status == 0)
-  #expect(settings["agent"]["model"] == .string("gpt-6.2-terra"))
+  #expect(settings["agent"]["model"] == .string("terra"))
   #expect(settings["agent"]["mode"] == .string("agent"))
   #expect(settings["transparency"] == .number(0.5))
   #expect(settings["blurRadius"] == .number(2.5))
