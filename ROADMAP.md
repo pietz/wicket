@@ -4,7 +4,35 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 **Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands and the Settings pages in the panel. Onboarding walks through some of those pages.
 
-## 3. Extension catalog
+## 1. UI architecture cleanup
+
+Three independent reviews of the UI (Astra, Fable, Neon) agreed that pages and Settings have outgrown the shared machinery: a page is a Markdown string parsed twice with one trust switch for the whole page, field values live in five or six places, `Navigator` (about 1,950 lines) tracks about 45 overlapping flags, and Settings' own rules (save on leave, hidden search bar, the System Settings round trip, the `SettingsCommand` downcast) sit in `Navigator`, the panel and the shared field type. Each step is its own change with a review, before Settings navigation, onboarding and the catalog, which all build on it:
+
+0. Move test assertions off the intermediate string (`page.source`) onto blocks, targets and fields.
+1. **One typed document with owned targets.** Markdown is parsed once; Settings and onboarding build blocks directly; Wicket's own actions become named runs whose effects come back as command results. Deletes `Page.source`, the `host-N` side table and about nine action kinds.
+2. **One value store per view** (`values` plus `dirty`), replacing `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`. Fixes the two field entries in ISSUES.md.
+3. **An explicit panel mode**, with Settings' special cases moved onto its command and out of `Navigator` and the panel.
+4. Then decide, with real numbers, whether visits become one stack where Escape always pops.
+
+Still open from the 0.10 review, folded in where they touch the same code: one dispatch outcome per extension request (view, permission gate or program work) instead of four places deciding; host commands returning `CommandOutcome`; one agent turn owning its connection and timers; Quicklinks special cases moved into the extension; one row view for list and page rows; unused `window` `capture` action deleted.
+
+Open between reviewers, to settle when reached: whether `itemList` and `promptIfEmpty` (Quicklinks is their only user) go or Windows moves onto `itemList`; whether the click and field revision checks are still needed; removing `ListMigration` before the catalog release.
+
+## 2. Settings navigation
+
+- Typing "Extensions" at the root opens Settings ▸ Extensions directly.
+- An extension's page lists its list entries directly, with an **Add** row, instead of a separate page per list.
+- No split layout: the panel is one keyboard-driven column, and a sidebar would add a second focus area in a narrow window.
+
+## 3. Agent timing diagnostics
+
+Record per question, without query text: CLI startup, time to first token, total time and turns, so slow answers can be traced to the CLI, the model or Wicket. Speed findings so far: Wicket adds nothing measurable; Opus adds about 1 s and the CLI's default effort about 0.6 s over Sonnet at low effort; Codex spends about 2 s warming up its session on every turn.
+
+## 4. Convenience features
+
+Clipboard on by default, Emoji, ⌘K actions, System commands, Snippets, and Processes & Ports.
+
+## 5. Extension catalog
 
 Move extensions out of the app bundle into an official GitHub repository so users install only what they choose. Build headless first so the agent can install before any UI exists.
 
@@ -18,28 +46,28 @@ Move extensions out of the app bundle into an official GitHub repository so user
 - In that release, remove the one-time list migration (`ListMigration.swift` and its hooks), the legacy `user-item` hotkey spelling, and the config readers for `compactOnOpen` and old transparency values.
 - One catalog screen: a canvas grid using canvas fields whose switches install/enable/disable (off keeps files; removal is a named action). Settings ▸ Extensions links to it rather than adding a second UI.
 
-## 4. Onboarding
+## 6. Onboarding
 
 A thin guided walk over the Settings pages, run on first launch: catalog grid, agent and model picker, permissions declared by chosen extensions (especially Accessibility, which cannot prompt inline—each with a System Settings button and live granted check), and appearance sliders that preview live and save on release. When offline or the catalog is unreachable, skip the grid cleanly and offer it later.
 
 Give onboarding a calm frame with a title, page and Continue button (the minimal frame forms already use), and verify focus over real glass on screen.
 
-## 5. Drafts
+## 7. Drafts
 
 One-off extensions written for an answer live in `drafts/<runID>/<name>/` and open via `wicket://draft/<name>`. They follow their Agent History run's lifecycle (delete, clear, expiry; orphans swept at launch) and get no hotkeys or ⌘K entry. Asking the agent to keep one moves it into `extensions/`.
 
-## 6. Live extension results inside agent answers
+## 8. Live extension results inside agent answers
 
 Let the agent invoke enabled extensions as tools during a turn and embed their live results in the answer (following the clean-room MCP tool bridge design; replaces the earlier decision against MCP Apps and a tool flag). Answer streaming stays as shipped.
 
-## 7. Diagnostics cuts
+## 9. Diagnostics cuts
 
 In order:
 1. Put the bounded private agent wire log behind an off-by-default switch.
 2. Give agent transport one close path with a bounded final drain and one missing-outcome diagnostic.
 3. Remove redundant checks within uninterrupted actor turns; simplify failed session resume; simplify final process escalation while keeping process regression checks.
 
-## 8. Agent Client Protocol as the only agent connection
+## 10. Agent Client Protocol as the only agent connection
 
 Wicket implements an ACP v1 client in Swift (reusing `JSONLines`; no Node, no new dependency) and connects every harness through it, Claude and Codex included, chosen from one dropdown in Settings. A harness that needs a connector shows a one-line `brew` or `npm` command to copy; Wicket then verifies it works (initialize and a test session) before enabling it. Wicket ships and downloads no connectors. Claude moves first via `claude-agent-acp`; Codex via `codex-acp` on the user's own Node. Each keeps its direct integration until its connector passes agent instructions, resume after the process exits, and approvals, then that integration is deleted. Estimate: about the same code size as today (installer excluded), with fewer tests.
 
@@ -62,18 +90,5 @@ Optimize only what users feel or see; re-run the speed check against the ~270 ms
 
 ## To decide
 
-### Architecture refactors (from the 0.10 whole-codebase review)
-
-Astra, Opus and Neon reviewed 0.10.0 independently; the first three items had their agreement. Recommended order, each its own change with a review, before finishing Settings in the panel (they touch the same files):
-
-1. **Parse each page once.** `Page` writes a "canonical" Markdown-and-tags string that `PageDocument` parses again: a WebKit-era safety boundary that now protects nothing, costs a second parse per streamed chunk, cuts titles at 300 characters and swaps quotes. Parse straight into `PageBlock`s with an ordered target table; JSON items and controls become blocks. About −250–300 lines.
-2. **Slim `Navigator`** (≈1,550 lines, four jobs): move the request lifecycle (`answer`/`accept`/busy timer/`advanceCanvasWork`) into `CommandScreen`; merge hotkey dispatch (`LauncherModel.press`, `Navigator.activate`, hidden runs) into one dispatcher; give `PalettePresentation` an explicit mode instead of ~20 overlapping flags; measure header and confirmation heights synchronously in `PaletteController` instead of writing SwiftUI geometry back into `Navigator`; make it the view's only channel; move agent question settings to the agent screen. Later: one stack of visits instead of `base`/`command`/`conversation` re-derived ~140 times.
-3. **One dispatch decision per extension request.** `CommandDirectory`, `ExtensionHost`, `Headless` and `Navigator` each decide when a static view or a permission gate wins; return one outcome (immediate view, missing permissions with the retry request, or program work). Also carry the permission gate as an explicit outcome instead of a row-ID prefix.
-4. **One value store per command visit.** Field values live in `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`; use `values` plus `dirty`. Fixes the two field entries in ISSUES.md.
-5. **Host commands return the existing `CommandOutcome`** (drops History's `reopened` hook and the `HostCommand` statics); one agent turn owns its connection, timers and single terminal outcome (with the single transport close path in step 7).
-6. **Cleanup:** move Quicklinks special cases out of `ExtensionHost`/`Navigator` into the extension; one row view for list and page rows (pages lack the right-click menu and hotkey label); delete the unused `window` `capture` action; simplify `ExtensionIcons`' file checks, per-run private-folder preparation and the symlink walker; rewrite the bundled examples in `wicket-js` as the contract recommends; centralise test helpers and split `TransitionTests`.
-
-Open between reviewers, to settle when reached:
-- **`itemList` and `promptIfEmpty`** (Quicklinks is their only user): delete them and make prompting the rule (Opus), or keep `itemList` and move Windows onto it, deleting its manifest self-reading (Neon).
-- **Click and field revision checks:** dead since native pages re-capture closures each render (Opus), or worth keeping (Astra). Verify before deleting.
-- **Remove `ListMigration` now** (pre-0.8 users, ~380 lines plus tests) instead of with the catalog release, and shrink `Diagnostics`/`RuntimeRecord` (566 lines) with step 7.
+- **macOS 26:** whether to support macOS 26 as well as 27, and what that costs in older APIs.
+- **Detailed permission prompts:** show what an agent's request will do (the command, file or change) before Allow.
