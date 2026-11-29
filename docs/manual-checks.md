@@ -8,12 +8,14 @@ Run `--diagnose` on the app binary to see Wicket's configuration and recent fail
 
 ## First-run setup
 
-- Launch a Dev build with a fresh `WICKET_CONFIG_DIR`. Return keeps the shown shortcut. Try recording a
-  shortcut already in use and check that Wicket keeps the old one and shows the conflict.
+- Launch a Dev build with a fresh `WICKET_CONFIG_DIR`. Next or Return keeps the shown shortcut.
+  Press ↓ then Return to record another shortcut. Try a shortcut already in use and check that
+  Wicket keeps the old one and shows the conflict.
 - On Your agent, switch focus to Terminal, then reopen Wicket with its shortcut. Setup should resume at
-  Your agent. Continue with the default agent and select Windows on Extensions.
-- Continue to Permissions, open Accessibility in System Settings, and allow Wicket. Return to Wicket and
-  confirm Permissions shows Allowed. Done opens the launcher and the next launch skips setup.
+  Your agent. Back and Escape go to Welcome. Advance with the default agent, then turn on Windows
+  with the arrow keys and Return. The footer should change from Done to Next and add a fourth dot.
+- Click Next to reach Permissions, open Accessibility in System Settings, and allow Wicket. Return to
+  Wicket and confirm Permissions shows Allowed. Done opens the launcher and the next launch skips setup.
   Settings › Run Setup Again opens Welcome.
 
 ## 1. Open and close

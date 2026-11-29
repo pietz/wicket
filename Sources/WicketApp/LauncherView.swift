@@ -371,67 +371,10 @@ struct LauncherView: View {
       .frame(height: actions ? cardHeight - PaletteLayout.footer : nil, alignment: .top).clipped()
       Divider().anchorPreference(key: FooterDividerBounds.self, value: .bounds) { $0 }
       HStack(spacing: 12) {
-        let status =
-          shown.voiceStatus
-          ?? (agent.map { $0.footer }
-            ?? (shown.footerMessage
-              ?? shown.footerTitle
-              ?? (shown.page == nil ? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
-        // A running turn's elapsed time takes the status's place, which says how the turn ended once it has.
-        if status.isEmpty, panel?.isShown == true, let agent, agent.busy, let timing = agent.turnTiming,
-          timing.ending == nil
-        {
-          elapsedTimer(from: timing.start)
+        if let steps = shown.footerSteps, !actions, !recorder.isRecording {
+          stepFooter(steps)
         } else {
-          Text(status).lineLimit(1).help(
-            shown.voiceStatus ?? agent.map { $0.footer } ?? shown.footerMessage ?? "")
-        }
-        Spacer()
-        if recorder.isRecording {
-          Text("Esc Cancel")
-        } else if shown.permissionPending {
-          Text("⌘↩ Allow")
-          Text("Esc Don't allow")
-        } else if let confirmation = shown.page?.confirmation {
-          if shown.selectedTarget == ConfirmationContent.target(false) {
-            Text("↩ / Esc " + confirmation.decline)
-          } else {
-            if let label = shown.returnLabel { Text("↩ " + label) }
-            Text("Esc " + confirmation.decline)
-          }
-        } else if shown.actionsTitle != nil {
-          if let label = shown.returnLabel { Text("↩ " + label) }
-          Text("esc Back")
-        } else if let agent {
-          if let action = shown.selected?.row.actions.first {
-            Text("↩ " + action.label)
-          } else if agent.busy {
-            Button("Cancel") { navigator.cancelTurn() }.buttonStyle(.plain)
-          } else if agent.question.isEmpty {
-            Text("↩ Ask")
-          } else {
-            Text("↩ Follow up")
-          }
-          if shown.offersActions { Text("⌘K Actions") }
-          Text(
-            shown.inDetail || shown.returnsOnEscape
-              ? "Esc Back"
-              : agent.busy
-                ? "Esc Cancel" : agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
-        } else if let escape = shown.escapeLabel {
-          if let label = shown.returnLabel { Text("↩ " + label).lineLimit(1) }
-          Text("esc " + escape)
-        } else {
-          let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
-          if shown.returnAsksAgent {
-            Text("↩ " + ask).lineLimit(1)
-          } else if let label = shown.returnLabel {
-            Text("↩ " + label).lineLimit(1)
-          }
-          if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
-          // The one hint that may grow with a name: it gives way first.
-          if !shown.returnAsksAgent { Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1) }
-          Text(shown.command == nil ? "esc Close" : "esc Back")
+          footerItems
         }
       }
       .font(.system(size: 12)).foregroundStyle(Ink.secondary)
@@ -459,6 +402,94 @@ struct LauncherView: View {
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+  }
+
+  @ViewBuilder private var footerItems: some View {
+    let status =
+      shown.voiceStatus
+      ?? (agent.map { $0.footer }
+        ?? (shown.footerMessage
+          ?? (shown.page == nil ? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
+    // A running turn's elapsed time takes the status's place, which says how the turn ended once it has.
+    if status.isEmpty, panel?.isShown == true, let agent, agent.busy, let timing = agent.turnTiming,
+      timing.ending == nil
+    {
+      elapsedTimer(from: timing.start)
+    } else {
+      Text(status).lineLimit(1).help(
+        shown.voiceStatus ?? agent.map { $0.footer } ?? shown.footerMessage ?? "")
+    }
+    Spacer()
+    if recorder.isRecording {
+      Text("Esc Cancel")
+    } else if shown.permissionPending {
+      Text("⌘↩ Allow")
+      Text("Esc Don't allow")
+    } else if let confirmation = shown.page?.confirmation {
+      if shown.selectedTarget == ConfirmationContent.target(false) {
+        Text("↩ / Esc " + confirmation.decline)
+      } else {
+        if let label = shown.returnLabel { Text("↩ " + label) }
+        Text("Esc " + confirmation.decline)
+      }
+    } else if shown.actionsTitle != nil {
+      if let label = shown.returnLabel { Text("↩ " + label) }
+      Text("esc Back")
+    } else if let agent {
+      if let action = shown.selected?.row.actions.first {
+        Text("↩ " + action.label)
+      } else if agent.busy {
+        Button("Cancel") { navigator.cancelTurn() }.buttonStyle(.plain)
+      } else if agent.question.isEmpty {
+        Text("↩ Ask")
+      } else {
+        Text("↩ Follow up")
+      }
+      if shown.offersActions { Text("⌘K Actions") }
+      Text(
+        shown.inDetail || shown.returnsOnEscape
+          ? "Esc Back"
+          : agent.busy
+            ? "Esc Cancel" : agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
+    } else {
+      let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
+      if shown.returnAsksAgent {
+        Text("↩ " + ask).lineLimit(1)
+      } else if let label = shown.returnLabel {
+        Text("↩ " + label).lineLimit(1)
+      }
+      if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
+      // The one hint that may grow with a name: it gives way first.
+      if !shown.returnAsksAgent { Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1) }
+      Text(shown.command == nil ? "esc Close" : "esc Back")
+    }
+  }
+
+  @ViewBuilder private func stepFooter(_ steps: FooterSteps) -> some View {
+    HStack(spacing: 8) {
+      if steps.current > 1 {
+        Button("‹ Back") { _ = navigator.escape() }.buttonStyle(.plain)
+          .accessibilityLabel("Back")
+      }
+      if let status = shown.voiceStatus ?? shown.footerMessage {
+        Text(status).lineLimit(1).help(status)
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    HStack(spacing: 5) {
+      ForEach(1...steps.total, id: \.self) { step in
+        Circle().fill(step == steps.current ? Ink.primary : Ink.selection).frame(width: 5, height: 5)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Step \(steps.current) of \(steps.total)")
+    Button(steps.next.label + (steps.current == steps.total ? "" : " ›")) {
+      navigator.run(steps.next, fromView: true)
+    }
+    .buttonStyle(.plain).foregroundStyle(Ink.primary)
+    .accessibilityLabel(steps.next.label)
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
   }
 
   @ViewBuilder private func elapsedTimer(from start: Date) -> some View {

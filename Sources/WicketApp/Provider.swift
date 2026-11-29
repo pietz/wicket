@@ -69,8 +69,7 @@ struct ProviderView: Codable, Sendable, Equatable {
   /// A native form's Return action, kept out of the header.
   var formAction: RowAction?
   var keepsTurnOnRefresh = false
-  var footerTitle: String?
-  var escapeLabel: String?
+  var footerSteps: FooterSteps?
   var surfaceStyle: PaletteSurfaceStyle?
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
     guard let fields, !fields.isEmpty else { return [] }
@@ -147,6 +146,12 @@ struct ProviderView: Codable, Sendable, Equatable {
       title: try c.decodeIfPresent(String.self, forKey: .title)
     )
   }
+}
+
+struct FooterSteps: Equatable, Sendable {
+  let current: Int
+  let total: Int
+  let next: RowAction
 }
 
 struct Row: Codable, Sendable, Equatable, Identifiable {

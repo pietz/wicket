@@ -34,18 +34,20 @@ private let controlStates = [
 
 private let onboardingText = [
   "onboarding-welcome": [
-    "Welcome to Wicket", "Space", "Record another shortcut", "Step 1", "Continue", "Close",
+    "Welcome to Wicket", "Space", "Record another shortcut", "Next",
   ],
   "onboarding-agent": [
-    "Your agent", "Claude Code", "Signed in", "Codex", "Not installed", "Continue", "Step 2",
+    "Your agent", "Claude Code", "Signed in", "Codex", "Not installed", "Back", "Next",
   ],
   "onboarding-agent-not-ready": [
-    "Your agent", "Not installed", "brew install --cask codex", "Copy", "Continue",
+    "Your agent", "Not installed", "brew install --cask codex", "Copy", "Back", "Next",
   ],
   "onboarding-extensions": [
-    "Extensions", "Calculator", "Quicklinks", "Needs Accessibility", "Continue", "Step 3",
+    "Extensions", "Calculator", "Quicklinks", "Window manager", "Your calendar at a glance", "Back", "Done",
   ],
-  "onboarding-permissions": ["Permissions", "Accessibility", "Not allowed", "Voice", "Done", "Step 4"],
+  "onboarding-permissions": [
+    "Permissions", "Accessibility", "Windows needs this", "Not allowed", "Voice", "Back", "Done",
+  ],
 ]
 
 private let settingsPanelText = [
@@ -78,9 +80,9 @@ private let settingsPanelText = [
   ],
   "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%"],
   "settings-extensions": ["Extensions", "Get Extensions", "Clipboard", "Off", "Calculator"],
-  "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Needs Accessibility"],
+  "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Window manager"],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
-  "settings-catalog-selected": ["Get Extensions", "Calendar", "Needs Calendar", "Turn On"],
+  "settings-catalog-selected": ["Get Extensions", "Calendar", "Your calendar at a glance", "Turn On"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
   "settings-extension-window": [
@@ -1151,7 +1153,6 @@ private func reportedExtensions() throws -> URL {
       model: model, controller: controller, view: panel.contentView!, folder: folder)
     scenario.keep.append(surface)
     controller.show(orderFront: false, listen: false)
-    #expect(nav.selectedTarget == "#row:continue")
     if state != "onboarding-welcome" {
       nav.run()
       try #require(await eventually { model.store.signIn[.claude] == .signedIn })
@@ -1161,18 +1162,9 @@ private func reportedExtensions() throws -> URL {
     }
     if ["onboarding-extensions", "onboarding-permissions"].contains(state) {
       nav.run()
-      let windows = try #require(nav.results.first { $0.row.title == "Windows" })
-      try #require(
-        await eventually {
-          panel.contentView?.layoutSubtreeIfNeeded()
-          return surface.tileGrid(containing: windows.row.id, turn: nav.pageTurn)?.columns == 2
-        })
-      if state == "onboarding-permissions" { nav.runRow(windows) } else { nav.select(windows.id) }
-      nav.move(1)
-      #expect(nav.selectedTarget == "#row:continue")
       if state == "onboarding-permissions" {
-        nav.run()
-        #expect(nav.selectedTarget == "#row:continue")
+        nav.runRow(try #require(nav.results.first { $0.row.title == "Windows" }))
+        nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
         #expect(await eventually(within: .seconds(5)) { Catalog.installs(in: config).count == 5 })
       }
     }
@@ -1610,7 +1602,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   switch state {
   case _ where onboardingText[state] != nil:
     #expect(model.navigator.presentation.hidesSearch)
-    #expect(model.navigator.selectedTarget == "#row:continue")
+    #expect(model.navigator.selectedTarget == nil)
     #expect(
       model.navigator.viewTitle
         == [

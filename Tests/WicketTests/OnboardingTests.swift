@@ -27,20 +27,31 @@ import os
   #expect(model.configuration.onboarded == false)
   model.reopen()
   #expect(surface.presentation.hidesSearch)
-  #expect(surface.presentation.selectedTarget == "#row:continue")
-  #expect(surface.presentation.escapeLabel == "Close")
+  #expect(surface.presentation.selectedTarget == nil)
+  #expect(surface.presentation.footerSteps?.current == 1)
+  #expect(surface.presentation.returnLabel == "Next")
   #expect(nav.escape() == false)
   nav.dismiss()
   model.reopen()
-  #expect(nav.selectedTarget == "#row:continue")
+  #expect(nav.selectedTarget == nil)
+  nav.move(1)
+  #expect(nav.selectedTarget == "#row:shortcut")
   nav.run()
+  #expect(
+    surface.effects.last == .run(.init(.hotkey(nil, record: true), title: "Record"), from: nav.selected))
+  // The footer's Next works even when Return is bound to a selected row.
+  nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
   #expect(nav.viewTitle == "Your agent")
+  #expect(nav.selectedTarget == nil)
   nav.dismiss()
   model.reopen()
   #expect(nav.viewTitle == "Your agent")
   // The welcome hero names the screen, so it has no title of its own.
   #expect(nav.escape() && nav.visibleCommand?.id == "onboarding" && nav.viewTitle == nil)
+  #expect(nav.selectedTarget == nil)
   nav.run()
+  nav.move(1)
+  #expect(nav.selectedTarget == "#row:claude")
   nav.run()
   #expect(nav.visibleCommand == nil)
   #expect(try Configuration.load(at: file).onboarded == true)
@@ -61,7 +72,7 @@ import os
 }
 
 @MainActor @Test(arguments: [(false, false), (true, true), (true, false)])
-func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool, granted: Bool) async throws
+func onboardingInstallsOnlyWhenAdvancingAndChecksPermissions(chooseWindows: Bool, granted: Bool) async throws
 {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -82,29 +93,44 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
   model.reopen()
   nav.run()
   #expect(nav.viewTitle == "Your agent")
-  nav.runRow(try #require(nav.results.first { $0.row.title == "Codex" }))
+  nav.move(1)
+  nav.move(1)
+  #expect(nav.selectedTarget == "#row:codex")
+  nav.run()
   #expect(model.configuration.agent.agent == .codex)
   #expect(nav.results.contains { $0.row.title == "brew install --cask codex" })
   nav.run()
   #expect(nav.viewTitle == "Extensions")
-  #expect(surface.presentation.footerTitle == "Step 3 of 3")
+  #expect(nav.selectedTarget == nil)
+  #expect(surface.presentation.footerSteps?.current == 3)
+  #expect(surface.presentation.footerSteps?.total == 3)
+  #expect(surface.presentation.returnLabel == "Done")
   #expect(nav.page?.fields["setting-calculator"]?.value == "true")
   #expect(nav.page?.fields["setting-window"]?.value == "false")
   #expect(Catalog.installs(in: folder).isEmpty)
   if chooseWindows {
-    nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))
+    nav.move(1)
+    nav.move(1)
+    #expect(nav.selectedTarget == "#field:setting-window")
+    nav.run()
     #expect(nav.page?.fields["setting-window"]?.value == "true")
+    #expect(surface.presentation.footerSteps?.total == (granted ? 3 : 4))
+    #expect(surface.presentation.footerSteps?.next.label == (granted ? "Done" : "Next"))
+    nav.move(-1)
+    nav.move(-1)
   }
   #expect(Catalog.installs(in: folder).isEmpty)
-  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+  #expect(nav.selectedTarget == nil)
+  nav.run()
   if granted || !chooseWindows {
     #expect(nav.visibleCommand == nil)
     #expect(!model.configuration.voice.listenOnOpen)
   } else {
     #expect(nav.viewTitle == "Permissions")
-    #expect(surface.presentation.footerTitle == "Step 4 of 4")
+    #expect(surface.presentation.footerSteps?.current == 4)
+    #expect(surface.presentation.footerSteps?.total == 4)
     #expect(nav.results.first { $0.row.title == "Accessibility" }?.row.subtitle == "window needs this.")
-    #expect(nav.selectedTarget == "#row:continue")
+    #expect(nav.selectedTarget == nil)
     let access = try #require(nav.results.first { $0.row.title == "Accessibility" })
     nav.runRow(access)
     #expect(
@@ -119,7 +145,7 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
     #expect(nav.page?.fields["voice"]?.value == "false")
     nav.runRow(try #require(nav.results.first { $0.row.id == "#field:voice" }))
     #expect(!model.configuration.voice.listenOnOpen)
-    nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+    nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
     #expect(nav.visibleCommand == nil)
     #expect(model.configuration.voice.listenOnOpen)
   }
@@ -151,7 +177,9 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
   model.reopen()
   nav.run()
   #expect(nav.viewTitle == "Your agent")
-  #expect(surface.presentation.footerTitle == "Step 2 of 2")
+  #expect(surface.presentation.footerSteps?.current == 2)
+  #expect(surface.presentation.footerSteps?.total == 2)
+  #expect(surface.presentation.returnLabel == "Done")
   #expect(
     nav.page?.blocks.contains {
       if case .paragraph(let text) = $0 { text.plain.contains("Get Extensions") } else { false }
@@ -181,7 +209,7 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
   nav.run()
   #expect(nav.viewTitle == "Extensions")
   nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))
-  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+  nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
   #expect(nav.viewTitle == "Permissions")
   #expect(
     await eventually(within: .seconds(5)) {
@@ -189,8 +217,9 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
         && model.settingsCommand.installing.isEmpty
     })
   #expect(nav.escape() && nav.viewTitle == "Extensions")
+  #expect(nav.selectedTarget == nil)
   nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))
-  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+  nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
   #expect(nav.visibleCommand == nil)
   #expect(!model.configuration.isEnabled("extension:window", extensions: model.extensions.ids))
   #expect(model.configuration.isEnabled("extension:calculator", extensions: model.extensions.ids))
