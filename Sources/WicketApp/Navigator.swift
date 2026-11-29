@@ -467,13 +467,15 @@ final class Navigator {
       return
     }
     if let tile = tilePosition(rows[current].row.id) {
-      let next = tile.index + delta * tile.columns
-      if tile.blocks.indices.contains(next), let target = tile.blocks[next].tileTarget,
+      let next = tile.index + delta * tile.grid.columns
+      if next < 0 {
+        select(nil)
+      } else if tile.grid.targets.indices.contains(next), let target = tile.grid.targets[next],
         let row = rows.first(where: { $0.row.id == target })
       {
         select(row.id)
-        return
       }
+      return
     }
     if current == 0, delta < 0, itemsWait {
       select(nil)
@@ -742,8 +744,8 @@ final class Navigator {
     else { return false }
     if let tile = tilePosition(selected.row.id) {
       let next = tile.index + delta
-      if tile.blocks.indices.contains(next), next / tile.columns == tile.index / tile.columns,
-        let target = tile.blocks[next].tileTarget, let row = results.first(where: { $0.row.id == target })
+      if tile.grid.targets.indices.contains(next), next / tile.grid.columns == tile.index / tile.grid.columns,
+        let target = tile.grid.targets[next], let row = results.first(where: { $0.row.id == target })
       {
         select(row.id)
       }
@@ -763,11 +765,11 @@ final class Navigator {
     return true
   }
 
-  private func tilePosition(_ target: String) -> (blocks: [PageBlock], index: Int, columns: Int)? {
-    guard overlay == nil, let page else { return nil }
-    return PageBlock.tilePosition(
-      target, in: page.blocks, width: PaletteLayout.pageWidth - 2 * PageMetrics.pageInset,
-      scale: configuration.textSize.scale)
+  private func tilePosition(_ target: String) -> (grid: PageTileGrid, index: Int)? {
+    guard overlay == nil, let grid = surface?.tileGrid(containing: target, turn: pageTurn),
+      let index = grid.targets.firstIndex(of: target)
+    else { return nil }
+    return (grid, index)
   }
 
   private var fieldStep: (change: Page.Control.Change, turn: String, timer: Task<Void, Never>)?

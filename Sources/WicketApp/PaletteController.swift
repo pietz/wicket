@@ -270,6 +270,10 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     presentation = updated
   }
   var isShown: Bool { isOpen }
+  func tileGrid(containing target: String, turn: String) -> PageTileGrid? {
+    guard isOpen, renderer.renderedTurn == turn else { return nil }
+    return renderer.tileGrids[target]
+  }
   @discardableResult func perform(_ effect: PaletteEffect) -> Bool {
     switch effect {
     case .hide: hide()

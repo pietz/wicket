@@ -17,6 +17,7 @@ final class NativePageRenderer {
   var focusedField: String?
   private(set) var width = PaletteLayout.pageWidth
   private(set) var textSize = Configuration.TextSize.medium
+  private(set) var tileGrids = PageTileGrids()
   @ObservationIgnored var onTarget: ((String, String) -> Void)?
   @ObservationIgnored var onFieldChange: ((Page.Control.Change, String) -> Void)?
   @ObservationIgnored var onText: ((String, PageContext.TextEvent, String) -> Void)?
@@ -38,7 +39,7 @@ final class NativePageRenderer {
     let turn = renderedTurn
     return PageContext(
       scale: textSize.scale, rowHeight: textSize.rowHeight, width: width, revision: revision, turn: turn,
-      focusedField: focusedField, fields: document.fields, icons: icons,
+      focusedField: focusedField, fields: document.fields, icons: icons, tileGrids: tileGrids,
       text: { [weak self] name, event in self?.onText?(name, event, turn) },
       open: open,
       click: { [weak self] id in
@@ -71,6 +72,9 @@ final class NativePageRenderer {
       || self.appearance != appearance || measuredCap != cap
     guard changed || sizeChanged else { return }
 
+    if reset || document.blocks != page.blocks || self.width != width || self.textSize != textSize {
+      tileGrids = PageTileGrids()
+    }
     self.width = width
     self.textSize = textSize
     self.appearance = appearance
@@ -99,6 +103,8 @@ final class NativePageRenderer {
   private func measure(_ document: Page, appearance: NSAppearance) -> Double {
     let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     measurer.view.appearance = appearance
+    var context = context
+    context.tileGrids = nil
     var count = 8
     while true {
       var prefix = document

@@ -7,6 +7,8 @@ import Foundation
   func present(_ change: PaletteChange, _ presentation: PalettePresentation)
   /// Whether the panel is up: a hidden run that finds something to show opens it on that only while not.
   var isShown: Bool { get }
+  /// The grid the layout placed on this page.
+  func tileGrid(containing target: String, turn: String) -> PageTileGrid?
   /// Shows the hidden panel without listening, on what `arriving` commits: it runs once a kept conversation
   /// that ran out has ended and before anything is drawn, so the screen left behind never shows first.
   func show(arriving: @escaping () -> Void)

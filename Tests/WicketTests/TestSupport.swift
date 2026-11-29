@@ -106,6 +106,9 @@ func finishTurn(_ session: AgentSession, _ question: String, _ answer: String) a
   /// Up unless a test says otherwise; hiding and showing it change it.
   var shown = true
   var isShown: Bool { next?.isShown ?? shown }
+  func tileGrid(containing target: String, turn: String) -> PageTileGrid? {
+    next?.tileGrid(containing: target, turn: turn)
+  }
   /// How often the panel was shown.
   var shows = 0
   /// Shows the wrapped panel in place of `show`, such as without ordering it front.

@@ -512,7 +512,7 @@ import ServiceManagement
       catalog?.entries.isEmpty == false
       ? [
         Row(
-          id: "extension-catalog", title: "Extension Catalog", icon: "square.grid.2x2",
+          id: "extension-catalog", title: "Get Extensions", icon: "square.grid.2x2",
           actions: [.run(Self.address("extension-catalog", keepingPrevious: true), title: "Open")])
       ] : []
     let rows = sources.map { source in
@@ -555,7 +555,7 @@ import ServiceManagement
   }
 
   private func catalogPage() -> ProviderView {
-    var page = SettingsPage(title: "Extension Catalog")
+    var page = SettingsPage(title: "Get Extensions")
     let entries = (catalog?.entries ?? []).sorted {
       $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
     }
