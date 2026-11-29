@@ -961,3 +961,24 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
   #expect(model.problem == "not registered")
   await model.finish()
 }
+
+@MainActor @Test func recordingStopsWhenTheScreenItBeganOnGoesAway() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, _) = try await windowLike(root)
+  var pauses: [Bool] = []
+  let controller = PaletteController(model: model, panel: RoutingPanel(), pauseHotkeys: { pauses.append($0) })
+  controller.show(orderFront: false, listen: false)
+  model.navigator.input = "left"
+  await model.navigator.settled()
+  let row = try #require(model.navigator.results.first { $0.row.id == "item:left" })
+  let set = try #require(model.navigator.actions(of: row).last)
+  model.navigator.select(row.id)
+  controller.run(set)
+  #expect(controller.recorder.isRecording)
+  // A click takes the panel elsewhere (as Ask Agent to Merge does): the keys and hotkeys come back.
+  model.navigator.go(SettingsCommand.address("general"))
+  await model.navigator.settled()
+  #expect(!controller.recorder.isRecording && pauses == [true, false])
+  controller.hide()
+}

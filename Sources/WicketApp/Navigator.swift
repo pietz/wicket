@@ -1266,6 +1266,9 @@ final class Navigator {
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
+    // Settings used to be its own window beside a conversation; arriving at it ends one, which would
+    // cancel a running answer and decline its pending permissions. Menu, ⌘,, hotkeys and links alike.
+    if target == "settings", answering { return reportAnswering() }
     var address = address
     if let host = directory.host(target) { address = host.route(address, from: own) }
     if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
