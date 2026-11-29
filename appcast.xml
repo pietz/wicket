@@ -6,6 +6,21 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.11.1</title>
+      <pubDate>Sun, 29 Nov 2026 10:41:14 +0000</pubDate>
+      <sparkle:version>64</sparkle:version>
+      <sparkle:shortVersionString>0.11.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Smoother sliders and simpler model choices
+
+- **Sliders in Settings no longer jump back.** Pressing ← or → quickly on Transparency or Blur moves smoothly; a second press no longer snaps back to the first step.
+- **Models are chosen by name.** Agent settings offer Haiku, Sonnet, Opus and Fable for Claude, and Luna, Terra, Sol and Astra for ChatGPT, smallest first. Each always uses the newest version, so a new release needs no change in Wicket. A version saved by an earlier Wicket moves to the newest one of its kind.
+- **No more "Default".** Model, reasoning effort, permission mode and speed always show what the next question uses, and the names no longer change while Wicket checks your CLI.
+- **Agent choices are tabs** where they fit, instead of menus. Step through them with ← and →.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.11.1</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.11.1/Wicket-0.11.1.dmg" type="application/octet-stream" sparkle:edSignature="++uOTluSznVWIgmfB4zaJfja9EDTnEFILwUdQC+IasCK/V32mlP3G+guTno4Pm0Sg4/Cs/YzJx8TS7Qo/f15BQ==" length="5196647"/>
+    </item>
+    <item>
       <title>Wicket 0.11.0</title>
       <pubDate>Sun, 29 Nov 2026 10:14:21 +0000</pubDate>
       <sparkle:version>63</sparkle:version>
