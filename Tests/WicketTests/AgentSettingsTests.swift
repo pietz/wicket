@@ -43,7 +43,7 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
     AgentModel(id: $0)
   }
   let choices = AgentOptions.choices(models, key: "model", for: settings)
-  #expect(choices.map(\.value) == ["luna", "terra", "sol", "astra"])
+  #expect(choices.map(\.value) == ["astra", "sol", "terra", "luna"])
   #expect(choices.map(\.available) == [false, true, true, false])
   #expect(AgentOptions.codexModel(settings, in: models) == "gpt-9.10-terra")
   settings.model = "sol"
@@ -67,18 +67,18 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   #expect(AgentOptions.tier(of: "claude-haiku-4-5-20251001", agent: .claude) == nil)
 }
 
-@Test func modelChoicesAreTierNamesSmallestFirstWithOrWithoutAListing() throws {
+@Test func modelChoicesAreTierNamesLargestFirstWithOrWithoutAListing() throws {
   var settings = AgentConfiguration()
   for models in [try listed(.claude), []] {
     let claude = AgentOptions.choices(models, key: "model", for: settings)
-    #expect(claude.map(\.title) == ["Haiku", "Sonnet", "Opus", "Fable"] && claude.allSatisfy(\.available))
-    #expect(claude.map(\.value) == ["haiku", "sonnet", "opus", "fable"])
+    #expect(claude.map(\.title) == ["Fable", "Opus", "Sonnet", "Haiku"] && claude.allSatisfy(\.available))
+    #expect(claude.map(\.value) == ["fable", "opus", "sonnet", "haiku"])
   }
   settings.agent = .codex
   for models in [try listed(.codex), []] {
     let chatGPT = AgentOptions.choices(models, key: "model", for: settings)
-    #expect(chatGPT.map(\.title) == ["Luna", "Terra", "Sol", "Astra"] && chatGPT.allSatisfy(\.available))
-    #expect(chatGPT.map(\.value) == ["luna", "terra", "sol", "astra"])
+    #expect(chatGPT.map(\.title) == ["Astra", "Sol", "Terra", "Luna"] && chatGPT.allSatisfy(\.available))
+    #expect(chatGPT.map(\.value) == ["astra", "sol", "terra", "luna"])
   }
 }
 

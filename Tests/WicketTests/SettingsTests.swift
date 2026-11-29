@@ -89,10 +89,17 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   }
 }
 
+@Test(arguments: [180, 600, 900]) func retiredAnswerRetentionStepsLoadAsFiveMinutes(seconds: Int) throws {
+  try withSettings(#"{"agent":{"answerRetentionSeconds":\#(seconds)}}"#) { file in
+    let saved = try Configuration.load(at: file.url).agent
+    #expect(saved.answerRetention == .fiveMinutes)
+  }
+}
+
 @Test func answerRetentionPersistsAcrossAgentSwitchesAndRemovesTheDefaultOverride() throws {
   try withSettings(#"{"agent":{"future":"keep"}}"#) { file in
     let cases = AgentConfiguration.AnswerRetention.allCases
-    #expect(cases.map(\.rawValue) == [0, 30, 60, 180, 300, 600, 900, -1])
+    #expect(cases.map(\.rawValue) == [0, 15, 30, 60, 300, -1])
     for retention in cases {
       try file.set("answerRetentionSeconds", to: retention.rawValue, in: "agent")
       #expect(try Configuration.load(at: file.url).agent.answerRetention == retention)
@@ -1073,9 +1080,9 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(
     modelField.control
       == .choice([
-        .init("haiku", label: "Haiku (unavailable)", enabled: false), .init("sonnet", label: "Sonnet"),
-        .init("opus", label: "Opus (unavailable)", enabled: false),
         .init("fable", label: "Fable (unavailable)", enabled: false),
+        .init("opus", label: "Opus (unavailable)", enabled: false), .init("sonnet", label: "Sonnet"),
+        .init("haiku", label: "Haiku (unavailable)", enabled: false),
         .init("saved-model", label: "Saved: saved-model", enabled: false),
       ]))
   #expect(navigator.page?.source.contains("claude auth login") == true)
@@ -1100,8 +1107,8 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(retention.sliderLabel(retention.value) == "1 min")
   navigator.select(navigator.results.first { $0.row.id == retention.id }?.id)
   #expect(navigator.stepField(1))
-  #expect(navigator.page?.fields["answerRetention"]?.sliderLabel("3") == "3 min")
-  #expect(try Configuration.load(at: model.store.url).agent.answerRetention == .threeMinutes)
+  #expect(navigator.page?.fields["answerRetention"]?.sliderLabel("4") == "5 min")
+  #expect(try Configuration.load(at: model.store.url).agent.answerRetention == .fiveMinutes)
   #expect(model.configuration.agent.model == "sonnet" && model.configuration.agent.mode == "acceptEdits")
   #expect(model.configuration.agent.effort == "high")
 
@@ -1109,7 +1116,7 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   let saved = try Configuration.load(at: model.store.url).agent
   #expect(saved.agent == .codex && saved.model == nil && saved.mode == nil)
   #expect(saved.effort == nil && saved.speed == nil)
-  #expect(!saved.streamAnswers && saved.answerRetention == .threeMinutes)
+  #expect(!saved.streamAnswers && saved.answerRetention == .fiveMinutes)
   #expect(navigator.page?.fields["speed"] == nil)
   #expect(navigator.page?.source.contains("codex login") == true)
   await model.finish()
