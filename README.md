@@ -43,12 +43,18 @@ You need an Apple silicon Mac with macOS 27. For the agent, install and sign in 
 
 ## Why Wicket
 
-- **Your own agent, built in.** Wicket runs the `claude` or `codex` CLI already on your Mac, with its existing sign-in, settings, and MCP servers. No new account, no keys stored in Wicket, and no model runs until you ask.
-- **Answers in UI, not text.** Replies arrive as native pages: figures, charts, and rows you can act on with the keyboard.
-- **Ask for it, it's done.** Settings, hotkeys, and extensions are plain files, so the agent can change any of them. An extension it writes answers on its own afterwards, without the model.
-- **A full launcher on day one.** Apps, Files, Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and an opt-in Clipboard history.
-- **Or just say it.** Voice input is transcribed on your Mac; no audio is saved.
-- **Small and native.** A 5 MB download in Swift and AppKit with the system's own Liquid Glass, as clear or as frosted as you like.
+A few principles shape every part of Wicket:
+
+- **Your agent, not another subscription.** Wicket runs the `claude` or `codex` CLI already on your Mac, with its sign-in, settings, MCP servers, and permission modes. No new account, no keys stored in Wicket, and nothing runs between questions.
+- **Typing never waits for a model.** Search stays local; the agent starts only when you press ⌘Return. Results rank by how well they match, and what you pick most often breaks ties, so the top row stays predictable.
+- **Answers you can act on.** Replies arrive as native pages with figures, charts, and rows you run from the keyboard, not a wall of text. Asking from inside a command passes what is on screen as context.
+- **Ask once, keep it.** Ask for something you check often, like your open pull requests, and the agent writes an extension for it. From then on it answers on its own, without the model.
+- **Everything is a plain file.** Settings, hotkeys, and extensions live in one folder you can read, edit, and version. The agent changes them on the same path as Settings, so "put Left Half on ⌃⌥←" just works.
+- **Extensions without a store.** An extension is a folder with a `wicket.json` and a program, JavaScript by default or any executable. Wicket loads it live with no build, restart, or approval step; enabled extensions run with your access.
+- **One meaning per key.** Return runs, ⌘Return asks, Tab moves into fields, and Escape steps back, everywhere.
+- **Small and native.** About 5 MB of Swift and AppKit with the system's own Liquid Glass. Voice is transcribed on your Mac, and no audio is saved.
+
+Built in from day one: Apps, Files, Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and an opt-in Clipboard history.
 
 ## Keys
 
@@ -66,7 +72,7 @@ Type a keyword and its text in one go, as in `weather Berlin`, `100 usd to eur`,
 
 ## Extensions
 
-An extension is a folder in `~/.config/wicket/extensions/` with a `wicket.json` manifest and an optional program, by default JavaScript run by the bundled `wicket-js`. Wicket picks up new folders live, with no build, restart, or approval step. Usually you just ask the agent ("Make an extension for my open pull requests"); to write one yourself, see the [extension contract](Sources/WicketApp/Resources/extension-contract.md).
+Extensions live in `~/.config/wicket/extensions/`, one folder each. Usually you just ask the agent to write one; to write it yourself, see the [extension contract](Sources/WicketApp/Resources/extension-contract.md), which covers manifests, pages, actions, the bundled `wicket-js` runner, and headless testing.
 
 ## Build from source
 
