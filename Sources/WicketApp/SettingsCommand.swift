@@ -938,11 +938,7 @@ import ServiceManagement
 
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? {
     let invalid = screen.invalidTextField
-    if !submitting {
-      guard !screen.refusedFormLeave, let opening = screen.formOpening,
-        let fields = screen.page?.fields, invalid != nil || fields.mapValues(\.value) != opening
-      else { return nil }
-    }
+    if !submitting, screen.refusedFormLeave || !screen.formEdited { return nil }
     let error = invalid.map { "Enter a valid value for \($0.label)." } ?? commitEntry(screen.request().fields)
     return error.map { $0 + (submitting ? "" : " Press Escape again to discard your changes.") }
   }

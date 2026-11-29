@@ -52,19 +52,16 @@ struct Selection {
 /// another one keeps all of it, so coming back to it needs no snapshot.
 struct Screen {
   var input = ""
-  /// A command's field values. At the root, the values filled in for the selected command row, which
-  /// go when that selection moves (`draftFollowsSelection`).
+  /// The root's draft for the selected command row, cleared when that selection moves.
   private(set) var fields: [String: String] = [:]
   private(set) var selection = Selection()
   /// The root's results or a command's items.
   var rows: [Result] = []
   /// Items' contents opened as pages over this screen's page, the last one shown.
   private(set) var details: [Detail] = []
-  /// The fields are a draft for the selected row (the root's), not the screen's own.
-  var draftFollowsSelection = false
+  let draftFollowsSelection: Bool
 
-  init(fields: [String: String] = [:], draftFollowsSelection: Bool = false) {
-    self.fields = fields
+  init(draftFollowsSelection: Bool = false) {
     self.draftFollowsSelection = draftFollowsSelection
   }
   /// Fills in an field; empty is unfilled.

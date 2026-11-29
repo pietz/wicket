@@ -454,6 +454,45 @@ import Testing
   await model.finish()
 }
 
+@MainActor @Test func aSecondItemHotkeyKeepsThePromptedFormsOtherValues() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = try extensionFolder(
+    root,
+    script: """
+      cat >>log.jsonl
+      echo '{"fields":[{"name":"note","type":"text"},{"name":"count","type":"number","min":0,"max":5}]}'
+      """,
+    fields: [
+      "items": [
+        [
+          "id": "prompt", "title": "Prompt",
+          "actions": [["type": "run", "action": "prompt", "hidden": true, "promptIfEmpty": true]],
+        ],
+        [
+          "id": "other", "title": "Other",
+          "actions": [["type": "run", "action": "other", "fields": ["count": "2"]]],
+        ],
+      ]
+    ])
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  let navigator = model.navigator
+  let surface = RecordingSurface()
+  navigator.surface = surface
+  await model.extensions.reload()
+  model.press(HotkeyTarget(target: "extension:test", item: "prompt"))
+  await navigator.settled()
+  try #require(navigator.focusedPageField == "note")
+  navigator.editPageText("note", to: "Keep this", turn: navigator.pageTurn)
+
+  model.press(HotkeyTarget(target: "extension:test", item: "other"))
+  await navigator.settled()
+  let request = try #require(try requests(in: folder).last)
+  #expect(request.submitted && request.action == "other")
+  #expect(request.fields == ["note": "Keep this", "count": "2"])
+  await model.finish()
+}
+
 @MainActor @Test func canvasOverridesIgnoreAFormThatAFailureReplaced() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }

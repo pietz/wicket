@@ -632,7 +632,7 @@ final class Navigator {
       base.fill(name, with: value)
       return pickFieldRow()
     }
-    command?.screen.fill(name, with: value)
+    command?.fill(name, with: value)
     pendingReturn = nil
     resetSelection()
     refresh()
@@ -789,7 +789,9 @@ final class Navigator {
   /// a pattern arriving no longer takes the selection and the draft with it, and a Return waiting from
   /// before is called off.
   private func pickFieldRow() {
-    if command == nil, let selection { select(selection) }
+    guard command == nil, let selection else { return }
+    current.reset = false
+    select(selection)
   }
   /// Tab opens a lone root text field. Otherwise Tab and Shift+Tab cycle through the input and slots.
   @discardableResult func moveFocus(_ delta: Int) -> Bool {
@@ -1247,7 +1249,18 @@ final class Navigator {
   /// The root's list for what is typed.
   private func show(_ output: RootCommand.Output) {
     showArrival()
-    listed = output.results
+    var rows = output.results
+    // Keep the row being edited when its pattern answers, even if the result reuses its ID.
+    if !base.fields.isEmpty, let draft = listed.first(where: { $0.id == base.selection(over: "").id }),
+      draft.rootExtensionRow == .command,
+      draft.keywordArgument == nil || output.input == composedInput,
+      !rows.contains(where: { $0.id == draft.id && $0.rootExtensionRow == .command }),
+      rows.contains(where: { $0.provider == draft.provider && search.isPatternResult($0) })
+    {
+      rows.removeAll { $0.id == draft.id }
+      rows.append(draft)
+    }
+    listed = rows
     composedInput = output.input
     rootListProblem = output.firstProblem
     publish()
@@ -1271,9 +1284,8 @@ final class Navigator {
   }
   /// An item hotkey starts its own visit unless the open command owns the form values.
   private func commandState(for behavior: any CommandScreenBehavior, itemHotkey: Bool) -> CommandScreen {
-    if let command, command.id == behavior.id,
-      !itemHotkey || command.promptedRun == nil && command.hasFormValues
-    {
+    if var command, command.id == behavior.id, !itemHotkey || command.hasFormValues {
+      if itemHotkey, command.promptedRun != nil { command.clearArguments() }
       return command
     }
     return CommandScreen(behavior)

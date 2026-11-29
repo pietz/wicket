@@ -8,19 +8,14 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 Three independent reviews of the UI (Astra, Fable, Neon) agreed that the shared machinery had outgrown itself. Done so far: pages are typed blocks parsed once, and Settings owns its forms. Each remaining step is its own change with a review, and lands only if it leaves the code smaller:
 
-1. **One value store per view** (`values` plus `dirty`), replacing `screen.fields`, `providerInput`, `page.fields`, `canvasEdits` and `failedCanvasValues`. Fixes the two field entries in ISSUES.md.
-2. **An explicit panel mode** instead of about 45 overlapping flags in `Navigator`, with the remaining Settings special cases (hidden search bar, System Settings round trip) moved onto its command.
-3. Then decide, with real numbers, whether visits become one stack where Escape always pops.
+1. **An explicit panel mode** instead of about 45 overlapping flags in `Navigator`, with the remaining Settings special cases (hidden search bar, System Settings round trip) moved onto its command.
+2. Then decide, with real numbers, whether visits become one stack where Escape always pops.
 
 Wicket's own action kinds stay typed: turning them into string-named runs was tried and made the code bigger.
 
 Still open from the 0.10 review, folded in where they touch the same code: one dispatch outcome per extension request (view, permission gate or program work) instead of four places deciding; host commands returning `CommandOutcome`; one agent turn owning its connection and timers; Quicklinks special cases moved into the extension; one row view for list and page rows; unused `window` `capture` action deleted.
 
 Open between reviewers, to settle when reached: whether `itemList` and `promptIfEmpty` (Quicklinks is their only user) go or Windows moves onto `itemList`; whether the click and field revision checks are still needed; removing `ListMigration` before the catalog release.
-
-## 2. Settings navigation
-
-- No split layout: the panel is one keyboard-driven column, and a sidebar would add a second focus area in a narrow window.
 
 ## 3. Agent timing diagnostics
 
