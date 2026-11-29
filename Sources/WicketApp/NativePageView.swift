@@ -1,6 +1,26 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import Synchronization
+
+/// The column count and tile order used by the page layout.
+struct PageTileGrid: Sendable {
+  let targets: [String?]
+  let columns: Int
+}
+
+final class PageTileGrids: Sendable {
+  private let grids = Mutex<[String: PageTileGrid]>([:])
+
+  func record(_ targets: [String?], columns: Int) {
+    let grid = PageTileGrid(targets: targets, columns: columns)
+    grids.withLock { grids in
+      for target in targets.compactMap({ $0 }) { grids[target] = grid }
+    }
+  }
+
+  subscript(target: String) -> PageTileGrid? { grids.withLock { $0[target] } }
+}
 
 /// Layout and callbacks for the page revision a block is drawn from.
 struct PageContext: Equatable, Sendable {
@@ -13,6 +33,7 @@ struct PageContext: Equatable, Sendable {
   var focusedField: String?
   var fields: [String: Page.Control] = [:]
   var icons: [String: ExtensionIcons.Version] = [:]
+  var tileGrids: PageTileGrids?
   enum TextEvent {
     case focus
     case edit(String)
@@ -29,7 +50,7 @@ struct PageContext: Equatable, Sendable {
   static func == (a: Self, b: Self) -> Bool {
     a.scale == b.scale && a.rowHeight == b.rowHeight && a.width == b.width
       && a.revision == b.revision && a.turn == b.turn && a.focusedField == b.focusedField
-      && a.fields == b.fields && a.icons == b.icons
+      && a.fields == b.fields && a.icons == b.icons && a.tileGrids === b.tileGrids
   }
 
   func size(_ points: CGFloat) -> CGFloat { points * scale }
@@ -198,7 +219,7 @@ private struct PageBlockView: View {
       PageFlow(spacing: 6) { ForEach(items.indices, id: \.self) { PageBadge(item: items[$0]) } }
     case .card(let icon, let blocks): PageCard(icon: icon, blocks: blocks)
     case .columns(let blocks):
-      PageColumns(blocks: blocks, scale: context.scale) {
+      PageColumns(blocks: blocks, scale: context.scale, tileGrids: context.tileGrids) {
         ForEach(blocks.indices, id: \.self) {
           PageBlocks(blocks: [blocks[$0]], boxed: true)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -414,18 +435,24 @@ private struct PageTile: View {
   }
 
   private func switchTile(_ control: Page.Control) -> some View {
-    VStack(alignment: .leading, spacing: context.size(5)) {
-      HStack {
+    let isOn = control.value == "true"
+    // The tile runs the action. Keep its switch legible even on an inactive launcher panel.
+    let track = isOn ? Color.accentColor : Ink.primary.opacity(0.12)
+    return VStack(alignment: .leading, spacing: context.size(2)) {
+      HStack(spacing: context.size(8)) {
         PageIcon(item: item, size: context.size(20))
-        Spacer(minLength: 0)
-        PageControl(control: control)
-          .disabled(control.busy)
-          .allowsHitTesting(false)
+        Text(control.label).fontWeight(.semibold).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Capsule().fill(track).frame(width: 54, height: 24)
+          .overlay(alignment: isOn ? .trailing : .leading) {
+            Capsule().fill(.white).frame(width: 32, height: 20).padding(2)
+          }
+          .opacity(control.busy ? 0.5 : 1)
           .accessibilityHidden(true)
       }
-      Text(control.label).fontWeight(.semibold)
       if let subtitle = item.subtitle {
-        Text(subtitle).font(context.small).foregroundStyle(Ink.secondary).lineLimit(2)
+        Text(subtitle).font(context.small).foregroundStyle(Ink.secondary).lineLimit(1)
+          .padding(.leading, context.size(28))
       }
     }
     .padding(.vertical, context.size(10)).padding(.horizontal, context.size(12))
@@ -485,7 +512,8 @@ private struct PageProgresses: View {
 
   var body: some View {
     PageColumns(
-      minimum: items.count == 1 ? 0 : 160, spacing: context.size(24), rowSpacing: context.size(12), most: 3
+      minimum: items.count == 1 ? 0 : 160, spacing: context.size(24), rowSpacing: context.size(12), most: 3,
+      onPlacement: nil
     ) {
       ForEach(items.indices, id: \.self) { index in
         let item = items[index]
@@ -784,6 +812,7 @@ struct PageColumns: Layout {
   var spacing: CGFloat
   var rowSpacing: CGFloat?
   var most = Int.max
+  var onPlacement: (@Sendable (Int) -> Void)?
 
   func columns(_ width: CGFloat, _ count: Int) -> Int {
     guard minimum > 0 else { return 1 }
@@ -813,6 +842,7 @@ struct PageColumns: Layout {
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let (cell, heights, count) = lines(bounds.width, subviews)
+    onPlacement?(count)
     var y = bounds.minY
     for (line, height) in heights.enumerated() {
       for column in 0..<count where line * count + column < subviews.count {
@@ -826,13 +856,17 @@ struct PageColumns: Layout {
 }
 
 extension PageColumns {
-  init(blocks: [PageBlock], scale: CGFloat) {
+  init(blocks: [PageBlock], scale: CGFloat, tileGrids: PageTileGrids?) {
     let minimum =
       blocks.map { block -> CGFloat in
         if case .tile(let item) = block { return item.toggle == nil ? 72 : 170 }
         return 200
       }.max() ?? 0
     self.init(minimum: minimum, spacing: 8 * scale)
+    let targets = blocks.map(\.tileTarget)
+    if let tileGrids, targets.contains(where: { $0 != nil }) {
+      onPlacement = { tileGrids.record(targets, columns: $0) }
+    }
   }
 }
 

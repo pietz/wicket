@@ -17,7 +17,7 @@ import Vision
 // Every state is drawn offscreen in light and dark: no window is ordered front or made key, no
 // event is posted, no real agent, microphone or global shortcut is used, and nothing outside
 // scratch folders and the capture folder is touched. Surfaces show only their backing, because glass
-// does not render offscreen. The native switches draw their inactive tint. The captures prove layout and
+// does not render offscreen. Native switches draw their inactive tint. The captures prove layout and
 // foreground, not glass, focus or shadows. Each
 // capture is read back with text recognition and must show the content its state promises.
 // Without the variable the capture test is skipped and `scenariosSetUpTheirState` still checks
@@ -61,10 +61,10 @@ private let settingsPanelText = [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
   "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%"],
-  "settings-extensions": ["Extensions", "Extension Catalog", "Clipboard", "Off", "Calculator"],
-  "settings-catalog": ["Extension Catalog", "Calculator", "Quicklinks", "Weather", "Needs Accessibility"],
-  "settings-catalog-installing": ["Extension Catalog", "Windows", "Installing"],
-  "settings-catalog-selected": ["Extension Catalog", "Calendar", "Needs Calendar", "Turn On"],
+  "settings-extensions": ["Extensions", "Get Extensions", "Clipboard", "Off", "Calculator"],
+  "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Needs Accessibility"],
+  "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
+  "settings-catalog-selected": ["Get Extensions", "Calendar", "Needs Calendar", "Turn On"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
   "settings-extension-window": [
@@ -296,7 +296,7 @@ private let nextAnswer =
 }
 
 /// A panel that can never become key, so nothing here can take focus even by accident.
-@MainActor private final class CapturePanel: PalettePanel {
+@MainActor final class CapturePanel: PalettePanel {
   override var canBecomeKey: Bool { false }
   override func orderFrontRegardless() {}
 }

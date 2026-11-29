@@ -51,8 +51,9 @@ struct Catalog: Sendable {
   /// Downloads, verifies and unpacks an extension, records it, and turns it on.
   func install(_ id: String) async throws {
     let entry = try entry(id)
-    try vacant(entry, Self.installs(in: folder))
-    try await place(entry, as: .install)
+    if Self.installs(in: folder)[id] == nil {
+      try await place(entry, as: .install)
+    }
     let config = ConfigurationFile(url: folder.appending(path: "config.json"))
     // Without a config.json every extension is on.
     if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: true) }
@@ -161,7 +162,11 @@ struct Catalog: Sendable {
         }
         _ = try files.replaceItemAt(target, withItemAt: unpacked)
       case .install:
-        try vacant(entry, lock.installs)
+        guard lock.installs[entry.id] == nil else { return }
+        guard !files.fileExists(atPath: target.path) else {
+          throw ExtensionFailure(
+            "extensions/\(entry.id) already exists: move it away to install the catalog copy")
+        }
         try files.moveItem(at: unpacked, to: target)
       case .adopt(let adoption):
         guard lock.unbundled != true, lock.installs[entry.id] == nil,
@@ -215,14 +220,6 @@ struct Catalog: Sendable {
         try files.copyItem(at: item, to: target)
       }
     }
-  }
-
-  private func vacant(_ entry: Entry, _ installs: [String: Install]) throws {
-    guard FileManager.default.fileExists(atPath: extensions.appending(path: entry.id).path) else { return }
-    throw ExtensionFailure(
-      installs[entry.id] != nil
-        ? "\(entry.manifest.name) is already installed"
-        : "extensions/\(entry.id) already exists: move it away to install the catalog copy")
   }
 
   /// `extensions-lock.json`.

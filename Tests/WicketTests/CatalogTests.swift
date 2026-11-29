@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Testing
@@ -35,7 +36,7 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
   let index = root.appending(path: "extensions.json")
-  let entries = try ["alpha", "bravo", "charlie", "delta"].map { name in
+  let entries = try ["alpha", "bravo", "charlie", "delta", "echo"].map { name in
     try extensionFolder(root, name: name)
   }
   try writeCatalog(entries, to: index)
@@ -46,19 +47,38 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   model.settingsCommand.catalog = catalog
   model.store.start(watching: false)
   await model.extensions.reload()
+  _ = NSApplication.shared
+  let panel = CapturePanel()
+  let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
+  controller.show(orderFront: false, listen: false)
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions"))
   #expect(nav.results.contains { $0.row.id == "extension:personal" })
   nav.runRow(try #require(nav.results.first { $0.row.id == "extension-catalog" }))
-  #expect(nav.results.map(\.row.title) == ["alpha", "bravo", "charlie", "delta"])
+  #expect(nav.results.map(\.row.title) == ["alpha", "bravo", "charlie", "delta", "echo"])
+  try #require(
+    await eventually {
+      panel.contentView?.layoutSubtreeIfNeeded()
+      return controller.tileGrid(containing: "#field:setting-alpha", turn: nav.pageTurn) != nil
+    })
 
   nav.move(1)
   #expect(nav.selectedTarget == "#field:setting-alpha")
   #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-bravo")
   #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-charlie")
   #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-charlie")
-  #expect(nav.stepField(-1) && nav.selectedTarget == "#field:setting-bravo")
-  #expect(nav.stepField(-1) && nav.selectedTarget == "#field:setting-alpha")
+  nav.move(-1)
+  #expect(nav.selectedTarget == nil)
+  nav.move(1)
+  #expect(nav.selectedTarget == "#field:setting-alpha")
+  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-bravo")
+  nav.move(1)
+  #expect(nav.selectedTarget == "#field:setting-echo")
+  nav.move(-1)
+  #expect(nav.selectedTarget == "#field:setting-bravo")
+  nav.move(1)
+  #expect(nav.selectedTarget == "#field:setting-echo")
+  #expect(nav.stepField(-1) && nav.selectedTarget == "#field:setting-delta")
   nav.move(1)
   #expect(nav.selectedTarget == "#field:setting-delta")
   nav.move(-1)
@@ -71,11 +91,11 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   #expect(exists(folder.appending(path: "extensions/alpha/main.sh")))
   nav.run()
   #expect(nav.page?.fields["setting-alpha"]?.value == "true")
-  await model.finish()
+  await controller.finish()
 }
 
-@MainActor @Test(arguments: [true, false])
-func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) async throws {
+@MainActor @Test(arguments: [(true, false), (false, false), (false, true)])
+func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, leaves: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
@@ -98,6 +118,14 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) as
   #expect(nav.page?.fields[field]?.busy == true)
   #expect(nav.page?.fields[field]?.value == "false")
   #expect(nav.returnAction == nil)
+  if leaves {
+    nav.go(SettingsCommand.address("general"))
+    let draws = surface.changes.count
+    #expect(await eventually { surface.changes.count > draws })
+    #expect(nav.viewTitle == "General")
+    #expect(surface.presentation.footerProblem == nil)
+    nav.go(SettingsCommand.address("extension-catalog"))
+  }
   #expect(await eventually(within: .seconds(5)) { nav.page?.fields[field]?.busy == false })
 
   #expect(nav.page?.fields[field]?.value == String(succeeds))
@@ -107,7 +135,8 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) as
     #expect(surface.presentation.footerProblem == nil)
     #expect(exists(folder.appending(path: "extensions/echo/main.sh")))
   } else {
-    #expect(surface.presentation.footerProblem?.contains("does not match the catalog") == true)
+    #expect(
+      surface.presentation.footerProblem?.contains("does not match the catalog") == (leaves ? nil : true))
     #expect(!exists(folder.appending(path: "extensions/echo")))
   }
   await model.finish()
@@ -138,7 +167,7 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) as
   #expect(exists(installed.appending(path: "main.sh")))
   let config = try Configuration.load(at: folder.appending(path: "config.json"))
   #expect(config.isEnabled("extension:echo", extensions: ["extension:echo"]))
-  await #expect(throws: ExtensionFailure.self) { try await catalog.install("echo") }
+  try await catalog.install("echo")
 
   let host = ExtensionHost(folder: folder)
   await host.reload()
@@ -156,6 +185,33 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) as
   try FileManager.default.removeItem(at: index.deletingPathExtension().appendingPathExtension("zips"))
   await #expect(throws: ExtensionFailure.self) { try await catalog.install("echo") }
   #expect(!exists(installed))
+}
+
+@Test func catalogInstallSucceedsIfUpgradeAdoptsTheSameExtensionDuringDownload() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  try Configuration().save(at: folder.appending(path: "config.json"))
+  let source = try extensionFolder(root, name: "echo", fields: ["version": "1.0.0"])
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  let migration = try Catalog(folder: folder, index: index)
+  let waiting = DispatchSemaphore(value: 0)
+  let resume = DispatchSemaphore(value: 0)
+  var catalog = migration
+  catalog.willPlace = {
+    waiting.signal()
+    _ = resume.wait(timeout: .now() + 10)
+  }
+  let install = Task { [catalog] in try await catalog.install("echo") }
+  defer { resume.signal() }
+  #expect(await eventually(within: .seconds(5)) { waiting.wait(timeout: .now()) == .success })
+  await migration.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: folder).unbundled == true)
+  let adopted = try #require(Catalog.installs(in: folder)["echo"])
+  resume.signal()
+  try await install.value
+  #expect(Catalog.installs(in: folder)["echo"] == adopted)
 }
 
 @MainActor @Test func catalogUpdateReplacesUnmodifiedInstallsAndKeepsChangedOnes() async throws {
