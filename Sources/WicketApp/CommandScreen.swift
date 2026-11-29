@@ -39,6 +39,8 @@ struct CommandDescriptor {
   var hidden = false
   /// Typing opens a filter over this view, which Escape or clearing the query leaves.
   var restoresUnfilteredView = false
+  var hidesSearch = false
+  var resumesAfterDismissal = false
   var stopsAutomaticDictation = false
   var resumesAfterExternalAction = false
   var keepsRunningAnswer = false
@@ -82,6 +84,7 @@ enum CommandOutcome {
   case problem(String, summary: String)
   /// A run from Agent History opens as a conversation over the screen, which Escape returns to.
   case restore(AgentHistory.Run)
+  case navigate(Address)
 }
 
 /// One visit to a command: its behavior, what is typed and filled in there with its selection and details

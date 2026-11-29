@@ -23,28 +23,22 @@ Users install only the extensions they choose. The headless catalog exists (`Cat
 - Any newly enabled extension (via UI, agent, or file copy into `extensions/`) shows one notice at the root.
 - One catalog screen: a canvas grid using canvas fields whose switches install/enable/disable (off keeps files; removal is a named action). It shows a changed install as "Based on 1.4 · Changed". Settings ▸ Extensions links to it rather than adding a second UI.
 
-## 4. Onboarding
-
-A thin guided walk over the Settings pages, run on first launch: catalog grid, agent and model picker, permissions declared by chosen extensions (especially Accessibility, which cannot prompt inline—each with a System Settings button and live granted check), and appearance sliders that preview live and save on release. When offline or the catalog is unreachable, skip the grid cleanly and offer it later.
-
-Give onboarding a calm frame with a title, page and Continue button (the minimal frame forms already use), and verify focus over real glass on screen.
-
-## 5. Drafts
+## 4. Drafts
 
 One-off extensions written for an answer live in `drafts/<runID>/<name>/` and open via `wicket://draft/<name>`. They follow their Agent History run's lifecycle (delete, clear, expiry; orphans swept at launch) and get no hotkeys or ⌘K entry. Asking the agent to keep one moves it into `extensions/`.
 
-## 6. Live extension results inside agent answers
+## 5. Live extension results inside agent answers
 
 Let the agent invoke enabled extensions as tools during a turn and embed their live results in the answer (following the clean-room MCP tool bridge design; replaces the earlier decision against MCP Apps and a tool flag). Answer streaming stays as shipped.
 
-## 7. Diagnostics cuts
+## 6. Diagnostics cuts
 
 In order:
 1. Put the bounded private agent wire log behind an off-by-default switch.
 2. Give agent transport one close path with a bounded final drain and one missing-outcome diagnostic.
 3. Remove redundant checks within uninterrupted actor turns; simplify failed session resume; simplify final process escalation while keeping process regression checks.
 
-## 8. Agent Client Protocol as the only agent connection
+## 7. Agent Client Protocol as the only agent connection
 
 Wicket implements an ACP v1 client in Swift (reusing `JSONLines`; no Node, no new dependency) and connects every harness through it, Claude and Codex included, chosen from one dropdown in Settings. A harness that needs a connector shows a one-line `brew` or `npm` command to copy; Wicket then verifies it works (initialize and a test session) before enabling it. Wicket ships and downloads no connectors. Claude moves first via `claude-agent-acp`; Codex via `codex-acp` on the user's own Node. Each keeps its direct integration until its connector passes agent instructions, resume after the process exits, and approvals, then that integration is deleted. Estimate: about the same code size as today (installer excluded), with fewer tests.
 

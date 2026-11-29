@@ -432,6 +432,7 @@ func voiceKeysStopBeforeNormalInputAndSubmission(_ action: PaletteKeyAction) asy
   let fake = FakeTranscriber()
   let (model, controller) = voicedPanel(in: folder, transcriber: { fake })
   let url = model.store.url
+  try Configuration().save(at: url)
   model.store.start()
   controller.show(orderFront: false)
   controller.input.voice?.noSpeechDuration = .seconds(30)

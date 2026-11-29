@@ -78,6 +78,8 @@ struct PalettePresentation: Equatable {
   var command: String?
   var commandName: String?
   var viewTitle: String?
+  var footerTitle: String?
+  var escapeLabel: String?
   var commandPlaceholder: String?
   var problem: String?
   var waitingForRows = false
@@ -112,6 +114,8 @@ extension Navigator {
       headerHeight: conversationHeaderHeight, confirmationHeight: confirmationHeight,
       command: command?.id, commandName: commandName,
       viewTitle: viewTitle,
+      footerTitle: visibleCommand?.shown.view.footerTitle,
+      escapeLabel: visibleCommand?.shown.view.escapeLabel,
       commandPlaceholder: commandPlaceholder, problem: command?.problem,
       waitingForRows: command?.busy == true || awaitsPattern,
       showsBusy: showsBusy, viewActions: command?.headerActions ?? [],

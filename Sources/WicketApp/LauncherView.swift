@@ -375,6 +375,7 @@ struct LauncherView: View {
           shown.voiceStatus
           ?? (agent.map { $0.footer }
             ?? (shown.footerMessage
+              ?? shown.footerTitle
               ?? (shown.page == nil ? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
         // A running turn's elapsed time takes the status's place, which says how the turn ended once it has.
         if status.isEmpty, panel?.isShown == true, let agent, agent.busy, let timing = agent.turnTiming,
@@ -417,6 +418,9 @@ struct LauncherView: View {
               ? "Esc Back"
               : agent.busy
                 ? "Esc Cancel" : agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
+        } else if let escape = shown.escapeLabel {
+          if let label = shown.returnLabel { Text("↩ " + label).lineLimit(1) }
+          Text("esc " + escape)
         } else {
           let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
           if shown.returnAsksAgent {

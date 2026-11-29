@@ -9,6 +9,7 @@ import Testing
   let model = rootResultsModel(in: root)
   let voice = FakeTranscriber()
   let controller = PaletteController(model: model, drawsGlass: false, transcriber: { voice })
+  try Configuration().save(at: model.store.url)
   model.store.start(watching: false)
   controller.showOnLaunch(nil, orderFront: false)
   await model.navigator.settled()

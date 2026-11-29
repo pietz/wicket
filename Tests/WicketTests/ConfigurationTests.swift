@@ -73,16 +73,20 @@ func invalidShortcut(spelling: String) {
   #expect(throws: Shortcut.ParseError.self) { try Shortcut(spelling) }
 }
 
-@MainActor @Test(arguments: [false, true]) func firstLaunchStoresOnlyTheDetectedAgent(codexOnly: Bool) throws
-{
+@MainActor @Test(arguments: [false, true]) func firstLaunchStoresSetupDefaultsAndTheDetectedAgent(
+  codexOnly: Bool
+) throws {
   let url = FileManager.default.temporaryDirectory.appending(
     path: UUID().uuidString + "/config.json")
   defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
   let store = ConfigurationStore(url: url)
   store.start(watching: false, installed: { codexOnly && $0 == .codex })
-  let expected: JSONValue = codexOnly ? .object("agent", .object("name", .string("codex"))) : .object([:])
-  #expect(try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url)) == expected)
+  var expected: [String: JSONValue] = ["onboarded": .bool(false), "voice": .object("enabled", .bool(false))]
+  if codexOnly { expected["agent"] = .object("name", .string("codex")) }
+  #expect(try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url)) == .object(expected))
   var effective = Configuration()
+  effective.onboarded = false
+  effective.voice.listenOnOpen = false
   if codexOnly { effective.agent.agent = .codex }
   #expect(store.configuration == effective)
 }

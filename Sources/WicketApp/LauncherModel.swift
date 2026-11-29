@@ -19,10 +19,12 @@ final class LauncherModel {
   /// The one owner of configuration. The model only reads it.
   let store: ConfigurationStore
   let settingsCommand: SettingsCommand
+  let onboarding: OnboardingCommand
   var configuration: Configuration { store.configuration }
   /// The configuration last reacted to.
   @ObservationIgnored private var applied = Configuration()
   private let history: UsageHistory
+  private let offersSetup: Bool
   private let availableUpdate: () -> String?
   let checkForUpdates: () -> Void
 
@@ -31,22 +33,25 @@ final class LauncherModel {
     agentHistory: AgentHistory? = nil, history: UsageHistory,
     folder: URL = FileManager.default.temporaryDirectory,
     extensionDataDirectory: URL? = nil, availableUpdate: @escaping () -> String? = { nil },
-    checkForUpdates: @escaping () -> Void = {}, runtime: RuntimeRecorder? = nil
+    checkForUpdates: @escaping () -> Void = {}, runtime: RuntimeRecorder? = nil,
+    offersSetup: Bool = false
   ) {
     self.clipboard = clipboard
     self.agentHistory = agentHistory
     self.availableUpdate = availableUpdate
     self.checkForUpdates = checkForUpdates
     self.runtime = runtime
+    self.offersSetup = offersSetup
     store = ConfigurationStore(url: folder.appending(path: "config.json"))
     agent = AgentSession(folder: folder)
     agent.history = agentHistory
     extensions = ExtensionHost(folder: folder, dataDirectory: extensionDataDirectory, runtime: runtime)
     settingsCommand = SettingsCommand(
       store: store, extensions: extensions, runs: agentHistory, clipboard: clipboard)
+    onboarding = OnboardingCommand(settings: settingsCommand)
     directory = CommandDirectory(
       extensions: extensions,
-      hosts: [settingsCommand, clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
+      hosts: [settingsCommand, onboarding, clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
       store: store)
     root = RootCommand(apps: apps, files: files, directory: directory, store: store, history: history)
     navigator = Navigator(agent: agent, directory: directory, root: root, store: store, history: history)
@@ -101,11 +106,14 @@ final class LauncherModel {
       ?? navigator.actionProblem
   }
   /// The panel shows again: both histories drop what is past their time, and so do the screens.
-  func reopen(now: Date = Date()) {
+  func reopen(now: Date = Date(), startSetup: Bool = true) {
     runtime?.refreshPermissions(extensions.permissions)
     clipboard?.expire(now: now)
     agentHistory?.expire(now: now)
     navigator.reopen(now: now, availableUpdate: availableUpdate())
+    if offersSetup, startSetup, configuration.onboarded == false, navigator.command == nil, !agent.active {
+      navigator.go(OnboardingCommand.start)
+    }
   }
 
   // MARK: Hotkeys

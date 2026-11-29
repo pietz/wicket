@@ -29,6 +29,7 @@ final class ConfigurationStore {
   /// Each CLI's sign-in, checked when Settings shows the agent; missing while checking.
   private(set) var signIn: [AgentConfiguration.Agent: AgentCLI.SignIn] = [:]
   var checkSignIn: (AgentConfiguration.Agent) async -> AgentCLI.SignIn = { await AgentCLI.signIn($0) }
+  private var signInCheck: Task<Void, Never>?
   private(set) var discovery: Task<Void, Never>?
   var onAgentOptionsChange: () -> Void = {}
   /// After each load, with `configuration`: what was read, or when the file could not be read the
@@ -78,18 +79,27 @@ final class ConfigurationStore {
     discovery = Task { [weak self] in
       guard let self else { return }
       defer { discovery = nil }
-      let requests = AgentConfiguration.Agent.allCases.flatMap { agent in
-        [
-          Task { await discoverOptions(agent) },
-          Task {
-            signIn[agent] = await checkSignIn(agent)
-            onAgentOptionsChange()
-          },
-        ]
+      refreshSignIn()
+      let requests = AgentConfiguration.Agent.allCases.map { agent in Task { await discoverOptions(agent) } }
+      for request in requests { await request.value }
+      await signInCheck?.value
+    }
+  }
+  func refreshSignIn() {
+    guard signInCheck == nil else { return }
+    signInCheck = Task { [weak self] in
+      guard let self else { return }
+      defer { signInCheck = nil }
+      let requests = AgentConfiguration.Agent.allCases.map { agent in
+        Task {
+          signIn[agent] = await checkSignIn(agent)
+          onAgentOptionsChange()
+        }
       }
       for request in requests { await request.value }
     }
   }
+
   private func discoverOptions(_ agent: AgentConfiguration.Agent) async {
     if catalogs[agent]?.isFresh == true { return }
     defer { onAgentOptionsChange() }

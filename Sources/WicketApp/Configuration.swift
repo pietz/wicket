@@ -81,6 +81,8 @@ struct Configuration: Codable, Equatable, Sendable {
       try c.encode(target.description, forKey: .address)
     }
   }
+  // Nil identifies a configuration from before setup was offered.
+  var onboarded: Bool?
   var voice = Voice()
   var textSize = TextSize.medium
   var agent = AgentConfiguration()
@@ -105,11 +107,12 @@ struct Configuration: Codable, Equatable, Sendable {
   init() {}
   private enum CodingKeys: String, CodingKey {
     case hotkey, hotkeys, appearance, transparency, blurRadius, providers, agent, voice, textSize,
-      extensions, resultsOnlyWhenTyping
+      extensions, resultsOnlyWhenTyping, onboarded
   }
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     textSize = try c.decodeIfPresent(TextSize.self, forKey: .textSize) ?? textSize
+    onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded)
     voice = try c.decodeIfPresent(Voice.self, forKey: .voice) ?? voice
     agent = try c.decodeIfPresent(AgentConfiguration.self, forKey: .agent) ?? agent
     hotkey = try c.decodeIfPresent(Shortcut.self, forKey: .hotkey) ?? hotkey

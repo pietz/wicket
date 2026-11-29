@@ -77,7 +77,9 @@ struct Shortcut: Hashable, Sendable, CustomStringConvertible {
   }
 
   /// How macOS menus show it, such as "⌃⌥Space".
-  var symbols: String {
+  var symbols: String { keycaps.joined() }
+
+  var keycaps: [String] {
     let keyName =
       switch key {
       case "return": "↩"
@@ -90,7 +92,7 @@ struct Shortcut: Hashable, Sendable, CustomStringConvertible {
       case "down": "↓"
       default: key.uppercased()
       }
-    return Self.labels.filter { modifiers.contains($0.0) }.map(\.2).joined() + keyName
+    return Self.labels.filter { modifiers.contains($0.0) }.map(\.2) + [keyName]
   }
 
   var description: String {

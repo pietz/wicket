@@ -14,6 +14,20 @@ struct Catalog: Sendable {
     let sha256: String
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
+
+    var tileSubtitle: String? {
+      let permissions = manifest.permissions.map(\.title).joined(separator: " and ")
+      if !permissions.isEmpty { return "Needs " + permissions }
+      return switch id {
+      case "calculator": "Math as you type"
+      case "units": "Units and currencies"
+      case "links-search": "Bookmarks and site searches"
+      case "caffeinate": "Keep your Mac awake"
+      case "weather": "Conditions and forecasts"
+      case "shell": "Run Terminal commands"
+      default: manifest.description
+      }
+    }
   }
   /// What an install wrote, so an update can tell an untouched copy from a changed one.
   struct Install: Codable, Sendable, Equatable {

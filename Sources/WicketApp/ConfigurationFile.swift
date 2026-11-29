@@ -20,6 +20,8 @@ struct ConfigurationFile {
     try FileManager.default.createDirectory(
       at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     _ = try write(creating: true) { object in
+      object["onboarded"] = false
+      object["voice"] = ["enabled": false]
       let name = agent()
       if name != AgentConfiguration().agent { object["agent"] = ["name": name.rawValue] }
     }

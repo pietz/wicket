@@ -6,6 +6,16 @@ For extension checks, install a Weather fixture showing Berlin's forecast on ent
 
 Run `--diagnose` on the app binary to see Wicket's configuration and recent failures from `~/Library/Logs/Wicket Dev/runtime.json`. Agent protocol traffic is in `~/Library/Logs/Wicket Dev/agent.log`.
 
+## First-run setup
+
+- Launch a Dev build with a fresh `WICKET_CONFIG_DIR`. Return keeps the shown shortcut. Try recording a
+  shortcut already in use and check that Wicket keeps the old one and shows the conflict.
+- On Your agent, switch focus to Terminal, then reopen Wicket with its shortcut. Setup should resume at
+  Your agent. Continue with the default agent and select Windows on Extensions.
+- Continue to Permissions, open Accessibility in System Settings, and allow Wicket. Return to Wicket and
+  confirm Permissions shows Allowed. Done opens the launcher and the next launch skips setup.
+  Settings › Run Setup Again opens Welcome.
+
 ## 1. Open and close
 
 1. Press the shortcut: the panel appears near the top of the screen under the pointer, the first keystroke lands. Press it twice quickly: no flicker.
