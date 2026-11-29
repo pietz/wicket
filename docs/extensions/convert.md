@@ -10,4 +10,4 @@ In Settings ▸ Extensions ▸ Convert:
 - **Decimal places** (`decimals`, default `2`) offers 0–5. For example, `10 km to mi` gives `6.21 mi` at the default and `6.2137 mi` at 4. The result drops trailing zeros and uses your decimal separator.
 - **Include unit when copying** (`includeUnit`, default `false`) adds the unit or currency code to the number copied on Return. Copied numbers omit grouping separators.
 
-Agreed next work includes same-dimension addition and subtraction, scalar multiplication and division, and distribution through the [extension catalog](../../ROADMAP.md#5-extension-catalog).
+Agreed next work includes same-dimension addition and subtraction, scalar multiplication and division, and distribution through the [extension catalog](../../ROADMAP.md#3-extension-catalog).

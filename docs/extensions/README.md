@@ -28,7 +28,7 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 - **Permissions: Wicket holds them, extensions declare them, nobody asks twice:**
   - Extensions declare `permissions` and never prompt themselves or build helper apps.
   - Child processes inherit Wicket's Developer ID–signed grant, so updates never re-prompt (unlike ad-hoc helper apps whose cdhash changes on rebuild).
-  - Onboarding ([ROADMAP step 6](../../ROADMAP.md#6-onboarding)) offers declared permissions up front; missing grants prompt in place on first use.
+  - Onboarding ([ROADMAP step 4](../../ROADMAP.md#4-onboarding)) offers declared permissions up front; missing grants prompt in place on first use.
   - Three real-Mac checks confirm "nobody asks twice" before Calendar ships in a release: (1) Developer ID update across two releases, (2) agent-written working-folder extension, (3) headless read from inside the agent's sandbox.
 - **JavaScript by default for user extensions:** Wicket bundles [`wicket-js`](../wicket-js.md) so the agent can write extensions without Apple developer tools. Official extensions needing macOS APIs stay compiled Swift.
 
@@ -44,11 +44,11 @@ Fixed numbers referenced by the individual specs:
 6. **Contract recipes:** Shipped, in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md#recipes).
 7. **`wicket-js`:** Shipped ([docs/wicket-js.md](../wicket-js.md)).
 8. **Meeting links:** Accept conferencing URL schemes (`zoommtg:`, `msteams:`) in `open` behind an explicit action.
-9. **Saving a page's choices to `config.json`:** Design with onboarding ([ROADMAP step 6](../../ROADMAP.md#6-onboarding)).
-10. **Extension catalog:** [ROADMAP step 5](../../ROADMAP.md#5-extension-catalog).
+9. **Saving a page's choices to `config.json`:** Design with onboarding ([ROADMAP step 4](../../ROADMAP.md#4-onboarding)).
+10. **Extension catalog:** [ROADMAP step 3](../../ROADMAP.md#3-extension-catalog).
 11. **Keyword, space, text:** Shipped. The root keyword and argument fill the first editable text field and rank first while keeping Ask agent. A lone editable text field uses the main bar. Multiple editable fields or an editable number use slots.
 
 ## Next, in order
 
-1. The catalog ([ROADMAP step 5](../../ROADMAP.md#5-extension-catalog)).
+1. The catalog ([ROADMAP step 3](../../ROADMAP.md#3-extension-catalog)).
 2. Calendar's Phase 0 permission checks on a real Mac, then native meeting links (shared work 8).

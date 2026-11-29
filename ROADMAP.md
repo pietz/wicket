@@ -4,27 +4,15 @@ Agreed upcoming work in order; unresolved items sit under **To decide**. Open pr
 
 **Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands and the Settings pages in the panel. Onboarding walks through some of those pages.
 
-## 1. UI architecture cleanup
-
-Three independent reviews of the UI (Astra, Fable, Neon) agreed that the shared machinery had outgrown itself. Done so far: pages are typed blocks parsed once, and Settings owns its forms. Each remaining step is its own change with a review, and lands only if it leaves the code smaller:
-
-Decide, with real numbers, whether visits become one stack where Escape always pops.
-
-Wicket's own action kinds stay typed: turning them into string-named runs was tried and made the code bigger.
-
-Still open from the 0.10 review, folded in where they touch the same code: host commands returning `CommandOutcome`; one agent turn owning its connection and timers; Quicklinks special cases moved into the extension; one row view for list and page rows; unused `window` `capture` action deleted.
-
-Open between reviewers, to settle when reached: whether `itemList` and `promptIfEmpty` (Quicklinks is their only user) go or Windows moves onto `itemList`; whether the click and field revision checks are still needed; removing `ListMigration` before the catalog release.
-
-## 3. Agent timing diagnostics
+## 1. Agent timing diagnostics
 
 Record per question, without query text: CLI startup, time to first token, total time and turns, so slow answers can be traced to the CLI, the model or Wicket. Speed findings so far: Wicket adds nothing measurable; Opus adds about 1 s and the CLI's default effort about 0.6 s over Sonnet at low effort; Codex spends about 2 s warming up its session on every turn.
 
-## 4. Convenience features
+## 2. Convenience features
 
 Clipboard on by default, Emoji, ⌘K actions, System commands, Snippets, and Processes & Ports.
 
-## 5. Extension catalog
+## 3. Extension catalog
 
 Move extensions out of the app bundle into an official GitHub repository so users install only what they choose. Build headless first so the agent can install before any UI exists.
 
@@ -38,28 +26,28 @@ Move extensions out of the app bundle into an official GitHub repository so user
 - In that release, remove the one-time list migration (`ListMigration.swift` and its hooks), the legacy `user-item` hotkey spelling, and the config readers for `compactOnOpen` and old transparency values.
 - One catalog screen: a canvas grid using canvas fields whose switches install/enable/disable (off keeps files; removal is a named action). Settings ▸ Extensions links to it rather than adding a second UI.
 
-## 6. Onboarding
+## 4. Onboarding
 
 A thin guided walk over the Settings pages, run on first launch: catalog grid, agent and model picker, permissions declared by chosen extensions (especially Accessibility, which cannot prompt inline—each with a System Settings button and live granted check), and appearance sliders that preview live and save on release. When offline or the catalog is unreachable, skip the grid cleanly and offer it later.
 
 Give onboarding a calm frame with a title, page and Continue button (the minimal frame forms already use), and verify focus over real glass on screen.
 
-## 7. Drafts
+## 5. Drafts
 
 One-off extensions written for an answer live in `drafts/<runID>/<name>/` and open via `wicket://draft/<name>`. They follow their Agent History run's lifecycle (delete, clear, expiry; orphans swept at launch) and get no hotkeys or ⌘K entry. Asking the agent to keep one moves it into `extensions/`.
 
-## 8. Live extension results inside agent answers
+## 6. Live extension results inside agent answers
 
 Let the agent invoke enabled extensions as tools during a turn and embed their live results in the answer (following the clean-room MCP tool bridge design; replaces the earlier decision against MCP Apps and a tool flag). Answer streaming stays as shipped.
 
-## 9. Diagnostics cuts
+## 7. Diagnostics cuts
 
 In order:
 1. Put the bounded private agent wire log behind an off-by-default switch.
 2. Give agent transport one close path with a bounded final drain and one missing-outcome diagnostic.
 3. Remove redundant checks within uninterrupted actor turns; simplify failed session resume; simplify final process escalation while keeping process regression checks.
 
-## 10. Agent Client Protocol as the only agent connection
+## 8. Agent Client Protocol as the only agent connection
 
 Wicket implements an ACP v1 client in Swift (reusing `JSONLines`; no Node, no new dependency) and connects every harness through it, Claude and Codex included, chosen from one dropdown in Settings. A harness that needs a connector shows a one-line `brew` or `npm` command to copy; Wicket then verifies it works (initialize and a test session) before enabling it. Wicket ships and downloads no connectors. Claude moves first via `claude-agent-acp`; Codex via `codex-acp` on the user's own Node. Each keeps its direct integration until its connector passes agent instructions, resume after the process exits, and approvals, then that integration is deleted. Estimate: about the same code size as today (installer excluded), with fewer tests.
 
@@ -79,6 +67,13 @@ Unordered; scheduled after the steps above:
 ## Throughout
 
 Optimize only what users feel or see; re-run the speed check against the ~270 ms cold-launch and ~50 ms show/hide baselines and hold or beat them.
+
+UI cleanup leftovers, done only when a change already touches that code and only if they leave it smaller (the reviewed cleanup stopped once steps no longer shrank the code; Wicket's own action kinds stay typed, since string-named runs made the code bigger):
+
+- Quicklinks special cases move into the extension; settle then whether `itemList` and `promptIfEmpty` go or Windows moves onto `itemList`.
+- One row view for list and page rows (see the page-row entry in ISSUES.md).
+- Visits become one stack where Escape always pops, if onboarding would otherwise need another host-only navigation flag.
+- Delete the unused `window` `capture` action.
 
 ## To decide
 

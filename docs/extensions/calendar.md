@@ -53,7 +53,7 @@ Wicket already carries `com.apple.security.personal-information.calendars` (`Res
    - **Agent sandbox:** Run `Wicket --extension calendar --submitted --action read-agenda` from Wicket-launched Claude Code and Codex in each permission mode.
    - **Built-in Calendar:** Check 13 in [manual checks §7](../manual-checks.md#7-extensions).
 1. **Agenda and Join:** Built (section 4).
-2. **Later:** Calendar chooser (shared work 9) and onboarding permission flow ([ROADMAP step 6](../../ROADMAP.md#6-onboarding)).
+2. **Later:** Calendar chooser (shared work 9) and onboarding permission flow ([ROADMAP step 4](../../ROADMAP.md#4-onboarding)).
 
 ## 7. Open question
 
