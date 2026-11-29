@@ -6,6 +6,22 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.11.2</title>
+      <pubDate>Sun, 29 Nov 2026 12:53:15 +0000</pubDate>
+      <sparkle:version>65</sparkle:version>
+      <sparkle:shortVersionString>0.11.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Settings that stay out of your way
+
+- **Lists save as you leave.** Adding or editing a Quicklink or Window Move no longer needs a Save button: press Escape and what you typed is saved. A form you didn't change saves nothing, and one that can't be saved tells you why first.
+- **Quicklinks icons right away.** A new bookmark or site search fetches its icon when you save it, and sites like `youtube.com` that move to `www.` get their icon too.
+- **Simpler agent choices.** Models read from largest to smallest (Fable to Haiku, Astra to Luna), and the highest reasoning effort is now called X high.
+- **Return to search after** now offers Immediately, 15 s, 30 s, 1 min, 5 min or Never. A saved 3, 10 or 15 minutes becomes 5 minutes.
+- **Appearance** no longer shows a sample preview: the panel itself shows your changes live.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.11.2</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.11.2/Wicket-0.11.2.dmg" type="application/octet-stream" sparkle:edSignature="h0+wFFXFcDYMhRYh3lVXAFTa0QCiM2d+AMko/TIcvOAMoPGMtjc9QXQL2jYzHGAfTaAhK089I8YmaDykXRMEDQ==" length="5207400"/>
+    </item>
+    <item>
       <title>Wicket 0.11.1</title>
       <pubDate>Sun, 29 Nov 2026 10:41:14 +0000</pubDate>
       <sparkle:version>64</sparkle:version>
