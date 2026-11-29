@@ -23,7 +23,7 @@ enum ExtensionSetting: Decodable, Sendable, Equatable {
   var valid: Bool {
     switch self {
     case .field(let field):
-      field.validInManifest && field.optional == nil && field.multiline == nil && field.hidden == nil
+      field.validInManifest && field.optional == nil && field.hidden == nil
     case .entries(let list): list.valid
     }
   }
@@ -66,7 +66,7 @@ struct SettingList: Decodable, Sendable, Equatable {
     guard !name.allSatisfy(\.isWhitespace), !name.contains("/"), !description.allSatisfy(\.isWhitespace),
       itemName?.allSatisfy(\.isWhitespace) != true, !fields.isEmpty, !names.contains("id"),
       Set(names).count == names.count,
-      fields.allSatisfy({ $0.validInManifest && ($0.multiline == nil || $0.type == .text) })
+      fields.allSatisfy(\.validInManifest)
     else { return false }
     let sample = Dictionary(uniqueKeysWithValues: names.map { ($0, "example") } + [("id", "example")])
     return item == nil || makeRow(sample) != nil

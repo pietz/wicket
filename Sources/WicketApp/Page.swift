@@ -272,7 +272,7 @@ struct Page: Equatable, Sendable {
   private static func disclosure(_ row: Row, _ values: [(String, String)]) -> [(String, String)] {
     guard !values.contains(where: { $0.0 == "disclosure" }) else { return values }
     switch row.actions.first?.kind {
-    case .detail, .confirm, .editList: return values + [("disclosure", "true")]
+    case .detail, .confirm: return values + [("disclosure", "true")]
     case .run(let address) where address.link && address.targetID != "agent":
       return values + [("disclosure", "true")]
     default: return values

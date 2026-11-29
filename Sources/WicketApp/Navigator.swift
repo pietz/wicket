@@ -312,10 +312,14 @@ final class Navigator {
       command == nil && !conversing ? directory.hosts.flatMap { $0.rootActions(for: result) } : []
     guard let target = hotkeyTarget(of: result) else { return result.row.actions + preferences }
     let bound = configuration.hotkeys.contains { $0.target == target }
-    let edit =
+    let edit: [RowAction] =
       if let list = target.entryList, let folder = target.address.extensionName {
-        [RowAction(.editList(folder: folder, setting: list))]
-      } else { [RowAction]() }
+        [
+          .run(
+            SettingsCommand.listAddress(folder, list, entry: target.item, keepingPrevious: true),
+            title: "Edit in Settings…")
+        ]
+      } else { [] }
     return result.row.actions + edit + preferences + [RowAction(.hotkey(target, record: true))]
       + (bound ? [RowAction(.hotkey(target, record: false))] : [])
   }
@@ -494,7 +498,9 @@ final class Navigator {
     guard let title = command?.shown.view.title, !title.allSatisfy(\.isWhitespace) else { return nil }
     return title
   }
-  private var hasDraftFields: Bool { page?.textFields.contains(where: \.isDraft) == true }
+  private var hasDraftFields: Bool {
+    page?.textFields.contains(where: \.isDraft) == true || viewActions.first?.kind == .saveSettingsEntry
+  }
   var hidesSearch: Bool { (hasDraftFields || confirming) && overlay == nil }
 
   /// The open command's name, for the input placeholder and the footer.
@@ -1168,14 +1174,7 @@ final class Navigator {
   ) {
     switch outcome {
     case .view(let view):
-      let id = target?.id
       showArrival()
-      if request.cause == .submission,
-        let action = view.saveAction(reservedFields: command?.descriptor?.fields ?? []),
-        case .save(let setting, let values) = action.kind
-      {
-        saveEntry(setting, values: values, from: id)
-      }
       let previousTurn = pageTurn
       let focused = command?.show(view, page: page, for: request, turn: turn, remembered: remembered) == true
       if previousTurn != turn {
@@ -1186,6 +1185,12 @@ final class Navigator {
         }
       } else if let edit = pageTextEdit, page?.fields[edit.name]?.isText != true {
         pageTextEdit = nil
+      }
+      if request.cause == .submission,
+        let action = view.saveAction(reservedFields: command?.descriptor?.fields ?? []),
+        case .save(let setting, let values) = action.kind
+      {
+        saveEntry(setting, values: values, from: command?.id)
       }
     case .problem(let problem, _):
       showArrival()
@@ -1254,14 +1259,7 @@ final class Navigator {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
     var address = address
-    if let host = directory.host(target) {
-      switch host.route(address, from: own) {
-      case .open(let routed): address = routed
-      case .effect(let effect):
-        surface?.perform(effect)
-        return
-      }
-    }
+    if let host = directory.host(target) { address = host.route(address, from: own) }
     if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
       return reportActionProblem("\(command.manifest.name) has no command page.")
     }
@@ -1395,8 +1393,32 @@ final class Navigator {
       } else {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
       }
-    case .editList(let folder, let setting):
-      surface?.perform(.settingsList(.init(folder: folder, setting: setting)))
+    case .saveSettingsEntry:
+      finishPageText()
+      guard let command, command.id == "settings", !conversing,
+        let settings = directory.host(command.id) as? SettingsCommand
+      else { return true }
+      if let invalid = page?.textFields.first(where: { $0.invalidText != nil }) {
+        focusPageText(invalid.name, turn: pageTurn)
+      } else if let problem = settings.commitEntry(command.request().fields) {
+        reportActionProblem(problem)
+      } else {
+        _ = restoreScreen()
+      }
+    case .trashExtension(let id, let copy):
+      guard showsSettings, store.problem == nil else { return true }
+      let restores = extensions.locations[id]?.bundledFolder != nil
+      do {
+        try extensions.trash(id, confirmed: copy)
+        if !restores { go(SettingsCommand.address("extensions", focus: "item:" + id)) }
+      } catch {
+        reportActionProblem(error.localizedDescription)
+      }
+    case .draftAgent(let text):
+      guard !agent.busy, !conversing else { return true }
+      speech?.stop(.edit)
+      askAgent(drafting: true)
+      editInput(text)
     case .save(let setting, let values):
       saveEntry(setting, values: values, from: result?.provider)
     case .send(let text): send(text)
@@ -1470,8 +1492,16 @@ final class Navigator {
       reportActionProblem("Save is missing \(missing.joined(separator: ", ")).")
       return
     }
-    surface?.perform(
-      .settingsList(.init(folder: owner.folder.lastPathComponent, setting: setting, values: values)))
+    let folder = owner.folder.lastPathComponent
+    let showForm = { [self] in
+      go(SettingsCommand.listAddress(folder, setting))
+      go(SettingsCommand.entryAddress(folder, list, values: values))
+    }
+    if let surface, !surface.isShown {
+      surface.show(arriving: showForm)
+    } else {
+      showForm()
+    }
   }
   /// Only picks that root search can learn from: not inside a chosen command, and not fallbacks.
   func record(_ result: Result) {
@@ -1555,9 +1585,10 @@ final class Navigator {
     draw()
   }
   func escape() -> Bool {
-    if pageTextEdit != nil {
+    if let edit = pageTextEdit {
+      let leavesForm = !edit.changed && viewActions.first?.kind == .saveSettingsEntry
       finishPageText(cancel: true)
-      return true
+      if !leavesForm { return true }
     }
     focusTarget = nil
     if overlay != nil {
@@ -1684,13 +1715,15 @@ final class Navigator {
   }
   /// Cmd+Return: asks what is typed. With nothing typed it opens an empty question about what is on
   /// screen, which Escape leaves for exactly that screen again.
-  func askAgent() {
+  func askAgent(drafting: Bool = false) {
     guard !confirming else { return }
     let form = hasDraftFields
     finishFieldStep()
     finishPageText()
     closeActions()
-    guard form || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return send() }
+    guard form || drafting || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      return send()
+    }
     guard !conversing else { return }
     // A switch still on its way is called off with its request, which would otherwise answer into the
     // screen under the question. That screen's own work already stopped when the switch began.

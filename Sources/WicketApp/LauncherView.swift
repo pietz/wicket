@@ -839,7 +839,9 @@ extension RowAction {
     case .checkForUpdates: "Show What's New"
     case .dismissNotice: "Dismiss"
     case .save: "Save…"
-    case .editList: "Edit in Settings…"
+    case .saveSettingsEntry: "Save"
+    case .trashExtension: "Move to Trash"
+    case .draftAgent: "Draft Question"
     }
   }
   /// The SF Symbol of its kind: its row in the action panel, and a page's target row without an icon.
@@ -863,7 +865,9 @@ extension RowAction {
     case .checkForUpdates: "arrow.down.circle"
     case .dismissNotice: "xmark.circle"
     case .save: "square.and.arrow.down"
-    case .editList: "pencil"
+    case .saveSettingsEntry: "checkmark"
+    case .trashExtension: "trash"
+    case .draftAgent: "sparkles"
     }
   }
 }

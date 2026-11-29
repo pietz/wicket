@@ -43,13 +43,22 @@ final class LauncherModel {
     agent.history = agentHistory
     extensions = ExtensionHost(
       folder: folder, bundled: bundled, dataDirectory: extensionDataDirectory, runtime: runtime)
-    settingsCommand = SettingsCommand(store: store, extensions: extensions, runs: agentHistory)
+    settingsCommand = SettingsCommand(
+      store: store, extensions: extensions, runs: agentHistory, clipboard: clipboard)
+    settingsCommand.agentBusy = { [weak agent] in agent?.busy == true }
     directory = CommandDirectory(
       extensions: extensions,
       hosts: [settingsCommand, clipboard as (any HostCommand)?, agentHistory].compactMap { $0 },
       store: store)
     root = RootCommand(apps: apps, files: files, directory: directory, store: store, history: history)
     navigator = Navigator(agent: agent, directory: directory, root: root, store: store, history: history)
+    clipboard?.onChange = { [weak navigator] in
+      if let navigator, navigator.showsSettings,
+        navigator.command?.shown.fields["section"] == "extensions/clipboard"
+      {
+        navigator.commandDataChanged()
+      }
+    }
     self.history = history
     navigator.footerProblem = { [weak self] in self?.problem }
     extensions.migrateLists = { [weak self] commands, locations in

@@ -64,7 +64,18 @@ private let settingsPanelText = [
   "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Left Half"],
   "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
-  "settings-extension-local": ["Extensions", "Weather", "Local copy", "Default city", "Enabled"],
+  "settings-extension-local": [
+    "Extensions", "Weather", "Local copy", "Based on 0.9.0", "Built-in is",
+    "Use Built-in", "Ask Agent to Merge", "Show in Finder", "Enabled",
+  ],
+  "settings-extension-trash": ["Move the local copy", "Weather", "Move to Trash", "Cancel"],
+  "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "Clear Clipboard History"],
+  "settings-quicklinks": ["Quicklinks", "Links", "Wicket Docs", "Swift", "Add Bookmark"],
+  "settings-quicklinks-add": ["Add Bookmark", "Title", "URL", "Keyword", "Save"],
+  "settings-quicklinks-edit": ["Edit Bookmark", "Wicket Docs", "wicket.app", "Save"],
+  "settings-quicklinks-search": ["Add Site Search", "Put {query} where the search text goes", "Save"],
+  "settings-window-add": ["Add Window Move", "Title", "Anchor", "Center", "Width", "Height", "Save"],
+  "settings-window-invalid": ["Add Window Move", "Coding", "Width", "Enter a number from 10 to 100", "Save"],
   "settings-text-editing": ["Windows", "Gap (points)", "Save"],
   "settings-text-invalid": ["Windows", "Gap", "Enter a number from 0 to 200"],
   "settings-config-broken": ["Config needs attention", "Open Config Folder", "Ask agent"],
@@ -93,10 +104,7 @@ private let states =
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
-    "settings-window", "settings-extension-shadow",
-    "settings-quicklinks", "settings-quicklinks-add", "settings-quicklinks-edit",
-    "settings-quicklinks-search", "settings-window-add", "settings-window-invalid", "settings-error",
-    "settings-conflict",
+    "settings-window", "settings-error", "settings-conflict",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
 
 /// Moments in the middle of a switch, recorded before the screens move to their own owners: each is
@@ -140,33 +148,7 @@ private func expectedText(_ name: String) -> [String] {
     return ["Overcast", "Berlin, Germany", "Next hours", "Next days", "Wind"]
   }
   if name == "settings-window" {
-    return ["Gap", "Saved Moves", "Coding layout", "Windows"]
-  }
-  if name == "settings-extension-shadow" {
-    return [
-      "A local copy replaces the built-in version", "Use Built-in", "Ask Agent to Merge", "Show in Finder",
-      "Based on 0.9.0", "Built-in is", "Default city", "Temperature unit", "Hotkeys",
-    ]
-  }
-  if name == "settings-quicklinks" {
-    return ["Quicklinks", "Bookmarks", "Wicket Docs", "Site Searches", "Search YouTube"]
-  }
-  if name == "settings-quicklinks-add" {
-    return ["Add Bookmark", "Title", "URL", "Keyword", "Cancel", "Save"]
-  }
-  if name == "settings-quicklinks-edit" {
-    return ["Edit Bookmark", "Wicket Docs", "wicket.app", "Cancel", "Save"]
-  }
-  if name == "settings-quicklinks-search" {
-    return ["Add Site Search", "Put {query} where the search text goes", "Save"]
-  }
-  if name == "settings-window-add" {
-    return [
-      "Add Window Move", "Title", "Anchor", "Center", "Width", "50", "Height", "100", "Keyword", "Save",
-    ]
-  }
-  if name == "settings-window-invalid" {
-    return ["Add Window Move", "Coding", "Width", "Enter a number from 10 to 100", "Keyword", "Save"]
+    return ["Gap", "Windows", "Open Extension Settings"]
   }
   if name.contains("settings-") { return [] }
   if name == "extension-image-icons" {
@@ -1121,8 +1103,16 @@ private func reportedExtensions() throws -> URL {
   ) async throws -> Scenario {
     try ExtensionHost.installFiles(in: folder)
     let runs = AgentHistory(url: folder.appending(path: "agent-history.json"))
+    let clipboard =
+      state == "settings-clipboard"
+      ? ClipboardHistory(
+        url: folder.appending(path: "private/clipboard-history.json"), pasteboard: FakePasteboard(),
+        interval: nil) : nil
+    clipboard?.capture("First saved clip")
+    clipboard?.capture("Second saved clip")
     let model = LauncherModel(
-      agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")),
+      clipboard: clipboard, agentHistory: runs,
+      history: UsageHistory(url: folder.appending(path: "usage.json")),
       folder: folder, bundled: bundledExtensions)
     if state.hasPrefix("settings-agent") {
       runs.save(
@@ -1164,6 +1154,19 @@ private func reportedExtensions() throws -> URL {
     if state == "settings-extension-off" {
       initial.providers.append(.init("extension:window", enabled: false))
     }
+    if state.hasPrefix("settings-quicklinks") {
+      let bookmarks = [
+        ["id": "wicket", "title": "Wicket Docs", "url": "https://wicket.app/docs", "keyword": "wd"],
+        ["id": "swift", "title": "Swift", "url": "https://swift.org"],
+      ]
+      initial.extensions["links-search"] = .object([
+        "links": .array(bookmarks.map { .object($0.mapValues(JSONValue.string)) })
+      ])
+      initial.hotkeys.append(
+        .init(
+          keys: try Shortcut("ctrl+option+w"),
+          target: HotkeyTarget(target: "extension:links-search", item: "wicket", entryList: "links")))
+    }
     try initial.save(at: model.store.url)
     model.store.load()
     if state == "settings-extension-broken" {
@@ -1173,7 +1176,7 @@ private func reportedExtensions() throws -> URL {
         """
       try Data(manifest.utf8).write(to: local.appending(path: "wicket.json"))
     }
-    if state == "settings-extension-local" {
+    if state == "settings-extension-local" || state == "settings-extension-trash" {
       let local = folder.appending(path: "extensions/weather")
       try FileManager.default.copyItem(at: bundledExtensions.appending(path: "weather"), to: local)
       let manifest = local.appending(path: "wicket.json")
@@ -1208,7 +1211,11 @@ private func reportedExtensions() throws -> URL {
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
       case "settings-extension-broken": "extensions/site-status"
-      case "settings-extension-local": "extensions/weather"
+      case "settings-extension-local", "settings-extension-trash": "extensions/weather"
+      case "settings-clipboard": "extensions/clipboard"
+      case "settings-quicklinks", "settings-quicklinks-add", "settings-quicklinks-edit": "links-search/links"
+      case "settings-quicklinks-search": "links-search/searches"
+      case "settings-window-add", "settings-window-invalid": "window/moves"
       case "settings-extension-window", "settings-extension-off", "settings-text-editing",
         "settings-text-invalid":
         "extensions/window"
@@ -1220,6 +1227,26 @@ private func reportedExtensions() throws -> URL {
       navigator.input = "blur"
       await navigator.settled()
       if state == "settings-launcher-landing" { navigator.run() }
+    case "settings-extension-trash":
+      let trash = try #require(navigator.results.first { $0.row.id == "#row:trash" })
+      navigator.select(trash.id)
+      navigator.run()
+    case "settings-quicklinks-add", "settings-quicklinks-search", "settings-window-add",
+      "settings-window-invalid":
+      let add = try #require(navigator.results.first { $0.row.id == "#row:add" })
+      navigator.select(add.id)
+      navigator.run()
+      if state == "settings-window-invalid" {
+        let turn = navigator.pageTurn
+        navigator.editPageText("setting-title", to: "Coding", turn: turn)
+        navigator.focusPageText("setting-width", turn: turn)
+        navigator.editPageText("setting-width", to: "5", turn: turn)
+        navigator.run()
+      }
+    case "settings-quicklinks-edit":
+      let bookmark = try #require(navigator.results.first { $0.row.id == "#row:entry-wicket" })
+      navigator.select(bookmark.id)
+      navigator.run()
     case "settings-general-filter":
       navigator.input = "launch at login"
     case "settings-agent-search-landing":
@@ -1314,36 +1341,6 @@ private func reportedExtensions() throws -> URL {
         ])
       ]
     }
-    if state == "settings-extension-shadow" {
-      let local = folder.appending(path: "extensions/weather")
-      try FileManager.default.copyItem(
-        at: bundledExtensions.appending(path: "weather"), to: local)
-      if state == "settings-extension-shadow" {
-        let manifest = local.appending(path: "wicket.json")
-        var json = try #require(
-          JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
-        json["version"] = "0.9.0"
-        try JSONSerialization.data(withJSONObject: json).write(to: manifest)
-      }
-      initial.providers.append(.init("extension:weather", enabled: false))
-    }
-    let quicklinks = state.hasPrefix("settings-quicklinks")
-    let bookmarks = [
-      ["id": "wicket", "title": "Wicket Docs", "url": "https://wicket.app/docs", "keyword": "wd"],
-      ["id": "swift", "title": "Swift", "url": "https://swift.org"],
-    ]
-    if quicklinks {
-      initial.extensions["links-search"] = .object([
-        "links": .array(bookmarks.map { .object($0.mapValues(JSONValue.string)) }),
-        "searches": .array(quicklinkSearches.prefix(1).map { .object($0.mapValues(JSONValue.string)) }),
-      ])
-      initial.hotkeys = [
-        .init(
-          keys: try Shortcut("ctrl+option+w"),
-          target: HotkeyTarget(
-            target: "extension:links-search", item: "wicket", entryList: "links"))
-      ]
-    }
     try initial.save(at: store.url)
     let host = ExtensionHost(folder: folder, bundled: bundledExtensions)
     store.start(watching: false)
@@ -1354,42 +1351,13 @@ private func reportedExtensions() throws -> URL {
       store.load()
     }
     if state == "settings-conflict" { store.hotkeyProblem = "⌃K is in use. ⌥Space still opens Wicket." }
-    let showExtensions = state == "settings-window" || state.hasPrefix("settings-extension-") || quicklinks
-    let selected =
-      switch state {
-      case "settings-window": "extension:window"
-      case "settings-extension-shadow": "extension:weather"
-      default: quicklinks ? "extension:links-search" : "apps"
-      }
-    let pane = NSHostingView(
+    let showExtensions = state == "settings-window"
+    let selected = showExtensions ? "extension:window" : "apps"
+    let view = NSHostingView(
       rootView: SettingsPane(
         showExtensions: showExtensions, store: store, extensions: host,
-        clipboard: ClipboardHistory(
-          url: folder.appending(path: "clipboard-history.json"),
-          pasteboard: NSPasteboard(name: .init(UUID().uuidString)),
-          interval: nil),
         updater: nil, pauseHotkey: { _ in }, selected: selected))
-    let view: NSView
-    let windowEditor = state == "settings-window-add" || state == "settings-window-invalid"
-    if quicklinks && state != "settings-quicklinks" || windowEditor {
-      let folder = windowEditor ? "window" : "links-search"
-      let name = windowEditor ? "moves" : state == "settings-quicklinks-search" ? "searches" : "links"
-      let list = try #require(
-        host.commands["extension:" + folder]?.manifest.settings.first { $0.name == name }?.list)
-      let editing = state == "settings-quicklinks-edit"
-      let values =
-        state == "settings-window-invalid" ? ["title": "Coding", "width": "5"] : editing ? bookmarks[0] : [:]
-      let draft = SettingsEntryDraft(
-        folder: folder, list: list, values: values,
-        entryID: editing ? bookmarks[0]["id"] : nil)
-      // A native sheet's content has its own surface. Host that same content without presenting a window.
-      let editor = NSHostingView(rootView: SettingsEntryEditor(draft: draft, store: store, close: {}))
-      editor.frame = NSRect(origin: .zero, size: SettingsEntryEditor.size(for: list))
-      view = editor
-    } else {
-      pane.frame = NSRect(origin: .zero, size: SettingsPane.size)
-      view = pane
-    }
+    view.frame = NSRect(origin: .zero, size: SettingsPane.size)
     let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.appearance = appearance
@@ -1478,9 +1446,6 @@ func panelCapture(_ state: String) async throws {
     let missing = expected.filter { !text.localizedCaseInsensitiveContains($0) }
     #expect(missing.isEmpty, "\(target.lastPathComponent) is missing \(missing). Recognized text: \(text)")
     #expect(!text.isEmpty, "\(target.lastPathComponent) is blank")
-    if state == "settings-window" || state == "settings-extensions" {
-      #expect(!text.localizedCaseInsensitiveContains("Show in Finder"))
-    }
     await scenario.finish()
   }
 }
@@ -1603,7 +1568,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.results.compactMap { model.navigator.hotkey(of: $0) }.count == 2)
   case "settings-quicklinks-add", "settings-quicklinks-edit", "settings-quicklinks-search",
     "settings-window-add", "settings-window-invalid":
-    #expect(scenario.controller == nil && scenario.view.frame.width == 420)
+    #expect(model.navigator.presentation.hidesSearch)
+    #expect(model.navigator.viewActions.first?.title == "Save")
   case "settings-window-move-form":
     #expect(model.navigator.presentation.hidesSearch)
     #expect(

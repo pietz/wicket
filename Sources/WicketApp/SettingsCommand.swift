@@ -22,6 +22,8 @@ import ServiceManagement
   let store: ConfigurationStore
   let extensions: ExtensionHost
   let runs: AgentHistory?
+  let clipboard: ClipboardHistory?
+  var agentBusy: () -> Bool = { false }
   var microphoneStatus: () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .audio) }
   var agentInstalled: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed
   var automaticChecks: (() -> Bool)?
@@ -36,10 +38,14 @@ import ServiceManagement
   }
   var recording: Recording?
 
-  init(store: ConfigurationStore, extensions: ExtensionHost, runs: AgentHistory?) {
+  init(
+    store: ConfigurationStore, extensions: ExtensionHost, runs: AgentHistory?,
+    clipboard: ClipboardHistory? = nil
+  ) {
     self.store = store
     self.extensions = extensions
     self.runs = runs
+    self.clipboard = clipboard
   }
 
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool { true }
@@ -52,7 +58,7 @@ import ServiceManagement
     return address
   }
 
-  private static func extensionSection(_ id: String) -> String {
+  static func extensionSection(_ id: String) -> String {
     let name = Address(id: id).extensionName ?? id
     let needsPrefix = builtins[name] != nil || name.hasPrefix("extension:")
     return "extensions/" + (needsPrefix ? id : name)
@@ -72,25 +78,50 @@ import ServiceManagement
   private var configFolder: URL { store.url.deletingLastPathComponent() }
   private var sources: [Configuration.ProviderEntry] { config.sources(extensions: extensions.ids) }
 
-  func route(_ address: Address, from origin: String?) -> CommandRoute {
+  static func listAddress(
+    _ folder: String, _ list: String, entry: String? = nil, keepingPrevious: Bool = false
+  ) -> Address {
+    address(
+      "extensions/" + folder + "/" + list, focus: entry.map(entryFocus), keepingPrevious: keepingPrevious)
+  }
+
+  static func entryAddress(
+    _ folder: String, _ list: SettingList, values: [String: String], entry: String? = nil
+  ) -> Address {
+    var address = listAddress(folder, list.name, keepingPrevious: true)
+    var fields = ["section": address.input ?? "", "form": "true"]
+    fields["entry"] = entry
+    let initial = entry == nil ? list.valuesForNewEntry(values) : values
+    for field in list.fields {
+      fields["original-" + settingID(field.name)] = initial[field.name]
+    }
+    address.input = nil
+    address.fields = fields
+    return address
+  }
+
+  func route(_ address: Address, from origin: String?) -> Address {
     var address = address
     if address.fields == nil && address.action == nil || !address.link && origin != id {
-      // A list opens its editor wherever `focus` points; the editor has no other targets yet.
-      if let input = address.input, let destination = SettingsListDestination(path: input),
-        !input.hasPrefix("extensions/")
-          || extensions.commands["extension:" + destination.folder]?.manifest.settings
-            .contains(where: { $0.list?.name == destination.setting }) == true
-      {
-        return .effect(.settingsList(destination))
+      var section = address.input ?? ""
+      let parts = section.split(separator: "/", omittingEmptySubsequences: false)
+      if parts.count == 2, list(in: "extensions/" + section) != nil { section = "extensions/" + section }
+      if list(in: section) != nil, let focus = address.focus, focus.hasPrefix("item:") {
+        address.focus = Self.entryFocus(String(focus.dropFirst("item:".count)))
       }
-      address.fields = ["section": address.input ?? ""]
+      address.fields = ["section": section]
       address.input = ""
       address.link = true
     }
     if address.fields?["section"] == "agent", address.link {
       store.discoverOptions()
     }
-    return .open(address)
+    return address
+  }
+
+  func back(from view: ProviderView) -> Address? {
+    guard let section = view.back?["section"] else { return nil }
+    return Self.address(section, focus: view.back?["focus"])
   }
 
   func refreshesAfterDataChange() -> Bool { !writing }
@@ -144,7 +175,13 @@ import ServiceManagement
     case "extensions": view = ProviderView(items: extensionRows(), title: "Extensions")
     case "voice": view = voice()
     case "agent": view = agent()
-    default: view = extensionPage(Self.source(in: section) ?? "")
+    default:
+      if let (folder, list) = list(in: section) {
+        if request.fields["form"] == "true" { return entryForm(folder, list, fields: request.fields) }
+        view = entryList(folder, list)
+      } else {
+        view = extensionPage(Self.source(in: section) ?? "")
+      }
     }
     let query = request.input
     guard !query.allSatisfy(\.isWhitespace) else { return view }
@@ -178,7 +215,11 @@ import ServiceManagement
       store.change { try $0.setProvider(id, enabled: enabled) }
       return
     }
-    if section == "general" {
+    if let (folder, list) = list(in: section), action == "delete-entry", let entry = fields["entry"] {
+      store.change { try $0.changeEntry(in: list, folder: folder, id: entry, values: nil) }
+    } else if section == "extensions/clipboard", action == "clear-clipboard" {
+      clipboard?.clear()
+    } else if section == "general" {
       switch action {
       case "resultsOnlyWhenTyping":
         if let value = fields[action].flatMap(Bool.init) { store.change { try $0.set(action, to: value) } }
@@ -328,6 +369,7 @@ import ServiceManagement
     ("agent", "CLI Sign-in", "row:cli-sign-in"),
     ("agent", "Agent History", "row:saved-runs"),
     ("agent", "Clear History", "row:clear-history"),
+    ("extensions/clipboard", "Clear Clipboard History", "row:clear-clipboard"),
   ]
 
   private nonisolated static func searchRow(
@@ -343,7 +385,8 @@ import ServiceManagement
   private nonisolated static let rootIndex = SearchIndex(
     settings.compactMap { section, title, focus in
       switch focus {
-      case "field:automaticChecks", "row:updates", "field:speed", "row:saved-runs", "row:clear-history":
+      case "field:automaticChecks", "row:updates", "field:speed", "row:saved-runs", "row:clear-history",
+        "row:clear-clipboard":
         return nil
       default:
         return searchRow(title, section: section, subtitle: "Settings › " + section.capitalized, focus: focus)
@@ -363,6 +406,11 @@ import ServiceManagement
       case "field:speed" where !AgentOptions.offersFast(config.agent, models: store.models): return nil
       case "row:saved-runs" where runs == nil: return nil
       case "row:clear-history" where runs?.canClear != true: return nil
+      case "row:clear-clipboard":
+        guard clipboard?.canClear == true else { return nil }
+        return Self.searchRow(
+          title, section: section, subtitle: ClipboardHistory.title, focus: focus,
+          tone: .destructive)
       default:
         return Self.searchRow(
           title, section: section, subtitle: section.capitalized, focus: focus,
@@ -693,10 +741,9 @@ import ServiceManagement
         page.row(
           "Needs repair", id: "repair", subtitle: problemSummary(problem), icon: "exclamationmark.triangle",
           action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.message)))))
-    } else if location?.shadowsBuiltIn == true {
-      page.card(
-        page.row("Local copy", subtitle: "This copy replaces the built-in version.", icon: "square.on.square")
-      )
+    }
+    if let location, location.localCopy != nil {
+      localCopyRows(id, location: location, page: &page)
     }
     let enabled = toggle("enabled", "Enabled", config.isEnabled(id, extensions: extensions.ids))
     var controls = [page.field(enabled)]
@@ -725,7 +772,7 @@ import ServiceManagement
           page.row(
             titles[0], id: Self.settingID(list.name), subtitle: titles.dropFirst().first,
             value: String(count),
-            action: .init(.editList(folder: folder, setting: list.name), title: "Open")))
+            action: .run(Self.listAddress(folder, list.name, keepingPrevious: true), title: "Open")))
       }
     }
     page.card(controls)
@@ -738,11 +785,18 @@ import ServiceManagement
     } else if id == "clipboard" {
       keys.append((ClipboardHistory.title, HotkeyTarget(target: id)))
     }
+    if id == "clipboard", let clipboard { clipboardRows(clipboard, page: &page) }
     let known = Set(keys.map(\.1))
     keys += config.hotkeys.compactMap { binding in
       guard binding.target.target == id, !known.contains(binding.target),
         hotkeyProblem(binding.target) != nil
       else { return nil }
+      if let name = binding.target.entryList, let entry = binding.target.item,
+        let command, let list = command.manifest.settings.first(where: { $0.name == name })?.list,
+        entries(in: list, folder: command.folder.lastPathComponent).contains(where: { $0["id"] == entry })
+      {
+        return nil
+      }
       return (directory.hotkeyTitle(binding.target) ?? binding.target.description, binding.target)
     }
     if !keys.isEmpty {
@@ -754,10 +808,251 @@ import ServiceManagement
       }
       page.card(rows)
     }
-    if let folder = location?.localFolder ?? command?.folder {
+    if location?.localCopy == nil, let folder = command?.folder {
       page.card(page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(folder)))
     }
     return page.view
+  }
+
+  private func list(in section: String) -> (String, SettingList)? {
+    let parts = section.split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 3, parts[0] == "extensions",
+      let list = extensions.commands["extension:" + parts[1]]?.manifest.settings
+        .first(where: { $0.name == parts[2] })?.list
+    else { return nil }
+    return (String(parts[1]), list)
+  }
+
+  private func entries(in list: SettingList, folder: String) -> [[String: String]] {
+    config.extensions[folder].map { list.read($0[list.name]).entries } ?? []
+  }
+
+  private static func entryFocus(_ entry: String) -> String {
+    if entry.wholeMatch(of: /[A-Za-z0-9_.-]{1,58}/) != nil { return "row:entry-" + entry }
+    return "row:" + settingID("entry:" + entry)
+  }
+
+  private func listTitle(_ folder: String, _ list: SettingList) -> String {
+    "Extensions › " + title("extension:" + folder) + " › "
+      + list.description.components(separatedBy: " — ")[0]
+  }
+
+  private func entryList(_ folder: String, _ list: SettingList) -> ProviderView {
+    var page = SettingsPage(title: listTitle(folder, list))
+    let saved = entries(in: list, folder: folder)
+    let owner = "extension:" + folder
+    var rows = saved.compactMap { values -> String? in
+      guard let entry = values["id"] else { return nil }
+      let name = list.title(values)
+      let target = list.row(values).flatMap { directory.itemHotkeyTarget($0, in: owner) }
+      let binding = config.hotkeys.first { binding in
+        binding.target.target == owner && binding.target.item == entry
+          && binding.target.entryList == list.name
+      }
+      let hotkeyTarget = target ?? binding?.target
+      let problem = hotkeyTarget.flatMap { target in
+        store.rejection.flatMap { $0.target == target ? $0.problem : nil }
+          ?? hotkeyProblem(target, includingDisabled: binding != nil)
+      }
+      let value =
+        if let target, let recording, recording.target == target {
+          recording.rejected
+            ? "Use ⌘, ⌃, ⌥ or an F-key"
+            : binding == nil ? "Press a shortcut" : "Press a shortcut · ⌫ removes"
+        } else { binding?.keys.symbols ?? target.map { _ in "No hotkey" } }
+      var extra = target.map { [RowAction(.hotkey($0, record: true))] } ?? []
+      if let binding { extra.append(.init(.hotkey(binding.target, record: false))) }
+      var remove = Address(id: id, fields: ["entry": entry], action: "delete-entry")
+      remove.keepsSelection = true
+      extra.append(
+        destructive(
+          "Delete", question: "Delete “\(name)”?",
+          message: "This deletes the saved entry and its hotkey. This can’t be undone.",
+          then: .run(remove)))
+      return page.row(
+        name, id: String(Self.entryFocus(entry).dropFirst("row:".count)),
+        subtitle: problem ?? list.urlProblem(values), value: value,
+        action: .run(Self.entryAddress(folder, list, values: values, entry: entry), title: "Edit"),
+        extra: extra)
+    }
+    if rows.isEmpty { rows.append(page.row("No entries")) }
+    page.card(rows)
+    if list.addable {
+      page.card(
+        page.row(
+          "Add " + list.entryName, id: "add", icon: "plus",
+          action: .run(Self.entryAddress(folder, list, values: [:]), title: "Add")))
+    }
+    var view = page.view
+    view.back = ["section": Self.extensionSection(owner), "focus": "row:" + Self.settingID(list.name)]
+    return view
+  }
+
+  private func entryForm(_ folder: String, _ list: SettingList, fields: [String: String]) -> ProviderView {
+    let verb = fields["entry"] == nil ? "Add " : "Edit "
+    var page = SettingsPage(title: listTitle(folder, list) + " › " + verb + list.entryName)
+    page.card(
+      list.editableFields.map { original in
+        var field = original
+        field.label = field.label ?? field.title
+        if field.description == field.label { field.description = nil }
+        if field.placeholder == field.label { field.placeholder = nil }
+        field.name = Self.settingID(field.name)
+        let value = fields[field.name] ?? fields["original-" + field.name]
+        field.default = nil
+        field.usesNumberText = true
+        if field.type == .bool, field.optional == true {
+          field = Field(
+            name: field.name, type: .choice, label: field.label, description: field.description,
+            options: [.init("true", label: "On"), .init("false", label: "Off")])
+          field.optional = true
+        } else if field.type == .choice, value.flatMap(field.canonical) == nil, field.optional != true {
+          field.optional = true
+          field.unsetLabel = "Choose…"
+        }
+        field.value = value.flatMap(field.canonical)
+        return page.field(field)
+      })
+    var view = page.view
+    view.actions = [.init(.saveSettingsEntry, title: "Save")]
+    return view
+  }
+
+  func commitEntry(_ fields: [String: String]) -> String? {
+    guard store.problem == nil else { return store.problem }
+    guard fields["form"] == "true", let (folder, list) = list(in: fields["section"] ?? "") else {
+      return "This list is no longer available."
+    }
+    let entry = fields["entry"]
+    let original = Dictionary(
+      uniqueKeysWithValues: list.fields.compactMap { field in
+        fields["original-" + Self.settingID(field.name)].map { (field.name, $0) }
+      })
+    var values = original
+    for field in list.editableFields {
+      let value = fields[Self.settingID(field.name)] ?? ""
+      if value != (original[field.name].map { field.canonical($0) ?? $0 } ?? "") {
+        values[field.name] = value.isEmpty ? nil : value
+      }
+    }
+    if let field = list.fields.first(where: { field in
+      guard let value = values[field.name], !value.isEmpty else { return field.optional != true }
+      return field.canonical(value) == nil || field.optional != true && value.allSatisfy(\.isWhitespace)
+    }) {
+      return "Enter a valid value for \(field.label ?? field.title)."
+    }
+    if let problem = list.urlProblem(values) { return problem }
+    writing = true
+    defer { writing = false }
+    store.change {
+      try $0.changeEntry(
+        in: list, folder: folder, id: entry ?? UUID().uuidString.lowercased(), values: values,
+        original: entry == nil ? nil : original, inserting: entry == nil)
+    }
+    return store.writeProblem
+  }
+
+  private func localCopyRows(_ id: String, location: ExtensionHost.Location, page: inout SettingsPage) {
+    guard let copy = location.localCopy else { return }
+    let restores = location.bundledFolder != nil
+    let title = title(id)
+    let item = restores ? "the \(copy.retired ? "old" : "local") copy of “\(title)”" : "“\(title)”"
+    var rows: [String] = []
+    if location.shadowsBuiltIn || location.source == .brokenFallback {
+      let status =
+        if let base = location.version, let builtIn = location.builtInVersion, base.precedes(builtIn) {
+          "Based on \(base.rawValue) · Built-in is \(builtIn.rawValue)"
+        } else { location.shadowsBuiltIn ? "This copy replaces the built-in version." : nil }
+      rows.append(page.row("Local copy", subtitle: status, icon: "square.on.square"))
+    }
+    let label = location.shadowsBuiltIn ? "Use Built-in" : "Move to Trash"
+    rows.append(
+      page.row(
+        label, id: "trash", icon: "trash",
+        action: destructive(
+          label, question: "Move \(item) to the Trash?",
+          message: restores
+            ? "Wicket will use the built-in with your saved settings and hotkeys."
+            : "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.",
+          allow: "Move to Trash", then: .init(.trashExtension(id, copy)))))
+    if let prompt = mergePrompt(location) {
+      let busy = agentBusy()
+      rows.append(
+        page.row(
+          "Ask Agent to Merge", id: "merge", subtitle: busy ? "Wait for the current agent turn" : nil,
+          icon: "sparkles", action: busy ? nil : .init(.draftAgent(prompt), title: "Draft Question")))
+    }
+    rows.append(page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(copy.folder)))
+    page.card(rows)
+  }
+
+  private func mergePrompt(_ location: ExtensionHost.Location) -> String? {
+    guard location.shadowsBuiltIn || location.source == .brokenFallback,
+      let local = location.localFolder, let builtIn = location.bundledFolder,
+      let bundledContract = location.bundledContract
+    else { return nil }
+    let name = builtIn.lastPathComponent
+    let localContract = location.localContract.map(String.init) ?? "unknown"
+    let strategy: String
+    if let base = location.version?.rawValue {
+      let sources = "https://github.com/pietz/wicket/tree/\(name)/v\(base)/Sources/Extensions/\(name)"
+      strategy = """
+        My copy is based on version \(base). Find the base sources at \(sources). Resolve shared-source \
+        symlinks from the tag before diffing my copy against the base. Apply those changes to the current \
+        built-in. If the base sources are unavailable, do a two-way merge.
+        """
+    } else {
+      strategy =
+        "My copy’s base version is unknown. Do a two-way merge between my copy and the current built-in."
+    }
+    let version = location.builtInVersion.map { "Set `version` in `wicket.json` to \($0.rawValue). " } ?? ""
+    let wicket = (Bundle.main.executableURL?.path ?? "Wicket").debugDescription
+    return
+      """
+      Please merge my local Wicket extension at \(local.path.debugDescription) (contract \(localContract)) \
+      onto the current built-in version at \(builtIn.path.debugDescription) (contract \(bundledContract)). \
+      Read the extension contract first. \(strategy) Keep my customizations, the built-in’s current \
+      features, and my saved settings and hotkeys. Write the merge to my local folder. \(version)Rebuild, \
+      then run `\(wicket) --diagnose extensions` to verify the discovery error is gone and `activeFolder` \
+      is my local copy. Exercise the customized behavior with `\(wicket) --extension \(name)`.
+      """
+  }
+
+  private func clipboardRows(_ clipboard: ClipboardHistory, page: inout SettingsPage) {
+    func size(_ bytes: Int) -> String {
+      ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+    page.paragraph(
+      """
+      Stores up to \(ClipboardHistory.maxEntries) texts and images on this Mac for \(ClipboardHistory.maxDays) days, \
+      outside the agent’s working folder. Skips concealed items and images over \(size(ClipboardHistory.imageLimits.each)). \
+      Above \(size(ClipboardHistory.imageLimits.total)) of images, the oldest go. Type clip to search history.
+      """)
+    if config.isEnabled("clipboard", extensions: []), !clipboard.readable {
+      page.card(
+        page.row(
+          "Clipboard access", subtitle: "Allow Wicket under Paste from Other Apps in Privacy & Security.",
+          icon: "exclamationmark.triangle"))
+    }
+    page.card(
+      page.row("Saved clips", value: String(clipboard.clips.count)),
+      page.row("Image storage", value: size(clipboard.imageBytes)),
+      page.row(
+        "Clear Clipboard History", id: "clear-clipboard", icon: "trash",
+        action: clipboard.canClear
+          ? destructive(
+            "Clear Clipboard History", question: "Clear clipboard history?",
+            message: "Deletes every saved text and image. This can't be undone.", allow: "Clear History",
+            then: .run(Address(id: id, action: "clear-clipboard")))
+          : nil))
+  }
+
+  private func destructive(
+    _ title: String, question: String, message: String, allow: String? = nil, then action: RowAction
+  ) -> RowAction {
+    let content = ConfirmationContent(
+      title: question, body: message, allow: allow ?? title, decline: "Cancel", destructive: true)
+    return .init(.confirm(content, then: action), title: title, tone: .destructive)
   }
 
   private func availableChoices(_ field: Field) -> [Field.Option]? {
@@ -770,12 +1065,17 @@ import ServiceManagement
       action: .named(name))
   }
 
-  private func hotkeyProblem(_ target: HotkeyTarget) -> String? {
+  private func hotkeyProblem(_ target: HotkeyTarget, includingDisabled: Bool = false) -> String? {
     let resolution = directory.resolveHotkey(target).resolution
     if let registration = store.bindingFailures[target], let problem = registration.problem {
+      if let inEffect = registration.inEffect, let old = try? Shortcut(inEffect) {
+        return "\(problem) \(old.symbols) still works."
+      }
       return problem
     }
-    if resolution != .ok && resolution != .disabled { return "Hotkey unavailable: \(resolution.rawValue)." }
+    if resolution != .ok && (resolution != .disabled || includingDisabled) {
+      return "Hotkey unavailable: \(resolution.rawValue)."
+    }
     return nil
   }
 

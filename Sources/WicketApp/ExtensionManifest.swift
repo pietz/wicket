@@ -173,7 +173,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     guard fields.filter(\.inSearchBar).count <= Self.maxSearchFields,
       Set(names).count == names.count,
       fields.allSatisfy({
-        $0.validInManifest && $0.default == nil && $0.optional == nil && $0.multiline == nil
+        $0.validInManifest && $0.default == nil && $0.optional == nil
           && $0.hidden == nil
       })
     else {

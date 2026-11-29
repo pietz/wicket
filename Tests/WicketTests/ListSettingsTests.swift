@@ -15,17 +15,14 @@ private let linksID = "extension:links-search"
       {"name":"source","type":"text","description":"Source","hidden":true,"default":"settings"}]}]}
     """#.utf8)
   let list = try #require(JSONDecoder().decode(ExtensionManifest.self, from: data).settings.first?.list)
-  let add = SettingsEntryDraft(folder: "example", list: list)
-  #expect(add.initialValues == ["width": "50", "enabled": "false", "kind": "b", "source": "settings"])
+  let add = list.valuesForNewEntry([:])
+  #expect(add == ["width": "50", "enabled": "false", "kind": "b", "source": "settings"])
   #expect(list.addable && list.missingHidden([:]).isEmpty)
   #expect(list.missingHidden(["source": ""]) == ["source"])
-  #expect(!list.accepts([:]) && list.accepts(add.initialValues))
-  let capture = SettingsEntryDraft(folder: "example", list: list, values: ["width": "33.33"])
-  #expect(capture.initialValues["width"] == "33.33")
-  #expect(capture.initialValues["kind"] == "b")
-  let existing = ["id": "example", "width": "60", "enabled": "true", "source": "import"]
-  let edit = SettingsEntryDraft(folder: "example", list: list, values: existing, entryID: "example")
-  #expect(edit.initialValues == existing)
+  #expect(!list.accepts([:]) && list.accepts(add))
+  let capture = list.valuesForNewEntry(["width": "33.33"])
+  #expect(capture["width"] == "33.33")
+  #expect(capture["kind"] == "b")
   let invalid = String(decoding: data, as: UTF8.self).replacingOccurrences(
     of: "\"default\":50", with: "\"default\":5")
   #expect(throws: (any Error).self) {
@@ -37,7 +34,7 @@ private let linksID = "extension:links-search"
   let data = Data(
     #"""
     {"name":"Example","settings":[{"name":"saved","type":"list","description":"Saved",
-      "fields":[{"name":"name","type":"text","description":"Name","multiline":true},
+      "fields":[{"name":"name","type":"text","description":"Name"},
                 {"name":"count","type":"number","description":"Count"},
                 {"name":"enabled","type":"bool","description":"Enabled"},
                 {"name":"kind","type":"choice","description":"Kind","options":["a","b"]},
@@ -61,7 +58,6 @@ private let linksID = "extension:links-search"
   for (from, to) in [
     (#""name":"name""#, #""name":"id""#),
     (#""type":"number""#, #""type":"list""#),
-    (#""type":"number""#, #""type":"number","multiline":true"#),
     (#""name":"keyword""#, #""name":"count""#),
     (#""type":"run""#, #""type":"typo""#),
   ] {
@@ -115,7 +111,9 @@ private let linksID = "extension:links-search"
   navigator.toggleActions(row)
   let edit = try #require(navigator.results.first { $0.row.title == "Edit in Settings…" })
   navigator.run(edit.row.actions.first)
-  #expect(surface.effects.last == .settingsList(.init(folder: "echo", setting: "records")))
+  #expect(navigator.viewTitle == "Extensions › echo › Records")
+  #expect(navigator.selectedTarget == "#row:entry-valid")
+  #expect(surface.effects.isEmpty)
 
   let command = try #require(model.extensions.commands["extension:echo"])
   _ = try await model.extensions.view(command, request: ProviderRequest(input: ""))
@@ -144,7 +142,6 @@ private let linksID = "extension:links-search"
   let model = LauncherModel.testing(in: root, bundled: nil)
   model.store.start(watching: false)
   await model.extensions.reload()
-  let list = try #require(model.extensions.commands["extension:local"]?.manifest.settings.first?.list)
   let entry = HotkeyTarget(target: "extension:local", item: "one", entryList: "saved")
   let other = HotkeyTarget(target: "extension:local", item: "two", entryList: "saved")
   #expect(
@@ -155,23 +152,34 @@ private let linksID = "extension:links-search"
     })
   model.store.bind(try Shortcut("ctrl+option+1"), to: entry)
   model.store.bind(try Shortcut("ctrl+option+2"), to: other)
-  #expect(model.store.change { try $0.changeEntry(in: list, folder: "local", id: "one", values: nil) })
+  let nav = model.navigator
+  nav.go(SettingsCommand.listAddress("local", "saved", entry: "one"))
+  let one = try #require(nav.selected)
+  nav.toggleActions(one)
+  let delete = try #require(nav.results.first { $0.row.title == "Delete" }?.row.actions.first)
+  nav.run(delete)
+  #expect(nav.page?.confirmation?.destructive == true)
+  #expect(nav.selectedTarget == "#cancel")
+  nav.run()
+  #expect(model.configuration.hotkeys.map(\.target) == [entry, other])
+  #expect(nav.selectedTarget == "#row:entry-one")
+  nav.toggleActions(one)
+  nav.run(delete)
+  try confirmSettingsAction(in: nav)
   #expect(model.configuration.hotkeys.map(\.target) == [other])
   #expect(model.extensions.commands["extension:local"]?.item(for: entry) == nil)
   #expect(model.store.change { try $0.setProvider("extension:local", enabled: false) })
   let saved = try Data(contentsOf: model.store.url)
-  let pane = SettingsPane(
-    showExtensions: true, store: model.store, extensions: model.extensions,
-    clipboard: ClipboardHistory(
-      url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-    updater: nil, pauseHotkey: { _ in })
   try FileManager.default.createDirectory(
     at: root.appending(path: "trash"), withIntermediateDirectories: true)
   model.extensions.moveToTrash = {
     try FileManager.default.moveItem(at: $0, to: root.appending(path: "trash/local"))
   }
-  try pane.trashExtension(
-    "extension:local", confirmed: model.extensions.locations["extension:local"]?.localCopy)
+  nav.go(SettingsCommand.extensionAddress("extension:local"))
+  let trash = try #require(nav.results.first { $0.row.title == "Move to Trash" }?.row.actions.first)
+  nav.run(trash)
+  #expect(nav.page?.confirmation?.body.contains("You can restore the extension from the Trash.") == true)
+  try confirmSettingsAction(in: nav)
   await model.extensions.reload()
   #expect(
     model.extensions.commands["extension:local"] == nil
@@ -263,16 +271,20 @@ private let linksID = "extension:links-search"
   model.navigator.surface = surface
   model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
   await model.navigator.settled()
-  #expect(
-    surface.effects.last
-      == .settingsList(.init(folder: "owner", setting: "moves", values: ["title": "Captured"])))
+  #expect(model.navigator.viewTitle == "Extensions › owner › Moves › Add Entry")
+  #expect(model.navigator.page?.fields["setting-title"]?.value == "Captured")
   #expect(model.configuration.extensions["owner"] == nil)
 
-  let effects = surface.effects
+  let turn = model.navigator.pageTurn
   model.navigator.runHidden(Address(extensionName: "other", action: "capture"), from: nil)
   await model.navigator.settled()
-  #expect(surface.effects == effects)
+  #expect(model.navigator.pageTurn == turn)
   #expect(model.navigator.actionProblem?.contains("its own extension") == true)
+  model.navigator.run()
+  #expect(model.navigator.viewTitle == "Extensions › owner › Moves")
+  #expect(model.navigator.results.map(\.row.title) == ["Captured"])
+  #expect(model.navigator.escape())
+  #expect(model.navigator.selectedTarget == "#row:setting-moves")
   let foreign = response.replacingOccurrences(of: #""setting""#, with: #""extension":"owner","setting""#)
   #expect(throws: DecodingError.self) {
     try JSONDecoder().decode(ProviderView.self, from: Data(foreign.utf8))
@@ -308,9 +320,8 @@ private let linksID = "extension:links-search"
   nav.surface = surface
   nav.go(Address(extensionName: "notes", input: "Draft"), submitted: true)
   await nav.settled()
-  #expect(
-    surface.effects.last
-      == .settingsList(.init(folder: "notes", setting: "notes", values: ["title": "Draft"])))
+  #expect(nav.viewTitle == "Extensions › notes › Notes › Add Entry")
+  #expect(nav.page?.fields["setting-title"]?.value == "Draft")
   await model.finish()
 }
 
@@ -360,7 +371,9 @@ private let linksID = "extension:links-search"
   await model.navigator.settled()
   #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
   model.navigator.run()
-  #expect(surface.effects.last == .settingsList(.init(folder: "links-search", setting: "links")))
+  #expect(model.navigator.viewTitle == "Extensions › Quicklinks › Links")
+  #expect(model.navigator.results.map(\.row.title) == ["Add Bookmark"])
+  #expect(surface.effects.isEmpty)
   await model.finish()
 }
 
@@ -693,4 +706,49 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   #expect(required.missingHidden(["title": "Left", "definition": "{}"]).isEmpty)
   let optional = try list(#""hidden":true,"optional":true"#)
   #expect(optional.addable && optional.missingHidden(["title": "Left"]).isEmpty)
+}
+
+@MainActor @Test func editingAListEntryKeepsOtherOnDiskEditsAndRestoresBothSelections() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  model.store.start(watching: false)
+  let original = ["id": "docs", "title": "Docs", "url": "https://example.com/docs"]
+  func write(_ entry: [String: String]) throws {
+    try ConfigurationFile(url: model.store.url).set(
+      "links-search", to: ["links": [entry]], in: "extensions")
+  }
+  try write(original)
+  model.store.load()
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-links"))
+  nav.run()
+  let row = try #require(nav.results.first { $0.row.id == "#row:entry-docs" })
+  nav.select(row.id)
+  nav.run()
+  #expect(nav.viewTitle == "Extensions › Quicklinks › Links › Edit Bookmark")
+  #expect(nav.focusedPageField == "setting-title")
+  #expect(nav.escape() && nav.focusedPageField == nil)
+  #expect(nav.selectedTarget == "#row:entry-docs")
+  nav.run()
+  let turn = nav.pageTurn
+  nav.focusPageText("setting-url", turn: turn)
+  nav.editPageText("setting-url", to: "broken", turn: turn)
+  nav.run()
+  #expect(nav.actionProblem == "Enter a complete URL, including its scheme.")
+  #expect(nav.pageTurn == turn)
+  nav.focusPageText("setting-url", turn: turn)
+  nav.editPageText("setting-url", to: "https://example.com/docs", turn: turn)
+  nav.focusPageText("setting-title", turn: turn)
+  nav.editPageText("setting-title", to: "Documentation", turn: turn)
+  try write(original.merging(["url": "https://example.com/new"]) { _, current in current })
+  nav.run()
+  #expect(nav.selectedTarget == "#row:entry-docs" && nav.selected?.row.title == "Documentation")
+  #expect(
+    model.configuration.extensions["links-search"]?["links"].array.first?["url"].string
+      == "https://example.com/new")
+  #expect(nav.escape())
+  #expect(nav.selectedTarget == "#row:setting-links")
+  await model.finish()
 }

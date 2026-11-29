@@ -10,7 +10,7 @@ import Foundation
   nonisolated static var descriptor: CommandDescriptor { get }
   func view(for request: ProviderRequest) -> ProviderView
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView
-  func route(_ address: Address, from origin: String?) -> CommandRoute
+  func route(_ address: Address, from origin: String?) -> Address
   func back(from view: ProviderView) -> Address?
   func refreshesAfterDataChange() -> Bool
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match]
@@ -33,17 +33,12 @@ extension HostCommand {
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
     view(for: request)
   }
-  func route(_ address: Address, from origin: String?) -> CommandRoute { .open(address) }
+  func route(_ address: Address, from origin: String?) -> Address { address }
   func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
   func refreshesAfterDataChange() -> Bool { false }
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] { [] }
   func rootActions(for result: Result) -> [RowAction] { [] }
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? { nil }
-}
-
-enum CommandRoute {
-  case open(Address)
-  case effect(PaletteEffect)
 }
 
 /// Where every command address resolves: the root, the agent, or a command

@@ -837,7 +837,7 @@ import Testing
   let json = """
     {
       "items": [{"id": "a", "title": "Row A", "actions": []}],
-      "fields": [{"name": "query", "type": "text", "multiline": true}]
+      "fields": [{"name": "query", "type": "text", "hidden": true}]
     }
     """
   let view = try JSONDecoder().decode(ProviderView.self, from: Data(json.utf8))
