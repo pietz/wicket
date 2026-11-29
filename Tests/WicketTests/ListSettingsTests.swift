@@ -796,3 +796,46 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   #expect(model.navigator.results.count == 1 && model.navigator.results[0].row.title.isEmpty == false)
   await model.finish()
 }
+
+@MainActor @Test func leavingAnEditedSettingsFormSavesItAndAnInvalidOneAsksBeforeDiscarding() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let nav = model.navigator
+  func links() -> [JSONValue] { model.configuration.extensions["links-search"]?["links"].array ?? [] }
+  func openAddForm() throws {
+    nav.go(SettingsCommand.address("extensions/links-search", focus: "row:setting-links"))
+    nav.run()
+    nav.select(try #require(nav.results.first { $0.row.id == "#row:add" }).id)
+    nav.run()
+    #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Add Bookmark")
+  }
+
+  // Untouched, the form leaves and saves nothing.
+  try openAddForm()
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks" && links().isEmpty)
+
+  // Typed and left mid-field: Escape keeps the text and saves.
+  try openAddForm()
+  let turn = nav.pageTurn
+  nav.focusPageText("setting-url", turn: turn)
+  nav.editPageText("setting-url", to: "https://example.com/", turn: turn)
+  nav.focusPageText("setting-title", turn: turn)
+  nav.editPageText("setting-title", to: "Example", turn: turn)
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks")
+  #expect(links().map { $0["title"].string } == ["Example"])
+
+  // An entry that can't be saved stays with the reason; a second Escape discards it.
+  nav.select(try #require(nav.results.first { $0.row.title == "Example" }).id)
+  nav.run()
+  let editTurn = nav.pageTurn
+  nav.focusPageText("setting-url", turn: editTurn)
+  nav.editPageText("setting-url", to: "broken", turn: editTurn)
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Edit Bookmark")
+  #expect(nav.actionProblem?.hasSuffix("Press Escape again to discard your changes.") == true)
+  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Bookmarks")
+  #expect(links().map { $0["url"].string } == ["https://example.com/"])
+  await model.finish()
+}
