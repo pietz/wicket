@@ -58,17 +58,20 @@ final class ConfigurationStore {
       paths: AgentConfiguration.Agent.allCases.map {
         AgentDiscovery.url($0, in: url.deletingLastPathComponent()).path
       }, latency: 0.15, filesOnly: true
-    ) {
-      [weak self] _ in
-      self?.loadOptions()
-      self?.onAgentOptionsChange()
+    ) { [weak self] _ in
+      if let self, loadOptions() { onAgentOptionsChange() }
     }
     loadOptions()
   }
-  private func loadOptions() {
+  @discardableResult private func loadOptions() -> Bool {
+    let folder = url.deletingLastPathComponent()
+    var options: [AgentConfiguration.Agent: AgentCatalog] = [:]
     for agent in AgentConfiguration.Agent.allCases {
-      catalogs[agent] = AgentDiscovery.load(agent, in: url.deletingLastPathComponent())
+      options[agent] = AgentDiscovery.load(agent, in: folder)
     }
+    guard options != catalogs else { return false }
+    catalogs = options
+    return true
   }
   func discoverOptions() {
     guard discovery == nil else { return }

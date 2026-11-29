@@ -148,6 +148,28 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   #expect(agents.count == 3)
 }
 
+@MainActor @Test func discoveryNotifiesOnceForItsCatalogWriteAndStillWatchesExternalEdits() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let store = ConfigurationStore(url: folder.appending(path: "config.json"))
+  store.start()
+  let discovered = [AgentModel(id: "discovered")]
+  store.discover = { _ in discovered }
+  store.checkSignIn = { _ in .unknown }
+  var changes = 0
+  store.onAgentOptionsChange = { changes += 1 }
+  store.discoverOptions()
+  await store.discovery?.value
+  #expect(store.catalogs[.claude]?.models == discovered && changes > 0)
+  let discoveryChanges = changes
+
+  try await Task.sleep(for: .milliseconds(500))
+  #expect(changes == discoveryChanges)
+  let external = [AgentModel(id: "external")]
+  try AgentDiscovery.save(external, agent: .claude, in: folder)
+  #expect(await eventually { changes == discoveryChanges + 1 && store.catalogs[.claude]?.models == external })
+}
+
 @MainActor @Test func discoveryTimeoutStopsTheCLIAndKeepsSavedValues() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
