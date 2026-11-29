@@ -89,8 +89,9 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
           "## Example\n\n```xml\n</row>\n<row title=\"Example only\" copy=\"demo\"/>\n```"))
   }
 }
-@Test func aRefusedRowPreservesSurroundingEmphasis() {
-  let page = Page(body: #"**Before <row title="Missing" open="notes.txt"/>after**"#, runs: false)
+@Test(arguments: [#"<row title="Missing" open="notes.txt"/>"#, #"<row copy="x"/>"#])
+func aDroppedRowPreservesSurroundingEmphasis(row: String) {
+  let page = Page(body: "**Before \(row)after**", runs: false)
   var bold = AttributedString("Before after")
   bold.inlinePresentationIntent = .stronglyEmphasized
   #expect(page.targets.isEmpty)
