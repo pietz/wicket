@@ -68,6 +68,34 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
   let blocks = page.blocks
   #expect(blocks.map(\.renderedText) == [#"Use <!-- <badge label="Literal"/> --> List"#, "Status\n\\Table"])
 }
+@Test(arguments: [1, 2]) func aFenceAtTheStartOfADetailKeepsItsTagsInert(examples: Int) {
+  let example = """
+    <row title="Example">```xml
+    </row>
+    <row title="Example only" copy="demo"/>
+    ```
+    </row>
+    """
+  let body =
+    Array(repeating: example, count: examples).joined(separator: "\n")
+    + "\n<row title=\"Next\" copy=\"next\"/>"
+  let page = Page(body: body, runs: false)
+  #expect(page.targets.map(\.title) == Array(repeating: "Example", count: examples) + ["Next"])
+  #expect(page.targets.last?.actions == [.copy("next")])
+  for target in page.targets.dropLast() {
+    #expect(
+      target.actions.first?.kind
+        == .detail(
+          "## Example\n\n```xml\n</row>\n<row title=\"Example only\" copy=\"demo\"/>\n```"))
+  }
+}
+@Test func aRefusedRowPreservesSurroundingEmphasis() {
+  let page = Page(body: #"**Before <row title="Missing" open="notes.txt"/>after**"#, runs: false)
+  var bold = AttributedString("Before after")
+  bold.inlinePresentationIntent = .stronglyEmphasized
+  #expect(page.targets.isEmpty)
+  #expect(page.blocks == [.paragraph(PageInline(runs: [.text(bold)]))])
+}
 @Test func largeTagInputHasBoundedProcessingCost() {
   let input =
     "<card" + String(repeating: " ", count: 12_000) + "<\n"

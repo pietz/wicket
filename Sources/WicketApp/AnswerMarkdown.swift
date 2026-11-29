@@ -34,7 +34,7 @@ enum AnswerMarkdown {
   }
 
   enum Native {
-    case tag(Tag, detail: String?, unfinished: Bool)
+    case tag(Tag, detail: String? = nil, action: Page.Named? = nil)
     case chart(Chart, pending: Bool)
     case field(String)
   }
@@ -44,6 +44,7 @@ enum AnswerMarkdown {
     /// Where each kept stretch of the source landed in the normalized text.
     var spans: [(normalized: Int, original: Int)] = []
     var natives: [String: Native] = [:]
+    var hasItemBody = false
     var hiddenDetails: [Range<Int>] = []
     var inertTail: Int?
     func originalRanges(_ ranges: [Range<Int>]) -> [Range<Int>] {
@@ -61,7 +62,7 @@ enum AnswerMarkdown {
   }
 
   static func withTree<T>(
-    _ source: String, streaming: Bool, copies: Bool, controls: Set<String>,
+    _ source: String, streaming: Bool, copies: Bool, controls: Set<String>, runs: Bool,
     _ body: (Reading, Tree, Set<Int>, NSRegularExpression) -> T
   ) -> T {
     lock.withLock { _ in
@@ -70,7 +71,8 @@ enum AnswerMarkdown {
       let canContainCode =
         source.utf8.contains { $0 == 96 || $0 == 126 || $0 == 9 } || source.contains("    ")
       guard canContainCode else {
-        let reading = normalize(source, protected: [], nonce: nonce, streaming: streaming, controls: controls)
+        let reading = normalize(
+          source, protected: [], nonce: nonce, streaming: streaming, controls: controls, runs: runs)
         return body(reading, Tree(reading.text), [], tokens)
       }
       // A tag can break a Markdown paragraph but must stay literal in code. When the two mix,
@@ -82,25 +84,33 @@ enum AnswerMarkdown {
       var parsedText = probe.text
       var parsed = scan(parsedText, streaming: streaming, copies: copies)
       var protected = probe.originalRanges(parsed.code)
-      var reading = probe
-      for _ in 0..<4 {
-        reading = normalize(
-          source, protected: protected, nonce: nonce, streaming: streaming, controls: controls)
-        if reading.text != parsedText {
-          parsedText = reading.text
-          parsed = scan(parsedText, streaming: streaming, copies: copies)
-        }
-        let code = reading.originalRanges(parsed.code)
-        // Code in a detail still protects its closing tags after the detail disappears from the tree.
-        let next =
-          code
-          + protected.filter { range in
-            reading.hiddenDetails.contains { $0.contains(range.lowerBound) }
+      func layout(keepDetails: Bool) -> Reading {
+        var reading = probe
+        for _ in 0..<4 {
+          reading = normalize(
+            source, protected: protected, nonce: nonce, streaming: streaming, controls: controls, runs: runs,
+            keepDetails: keepDetails)
+          if reading.text != parsedText {
+            parsedText = reading.text
+            parsed = scan(parsedText, streaming: streaming, copies: copies)
           }
-        let ranges = Array(Set(next)).sorted { $0.lowerBound < $1.lowerBound }
-        if ranges == protected { break }
-        protected = ranges
+          let code = reading.originalRanges(parsed.code)
+          // Code in a detail still protects its closing tags after the detail disappears from the tree.
+          let next =
+            code
+            + protected.filter { range in
+              reading.hiddenDetails.contains { $0.contains(range.lowerBound) }
+            }
+          let ranges = Array(Set(next)).sorted { $0.lowerBound < $1.lowerBound }
+          if ranges == protected { break }
+          protected = ranges
+        }
+        return reading
       }
+      // A fence can start right after an item's opening tag. Lay out that tag while its body
+      // is still visible, so a closing tag inside the fence can't truncate the detail.
+      if probe.hasItemBody { _ = layout(keepDetails: true) }
+      let reading = layout(keepDetails: false)
       return body(reading, parsed.tree, parsed.copies, tokens)
     }
   }
@@ -223,7 +233,8 @@ enum AnswerMarkdown {
   }
   private static func normalize(
     _ source: String, protected: [Range<Int>], nonce: String, streaming: Bool,
-    controls: Set<String> = [], inline: Bool = false, literalTags: Bool = false
+    controls: Set<String> = [], runs: Bool = false, inline: Bool = false, keepDetails: Bool = false,
+    literalTags: Bool = false
   ) -> Reading {
     let bytes = Array(source.utf8)
     var result = Reading()
@@ -248,6 +259,13 @@ enum AnswerMarkdown {
       let key = nonce + "T\(result.natives.count)END"
       add(inline ? key : "\n\n\(key)\n\n")
       result.natives[key] = native
+    }
+    func emitItem(_ tag: Tag, detail: String? = nil) {
+      let action =
+        Page.actionable.contains(tag.name)
+        ? Page.action(tag.values, detail: detail, runs: runs) : Page.Named.none
+      if case .refused = action { return }
+      emit(.tag(tag, detail: detail, action: action), inline: tag.name == "badge")
     }
     // Bound each candidate before invoking regex, and emit unchanged spans only once.
     while i < bytes.count {
@@ -293,6 +311,12 @@ enum AnswerMarkdown {
         keep(cursor..<(escaped ? tag.range.lowerBound - 1 : tag.range.lowerBound))
         cursor = i
         add(nonce)
+        if !result.hasItemBody, !escaped, !closing, !selfClosing, Page.slots[name] != nil,
+          !Page.containers.contains(name),
+          name != "field"
+        {
+          result.hasItemBody = true
+        }
         continue
       }
       if var item = open {
@@ -306,8 +330,7 @@ enum AnswerMarkdown {
           let detail = String(decoding: bytes[range], as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
           result.hiddenDetails.append(range)
-          emit(
-            .tag(item.tag, detail: detail.isEmpty ? nil : detail, unfinished: false), inline: name == "badge")
+          emitItem(item.tag, detail: detail.isEmpty ? nil : detail)
           cursor = i
           open = nil
         } else {
@@ -340,8 +363,12 @@ enum AnswerMarkdown {
         {
           emit(.field(names[0].1))
         }
-      } else if Page.containers.contains(name) || selfClosing && !closing {
-        emit(.tag(tag, detail: nil, unfinished: false), inline: name == "badge")
+      } else if keepDetails {
+        add(name == "badge" ? nonce : "\n\n\(nonce)\n\n")
+      } else if Page.containers.contains(name) {
+        emit(.tag(tag))
+      } else if selfClosing && !closing {
+        emitItem(tag)
       } else if !closing {
         let copiesBody = Page.actionable.contains(name) && tag.values.contains { $0 == ("copy-body", "true") }
         open = (tag, 1, copiesBody)
@@ -363,7 +390,7 @@ enum AnswerMarkdown {
         }
         add(normalize(tail, protected: code, nonce: nonce, streaming: false, literalTags: true).text)
       } else {
-        emit(.tag(item.tag, detail: nil, unfinished: true), inline: item.tag.name == "badge")
+        emit(.tag(item.tag), inline: item.tag.name == "badge")
       }
     } else {
       keep(cursor..<bytes.count)

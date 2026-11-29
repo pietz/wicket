@@ -127,12 +127,12 @@ extension Page {
   ) -> Page {
     guard !source.isEmpty else { return Page() }
     let declared = Dictionary(controls.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-    return AnswerMarkdown.withTree(source, streaming: streaming, copies: copies, controls: Set(declared.keys))
-    {
+    return AnswerMarkdown.withTree(
+      source, streaming: streaming, copies: copies, controls: Set(declared.keys), runs: runs
+    ) {
       reading, tree, fences, tokens in
       var builder = Builder(
-        reading: reading, tree: tree, tokens: tokens, copies: fences, owner: owner, runs: runs,
-        controls: declared)
+        reading: reading, tree: tree, tokens: tokens, copies: fences, owner: owner, controls: declared)
       let blocks = builder.blocks(in: tree.root)
       builder.page.blocks = blocks
       return builder.page
@@ -150,7 +150,6 @@ private struct Builder {
   let tokens: NSRegularExpression
   let copies: Set<Int>
   let owner: Page.Owner
-  let runs: Bool
   let controls: [String: Page.Control]
   var page = Page()
   var namedRows: Set<String> = []
@@ -215,7 +214,7 @@ private struct Builder {
       case CMARK_NODE_PARAGRAPH:
         if let native = soleToken(node) {
           switch native {
-          case .tag(let tag, let detail, let unfinished):
+          case .tag(let tag, let detail, let action):
             let name = tag.name
             if Page.containers.contains(name) {
               if tag.closing {
@@ -225,7 +224,7 @@ private struct Builder {
                 open.append(Container(name: name, values: tag.values))
                 if tag.selfClosing { close() }
               }
-            } else if let item = pageItem(tag, detail: detail, unfinished: unfinished) {
+            } else if let item = pageItem(tag, detail: detail, action: action) {
               switch name {
               case "span":
                 let span =
@@ -289,7 +288,7 @@ private struct Builder {
     values.first { $0.0 == key }?.1
   }
 
-  mutating func pageItem(_ tag: AnswerMarkdown.Tag, detail: String? = nil, unfinished: Bool = false)
+  mutating func pageItem(_ tag: AnswerMarkdown.Tag, detail: String? = nil, action: Page.Named? = nil)
     -> PageItem?
   {
     let name = tag.name
@@ -298,12 +297,12 @@ private struct Builder {
       return Self.value(key, tag.values).flatMap { $0.isEmpty ? nil : $0 }
     }
     var row: Row?
-    if Page.actionable.contains(name), !unfinished {
+    if let action, Page.actionable.contains(name) {
       let named = Self.value("id", tag.values).flatMap { id in
         id.wholeMatch(of: /[A-Za-z0-9_.-]{1,64}/) != nil ? "#row:" + id : nil
       }.flatMap { namedRows.contains($0) ? nil : $0 }
       switch Page.item(
-        name, tag.values, detail: detail, id: named ?? "#\(position)", named: named != nil, runs: runs)
+        name, tag.values, detail: detail, id: named ?? "#\(position)", named: named != nil, action: action)
       {
       case .dropped: return nil
       case .shown: break
