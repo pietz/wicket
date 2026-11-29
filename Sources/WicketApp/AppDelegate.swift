@@ -128,6 +128,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     runtime.refreshPermissions(model.extensions.permissions)
     configuration.start()
     model.extensions.start()
+    // Only does work after an update brought a new index; the extension watcher picks up replacements.
+    Task.detached(priority: .utility) { await (try? Catalog(folder: directory))?.update() }
     Task { await apps.start() }
     palette.showOnLaunch(NSAppleEventManager.shared().currentAppleEvent, opening: launchURLs ?? [])
     launchURLs = nil

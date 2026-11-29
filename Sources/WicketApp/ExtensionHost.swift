@@ -157,6 +157,7 @@ final class ExtensionHost {
     case localOverride = "local overriding bundled"
     case retired = "retired local copy ignored"
     case brokenFallback = "broken local copy, using bundled"
+    case installed = "installed from catalog"
   }
   struct Location: Equatable, Sendable {
     var source: Source
@@ -166,6 +167,9 @@ final class ExtensionHost {
     var builtInVersion: ExtensionManifest.Version? = nil
     var localContract: Int? = nil
     var bundledContract: Int? = nil
+    /// The catalog's record of this local folder, and whether its files differ from what it installed.
+    var install: Catalog.Install? = nil
+    var changed = false
     var shadowsBuiltIn: Bool { source == .localOverride }
     var localCopy: LocalCopy? { localFolder.map { LocalCopy(folder: $0, retired: source == .retired) } }
   }
@@ -438,6 +442,7 @@ final class ExtensionHost {
       uniquingKeysWith: { _, last in last })
     let locals = Dictionary(
       entries(root).map { ($0.lastPathComponent, $0) }, uniquingKeysWith: { _, last in last })
+    let installs = Catalog.installs(in: root.deletingLastPathComponent())
     for name in Set(builtIns.keys).union(locals.keys) {
       let local = locals[name].flatMap { hasManifest($0) ? $0 : nil }
       let builtIn = builtIns[name]
@@ -445,6 +450,11 @@ final class ExtensionHost {
       let id = "extension:" + name
       locations[id] = .init(
         source: local == nil ? .bundled : .local, localFolder: local, bundledFolder: builtIn)
+      let install = local == nil ? nil : installs[name]
+      if let local, let install {
+        locations[id]?.install = install
+        locations[id]?.changed = Catalog.changed(local, from: install)
+      }
       // Addresses name these host targets, so a folder of that name could never be reached.
       if Address.reserved.contains(name.lowercased()) {
         problems[id] = Problem(manifest: "\(folder.path)\n\(name) is a reserved name. Rename the folder.")
@@ -458,7 +468,12 @@ final class ExtensionHost {
         if local != nil {
           locations[id]?.version = manifest.version
           locations[id]?.localContract = manifest.contract
-          if builtIn != nil { locations[id]?.source = .localOverride }
+          // A catalog install is an official copy, not a customization of the built-in.
+          if install != nil {
+            locations[id]?.source = .installed
+          } else if builtIn != nil {
+            locations[id]?.source = .localOverride
+          }
         }
       } catch {
         let reason = error is ExtensionManifest.ContractError ? "\(error)" : "Invalid wicket.json: \(error)"
@@ -472,7 +487,7 @@ final class ExtensionHost {
           problems[id] = Problem(manifest: detail, name: header?.name, contract: header?.contract)
           continue
         }
-        if retiredFiles(in: local) != nil {
+        if install == nil, retiredFiles(in: local) != nil {
           locations[id]?.source = .retired
         } else {
           problems[id] = Problem(manifest: detail, usingBundled: true)

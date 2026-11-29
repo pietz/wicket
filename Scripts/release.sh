@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Cuts a release: bumps the version, builds and signs Wicket, makes a notarized, stapled DMG, signs
-# it for Sparkle, adds it to appcast.xml and the cask, then prints the commands that publish it.
+# it for Sparkle, adds it to appcast.xml and the cask, then prints the commands that publish it. The
+# GitHub release also carries the catalog's extension zips, which the app's extensions.json points to.
 # It publishes nothing itself. One-time setup and the full sequence: docs/release.md.
 #   Scripts/release.sh <version> <notes.md>
 set -euo pipefail
@@ -51,6 +52,9 @@ Scripts/build-app.sh --release
   WICKET_CONFIG_DIR="$check/config" sandbox-exec -p "(version 1)(allow default)(deny file-read* (subpath \"$PWD/.build\"))" \
     build/Wicket.app/Contents/MacOS/Wicket --query 1+1 >/dev/null || {
     echo "build/Wicket.app does not run without .build" >&2; exit 1
+  }
+  WICKET_CONFIG_DIR="$check/config" build/Wicket.app/Contents/MacOS/Wicket --catalog >/dev/null || {
+    echo "build/Wicket.app cannot read its extensions.json" >&2; exit 1
   }
 )
 identity=$(security find-identity -v -p codesigning | awk '/Developer ID Application:.*34MWWCL4H2/ {print $2; exit}')  # by hash: names with non-ASCII letters don't round-trip
@@ -116,7 +120,7 @@ for manifest in Sources/Extensions/*/wicket.json; do
   print -r -- "  git push origin refs/tags/$tag"
 done
 cat <<EOF
-  gh release create v$version "$dmg" --verify-tag --prerelease --title "Wicket $version" --notes-file "$notes"
+  gh release create v$version "$dmg" build/catalog/*.zip --verify-tag --prerelease --title "Wicket $version" --notes-file "$notes"
   git push origin main
   cp Casks/wicket.rb ../homebrew-wicket/Casks/wicket.rb
   git -C ../homebrew-wicket commit -am "wicket $version" && git -C ../homebrew-wicket push

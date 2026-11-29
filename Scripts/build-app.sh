@@ -1,7 +1,8 @@
 #!/bin/zsh
-# Builds Wicket as an app bundle from the SwiftPM package, with the SwiftPM resource bundle and the
-# bundled extensions (each binary with its manifest and source) in Contents/Resources and Sparkle in
-# Contents/Frameworks.
+# Builds Wicket as an app bundle from the SwiftPM package, with the SwiftPM resource bundle, the
+# bundled extensions (each binary with its manifest and source) and the catalog index extensions.json in
+# Contents/Resources and Sparkle in Contents/Frameworks. The catalog's zips land in build/catalog
+# (build/catalog-dev for Wicket Dev).
 #   Scripts/build-app.sh             Wicket Dev, release config: build/Wicket Dev.app
 #   Scripts/build-app.sh debug       Wicket Dev, debug config
 #   Scripts/build-app.sh --release   Wicket, Developer ID, for Scripts/release.sh: build/Wicket.app
@@ -84,6 +85,27 @@ fi
 # the framework, then the app. Downloader.xpc keeps its own entitlements.
 sign() { codesign --force --sign "$identity" $runtime $timestamp "$@" >/dev/null; }
 for name in $extensions; do sign "$app/Contents/Resources/Extensions/$name/main"; done
+# The catalog (Catalog): each signed extension folder zipped, pinned by SHA-256 in extensions.json, which
+# the app's signature then covers. The release's zips are assets of its GitHub release (release.sh);
+# Wicket Dev's index points at the local zips, so the catalog works without a release.
+if [[ $edition == release ]]; then
+  catalog=build/catalog
+  base="https://github.com/pietz/wicket/releases/download/v$(/usr/libexec/PlistBuddy \
+    -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+else
+  catalog=build/catalog-dev
+  base="file://${PWD// /%20}/$catalog"
+fi
+rm -rf "$catalog"
+mkdir -p "$catalog"
+entries=()
+for name in $extensions; do
+  folder="$app/Contents/Resources/Extensions/$name"
+  ditto -c -k --norsrc --noextattr --noacl "$folder" "$catalog/$name.zip"
+  sha=$(shasum -a 256 "$catalog/$name.zip" | cut -d' ' -f1)
+  entries+=("{\"id\":\"$name\",\"url\":\"$base/$name.zip\",\"sha256\":\"$sha\",\"manifest\":$(<"$folder/wicket.json")}")
+done
+print -r -- "[${(j:,:)entries}]" > "$app/Contents/Resources/extensions.json"
 sign "$app/Contents/MacOS/wicket-js"
 sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
 sign "$sparkle/XPCServices/Installer.xpc"
