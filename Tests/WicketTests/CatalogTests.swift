@@ -586,3 +586,21 @@ let testCatalog: Void = {
   #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["user.json"])
   #expect(try String(contentsOf: personal, encoding: .utf8) == "saved data")
 }
+
+@Test func catalogReinstallsAnExtensionDeletedByHand() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([try extensionFolder(root, name: "alpha")], to: index)
+  let catalog = try Catalog(folder: folder, index: index)
+  let installed = folder.appending(path: "extensions/alpha")
+  try await catalog.install("alpha")
+  // Personal data left behind must not make the record look installed.
+  try FileManager.default.removeItem(at: installed)
+  try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
+  try Data("{}".utf8).write(to: installed.appending(path: "user.json"))
+  try await catalog.install("alpha")
+  #expect(exists(installed.appending(path: "main.sh")))
+  #expect(exists(installed.appending(path: "user.json")))
+}
