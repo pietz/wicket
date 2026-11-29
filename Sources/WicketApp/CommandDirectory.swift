@@ -12,6 +12,7 @@ import Foundation
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView
   func route(_ address: Address, from origin: String?) -> Address
   func back(from view: ProviderView) -> Address?
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
   func refreshesAfterDataChange() -> Bool
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match]
   func rootActions(for result: Result) -> [RowAction]
@@ -35,6 +36,7 @@ extension HostCommand {
   }
   func route(_ address: Address, from origin: String?) -> Address { address }
   func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? { nil }
   func refreshesAfterDataChange() -> Bool { false }
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] { [] }
   func rootActions(for result: Result) -> [RowAction] { [] }
@@ -301,6 +303,9 @@ struct HostScreen: CommandScreenBehavior {
     return .immediate(.view(view))
   }
   func back(from view: ProviderView) -> Address? { host.back(from: view) }
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? {
+    host.leaveForm(screen, submitting: submitting)
+  }
   func refreshes(after changed: Set<String>?) -> Bool {
     host.refreshesAfterDataChange() || changed?.contains(id) == true
   }

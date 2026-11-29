@@ -119,7 +119,7 @@ extension Navigator {
       permissionPending: permissionPending, command: command?.id, commandName: commandName,
       viewTitle: viewTitle,
       commandPlaceholder: commandPlaceholder, problem: command?.problem, busy: command?.busy == true,
-      showsBusy: showsBusy, viewActions: viewActions,
+      showsBusy: showsBusy, viewActions: command?.headerActions ?? [],
       viewRow: viewRow,
       page: page, pageTurn: pageTurn, inDetail: inDetail, selectedTarget: selectedTarget,
       focusedPageField: focusedPageField,

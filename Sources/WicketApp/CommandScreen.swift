@@ -10,6 +10,8 @@ import Foundation
   var descriptor: CommandDescriptor? { get }
   var iconScope: ExtensionIcons.Scope? { get }
   func back(from view: ProviderView) -> Address?
+  /// A problem that keeps a native form open on Return or Escape.
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
   func refreshes(after changed: Set<String>?) -> Bool
   /// What answering a request takes. Synchronous, so what needs no process shows before Return returns.
   func work(for request: CommandScreenRequest) -> CommandWork
@@ -20,6 +22,7 @@ import Foundation
 extension CommandScreenBehavior {
   var iconScope: ExtensionIcons.Scope? { nil }
   func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? { nil }
   func refreshes(after changed: Set<String>?) -> Bool { changed?.contains(id) == true }
 }
 
@@ -122,6 +125,9 @@ enum CommandOutcome {
   private(set) var context: Shown?
   /// The view's body as a page, with its items after it; nil for a list.
   private(set) var page: Page?
+  private(set) var formOpening: [String: String]?
+  var refusedFormLeave = false
+  var invalidTextField: Page.Control? { page?.textFields.first { $0.invalidText != nil } }
   private(set) var problem: String?
   /// A failed form leaves its values for retries until the command returns a new view.
   private var failedCanvasValues: [String: String] = [:]
@@ -244,6 +250,7 @@ enum CommandOutcome {
     } else if field.action != nil, let invalid = invalidDraft() {
       return .invalidDraft(invalid)
     }
+    recordFormEdit()
     page?.fill(change.name, with: value)
     canvasEdits[change.name] = value
     let change = Page.Control.Change(name: change.name, value: value, phase: change.phase)
@@ -264,7 +271,14 @@ enum CommandOutcome {
   }
 
   mutating func markInvalid(_ name: String, text: String) {
+    recordFormEdit()
     page?.markInvalid(name, text: text)
+  }
+
+  private mutating func recordFormEdit() {
+    guard formAction != nil else { return }
+    if formOpening == nil { formOpening = page?.fields.mapValues(\.value) }
+    refusedFormLeave = false
   }
 
   mutating func enqueue(_ request: CommandScreenRequest) {
@@ -422,7 +436,8 @@ enum CommandOutcome {
     problem == nil && page != nil ? shown.view.body ?? "" : nil
   }
   /// The view's own actions, in the header beside the body.
-  var viewActions: [RowAction] { body == nil ? [] : shown.view.actions }
+  var headerActions: [RowAction] { body == nil ? [] : shown.view.actions }
+  var formAction: RowAction? { body == nil ? nil : shown.view.formAction }
   /// With nothing selected, Return can submit the current fields when the command owns the input.
   func submission() -> Result? {
     guard let descriptor, submits, descriptor.inputField != nil else { return nil }
