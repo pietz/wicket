@@ -52,7 +52,7 @@ final class ConfigurationStore {
     load()
     guard watching else { return }
     watcher = FileWatcher(paths: [url.path], latency: 0.15, filesOnly: true) {
-      [weak self] _ in self?.load()
+      [weak self] _ in self?.reloadIfChanged()
     }
     optionsWatcher = FileWatcher(
       paths: AgentConfiguration.Agent.allCases.map {
@@ -140,13 +140,22 @@ final class ConfigurationStore {
     problem = "Config: \(error.localizedDescription)"
     onChange(configuration)
   }
+  /// The watcher also reports the store's own writes, which `change` has loaded already. Loading the same
+  /// file again redraws an open Settings page from it, so a slider step taken meanwhile would jump back.
+  private func reloadIfChanged() {
+    guard loaded, problem == nil, let data = try? Data(contentsOf: url), Self.fingerprint(data) == fingerprint
+    else { return load() }
+  }
+  private static func fingerprint(_ data: Data) -> String {
+    Data(SHA256.hash(data: data)).base64EncodedString()
+  }
   /// Reads the file now. An invalid file keeps the last good configuration, or before one has loaded
   /// the defaults without extensions.
   func load() {
     do {
       let data = try Data(contentsOf: url)
       configuration = try JSONDecoder().decode(Configuration.self, from: data)
-      fingerprint = Data(SHA256.hash(data: data)).base64EncodedString()
+      fingerprint = Self.fingerprint(data)
       loaded = true
       problem = nil
       loadOptions()
