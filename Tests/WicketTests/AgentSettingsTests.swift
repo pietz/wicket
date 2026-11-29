@@ -88,7 +88,7 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   func available(_ key: String) -> [String] {
     AgentOptions.choices(models, key: key, for: settings).filter(\.available).map(\.title)
   }
-  #expect(available("effort") == ["Low", "Medium", "High", "Extra high"])
+  #expect(available("effort") == ["Low", "Medium", "High", "X high"])
   #expect(available("speed") == ["Regular"] && !AgentOptions.offersFast(settings, models: models))
   settings.model = "opus"
   #expect(available("speed") == ["Regular", "Fast"] && AgentOptions.offersFast(settings, models: models))
