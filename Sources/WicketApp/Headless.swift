@@ -43,6 +43,15 @@ public enum Headless {
         return 1
       }
     }
+    if args == ["--catalog"] || (args.count == 2 && ["--install", "--remove"].contains(args[0])) {
+      do {
+        try printJSON(try await catalog(args, in: folder))
+        return 0
+      } catch {
+        try? printJSON(["error": error.localizedDescription])
+        return 1
+      }
+    }
     if args.first == "--diagnose" {
       do {
         var section: Diagnostics.Section?
@@ -92,7 +101,7 @@ public enum Headless {
       if value("--help") != nil {
         try printJSON([
           "usage":
-            "Wicket --diagnose [SECTION] | --settings | --query TEXT | --extension ID [--input TEXT] [--fields JSON_OBJECT] [--submitted] [--action NAME]; WICKET_CONFIG_DIR selects the folder."
+            "Wicket --diagnose [SECTION] | --settings | --catalog | --install ID | --remove ID | --query TEXT | --extension ID [--input TEXT] [--fields JSON_OBJECT] [--submitted] [--action NAME]; WICKET_CONFIG_DIR selects the folder."
         ])
         await model.finish()
         return 0
@@ -161,6 +170,41 @@ public enum Headless {
       await model.finish()
       return 1
     }
+  }
+
+  /// The catalog's entries with their install state, or the one entry an install or removal changed.
+  private static func catalog(_ args: [String], in folder: URL) async throws -> any Encodable {
+    struct Listing: Encodable {
+      let id: String
+      let name: String
+      let description: String?
+      let icon: String?
+      let version: String?
+      let contract: Int
+      let permissions: [Permission]
+      let installed: String?
+      let changed: Bool
+    }
+    let catalog = try Catalog(folder: folder)
+    let id = args.count == 2 ? String(args[1].trimmingPrefix("extension:")) : nil
+    switch args[0] {
+    case "--install": try await catalog.install(id!)
+    case "--remove": try catalog.remove(id!)
+    default: break
+    }
+    let installs = catalog.installs()
+    let listings = catalog.entries.filter { id == nil || $0.id == id }.map { entry in
+      let install = installs[entry.id]
+      return Listing(
+        id: entry.id, name: entry.manifest.name, description: entry.manifest.description,
+        icon: entry.manifest.icon, version: entry.manifest.version?.rawValue,
+        contract: entry.manifest.contract,
+        permissions: entry.manifest.permissions, installed: install?.version,
+        changed: install.map { Catalog.changed(folder.appending(path: "extensions/" + entry.id), from: $0) }
+          ?? false)
+    }
+    // A removed extension may have left the catalog.
+    return id == nil ? listings : listings.first.map { $0 as any Encodable } ?? ["id": id]
   }
 
   private static func printJSON<T: Encodable>(_ value: T) throws {

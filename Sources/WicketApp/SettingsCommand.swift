@@ -503,10 +503,13 @@ import ServiceManagement
       let id = source.id
       let command = extensions.commands[id]
       let problem = extensions.problems[id]
+      let location = extensions.locations[id]
+      let changed =
+        location?.changed == true
+        ? location?.install?.version.map { "Based on \($0) · Changed" } ?? "Changed" : nil
       let status = [
         !source.enabled ? "Off" : nil,
-        problem != nil
-          ? "Needs repair" : extensions.locations[id]?.shadowsBuiltIn == true ? "Local copy" : nil,
+        problem != nil ? "Needs repair" : location?.shadowsBuiltIn == true ? "Local copy" : changed,
         problem.map(problemSummary) ?? description(id),
       ].compactMap { $0 }.joined(separator: " · ")
       let icon = problem != nil ? "exclamationmark.triangle" : Self.builtins[id]?.1 ?? command?.manifest.icon
