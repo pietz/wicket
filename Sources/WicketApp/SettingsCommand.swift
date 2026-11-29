@@ -896,7 +896,8 @@ import ServiceManagement
     if list.addable {
       rows.append(
         page.row(
-          "Add " + list.entryName, id: Self.settingID(list.name), icon: "plus",
+          "Add " + list.entryName, id: Self.settingID(list.name),
+          subtitle: list.description.components(separatedBy: " — ").dropFirst().first, icon: "plus",
           action: .run(Self.entryAddress(folder, list, values: [:]), title: "Add")))
     } else if rows.isEmpty {
       rows.append(page.row("No entries", id: Self.settingID(list.name)))

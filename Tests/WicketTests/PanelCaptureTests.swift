@@ -64,7 +64,10 @@ private let settingsPanelText = [
   "settings-extensions": ["Extensions", "Clipboard", "Off", "Calculator"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
-  "settings-extension-window": ["Windows", "Enabled", "Gap", "Saved Moves", "Coding", "Add Window Move"],
+  "settings-extension-window": [
+    "Windows", "Enabled", "Gap", "Saved Moves", "Coding", "Add Window Move",
+    "Add a position and assign a hotkey",
+  ],
   "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
   "settings-extension-local": [
