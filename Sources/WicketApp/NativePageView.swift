@@ -71,7 +71,7 @@ struct PageBody: View {
     .font(context.body)
     .lineHeight(PageMetrics.lineHeight(PageMetrics.body))
     .foregroundStyle(Ink.primary)
-    .padding(.horizontal, 20)
+    .padding(.horizontal, PageMetrics.pageInset)
     .padding(.top, context.size(12))
     .padding(.bottom, context.size(16))
     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -198,8 +198,7 @@ private struct PageBlockView: View {
       PageFlow(spacing: 6) { ForEach(items.indices, id: \.self) { PageBadge(item: items[$0]) } }
     case .card(let icon, let blocks): PageCard(icon: icon, blocks: blocks)
     case .columns(let blocks):
-      let wide = blocks.contains { if case .tile = $0 { false } else { true } }
-      PageColumns(minimum: wide ? 200 : 72, spacing: context.size(8)) {
+      PageColumns(blocks: blocks, scale: context.scale) {
         ForEach(blocks.indices, id: \.self) {
           PageBlocks(blocks: [blocks[$0]], boxed: true)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -221,6 +220,7 @@ private struct PageBlockView: View {
 
 /// Page typography before the user's text-size scaling.
 enum PageMetrics {
+  static let pageInset: CGFloat = 20
   static let smallSize: CGFloat = 12
   static let bodySize: CGFloat = 14
   static let titleSize: CGFloat = 16
@@ -392,17 +392,44 @@ private struct PageTile: View {
 
   var body: some View {
     let selected = item.target != nil && item.target == selection
-    ViewThatFits(in: .horizontal) {
-      wide.frame(
-        minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    let control = item.toggle.flatMap { context.fields[$0] }
+    Group {
+      if let control {
+        switchTile(control)
+      } else {
+        ViewThatFits(in: .horizontal) {
+          wide.frame(
+            minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+      }
     }
     .modifier(PageBox(selected: selected))
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
+    .accessibilityValue(control.map { $0.busy ? "Installing" : $0.value == "true" ? "On" : "Off" } ?? "")
     .id(item.target)
+  }
+
+  private func switchTile(_ control: Page.Control) -> some View {
+    VStack(alignment: .leading, spacing: context.size(5)) {
+      HStack {
+        PageIcon(item: item, size: context.size(20))
+        Spacer(minLength: 0)
+        PageControl(control: control)
+          .disabled(control.busy)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+      Text(control.label).fontWeight(.semibold)
+      if let subtitle = item.subtitle {
+        Text(subtitle).font(context.small).foregroundStyle(Ink.secondary).lineLimit(2)
+      }
+    }
+    .padding(.vertical, context.size(10)).padding(.horizontal, context.size(12))
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
   private var wide: some View {
@@ -758,7 +785,7 @@ struct PageColumns: Layout {
   var rowSpacing: CGFloat?
   var most = Int.max
 
-  private func columns(_ width: CGFloat, _ count: Int) -> Int {
+  func columns(_ width: CGFloat, _ count: Int) -> Int {
     guard minimum > 0 else { return 1 }
     return max(1, min(count, most, Int((width + spacing) / (minimum + spacing))))
   }
@@ -795,6 +822,17 @@ struct PageColumns: Layout {
       }
       y += height + (rowSpacing ?? spacing)
     }
+  }
+}
+
+extension PageColumns {
+  init(blocks: [PageBlock], scale: CGFloat) {
+    let minimum =
+      blocks.map { block -> CGFloat in
+        if case .tile(let item) = block { return item.toggle == nil ? 72 : 170 }
+        return 200
+      }.max() ?? 0
+    self.init(minimum: minimum, spacing: 8 * scale)
   }
 }
 

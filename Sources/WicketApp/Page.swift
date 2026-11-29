@@ -99,11 +99,13 @@ struct Page: Equatable, Sendable {
     ownedTargets.append(Target(owner: owner, row: row))
   }
 
-  mutating func addField(_ field: Control, owner: Owner) -> PageBlock {
+  mutating func addField(
+    _ field: Control, owner: Owner, subtitle: String? = nil, icon: String? = nil, extra: [RowAction] = []
+  ) -> PageBlock {
     fields[field.name] = field
+    let actions = field.busy ? [] : [RowAction(.field(field.name), title: field.returnLabel)] + extra
     addTarget(
-      Row(
-        id: field.id, title: field.label, actions: [RowAction(.field(field.name), title: field.returnLabel)]),
+      Row(id: field.id, title: field.label, subtitle: subtitle, icon: icon, actions: actions),
       owner: owner)
     return .fields([field.name])
   }
@@ -114,7 +116,8 @@ struct Page: Equatable, Sendable {
     field.value = value
     field.invalidText = invalid
     fields[name] = field
-    if field.returnLabel != returnLabel, let index = ownedTargets.firstIndex(where: { $0.row.id == field.id })
+    if !field.busy, field.returnLabel != returnLabel,
+      let index = ownedTargets.firstIndex(where: { $0.row.id == field.id })
     {
       ownedTargets[index].row.actions[0].title = field.returnLabel
     }

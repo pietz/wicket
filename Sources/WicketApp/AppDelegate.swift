@@ -133,8 +133,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     model.extensions.start()
     // Only does work once after the update that unbundled extensions, or after one brought a newer
     // extension version; the extension watcher picks up what changes.
-    Task.detached(priority: .utility) {
+    Task.detached(priority: .utility) { [weak model] in
       guard let catalog = try? Catalog(folder: directory) else { return }
+      await MainActor.run { [weak model] in
+        model?.settingsCommand.catalog = catalog
+        model?.navigator.commandDataChanged()
+      }
       await catalog.adoptBundled(existing: existing)
       await catalog.update()
     }

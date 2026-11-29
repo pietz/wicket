@@ -62,6 +62,36 @@ indirect enum PageBlock: Equatable, Sendable {
     default: false
     }
   }
+
+  static func tilePosition(
+    _ target: String, in blocks: [PageBlock], width: CGFloat, scale: CGFloat
+  ) -> (blocks: [PageBlock], index: Int, columns: Int)? {
+    guard let block = blocks.first(where: { $0.holds(target) }) else { return nil }
+    switch block {
+    case .columns(let cells):
+      let layout = PageColumns(blocks: cells, scale: scale)
+      let count = layout.columns(width, cells.count)
+      if let index = cells.firstIndex(where: { $0.tileTarget == target }) {
+        return (cells, index, count)
+      }
+      let cellWidth = (width - CGFloat(count - 1) * layout.spacing) / CGFloat(count)
+      return tilePosition(target, in: cells, width: cellWidth, scale: scale)
+    case .card(let icon, let content):
+      return tilePosition(
+        target, in: content, width: width - 28 * scale - (icon == nil ? 0 : 20), scale: scale)
+    case .quote(let content):
+      return tilePosition(target, in: content, width: width - 12 * scale, scale: scale)
+    case .list(_, _, let items):
+      guard let item = items.first(where: { $0.contains { $0.holds(target) } }) else { return nil }
+      return tilePosition(target, in: item, width: width - PageMetrics.indent * scale, scale: scale)
+    default: return nil
+    }
+  }
+
+  var tileTarget: String? {
+    if case .tile(let item) = self { return item.target }
+    return nil
+  }
 }
 
 /// One item tag's slots, as `Page.slots` keeps them.
@@ -78,6 +108,8 @@ struct PageItem: Equatable, Sendable {
   var icon: String?
   /// A file's own icon, when the target opens or reveals it.
   var file: URL?
+  /// A host page can place a toggle field inside the tile's own target.
+  var toggle: String?
 }
 
 /// Text with inline styles and the badges written in it.
