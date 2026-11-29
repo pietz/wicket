@@ -265,7 +265,7 @@ func clipboardKeywordOpensFilteredHistory(byTab: Bool) async throws {
   let (clipboard, _) = makeHistory(folder)
   let model = LauncherModel(
     clipboard: clipboard, history: UsageHistory(url: folder.appending(path: "usage.json")),
-    folder: folder, bundled: nil)
+    folder: folder)
   model.store.update { $0.providers = [.init("clipboard")] }
   clipboard.capture("Invoice due Friday")
   clipboard.capture("Meeting notes")

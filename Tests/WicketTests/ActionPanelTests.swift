@@ -295,7 +295,7 @@ func actionFirstJoinsOnReturnAndClickAndKeepsDetailsInCommandK(tag: String) asyn
     apps: { _ in
       SearchIndex([Row(id: "fixture", title: "Fixture", actions: [.open(URL(filePath: path))])])
     }, files: files, clipboard: clipboard, history: UsageHistory(url: folder.appending(path: "usage.json")),
-    folder: folder, bundled: nil)
+    folder: folder)
   model.store.update { $0.providers = [.init("clipboard", enabled: true)] }
   _ = try extensionFolder(folder, name: "fixture", fields: ["name": "Fixture"])
   await model.extensions.reload()

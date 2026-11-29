@@ -632,9 +632,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
 @MainActor @Test func aListNeverTouchesThePage() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let model = LauncherModel.testing(
-    in: folder,
-    bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   let controller = PaletteController(model: model, drawsGlass: false, panel: PalettePanel())
   controller.show(orderFront: false, listen: false)
   for input in ["2+2", "c", ""] {

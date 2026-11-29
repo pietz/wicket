@@ -317,7 +317,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   defer { try? FileManager.default.removeItem(at: root) }
   _ = try extensionFolder(root, name: "typo", fields: ["keywords": ["t"]])
   _ = try extensionFolder(root, name: "fine", fields: ["match": "^x", "submit": true, "description": "D"])
-  let (commands, problems, _) = ExtensionHost.discover(root.appending(path: "extensions"), bundled: nil)
+  let (commands, problems, _) = ExtensionHost.discover(root.appending(path: "extensions"))
   #expect(Set(commands.keys) == ["extension:fine"])
   let problem = try #require(problems["extension:typo"]?.detail)
   #expect(problem.contains("Unknown key `keywords`"))
@@ -330,7 +330,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   for name in ["settings", "Agent", "clipboard", "fine"] {
     _ = try extensionFolder(root, name: name, fields: ["command": ["/usr/bin/true"]])
   }
-  let (commands, problems, _) = ExtensionHost.discover(root.appending(path: "extensions"), bundled: nil)
+  let (commands, problems, _) = ExtensionHost.discover(root.appending(path: "extensions"))
   #expect(Set(commands.keys) == ["extension:fine"])
   #expect(problems["extension:settings"]?.detail.contains("reserved") == true)
   #expect(problems["extension:Agent"]?.detail.contains("reserved") == true)
@@ -437,7 +437,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   _ = try extensionFolder(root, name: "first", script: answering("First"))
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.navigator.open(try #require(Address(url: URL(string: "wicket://first")!)))
   model.extensions.start()
   #expect(await eventually { model.navigator.command?.id == "extension:first" })
@@ -455,7 +455,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
     url: root.appending(path: "clipboard-history.json"), pasteboard: FakePasteboard(), interval: nil)
   let model = LauncherModel(
     clipboard: clipboard, agentHistory: runs, history: UsageHistory(url: root.appending(path: "usage.json")),
-    folder: root, bundled: nil)
+    folder: root)
   await model.extensions.reload()
   let directory = CommandDirectory(
     extensions: model.extensions, hosts: [model.settingsCommand, clipboard, runs], store: model.store)
@@ -506,7 +506,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   // Headless has no history store, and its list matches the panel's.
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.navigator.input = "history"
   await model.navigator.settled()
   #expect(model.navigator.results.first?.id == "history:open")
@@ -526,7 +526,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   let program = try extensionFolder(
     folder, name: "display",
     script: "cat > log.jsonl\nprintf '%s' '\(output)'")
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   await model.extensions.reload()
   let navigator = model.navigator
   let text = #"<row title="Grid" open="wicket://display?focus=field:grid&action=change"/>"#

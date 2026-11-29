@@ -66,7 +66,7 @@ private func weatherFixture(
 }
 
 @Test func weatherRootKeywordFillsCityAndWaitsForSubmission() throws {
-  let command = try bundled("weather")
+  let command = try official("weather")
   #expect(command.manifest.submit)
   let result = Ranking.compose(
     query: SearchQuery("weather Berlin"), names: [], patterns: [:],
@@ -167,7 +167,7 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   defer { try? FileManager.default.removeItem(at: folder) }
   let runner = ExtensionRunner(dataDirectory: folder.appending(path: "extension-data"))
   try await seedRecordedWeather(in: runner.dataDirectory(for: "extension:weather"))
-  let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: folder, official: true)
   let navigator = model.navigator
   let surface = RecordingSurface()
   surface.shown = !hotkey

@@ -56,7 +56,7 @@ struct Configuration: Codable, Equatable, Sendable {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       keys = try c.decode(Shortcut.self, forKey: .keys)
       let address = try c.decode(String.self, forKey: .address)
-      guard let target = HotkeyTarget(address, allowLegacy: true) else {
+      guard let target = HotkeyTarget(address) else {
         throw DecodingError.dataCorruptedError(
           forKey: .address, in: c, debugDescription: "\"\(address)\" is no wicket:// address")
       }
@@ -79,12 +79,9 @@ struct Configuration: Codable, Equatable, Sendable {
   var hotkeys: [Hotkey] = []
   /// Each extension's settings by folder name. The manifest validates its own values without affecting other settings.
   var extensions: [String: JSONValue] = [:]
-  var migratedPersonalItems: [String] = []
-  var pendingPersonalItems: [String: ListMigration.Pending] = [:]
   var appearance = Appearance.system
   var resultsOnlyWhenTyping = false
-  /// How much of the backdrop shows through the glass's tint (`GlassBlur.style`). New names, so values
-  /// from the earlier curved sliders (`backgroundTransparency`, `blur`) are never read on this scale.
+  /// How much of the backdrop shows through the glass's tint (`GlassBlur.style`).
   var transparency = 0.3
   /// The glass's blur radius (`GlassBlur.radius`); 1 is the desktop widgets'.
   var blurRadius = 1.0
@@ -99,9 +96,8 @@ struct Configuration: Codable, Equatable, Sendable {
   init() {}
   private enum CodingKeys: String, CodingKey {
     case hotkey, hotkeys, appearance, transparency, blurRadius, providers, agent, voice, textSize,
-      extensions, resultsOnlyWhenTyping, migratedPersonalItems, pendingPersonalItems
+      extensions, resultsOnlyWhenTyping
   }
-  private enum LegacyKey: String, CodingKey { case compactOnOpen }
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     textSize = try c.decodeIfPresent(TextSize.self, forKey: .textSize) ?? textSize
@@ -110,16 +106,8 @@ struct Configuration: Codable, Equatable, Sendable {
     hotkey = try c.decodeIfPresent(Shortcut.self, forKey: .hotkey) ?? hotkey
     hotkeys = try c.decodeIfPresent([Hotkey].self, forKey: .hotkeys) ?? hotkeys
     extensions = try c.decodeIfPresent([String: JSONValue].self, forKey: .extensions) ?? extensions
-    migratedPersonalItems = try c.decodeIfPresent([String].self, forKey: .migratedPersonalItems) ?? []
-    pendingPersonalItems =
-      try c.decodeIfPresent([String: ListMigration.Pending].self, forKey: .pendingPersonalItems) ?? [:]
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? appearance
     resultsOnlyWhenTyping = try c.decodeIfPresent(Bool.self, forKey: .resultsOnlyWhenTyping) ?? false
-    let legacy = try decoder.container(keyedBy: LegacyKey.self)
-    if !c.contains(.resultsOnlyWhenTyping) {
-      // Fall back to the name shipped in 0.6.0 until this preference is edited.
-      resultsOnlyWhenTyping = try legacy.decodeIfPresent(Bool.self, forKey: .compactOnOpen) ?? false
-    }
     transparency = try c.decodeIfPresent(Double.self, forKey: .transparency) ?? transparency
     blurRadius = try c.decodeIfPresent(Double.self, forKey: .blurRadius) ?? blurRadius
     providers = try c.decodeIfPresent([ProviderEntry].self, forKey: .providers) ?? providers

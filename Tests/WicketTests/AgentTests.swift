@@ -762,7 +762,7 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   ).write(to: cli)
   try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
   let folder = root.appending(path: "work")
-  let model = LauncherModel.testing(in: folder, bundled: nil)
+  let model = LauncherModel.testing(in: folder)
   let log = AgentLog(folder: root.appending(path: "logs"))
   let environment = [
     "PATH": bin.path, "WICKET_EXECUTABLE": "/test/Wicket", "MCP_CONNECTION_NONBLOCKING": "0",

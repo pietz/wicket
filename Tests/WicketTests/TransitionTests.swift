@@ -68,7 +68,7 @@ func anUpdateNoticeShowsAtTheEmptyRootAndReturnOpensTheUpdater(compact: Bool) as
   let apps = GatedApps()
   var checks = 0
   let model = LauncherModel(
-    apps: apps.search, history: history, folder: root, bundled: nil, availableUpdate: { "0.8.0" },
+    apps: apps.search, history: history, folder: root, availableUpdate: { "0.8.0" },
     checkForUpdates: { checks += 1 })
   model.store.update { $0.resultsOnlyWhenTyping = compact }
   let controller = PaletteController(model: model, panel: RoutingPanel())
@@ -114,7 +114,7 @@ func anUpdateNoticeShowsAtTheEmptyRootAndReturnOpensTheUpdater(compact: Bool) as
   defer { try? FileManager.default.removeItem(at: root) }
   var availableUpdate: String?
   let model = LauncherModel(
-    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, bundled: nil,
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
     availableUpdate: { availableUpdate })
   model.store.update { $0.resultsOnlyWhenTyping = true }
   let navigator = model.navigator
@@ -154,7 +154,6 @@ func anUpdateNoticeShowsAtTheEmptyRootAndReturnOpensTheUpdater(compact: Bool) as
   var availableUpdate: String?
   let model = LauncherModel(
     apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil,
     availableUpdate: { availableUpdate })
   let navigator = model.navigator
   let surface = RecordingSurface()
@@ -184,8 +183,7 @@ func anUpdateNoticeShowsAtTheEmptyRootAndReturnOpensTheUpdater(compact: Bool) as
   let apps = GatedApps()
   apps.held = true
   let model = LauncherModel(
-    apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil)
+    apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   model.store.update { $0.resultsOnlyWhenTyping = true }
   await model.extensions.reload()
   let navigator = model.navigator
@@ -213,8 +211,7 @@ func anUpdateNoticeShowsAtTheEmptyRootAndReturnOpensTheUpdater(compact: Bool) as
     fields: ["match": "^$"])
   let apps = GatedApps()
   let model = LauncherModel(
-    apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil)
+    apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   try Data(#"{"resultsOnlyWhenTyping":true}"#.utf8).write(to: model.store.url)
   model.store.load()
   await model.extensions.reload()
@@ -256,7 +253,7 @@ func anUpdateNoticeShowsAtTheEmptyRootAndReturnOpensTheUpdater(compact: Bool) as
 @MainActor @Test func hiddenRootResultsKeepProblemsInThePillAndReopensAKeptConversation() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   try Data(#"{"resultsOnlyWhenTyping":true}"#.utf8).write(to: model.store.url)
   model.store.load()
   let navigator = model.navigator
@@ -325,8 +322,7 @@ private let finished = #"{"items":[{"id":"done","title":"Finished","actions":[]}
   try JSONSerialization.data(withJSONObject: manifest).write(to: notes.appending(path: "wicket.json"))
   let apps = GatedApps()
   let model = LauncherModel(
-    apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil)
+    apps: apps.search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   model.extensions.onCatalogChange = nil
   await model.extensions.reload()
   // The tests count frames; when the busy state draws is its own test's.
@@ -500,8 +496,7 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   defer { try? FileManager.default.removeItem(at: root) }
   let transcriber = FakeTranscriber()
   let voiced = LauncherModel(
-    apps: GatedApps().search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil)
+    apps: GatedApps().search, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   let controller = PaletteController(model: voiced, panel: RoutingPanel(), transcriber: { transcriber })
   await model.finish()
   voiced.extensions.onCatalogChange = nil
@@ -544,7 +539,7 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
     ])
   let json = String(decoding: try JSONEncoder().encode(view), as: UTF8.self)
   _ = try extensionFolder(root, name: "links", script: "cat >/dev/null\nprintf '%s' '\(json)'")
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.go(Address(id: "links"), submitted: true)
   await model.navigator.settled()
@@ -667,7 +662,7 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
       while 'B' in text and not os.path.exists('release'): time.sleep(0.01)
       print(json.dumps({'items':[{'id':'run','title':text,'actions':[{'type':'run','input':text}]}]}))
       """, fields: ["match": "^> ", "command": ["/usr/bin/python3", "main.sh"]])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
   model.store.update { $0.providers = [.init("extension:echo")] }
   model.extensions.onCatalogChange = nil
@@ -746,7 +741,7 @@ func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws
       esac
       printf '{"items":[{"id":"%s","title":"%s","actions":[{"type":"copy","text":"%s"}]}]}\n' "$id" "$result" "$result"
       """)
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let surface = RecordingSurface()
   model.navigator.surface = surface
@@ -856,7 +851,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
         ]
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let surface = RecordingSurface()
   surface.shown = false
@@ -897,7 +892,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
 @MainActor @Test func aSwitchWaitsAHundredAndFiftyMilliseconds() throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  #expect(LauncherModel.testing(in: root, bundled: nil).navigator.arrivalDeadline == .milliseconds(150))
+  #expect(LauncherModel.testing(in: root).navigator.arrivalDeadline == .milliseconds(150))
 }
 
 /// A panel that routes keys as if it had them, and records every frame it is given.
@@ -1053,7 +1048,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
         ["name": "minutes", "type": "number", "description": "Minutes"],
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.input = "caffeinate"
   await model.navigator.settled()
@@ -1089,7 +1084,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
         ["name": "format", "type": "text", "description": "Format"],
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.go(Address(id: "report"), submitted: true)
   await model.navigator.settled()
@@ -1120,7 +1115,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
 @MainActor @Test func aPermissionArrivingUnderTheActionPanelTakesTheNextKey() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let controller = PaletteController(model: model, panel: RoutingPanel())
   controller.show(orderFront: false, listen: false)
   let fake = FakeAgent()
@@ -1181,7 +1176,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
 @MainActor @Test func longSearchEditsScrollToTheCaretOffscreen() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let controller = PaletteController(model: model, panel: RoutingPanel())
   controller.show(orderFront: false, listen: false)
   let field = try #require(controller.panel.field)
@@ -1226,7 +1221,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
 @MainActor @Test func aCompositionInTheActionPanelsFieldBecomesTheInputWhenCommitted() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let controller = PaletteController(model: model, panel: RoutingPanel())
   controller.show(orderFront: false, listen: false)
   model.navigator.input = "settings"
@@ -1391,7 +1386,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
         ["name": "limit", "type": "number", "description": "Limit"],
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let controller = PaletteController(model: model, panel: RoutingPanel())
   controller.show(orderFront: false, listen: false)
@@ -1437,7 +1432,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
         ["id": "yt", "title": "YouTube", "actions": [["type": "run", "fields": ["site": "YouTube"]]]]
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   let controller = PaletteController(model: model, panel: RoutingPanel())
   controller.show(orderFront: false, listen: false)
@@ -1493,7 +1488,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
         ["name": "minutes", "type": "number", "description": "Minutes"],
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
   await model.extensions.reload()
   model.navigator.refresh()
@@ -1527,7 +1522,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
   _ = try extensionFolder(
     root, name: "caffeinate",
     fields: ["fields": [["name": "hours", "type": "number", "description": "Hours"]]])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.refresh()
   await model.navigator.settled()
@@ -1566,7 +1561,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
 @MainActor @Test func aPermissionDeliveredWhileHiddenTakesTheKeysWhenShown() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.update { $0.resultsOnlyWhenTyping = true }
   let controller = PaletteController(model: model, panel: RoutingPanel())
   controller.show(orderFront: false, listen: false)
@@ -1688,7 +1683,7 @@ private let listHeight = PaletteLayout.panelHeight(card: PaletteLayout.rowsHeigh
       while os.path.exists('hold'): time.sleep(0.01)
       print(json.dumps({'items':[{'id':'shown','title':'View %d' % count,'actions':[]}]}))
       """, fields: ["command": ["/usr/bin/python3", "main.sh"]])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let fake = FakeAgent()
   model.agent.connect = { _, _, _ in fake }
   await model.extensions.reload()
@@ -1883,7 +1878,7 @@ private func printing(_ answer: String) -> String {
   let json = String(decoding: try JSONEncoder().encode(view), as: UTF8.self)
   _ = try extensionFolder(
     root, name: "pager", script: "cat >> log.jsonl\necho >> log.jsonl\nprintf '%s' '\(json)'")
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.go(Address(id: "pager"), submitted: true)
   await model.navigator.settled()
@@ -1944,7 +1939,7 @@ private func printing(_ answer: String) -> String {
 @MainActor @Test func quittingEndsTheAgentsScreenAndItsDetailBeforeTheSession() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   try await finishTurn(model, "What shipped?", "Done.\n<row title=\"Notes\" copy=\"n\">More</row>")
   model.navigator.move(1)
   #expect(model.activateReturn() && model.navigator.inDetail)

@@ -449,8 +449,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
         target, in: panel, store: model.store, pausing: pauseHotkeys,
         finished: { [weak navigator] in navigator?.commandDataChanged() })
     case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice,
-      .save, .confirm, .decideConfirmation, .clearAgentHistory, .saveSettingsEntry, .trashExtension,
-      .draftAgent:
+      .save, .confirm, .decideConfirmation, .clearAgentHistory, .saveSettingsEntry, .trashExtension:
       return false
     case .reveal(let url):
       if let commandHandoff { hide(for: commandHandoff) }

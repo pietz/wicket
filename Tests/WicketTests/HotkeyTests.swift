@@ -516,7 +516,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   _ = NSApplication.shared
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let panel = FrontRecordingPanel()
   let controller = PaletteController(model: model, panel: panel)
   let item = controller.settingsMenuItem()
@@ -544,7 +544,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
 func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.settingsCommand.microphoneStatus = { .denied }
   var opened: [URL] = []
   let panel = FrontRecordingPanel()
@@ -800,7 +800,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
         ]
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   await model.extensions.reload()
   for name in ["calculator", "units", "shell", "inline"] {
     let command = try #require(model.extensions.commands["extension:" + name])
@@ -832,7 +832,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
 @MainActor @Test func oldInlineExtensionHotkeysStayRemovableAndReportTheirMissingTargets() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   try Data(
     #"""
     {
@@ -919,7 +919,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
         ["id": "notes", "title": "Notes", "actions": [["type": "open", "url": "wicket://missing"]]]
       ]
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.store.start(watching: false)
   await model.extensions.reload()
   let target = HotkeyTarget(target: "extension:links", item: "notes")
@@ -932,7 +932,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
   let report = try JSONDecoder().decode(
     JSONValue.self,
     from: await Diagnostics.report(
-      folder: root, bundled: nil, permissions: model.extensions.permissions,
+      folder: root, permissions: model.extensions.permissions,
       environment: ["WICKET_CONFIG_DIR": root.path]))
   #expect(report["hotkeys"]["bindings"].array.first?["resolution"].string == resolution?.rawValue)
   #expect(model.navigator.escape())
@@ -953,7 +953,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
 @MainActor @Test func recordingAListEntryOnlyReportsTheRejectionOnItsRow() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   let keys = try Shortcut("ctrl+1")
   let bindings = CommandHotKeys { _, _ in nil }

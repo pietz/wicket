@@ -9,6 +9,10 @@ func extensionFolder(
   fields: [String: Any] = [:]
 ) throws -> URL {
   let folder = root.appending(path: "extensions/" + name)
+  // A linked official extension (`linkOfficialExtensions`) is replaced, never written through.
+  if (try? FileManager.default.destinationOfSymbolicLink(atPath: folder.path)) != nil {
+    try FileManager.default.removeItem(at: folder)
+  }
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   var manifest: [String: Any] = [
     "contract": 2, "name": name, "keyword": name, "command": ["/bin/sh", "main.sh"],
@@ -41,7 +45,7 @@ func answering(_ title: String) -> String {
   #expect(json["actions"].array.first?["type"] == .string("open"))
   let view = try JSONDecoder().decode(ProviderView.self, from: JSONEncoder().encode(json))
   let action = try #require(view.actions.first)
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.activate(action, from: nil)
   await model.navigator.settled()
@@ -266,7 +270,7 @@ func answering(_ title: String) -> String {
 
 func command(_ folder: URL) throws -> ExtensionCommand {
   try #require(
-    ExtensionHost.discover(folder.deletingLastPathComponent(), bundled: nil).0[
+    ExtensionHost.discover(folder.deletingLastPathComponent()).0[
       "extension:" + folder.lastPathComponent])
 }
 
@@ -677,7 +681,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
   try FileManager.default.createSymbolicLink(
     at: root.appending(path: "extensions"), withDestinationURL: real)
-  let host = ExtensionHost(folder: root, bundled: nil)
+  let host = ExtensionHost(folder: root)
   host.start()
   await host.firstScan()
   let source = try extensionFolder(root.appending(path: "elsewhere"), name: "weather")
@@ -704,7 +708,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
     try Data(json.utf8).write(to: folder.appending(path: "wicket.json"), options: .atomic)
   }
 
-  let host = ExtensionHost(folder: root, bundled: nil)
+  let host = ExtensionHost(folder: root)
   let id = "extension:weather"
   var changes: [Set<String>] = []
   host.onCatalogChange = { changes.append($0) }
@@ -755,7 +759,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   try Data(#"{"name":"Weather","items":[]}"#.utf8).write(to: target.appending(path: "wicket.json"))
   try files.createSymbolicLink(at: extensions.appending(path: "weather"), withDestinationURL: target)
 
-  let host = ExtensionHost(folder: root, bundled: nil)
+  let host = ExtensionHost(folder: root)
   let id = "extension:weather"
   host.start()
   await host.firstScan()
@@ -791,7 +795,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   try files.createSymbolicLink(
     atPath: extensions.appending(path: "weather").path, withDestinationPath: "../releases/current/weather")
 
-  let host = ExtensionHost(folder: root, bundled: nil)
+  let host = ExtensionHost(folder: root)
   let id = "extension:weather"
   host.start()
   await host.firstScan()
@@ -822,7 +826,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
     let folder = try extensionFolder(root, name: id, script: "touch ran")
     try Data(json.utf8).write(to: folder.appending(path: "wicket.json"))
   }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   await model.extensions.reload()
   model.navigator.input = ""
   await model.navigator.settled()

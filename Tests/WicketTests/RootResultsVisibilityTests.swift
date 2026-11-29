@@ -146,7 +146,7 @@ private let searchOnlyHeight = PaletteLayout.panelHeight(card: 0)
 @MainActor private func rootResultsModel(in root: URL) -> LauncherModel {
   LauncherModel(
     apps: RootResultsApps().search, history: UsageHistory(url: root.appending(path: "usage.json")),
-    folder: root, bundled: nil)
+    folder: root)
 }
 
 @MainActor private struct RootResultsApps {

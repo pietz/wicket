@@ -297,8 +297,7 @@ func eventually(within limit: Duration = .seconds(1), _ condition: () -> Bool) a
   _ = try extensionFolder(root, name: "pattern", script: answering("Inline"), fields: ["match": "^te"])
   let model = LauncherModel(
     apps: TestProvider("apps").search, history: UsageHistory(url: root.appending(path: "usage.json")),
-    folder: root,
-    bundled: nil)
+    folder: root)
   model.extensions.onCatalogChange = nil
   await model.extensions.reload()
   model.navigator.input = "test"
@@ -321,7 +320,7 @@ func eventually(within limit: Duration = .seconds(1), _ condition: () -> Bool) a
     script: answering("Late").replacingOccurrences(
       of: "cat >/dev/null\n", with: "cat >/dev/null\nwhile [ ! -e release ]; do sleep 0.01; done\n"),
     fields: ["match": "^te"])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   model.extensions.onCatalogChange = nil
   await model.extensions.reload()
   var delivered = 0

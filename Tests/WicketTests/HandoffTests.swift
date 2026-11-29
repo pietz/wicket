@@ -40,7 +40,7 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   defer { try? FileManager.default.removeItem(at: root) }
   let url = try application(in: root)
   let history = UsageHistory(url: root.appending(path: "usage.json"))
-  let model = LauncherModel(apps: SlowApps(url: url).search, history: history, folder: root, bundled: nil)
+  let model = LauncherModel(apps: SlowApps(url: url).search, history: history, folder: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
   model.store.update { $0.providers = [.init("apps")] }
   let held = HeldOpen()
@@ -129,7 +129,7 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
 @MainActor @Test func anOffscreenPanelIsReleasedWithItsScreens() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   weak var released: PaletteController?
   weak var view: NSView?
   autoreleasepool {
@@ -306,8 +306,7 @@ private final class HeldFiles: @unchecked Sendable {
   let files = HeldFiles()
   _ = try extensionFolder(root, name: "broken", script: "exit 1", fields: ["match": "^needle"])
   let model = LauncherModel(
-    files: files.provider, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil)
+    files: files.provider, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
   model.store.update { $0.providers = [.init("extension:broken"), .init("files")] }
   await model.extensions.reload()
@@ -346,8 +345,7 @@ func anEarlyReturnHeldForAPatternThatFailsOpensNoFile(fileFirst: Bool) async thr
     root, name: "broken", script: "cat >/dev/null\nwhile [ ! -e release ]; do sleep 0.01; done\nexit 1",
     fields: ["match": "^needle"])
   let model = LauncherModel(
-    files: files.provider, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root,
-    bundled: nil)
+    files: files.provider, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
   model.store.update { $0.providers = [.init("extension:broken"), .init("files")] }
   await model.extensions.reload()
@@ -429,7 +427,7 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
       ],
     ])
   let model = LauncherModel(
-    files: nil, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, bundled: nil)
+    files: nil, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
   // Listed for the empty input only: once it is gone, the rows are those composed for "weather".
   _ = try extensionFolder(root, name: "other")
@@ -475,7 +473,7 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
         ["name": "days", "type": "number", "description": "Days"],
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface
@@ -512,7 +510,7 @@ func aCollidingPatternItemReturnsWhenTheRootDraftEnds(byMoving: Bool) async thro
         ["name": "days", "type": "number", "description": "Days"],
       ],
     ])
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface

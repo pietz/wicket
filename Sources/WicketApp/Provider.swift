@@ -350,8 +350,7 @@ struct RowAction: Codable, Sendable, Equatable {
     case grant(Permission, then: Address)
     case save(setting: String, values: [String: String])
     case saveSettingsEntry
-    case trashExtension(String, ExtensionHost.LocalCopy)
-    case draftAgent(String)
+    case trashExtension(String)
     // Host notice actions, never decoded.
     case checkForUpdates
     case dismissNotice
@@ -471,8 +470,6 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode("saveSettingsEntry", forKey: .type)
     case .trashExtension:
       try c.encode("trashExtension", forKey: .type)
-    case .draftAgent:
-      try c.encode("draftAgent", forKey: .type)
     case .checkForUpdates:
       try c.encode("checkForUpdates", forKey: .type)
     case .dismissNotice:

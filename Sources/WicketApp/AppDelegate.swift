@@ -22,6 +22,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   public func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
     let directory = Edition.current.configDirectory()
+    // Before `configuration.start()` creates it: a config.json means Wicket ran here before (`adoptBundled`).
+    let existing =
+      (try? ConfigurationFile(url: directory.appending(path: "config.json")).isMissing()) == false
     let history = UsageHistory(url: directory.appending(path: "usage.json"))
     let apps = AppsProvider()
     let clipboard = ClipboardHistory(
@@ -128,8 +131,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     runtime.refreshPermissions(model.extensions.permissions)
     configuration.start()
     model.extensions.start()
-    // Only does work after an update brought a newer extension version; the extension watcher picks up replacements.
-    Task.detached(priority: .utility) { await (try? Catalog(folder: directory))?.update() }
+    // Only does work once after the update that unbundled extensions, or after one brought a newer
+    // extension version; the extension watcher picks up what changes.
+    Task.detached(priority: .utility) {
+      guard let catalog = try? Catalog(folder: directory) else { return }
+      await catalog.adoptBundled(existing: existing)
+      await catalog.update()
+    }
     Task { await apps.start() }
     palette.showOnLaunch(NSAppleEventManager.shared().currentAppleEvent, opening: launchURLs ?? [])
     launchURLs = nil

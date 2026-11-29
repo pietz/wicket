@@ -224,7 +224,7 @@ func recordedCaffeinateConfirmation() throws -> String {
 @MainActor @Test func theKeywordsArgumentIsTheHours() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  let model = LauncherModel.testing(in: root, official: true)
   await model.extensions.reload()
   model.navigator.input = "caff 2"
   await model.navigator.settled()
@@ -238,7 +238,7 @@ func recordedCaffeinateConfirmation() throws -> String {
   #expect(address.targetID == "extension:caffeinate" && address.fields?["hours"] == "2")
   await model.finish()
 
-  let preview = try await runBundled(
+  let preview = try await runOfficial(
     "caffeinate", request: ProviderRequest(input: "2", fields: ["hours": "2", "minutes": "15"]))
   #expect(preview.items.map(\.title) == ["Keep Awake for 2 h 15 min"])
 }

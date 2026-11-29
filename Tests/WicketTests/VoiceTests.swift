@@ -46,7 +46,7 @@ import Testing
 @MainActor @Test func bluetoothOnlyAutoStartOffersTheMicButtonForThisSession() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let fake = FakeTranscriber()
   let input = PanelInput(
     navigator: model.navigator, agent: model.agent, store: model.store,
@@ -78,7 +78,7 @@ import Testing
 @MainActor @Test func hiddenRootResultsKeepVoiceStatusInThePillUntilDictationArrives() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   try Data(#"{"resultsOnlyWhenTyping":true}"#.utf8).write(to: model.store.url)
   model.store.load()
   let fake = FakeTranscriber()
@@ -878,7 +878,7 @@ func onlyThePermissionDialogBorrowsFocusDuringStartup(_ permission: Bool) async 
 {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let model = LauncherModel.testing(in: root, bundled: nil)
+  let model = LauncherModel.testing(in: root)
   let fake = FakeTranscriber()
   let input = PanelInput(
     navigator: model.navigator, agent: model.agent, store: model.store,

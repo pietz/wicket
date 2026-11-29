@@ -111,17 +111,6 @@ Nothing is published yet. To publish, in this order (the appcast goes live last,
   git commit -m "Release $version"
   git tag v$version
   git push origin v$version
-EOF
-for manifest in Sources/Extensions/*/wicket.json; do
-  folder=${manifest:h}
-  extension_version=$(plutil -extract version raw -expect string -o - "$manifest")
-  tag="${folder:t}/v$extension_version"
-  if ! git show-ref --verify --quiet "refs/tags/$tag"; then
-    print -r -- "  git tag $tag"
-  fi
-  print -r -- "  git push origin refs/tags/$tag"
-done
-cat <<EOF
   gh release create v$version "$dmg" build/catalog/*.zip --verify-tag --prerelease --title "Wicket $version" --notes-file "$notes"
   git push origin main
   cp Casks/wicket.rb ../homebrew-wicket/Casks/wicket.rb

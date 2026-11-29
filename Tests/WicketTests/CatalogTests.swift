@@ -57,15 +57,11 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   #expect(config.isEnabled("extension:echo", extensions: ["extension:echo"]))
   await #expect(throws: ExtensionFailure.self) { try await catalog.install("echo") }
 
-  // An installed copy is official, not a customization of a built-in of the same name.
-  let bundled = root.appending(path: "bundled")
-  try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: true)
-  try FileManager.default.copyItem(at: source, to: bundled.appending(path: "echo"))
-  let host = ExtensionHost(folder: folder, bundled: bundled)
+  let host = ExtensionHost(folder: folder)
   await host.reload()
   let location = try #require(host.locations["extension:echo"])
   #expect(location.source == .installed)
-  #expect(!location.shadowsBuiltIn && !location.changed)
+  #expect(!location.changed)
   #expect(host.commands["extension:echo"].map { Edition.sameFolder($0.folder, installed) } == true)
 
   try catalog.remove("echo")
@@ -107,7 +103,7 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   )
   #expect(installs["mine"]?.version == "1.0.0")
   #expect(try String(contentsOf: mine, encoding: .utf8) == "echo mine")
-  let host = ExtensionHost(folder: folder, bundled: nil)
+  let host = ExtensionHost(folder: folder)
   await host.reload()
   #expect(host.locations["extension:same"]?.changed == false)
   #expect(host.locations["extension:mine"]?.changed == true)
@@ -161,7 +157,7 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   let index = root.appending(path: "extensions.json")
   try writeCatalog([source], to: index)
   try await Catalog(folder: folder, index: index).install("echo")
-  let host = ExtensionHost(folder: folder, bundled: nil)
+  let host = ExtensionHost(folder: folder)
   let trash = root.appending(path: "Trash")
   try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
   host.moveToTrash = {
@@ -177,36 +173,87 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   #expect(exists(folder.appending(path: "extensions/echo/wicket.json")))
 }
 
-/// The index an unbundled Wicket reads beside its executable, holding the bundled calculator.
+@MainActor @Test func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let sources = try ["on", "off", "mine"].map {
+    try extensionFolder(root.appending(path: "source"), name: $0)
+  }
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog(sources, to: index)
+  let zips = index.deletingPathExtension().appendingPathExtension("zips")
+  let offline = root.appending(path: "offline")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  try saveProviders(
+    [.init("extension:on"), .init("extension:mine"), .init("extension:off", enabled: false)], in: folder)
+  let mine = try extensionFolder(folder, name: "mine", script: "echo mine")
+  let catalog = try Catalog(folder: folder, index: index)
+
+  // Offline: nothing is installed and the next launch tries again.
+  try FileManager.default.moveItem(at: zips, to: offline)
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: folder).unbundled == nil)
+  #expect(!exists(folder.appending(path: "extensions/on")))
+
+  try FileManager.default.moveItem(at: offline, to: zips)
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: folder).unbundled == true)
+  #expect(Catalog.installs(in: folder).keys.sorted() == ["on"])
+  #expect(!exists(folder.appending(path: "extensions/off")))
+  #expect(try String(contentsOf: mine.appending(path: "main.sh"), encoding: .utf8) == "echo mine")
+
+  // Once: a removal stays removed.
+  try catalog.remove("on")
+  await catalog.adoptBundled(existing: true)
+  #expect(!exists(folder.appending(path: "extensions/on")))
+}
+
+@MainActor @Test func aNewUserGetsNoFormerlyBundledExtensions() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let source = try extensionFolder(root.appending(path: "source"), name: "on")
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  let catalog = try Catalog(folder: folder, index: index)
+  await catalog.adoptBundled(existing: false)
+  // From the second launch on, config.json exists, but the first launch's mark holds.
+  try Configuration().save(at: folder.appending(path: "config.json"))
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: folder).unbundled == true)
+  #expect(!exists(folder.appending(path: "extensions/on")))
+}
+
+/// The index an unbundled Wicket reads beside its executable, holding the official calculator.
 let testCatalog: Void = {
   try! writeCatalog(
-    [bundledExtensions.appending(path: "calculator")], to: testProducts.appending(path: "extensions.json"))
+    [officialExtensions.appending(path: "calculator")], to: testProducts.appending(path: "extensions.json"))
 }()
 
 @Test func headlessCatalogInstallsListsAndRemoves() async throws {
   _ = testCatalog
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let (listed, list) = try await cli(root, ["--catalog"])
+  let (listed, list) = try await cli(root, ["--catalog"], official: false)
   #expect(listed == 0)
   let entry = try #require(list.array.first { $0["id"] == .string("calculator") })
   #expect(entry["name"] == .string("Calculator"))
   #expect(entry["installed"] == .null)
 
-  let (installStatus, installed) = try await cli(root, ["--install", "calculator"])
+  let (installStatus, installed) = try await cli(root, ["--install", "calculator"], official: false)
   #expect(installStatus == 0)
   #expect(installed["installed"] == entry["version"])
   #expect(installed["changed"] == .bool(false))
-  let (_, report) = try await cli(root, ["--diagnose", "extensions"])
+  let (_, report) = try await cli(root, ["--diagnose", "extensions"], official: false)
   let calculator = report.array.first { $0["id"] == .string("extension:calculator") }
   #expect(calculator?["source"] == .string("installed from catalog"))
-  #expect(calculator?["shadowsBuiltIn"] == .bool(false))
 
-  let (unknown, error) = try await cli(root, ["--install", "nope"])
+  let (unknown, error) = try await cli(root, ["--install", "nope"], official: false)
   #expect(unknown == 1)
   #expect(error["error"].string?.contains("nope") == true)
 
-  let (removed, _) = try await cli(root, ["--remove", "calculator"])
+  let (removed, _) = try await cli(root, ["--remove", "calculator"], official: false)
   #expect(removed == 0)
   #expect(!exists(root.appending(path: "extensions/calculator")))
 }
