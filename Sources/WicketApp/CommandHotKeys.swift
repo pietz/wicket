@@ -13,9 +13,16 @@ struct HotkeyTarget: Hashable, Sendable, CustomStringConvertible {
     self.item = item
     self.entryList = entryList
   }
+  static func isLegacyItem(_ spelling: String) -> Bool {
+    guard let url = URL(string: spelling), Address(url: url) != nil else { return false }
+    return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+      .contains { $0.name == "user-item" } == true
+  }
+
   init?(_ spelling: String) {
     guard let url = URL(string: spelling), let address = Address(url: url) else { return nil }
     let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    guard !query.contains(where: { $0.name == "user-item" }) else { return nil }
     let references = query.filter { ["item", "entry"].contains($0.name) }
     guard references.count <= 1 else { return nil }
     guard let reference = references.first else {
