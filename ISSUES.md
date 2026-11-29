@@ -20,8 +20,6 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 - **Calculator input assumes groups of three digits.** It can reject lakh-grouped input such as `1,00,000 + 1`.
 - **Page rows have no right-click menu or hotkey label,** although the contract promises right-click on items; list rows have both. Next: one row view for list and page rows ([UI architecture cleanup](ROADMAP.md#1-ui-architecture-cleanup)).
 - **Dragging a slider in a live command starts and kills a process per tick** (e.g. the `canvas-controls` example): preview reruns cancel the one in flight. Next: keep only the latest pending change while a preview runs, as submissions already coalesce.
-- **An extension row whose ID starts with `permission:`** is treated as Wicket's permission gate on a submit page and can take Return. Next: mark the gate in the command outcome ([UI architecture cleanup](ROADMAP.md#1-ui-architecture-cleanup)).
-- **Headless refuses a static list that the panel shows** when the extension's program lacks a permission (`Headless` checks permissions before `staticView`). Next: one dispatch decision ([UI architecture cleanup](ROADMAP.md#1-ui-architecture-cleanup)).
 - **A body-tag `run="action?…"` drops everything after an unescaped `#`** and accepts malformed queries instead of refusing them (`Page` action parsing).
 - **`itemList.empty` rows skip ID validation**, and Calendar accepts event URLs only with a lowercase `https` scheme.
 - **Convert's `match` admits trailing arithmetic it never answers** (`10 km + 5`), starting a process on such keystrokes.

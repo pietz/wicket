@@ -127,15 +127,20 @@ extension HostCommand {
 
   /// A hotkey can still show a repair, a switched-off command, or a permission gate when pressed.
   func resolveHotkey(
-    _ target: HotkeyTarget, permissionStatus: ((Permission) -> Permission.Status)? = nil
+    _ target: HotkeyTarget, permissionStatus: ((Permission) -> Permission.Status)? = nil,
+    checkingPermissions: Bool = true
   ) -> ResolvedHotkey {
     let status = permissionStatus ?? extensions.permissions.status
-    func commandResolution(_ id: String) -> HotkeyRegistrations.Resolution {
+    func commandResolution(_ id: String, at address: Address) -> HotkeyRegistrations.Resolution {
       if id == "agent" { return .ok }
       let command = extensions.commands[id]
       guard command != nil || hostType(id) != nil else { return .missingExtension }
       guard isAvailable(id, in: store.configuration) else { return .disabled }
-      if let command, command.manifest.command != nil, !Permissions.missing(command, status: status).isEmpty {
+      guard checkingPermissions, let command else { return .ok }
+      let request = ProviderRequest(
+        input: address.input ?? "", fields: address.fields ?? [:],
+        action: address.link ? nil : address.action, submitted: !address.link)
+      if case .gate = extensions.dispatch(command, request: request, permissionStatus: status) {
         return .missingPermission
       }
       return .ok
@@ -147,7 +152,7 @@ extension HostCommand {
     guard let itemID = target.item else {
       let resolution: HotkeyRegistrations.Resolution =
         if let owner, owner.commandHotkeyTarget == nil { .missingCommand } else {
-          id.map(commandResolution) ?? .ok
+          id.map { commandResolution($0, at: target.address) } ?? .ok
         }
       return .init(resolution: resolution, delivery: open)
     }
@@ -172,10 +177,12 @@ extension HostCommand {
         return .init(resolution: .missingCommand, delivery: delivery)
       }
       let destination = address.extensionName == nil ? id : address.targetID
-      return .init(resolution: destination.map(commandResolution) ?? .ok, delivery: delivery)
+      return .init(
+        resolution: destination.map { commandResolution($0, at: address) } ?? .ok, delivery: delivery)
     case .paste:
       return .init(
-        resolution: status(.accessibility) == .granted ? .ok : .missingPermission, delivery: delivery)
+        resolution: checkingPermissions && status(.accessibility) != .granted ? .missingPermission : .ok,
+        delivery: delivery)
     default: return .init(delivery: delivery)
     }
   }
@@ -269,13 +276,15 @@ struct ExtensionScreen: CommandScreenBehavior {
     guard let command else { return .keepView }
     // Typing, voice and refreshes leave submit commands and prompts waiting for Return.
     if request.cause == .rerun, request.prompting || command.manifest.submit { return .keepView }
-    if let view = command.staticView(for: request.provider) { return .immediate(.view(view)) }
-    let extensions = directory.extensions
-    return .deferred {
-      do {
-        return .view(try await extensions.view(command, request: request.provider, trigger: request.trigger))
-      } catch {
-        return .problem(command.report(request.provider, error: error), summary: error.localizedDescription)
+    switch directory.extensions.dispatch(command, request: request.provider, trigger: request.trigger) {
+    case .view(let view), .gate(let view): return .immediate(.view(view))
+    case .program(let program):
+      return .deferred {
+        do {
+          return .view(try await program())
+        } catch {
+          return .problem(command.report(request.provider, error: error), summary: error.localizedDescription)
+        }
       }
     }
   }

@@ -482,9 +482,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
         let handoff: Handoff? =
           if inSettings {
             .settings
-          } else if let result, Permissions.isGate(navigator.results),
-            let permission = Permission.allCases.first(where: { $0.pane == url }),
-            navigator.results.contains(where: { $0.id == result.id })
+          } else if let result, let permission = result.row.permission, permission.pane == url,
+            navigator.results.contains(result)
           {
             .permission(permission)
           } else {

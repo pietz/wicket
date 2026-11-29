@@ -123,7 +123,7 @@ final class LauncherModel {
       }
       return
     }
-    switch directory.resolveHotkey(target).delivery {
+    switch directory.resolveHotkey(target, checkingPermissions: false).delivery {
     case .open(let address): navigator.open(address, pressed: target)
     case .problem(let message): navigator.reportActionProblem(message)
     case .item(let result, let action):

@@ -575,7 +575,7 @@ struct LauncherView: View {
           Text(result.row.subtitle ?? "").font(.system(size: 12)).foregroundStyle(
             Ink.secondary)
         }.lineLimit(1)
-      } else if result.row.id == Permissions.accessibilityRowID, let subtitle = result.row.subtitle {
+      } else if result.row.permission == .accessibility, let subtitle = result.row.subtitle {
         VStack(alignment: .leading, spacing: 0) {
           Text(result.row.title)
           Text(subtitle).foregroundStyle(Ink.secondary)

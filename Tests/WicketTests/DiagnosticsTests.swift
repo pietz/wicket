@@ -524,8 +524,13 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   _ = host.applySettings(["test": .object(["token": .string(sentinel)])])
   await host.reload()
   let command = try #require(host.commands["extension:test"])
+  let request = ProviderRequest(input: sentinel, fields: ["secret": sentinel])
+  guard case .program(let work) = host.dispatch(command, request: request) else {
+    Issue.record("Expected the extension to run")
+    return
+  }
   do {
-    _ = try await host.view(command, request: .init(input: sentinel, fields: ["secret": sentinel]))
+    _ = try await work()
     Issue.record("The failing script returned a view")
   } catch {
     #expect(error.localizedDescription.contains("repair"))

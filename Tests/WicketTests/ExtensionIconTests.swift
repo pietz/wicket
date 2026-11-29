@@ -110,7 +110,7 @@ import Testing
   #expect(ExtensionIcons.contents(of: approvedFD, at: path) == nil)
 }
 
-@Test func indexedFileItemsKeepNativeIconsUnlessTheySpecifyAnImage() throws {
+@MainActor @Test func indexedFileItemsKeepNativeIconsUnlessTheySpecifyAnImage() throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let file = root.appending(path: "document.txt")
@@ -125,7 +125,11 @@ import Testing
   let manifest = try JSONDecoder().decode(ExtensionManifest.self, from: Data(manifestJSON.utf8))
   let command = ExtensionCommand(id: "extension:documents", folder: root, manifest: manifest)
   let rootRows = command.rootItems(SearchQuery("document")).map(\.row)
-  let view = try #require(command.staticView(for: ProviderRequest(input: "", submitted: false)))
+  let host = ExtensionHost(folder: root, bundled: nil)
+  guard case .view(let view) = host.dispatch(command, request: .init(input: "")) else {
+    Issue.record("Expected the static document list")
+    return
+  }
   for rows in [rootRows, view.items] {
     #expect(rows.count == 3)
     let fileRows = rows.filter { ExtensionIcons.nativeFile(for: $0) == file }

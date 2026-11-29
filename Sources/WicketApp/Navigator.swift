@@ -450,7 +450,7 @@ final class Navigator {
   }
   /// After an edit Return sends the edited request instead, so a grant then follows that one.
   private var gateIsCurrent: Bool {
-    guard let command, !conversing, Permissions.isGate(results) else { return false }
+    guard let command, !conversing, command.showsPermissionGate else { return false }
     if agentOwnsCommandInput, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
     guard case .grant(_, let rerun)? = results.first?.row.actions.first?.kind else { return true }
     let request = command.request()
@@ -884,7 +884,7 @@ final class Navigator {
       guard !inDetail, !submits else { return .run }
       if !replay, returnAsksAgent { return .run }
       if command.awaitsRerun { return .wait }
-      if replay, command.problem != nil || Permissions.isGate(results) { return .refuse }
+      if replay, command.problem != nil || command.showsPermissionGate { return .refuse }
       return .run
     }
     if let rootNotice, input.isEmpty, selection == rootNotice.id { return replay ? .refuse : .run }
@@ -1109,7 +1109,7 @@ final class Navigator {
       var request = state.request(includeDrafts: state.next != .rerun)
       // Recheck the preview after a System Settings grant, including submit-only commands. The
       // action that led to the gate still requires a fresh user submission.
-      if grantedPermission, Permissions.isGate(results) {
+      if grantedPermission, state.showsPermissionGate {
         request.cause = .address
         request.action = nil
       }
@@ -1157,8 +1157,7 @@ final class Navigator {
       publish()
       replayReturn()
     case .immediate(let outcome):
-      let page: Page? = if case .view(let view) = outcome { target?.makePage(view) } else { nil }
-      accept(outcome, for: request, page: page, turn: turn, remembered: remembered)
+      accept(outcome, for: request, turn: turn, remembered: remembered)
     case .deferred(let answered):
       target?.run(request)
       let version = generation
@@ -1183,11 +1182,7 @@ final class Navigator {
             } else { nil }
           if advanceCanvasWork(after: problem) { return }
         }
-        var page: Page?
-        if case .view(let view) = outcome {
-          page = target?.makePage(view)
-        }
-        accept(outcome, for: request, page: page, turn: turn, remembered: remembered)
+        accept(outcome, for: request, turn: turn, remembered: remembered)
       }
       tasks.append(task)
       if let name = request.fieldChange?.name, request.cause == .submission,
@@ -1212,12 +1207,12 @@ final class Navigator {
   /// Takes and draws what a request was answered with: a view or problem on the command, which arrives
   /// if it was on its way, or a saved run opened as a conversation.
   private func accept(
-    _ outcome: CommandOutcome, for request: CommandScreenRequest, page: Page?, turn: String,
-    remembered: Bool
+    _ outcome: CommandOutcome, for request: CommandScreenRequest, turn: String, remembered: Bool
   ) {
     switch outcome {
     case .view(let view):
       showArrival()
+      let page = command?.makePage(view)
       let previousTurn = pageTurn
       let focused = command?.show(view, page: page, for: request, turn: turn, remembered: remembered) == true
       if previousTurn != turn {
@@ -1863,10 +1858,13 @@ final class Navigator {
       return open(address, from: origin, submitted: true, pressed: hotkey)
     }
     let request = state.request().provider
-    // Show the gate before hiding or running the program: the user is waiting for an effect.
-    let rerun = Address(
-      id: id, input: request.input, fields: request.fields, action: request.action, hidden: true)
-    if let gate = extensions.permissions.gate(program, rerun: rerun) {
+    let answer: ExtensionHost.Work
+    let trigger: RuntimeRecord.Trigger = hotkey != nil ? .hotkey : fromItem ? .item : .hiddenRun
+    switch extensions.dispatch(program, request: request, hidden: true, trigger: trigger) {
+    case .view(let view): answer = { view }
+    case .program(let work): answer = work
+    case .gate(let gate):
+      // Show the gate before hiding: the user is waiting for an effect.
       let present = { [self] in
         if conversing {
           if arriving != nil {
@@ -1884,13 +1882,11 @@ final class Navigator {
     }
     if surface?.isShown == true { surface?.perform(.hide) }
     let run = UUID()
-    hiddenRuns[run] = Task { [weak self, extensions] in
+    hiddenRuns[run] = Task { [weak self] in
       var outcome: CommandOutcome?
       var line = ""
       do {
-        let view = try await extensions.view(
-          program, request: request, trigger: hotkey != nil ? .hotkey : fromItem ? .item : .hiddenRun,
-          silentSuccess: true)
+        let view = try await answer()
         outcome = .view(view)
         line =
           view.items.first.map { [$0.title, $0.subtitle].compactMap { $0 }.joined(separator: ": ") }
@@ -1950,10 +1946,6 @@ final class Navigator {
     // An arrival sets the input without a rerun. It keeps the request's own argument: the field's
     // one-line display would replace a multi-line one on retry.
     arriving = Arrival(command: state, input: nil)
-    var page: Page?
-    if case .view(let view) = outcome {
-      page = state.makePage(view)
-    }
-    accept(outcome, for: shown, page: page, turn: UUID().uuidString, remembered: true)
+    accept(outcome, for: shown, turn: UUID().uuidString, remembered: true)
   }
 }

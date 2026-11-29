@@ -1659,7 +1659,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.command?.id == "extension:calendar")
     #expect(model.navigator.page?.blocks.contains(where: \.isTimeline) == true)
   case "calendar-detail": #expect(model.navigator.inDetail)
-  case "calendar-denied": #expect(Permissions.isGate(model.navigator.results))
+  case "calendar-denied": #expect(model.navigator.command?.showsPermissionGate == true)
   case "history": #expect(model.navigator.command?.id == "history" && model.navigator.results.count == 2)
   case "clipboard":
     #expect(model.navigator.splits && model.navigator.selected?.row.title.hasPrefix("func greet") == true)

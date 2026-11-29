@@ -473,8 +473,8 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   model.store.change { try $0.set("layout", to: "right", forExtension: "echo") }
   model.store.change { try $0.set("percent", to: "92", forExtension: "echo") }
   await model.extensions.reload()
-  let echo = try #require(model.extensions.commands["extension:echo"])
-  _ = try await model.extensions.view(echo, request: ProviderRequest(input: ""))
+  model.navigator.go(Address(extensionName: "echo"))
+  await model.navigator.settled()
   let request = try JSONDecoder().decode(
     ProviderRequest.self, from: Data(contentsOf: root.appending(path: "request")))
   #expect(

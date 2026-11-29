@@ -6,19 +6,26 @@ public enum Headless {
   public static var requested: Bool {
     CommandLine.arguments.dropFirst().first.map { $0.hasPrefix("--") } ?? false
   }
-  /// A run a missing permission holds back. Headless cannot ask macOS, so in place of the panel's gate it
-  /// fails, naming what to allow, which an agent can tell apart from the program's own view.
-  struct Refusal: Encodable {
-    let error: String
-    let permissions: [Permission]
-  }
-  static func refusal(_ command: ExtensionCommand, _ permissions: Permissions) -> Refusal? {
-    let missing = permissions.missing(command)
-    guard !missing.isEmpty else { return nil }
-    let names = missing.map(\.title).joined(separator: " and ")
-    return Refusal(
-      error: "\(command.manifest.name) needs \(names) for Wicket: open it in the panel to allow it",
-      permissions: missing)
+  static func extensionReply(_ command: ExtensionCommand, request: ProviderRequest, host: ExtensionHost)
+    async throws -> (Int32, any Encodable)
+  {
+    switch host.dispatch(command, request: request) {
+    case .view(let view): return (0, view)
+    case .gate(let view):
+      let missing = view.items.compactMap(\.permission)
+      let names = missing.map(\.title).joined(separator: " and ")
+      let error = "\(command.manifest.name) needs \(names) for Wicket: open it in the panel to allow it"
+      let reply: [String: JSONValue] = [
+        "error": .string(error), "permissions": .array(missing.map { .string($0.rawValue) }),
+      ]
+      return (1, reply)
+    case .program(let work):
+      do {
+        return (0, try await work())
+      } catch let failure as ExtensionFailure where failure.nothingShown {
+        return (0, [String: String]())
+      }
+    }
   }
   public static func run() async -> Int32 {
     // Resolved here so a headless run of a bundle proves its resources are found; the panel needs them at launch.
@@ -113,21 +120,14 @@ public enum Headless {
         if let action, action.isEmpty || !submitted {
           throw ExtensionFailure("--action needs a nonempty name and --submitted")
         }
-        if let refusal = refusal(command, host.permissions) {
-          try printJSON(refusal)
-          await model.finish()
-          return 1
-        }
-        do {
-          let view = try await host.view(
-            command,
-            request: ProviderRequest(
-              input: value("--input") ?? "", fields: fields, action: action, submitted: submitted))
-          try printJSON(view)
-        } catch let failure as ExtensionFailure where failure.nothingShown {
-          // A hidden run's success, which headless cannot tell from a visible run with nothing to show.
-          FileHandle.standardOutput.write(Data("{}\n".utf8))
-        }
+        let (status, reply) = try await extensionReply(
+          command,
+          request: ProviderRequest(
+            input: value("--input") ?? "", fields: fields, action: action, submitted: submitted),
+          host: host)
+        try printJSON(reply)
+        await model.finish()
+        return status
       } else if let input = value("--query") {
         await apps.start(watch: false)
         // The panel's root search, without the panel.

@@ -314,7 +314,7 @@ enum Diagnostics {
       localFolder: location.localFolder?.path, bundledFolder: location.bundledFolder?.path,
       contract: command?.manifest.contract ?? problem?.contract,
       permissions: command?.manifest.permissions ?? [],
-      missingPermissions: command.map { Permissions.missing($0, status: permissionStatus) } ?? [],
+      missingPermissions: command?.manifest.permissions.filter { permissionStatus($0) != .granted } ?? [],
       discoveryProblem: problem?.manifest,
       settingsProblem: problem?.settings)
   }
