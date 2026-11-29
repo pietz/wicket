@@ -51,7 +51,7 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   let catalog = try Catalog(folder: folder, index: index)
   await #expect(throws: ExtensionFailure.self) { try await catalog.install("missing") }
   try await catalog.install("echo")
-  #expect(catalog.installs()["echo"]?.version == "1.0.0")
+  #expect(Catalog.installs(in: folder)["echo"]?.version == "1.0.0")
   #expect(exists(installed.appending(path: "main.sh")))
   let config = try Configuration.load(at: folder.appending(path: "config.json"))
   #expect(config.isEnabled("extension:echo", extensions: ["extension:echo"]))
@@ -100,7 +100,7 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   let catalog = try Catalog(folder: folder, index: second)
   await catalog.update()
 
-  let installs = catalog.installs()
+  let installs = Catalog.installs(in: folder)
   #expect(installs["same"]?.version == "1.1.0")
   #expect(
     try String(contentsOf: folder.appending(path: "extensions/same/main.sh"), encoding: .utf8) == "echo 1.1.0"
@@ -112,6 +112,69 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   #expect(host.locations["extension:same"]?.changed == false)
   #expect(host.locations["extension:mine"]?.changed == true)
   #expect(host.locations["extension:mine"]?.source == .installed)
+
+  // A rebuild of the same version has a new zip but is not an update.
+  let same = folder.appending(path: "extensions/same/main.sh")
+  let rebuilt = sources.appending(path: "extensions/same")
+  try Data("echo rebuilt".utf8).write(to: rebuilt.appending(path: "main.sh"))
+  try writeCatalog([rebuilt], to: second)
+  await (try Catalog(folder: folder, index: second)).update()
+  #expect(try String(contentsOf: same, encoding: .utf8) == "echo 1.1.0")
+}
+
+@MainActor @Test func catalogUpdateKeepsACopyEditedOrRemovedDuringTheDownload() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let sources = root.appending(path: "source")
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  func release(_ version: String) throws {
+    let source = try extensionFolder(
+      sources, name: "echo", script: "echo \(version)", fields: ["version": version])
+    try writeCatalog([source], to: index)
+  }
+  try release("1.0.0")
+  try await Catalog(folder: folder, index: index).install("echo")
+  try release("1.1.0")
+  let script = folder.appending(path: "extensions/echo/main.sh")
+
+  var edit = try Catalog(folder: folder, index: index)
+  edit.willPlace = { try? Data("echo mine".utf8).write(to: script) }
+  await edit.update()
+  #expect(try String(contentsOf: script, encoding: .utf8) == "echo mine")
+  #expect(Catalog.installs(in: folder)["echo"]?.version == "1.0.0")
+
+  try Data("echo 1.0.0".utf8).write(to: script)
+  let remover = try Catalog(folder: folder, index: index)
+  var remove = remover
+  remove.willPlace = { try? remover.remove("echo") }
+  await remove.update()
+  #expect(!exists(script.deletingLastPathComponent()))
+  #expect(Catalog.installs(in: folder).isEmpty)
+}
+
+@MainActor @Test func trashingACatalogInstallInSettingsForgetsItsRecord() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let source = try extensionFolder(root.appending(path: "source"), name: "echo", fields: ["version": "1.0.0"])
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  try await Catalog(folder: folder, index: index).install("echo")
+  let host = ExtensionHost(folder: folder, bundled: nil)
+  let trash = root.appending(path: "Trash")
+  try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+  host.moveToTrash = {
+    try FileManager.default.moveItem(at: $0, to: trash.appending(path: $0.lastPathComponent))
+  }
+  await host.reload()
+  try host.trash("extension:echo")
+
+  // The user's own extension of that name is not the catalog's to remove.
+  _ = try extensionFolder(folder, name: "echo")
+  #expect(Catalog.installs(in: folder).isEmpty)
+  #expect(throws: ExtensionFailure.self) { try Catalog(folder: folder, index: index).remove("echo") }
+  #expect(exists(folder.appending(path: "extensions/echo/wicket.json")))
 }
 
 /// The index an unbundled Wicket reads beside its executable, holding the bundled calculator.

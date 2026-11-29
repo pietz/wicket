@@ -615,6 +615,10 @@ final class ExtensionHost {
       }
     }
     try moveToTrash(copy.folder)
+    // A record left behind would let removing a later folder of that name delete the user's own.
+    if locations[id]?.install != nil {
+      try Catalog.mutate(in: folder) { $0[copy.folder.lastPathComponent] = nil }
+    }
   }
 
   private func trashRetiredFiles(_ names: [String], in local: URL) throws {
