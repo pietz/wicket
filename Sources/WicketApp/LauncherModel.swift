@@ -95,7 +95,8 @@ final class LauncherModel {
   /// action's in the navigator.
   var installProblem: String?
   var problem: String? {
-    store.problem ?? store.rejection?.problem ?? store.hotkeyProblem ?? store.bindingProblem ?? store
+    (navigator.refusesFormLeave ? navigator.actionProblem : nil) ?? store.problem ?? store.rejection?.problem
+      ?? store.hotkeyProblem ?? store.bindingProblem ?? store
       .writeProblem ?? installProblem
       ?? navigator.actionProblem
   }
