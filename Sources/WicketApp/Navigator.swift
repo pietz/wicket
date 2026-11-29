@@ -468,12 +468,21 @@ final class Navigator {
     }
     if let tile = tilePosition(rows[current].row.id) {
       let next = tile.index + delta * tile.grid.columns
-      if next < 0 {
-        select(nil)
-      } else if tile.grid.targets.indices.contains(next), let target = tile.grid.targets[next],
+      if tile.grid.targets.indices.contains(next), let target = tile.grid.targets[next],
         let row = rows.first(where: { $0.row.id == target })
       {
         select(row.id)
+        return
+      }
+      // Off the grid's top or bottom row: carry on from its first or last tile, as a list would.
+      let tiles = Set(tile.grid.targets.compactMap { $0 })
+      let edge =
+        delta < 0
+        ? rows.firstIndex { tiles.contains($0.row.id) } : rows.lastIndex { tiles.contains($0.row.id) }
+      if let edge, rows.indices.contains(edge + delta) {
+        select(rows[edge + delta].id)
+      } else if delta < 0 {
+        select(nil)
       }
       return
     }

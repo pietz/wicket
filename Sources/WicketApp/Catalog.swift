@@ -267,15 +267,15 @@ struct Catalog: Sendable {
     try encoder.encode(lock).write(to: folder.appending(path: "extensions-lock.json"), options: .atomic)
   }
 
-  /// Only records whose folder still exists. One deleted by hand is not installed, and the next change
-  /// drops its record.
+  /// Only records whose manifest still exists. One deleted by hand, even with personal files left in its
+  /// folder, is not installed, and the next change drops its record.
   static func lock(in folder: URL) -> Lock {
     var lock =
       (try? JSONDecoder().decode(
         Lock.self, from: Data(contentsOf: folder.appending(path: "extensions-lock.json"))))
       ?? Lock(installs: [:])
     lock.installs = lock.installs.filter {
-      FileManager.default.fileExists(atPath: folder.appending(path: "extensions/" + $0.key).path)
+      FileManager.default.fileExists(atPath: folder.appending(path: "extensions/\($0.key)/wicket.json").path)
     }
     return lock
   }
