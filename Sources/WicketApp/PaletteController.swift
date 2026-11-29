@@ -99,6 +99,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   /// Records a row's hotkey: Set Hotkey… makes the next shortcut pressed its hotkey, under the
   /// launcher's rules, with every global hotkey paused (`pauseHotkeys`) so it hears the keys.
   let recorder = ShortcutRecorder()
+  @ObservationIgnored private var recordingTurn: String?
   @ObservationIgnored private let pauseHotkeys: (Bool) -> Void
   @ObservationIgnored private lazy var searchFieldEditor: NSTextView = {
     // Match AppKit's field editor. TextKit 2 doesn't expand the editor horizontally as text is added.
@@ -246,6 +247,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     switch change {
     case .content:
       input.screensChanged()
+      // Recording belongs to the screen it began on: a click that leaves it (e.g. Ask Agent to Merge)
+      // must hand the keys and the paused hotkeys back.
+      if recorder.isRecording, presentation.pageTurn != recordingTurn { recorder.stop() }
       if isOpen { renderContent() }
       resize()
     case .selection:
@@ -280,9 +284,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     return item
   }
   @objc func showSettings() {
-    if navigator.answering {
-      show(listen: false) { [navigator] in navigator.reportAnswering() }
-    } else if navigator.showsSettings {
+    if navigator.showsSettings {
       if !isOpen { show(listen: false) }
     } else {
       show(listen: false) { [navigator] in navigator.go(SettingsCommand.address("")) }
@@ -439,6 +441,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       SMAppService.openSystemSettingsLoginItems()
     case .hotkey(let target, record: true):
       navigator.revealRootResults()
+      recordingTurn = navigator.pageTurn
       recorder.record(
         target, in: panel, store: model.store, pausing: pauseHotkeys,
         finished: { [weak navigator] in navigator?.commandDataChanged() })

@@ -1303,3 +1303,28 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(nav.results.first { $0.row.title == "Clear Clipboard History" }?.row.actions.isEmpty == true)
   await model.finish()
 }
+
+@MainActor @Test func aSettingsLinkOrHotkeyDuringARunningAnswerKeepsTheAnswer() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder, bundled: nil)
+  await model.extensions.reload()
+  let surface = RecordingSurface()
+  model.navigator.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  model.navigator.input = "Plan my day"
+  model.navigator.send()
+  #expect(await eventually { fake.running })
+  let link = try #require(Address(url: URL(string: "wicket://settings?input=agent&focus=field:model")!))
+  model.navigator.open(link)
+  await model.navigator.settled()
+  #expect(model.navigator.answering && model.navigator.command == nil && fake.cancels == 0)
+  #expect(model.navigator.actionProblem?.contains("still answering") == true)
+  fake.end()
+  #expect(await eventually { !model.agent.busy })
+  model.navigator.open(link)
+  await model.navigator.settled()
+  #expect(model.navigator.viewTitle == "Agent")
+  await model.finish()
+}
