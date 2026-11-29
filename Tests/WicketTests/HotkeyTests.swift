@@ -406,6 +406,29 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   #expect(surface.shows == 2 && model.navigator.command?.id == "settings")
 }
 
+@MainActor @Test func hotkeysThatOpenScreensKeepARunningAnswer() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, surface) = try await windowLike(root)
+  surface.shown = true
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  let nav = model.navigator
+  nav.send("Plan my day")
+  try #require(await eventually { fake.running })
+
+  for item in [nil, "page", "show"] {
+    nav.actionProblem = nil
+    model.press(HotkeyTarget(target: "extension:mover", item: item))
+    try #require(nav.answering)
+    #expect(nav.command == nil && fake.cancels == 0)
+    #expect(nav.actionProblem?.contains("still answering") == true)
+  }
+  #expect(nav.escape())
+  #expect(fake.cancels == 1)
+  await model.finish()
+}
+
 /// An item whose first action is a copy, paste, open or reveal does it without the panel, as Return on the
 /// item would; one that cannot be done shows the panel with why.
 @MainActor @Test func aHotkeysCopyIsDoneWithoutThePanel() async throws {
