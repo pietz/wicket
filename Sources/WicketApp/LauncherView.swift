@@ -645,8 +645,6 @@ struct LauncherView: View {
         if let error = shown.problem {
           Button("Copy") { Pasteboard.write(error) }
           Button("Ask agent") { navigator.send(error) }
-        } else if shown.viewActions.first?.kind == .saveSettingsEntry {
-          // Settings saves as the user leaves, as every other setting does; Return shows in the footer.
         } else if shown.viewActions.count == 1, let action = shown.viewActions.first {
           Button(action.label) { navigator.run(action, fromView: true) }
             .buttonStyle(.bordered).controlSize(.small)

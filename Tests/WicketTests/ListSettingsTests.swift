@@ -811,6 +811,7 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
     nav.select(try #require(nav.results.first { $0.row.id == "#row:add" }).id)
     nav.run()
     #expect(nav.viewTitle == "Extensions › Quicklinks › Bookmarks › Add Bookmark")
+    #expect(nav.presentation.viewActions.isEmpty)
   }
 
   // Untouched, or changed back, the form leaves and saves nothing.

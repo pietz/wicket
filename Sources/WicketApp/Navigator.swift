@@ -502,17 +502,15 @@ final class Navigator {
 
   /// The open command's Markdown body.
   var body: String? { command?.body }
-  /// The view's own actions, in the header beside the body.
-  var viewActions: [RowAction] { command?.viewActions ?? [] }
+  private var formAction: RowAction? { conversing ? nil : command?.formAction }
+  var viewActions: [RowAction] { formAction.map { [$0] } ?? command?.headerActions ?? [] }
   var viewTitle: String? {
     guard !conversing, !inDetail, command?.problem == nil else { return nil }
     guard let title = command?.shown.view.title, !title.allSatisfy(\.isWhitespace) else { return nil }
     return title
   }
   private var hasDraftFields: Bool {
-    // A form's Save belongs to its own screen, not to a conversation asked over it.
-    page?.textFields.contains(where: \.isDraft) == true
-      || !conversing && viewActions.first?.kind == .saveSettingsEntry
+    page?.textFields.contains(where: \.isDraft) == true || formAction != nil
   }
   var hidesSearch: Bool { (hasDraftFields || confirming) && overlay == nil }
 
@@ -644,13 +642,11 @@ final class Navigator {
     guard arriving == nil, !conversing, !inDetail, overlay == nil, turn == pageTurn else { return }
     finishPageText()
     guard turn == pageTurn, command?.problem == nil else { return }
-    rememberFormOpening()
     switch command?.edit(change) {
     case .invalidDraft(let name): return focusPageText(name, turn: turn)
     case .ignored, nil: return
     case .changed: break
     }
-    refusedFormLeave = nil
     if fieldStep?.change.name == change.name {
       fieldStep?.timer.cancel()
       fieldStep = nil
@@ -671,40 +667,19 @@ final class Navigator {
     var changed = false
   }
   private var pageTextEdit: PageTextEdit?
-  /// A Settings form has no Save button: leaving one the user changed saves it, like every other
-  /// setting. One that can't be saved stays to show why, and a second Escape discards it.
-  private var formOpening: (visit: UUID, values: [String: String])?
-  private var refusedFormLeave: UUID?
-  private var showsSettingsForm: Bool { !conversing && viewActions.first?.kind == .saveSettingsEntry }
-  /// The values the form opened with, taken before its first edit: changed back, it saves nothing.
-  private func rememberFormOpening() {
-    guard showsSettingsForm, let command, formOpening?.visit != command.visit else { return }
-    formOpening = (command.visit, page?.fields.mapValues(\.value) ?? [:])
-  }
-  private var settingsFormChanged: Bool {
-    guard let opening = formOpening, opening.visit == command?.visit, let fields = page?.fields else {
-      return false
-    }
-    return fields.values.contains { $0.invalidText != nil } || fields.mapValues(\.value) != opening.values
-  }
-  /// The form's own "Escape again" message wins over the store's write problem it repeats.
-  var refusesFormLeave: Bool { showsSettingsForm && refusedFormLeave == command?.visit }
-  /// Saves the Settings form in front. False when it stays to show what to fix.
-  private func saveSettingsForm() -> Bool {
+  /// A problem that blocked leaving the current form takes priority in the footer.
+  var leaveProblem: String? { formAction != nil && command?.refusedFormLeave == true ? actionProblem : nil }
+  private func leaveForm(submitting: Bool) -> Bool {
     finishPageText()
-    guard let command, command.id == "settings", !conversing,
-      let settings = directory.host(command.id) as? SettingsCommand
-    else { return false }
-    if let invalid = page?.textFields.first(where: { $0.invalidText != nil }) {
-      focusPageText(invalid.name, turn: pageTurn)
-      reportActionProblem("Enter a valid value for \(invalid.label).")
-      return false
+    guard let command, let problem = command.behavior.leaveForm(command, submitting: submitting) else {
+      actionProblem = nil
+      return true
     }
-    if let problem = settings.commitEntry(command.request().fields) {
-      reportActionProblem(problem)
-      return false
-    }
-    return true
+    if !submitting { self.command?.refusedFormLeave = true }
+    if let name = command.invalidTextField?.name { focusPageText(name, turn: pageTurn) }
+    reportActionProblem(problem)
+    if !submitting { draw() }
+    return false
   }
   var focusedPageField: String? { pageTextEdit?.name }
 
@@ -743,9 +718,7 @@ final class Navigator {
     pageTextEdit = nil
     if !cancel, edit.changed, edit.turn == pageTurn, let field = page?.fields[edit.name] {
       if field.canonical(edit.text) == nil {
-        rememberFormOpening()
         command?.markInvalid(edit.name, text: edit.text)
-        refusedFormLeave = nil
       } else if field.canonical(edit.text) != field.value || field.invalidText != nil {
         changeField(.init(name: edit.name, value: edit.text, phase: .commit), turn: edit.turn)
       }
@@ -1445,6 +1418,10 @@ final class Navigator {
   @discardableResult
   func activate(_ action: RowAction, from result: Result? = nil) -> Bool {
     actionProblem = nil
+    if action == formAction {
+      if leaveForm(submitting: true) { restoreScreen() }
+      return true
+    }
     switch action.kind {
     case .run(let address):
       if let result { record(result) }
@@ -1455,8 +1432,6 @@ final class Navigator {
       } else {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
       }
-    case .saveSettingsEntry:
-      if saveSettingsForm() { _ = restoreScreen() }
     case .trashExtension(let id, let copy):
       guard showsSettings, store.problem == nil else { return true }
       let restores = extensions.locations[id]?.bundledFolder != nil
@@ -1528,7 +1503,7 @@ final class Navigator {
         return true
       }
       return false
-    case .copy, .paste, .clip, .hotkey, .loginItems: return false
+    case .copy, .paste, .clip, .hotkey, .loginItems, .saveSettingsEntry: return false
     }
     return true
   }
@@ -1641,16 +1616,8 @@ final class Navigator {
     draw()
   }
   func escape() -> Bool {
-    if showsSettingsForm, overlay == nil, arriving == nil, !inDetail {
-      finishPageText()
-      let visit = command?.visit
-      if settingsFormChanged, refusedFormLeave != visit, !saveSettingsForm() {
-        refusedFormLeave = visit
-        actionProblem = (actionProblem ?? "") + " Press Escape again to discard your changes."
-        draw()
-        return true
-      }
-      actionProblem = nil
+    if formAction != nil, overlay == nil, arriving == nil, !inDetail {
+      guard leaveForm(submitting: false) else { return true }
     } else if pageTextEdit != nil {
       finishPageText(cancel: true)
       return true

@@ -66,6 +66,8 @@ struct ProviderView: Codable, Sendable, Equatable {
   let fields: [Field]?
   /// A host command can supply the native page directly. Never part of the wire format.
   var nativePage: Page?
+  /// A native form's Return action, kept out of the header.
+  var formAction: RowAction?
   var keepsTurnOnRefresh = false
   var surfaceStyle: PaletteSurfaceStyle?
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
