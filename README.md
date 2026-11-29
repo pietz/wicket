@@ -26,6 +26,7 @@ Upgrading from 0.0.x: old settings and extensions do not carry over; Wicket neve
 | ↑ ↓ or ⌃N ⌃P | Select a result |
 | Return | Run the selected result |
 | ⌘Return | Ask the agent what you typed (or about what is on screen when empty) |
+| ⌘, | Open Settings in the launcher |
 | ⌘K | All actions on the selected row (same as right-click) |
 | Tab / ⇧Tab | Move into and between a command's fields |
 | Escape | Go back one step: stop voice, cancel answer, leave command/conversation, clear, close |
@@ -46,7 +47,7 @@ Turn on **Only show results when typing** in Settings ▸ General (`"resultsOnly
 
 **Calendar** opens to a seven-day agenda from the calendars on this Mac (Calendar.app accounts), with the next meeting or live call summarized beside the view picker. Type `calendar` or bind a hotkey. In unfiltered Agenda, Return with nothing selected joins a Google Meet, Zoom, Teams, or Webex call that is on or starts within ten minutes. Switch to **Week** for timed events on a grid. Search for **Calendar Week** at the root or bind it to a hotkey. Type to filter the current view by title, place, or calendar. Return on an Agenda event with a join link opens the call, and ⌘K shows its details. Other events, and calls whose link is too long for a row, open their details on Return; such a link's Join is in ⌘K. The first use asks for Calendar access. Hide calendars or all-day events in Settings ▸ Extensions ▸ Calendar, or ask the agent, which can also read your agenda.
 
-**Quicklinks** opens your bookmarks and site searches. Add them in Settings ▸ Extensions ▸ Quicklinks ▸ Links or Site Searches, or ask the agent. Type `links` to browse, or a saved keyword with a query, such as `yt cats` after adding YouTube. Website icons appear after you first open their links. Sites without a cached icon show a globe. See the [Quicklinks recipe](Sources/WicketApp/Resources/extension-contract.md#quicklinks) for examples and hotkeys.
+**Quicklinks** opens your bookmarks and site searches. Add them in Settings ▸ Extensions ▸ Quicklinks ▸ Bookmarks or Site Searches, or ask the agent. Type `links` to browse, or a saved keyword with a query, such as `yt cats` after adding YouTube. Website icons appear after you first open their links. Sites without a cached icon show a globe. See the [Quicklinks recipe](Sources/WicketApp/Resources/extension-contract.md#quicklinks) for examples and hotkeys.
 
 **Windows** moves the focused window with Left Half, Right Half, Maximize, Center (keeping its size), Next Display, or Restore. Type a move name or `window`. Wicket closes for the move and reports failures or partial moves, which Restore can undo. If Accessibility is missing, choose **Allow Accessibility for Wicket**.
 
@@ -103,7 +104,9 @@ WICKET_CONFIG_DIR=/tmp/wicket-test /Applications/Wicket.app/Contents/MacOS/Wicke
 
 ## Configuration
 
-Type `settings` to browse Settings in the launcher. Type on a Settings page to filter it, or type the full name of a common setting such as `blur` or `model` at the launcher root. Return opens the matching page with the setting selected. Esc restores the previous page and selection. On an extension, app, file, or Clipboard result, open ⌘K ▸ **Settings…** to jump to its settings. The menu bar and ⌘, open the Settings window, with links to the launcher’s Voice, Agent, and extension settings. Settings live in `~/.config/wicket/config.json` and reload live; invalid edits keep the last good config and show the error (if broken at startup, the default hotkey opens Wicket on the error and extensions/hotkeys stay off until fixed). Global shortcuts require ⌘, ⌃, or ⌥ (or an F-key); letters with ⌘ or ⌘⇧ alone also need ⌃ or ⌥. Launch at login is in Settings ▸ General.
+Press ⌘, while Wicket is open, choose **Settings…** from the Wicket menu bar icon, or type `settings` in launcher search. The shortcut and menu keep the current page when Settings is already open. Type on a Settings page to filter it, or type the full name of a common setting such as `blur` or `model` at the launcher root. Return opens the matching page with the setting selected. Esc restores the previous page and selection. On an extension, app, file, or Clipboard result, open ⌘K ▸ **Settings…** to jump to its settings. When a Settings row opens System Settings or Finder, reopen Wicket to return to the same page, selection, and scroll position.
+
+Settings live in `~/.config/wicket/config.json` and reload live; invalid edits keep the last good config and show the error (if broken at startup, the default hotkey opens Wicket on the error and extensions/hotkeys stay off until fixed). Global shortcuts require ⌘, ⌃, or ⌥ (or an F-key); letters with ⌘ or ⌘⇧ alone also need ⌃ or ⌥. Launch at login is in Settings ▸ General.
 
 New `config.json` files store overrides. Settings removes an override when you return that setting to its default and keeps unrelated keys during an edit. Run `Wicket --settings` to see effective values.
 

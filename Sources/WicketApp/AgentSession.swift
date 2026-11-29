@@ -113,8 +113,7 @@ final class AgentSession {
     if active { continuing = true }
     if !permissions.isEmpty { waiting = true }
   }
-  /// Only a visible panel clears the dot and starts a new visit. The Settings hotkey goes through
-  /// `reopen` on its way to Settings, leaving the panel hidden.
+  /// Showing the panel clears the dot and starts a new visit.
   func seen() {
     hiddenAt = nil
     waiting = false

@@ -45,7 +45,7 @@ struct CommandScreenRequest {
   let input: String
   var fields: [String: String]
   var action: String? = nil
-  let cause: CommandScreen.Cause
+  var cause: CommandScreen.Cause
   var fieldChange: Page.Control.Change? = nil
   var prompting = false
   var trigger: RuntimeRecord.Trigger = .command

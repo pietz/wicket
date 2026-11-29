@@ -35,7 +35,7 @@ func plainKeys(code: Int, action: PaletteKeyAction) {
     PaletteKeyAction.decide(
       keyCode: 6, characters: "Z", modifiers: [.command, .shift], hasMarkedText: false)
       == .edit(.redo))
-  for key in ["q", "w", "h", "m", ",", "\r"] {
+  for key in ["q", "w", "h", "m", "\r"] {
     #expect(
       PaletteKeyAction.decide(
         keyCode: 0, characters: key, modifiers: .command, hasMarkedText: false) == .consume)
@@ -45,16 +45,19 @@ func plainKeys(code: Int, action: PaletteKeyAction) {
       keyCode: 8, characters: "c", modifiers: [.command, .shift], hasMarkedText: false) == .consume)
 }
 
-@Test func commandKOpensActionsUnlessAPermissionIsAsking() {
+@Test(arguments: [(40, "k", PaletteKeyAction.actions), (43, ",", .settings)])
+func launcherShortcutsYieldToPermissionPromptsAndInputMethods(
+  code: Int, key: String, action: PaletteKeyAction
+) {
   #expect(
-    PaletteKeyAction.decide(keyCode: 40, characters: "k", modifiers: .command, hasMarkedText: false)
-      == .actions)
+    PaletteKeyAction.decide(keyCode: code, characters: key, modifiers: .command, hasMarkedText: false)
+      == action)
   #expect(
     PaletteKeyAction.decide(
-      keyCode: 40, characters: "k", modifiers: .command, hasMarkedText: false, permissionPending: true)
+      keyCode: code, characters: key, modifiers: .command, hasMarkedText: false, permissionPending: true)
       == .consume)
   #expect(
-    PaletteKeyAction.decide(keyCode: 40, characters: "k", modifiers: .command, hasMarkedText: true)
+    PaletteKeyAction.decide(keyCode: code, characters: key, modifiers: .command, hasMarkedText: true)
       == .passThrough)
 }
 

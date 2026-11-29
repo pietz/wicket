@@ -44,9 +44,11 @@ private let settingsPanelText = [
     "General", "Open Wicket", "Launch at Login", "Open Config Folder", "Updates", "Turn Off",
   ],
   "settings-general-recording": ["Press a shortcut", "Esc Cancel", "Launch at Login"],
+  "settings-hotkey-conflict": ["General", "Open Wicket", "still opens Wicket"],
   "settings-voice": [
     "Voice", "Listen when Wicket opens", "Permission", "Allowed", "Open Microphone Settings",
   ],
+  "settings-voice-returned": ["Voice", "Permission", "Allowed", "Open Microphone Settings"],
   "settings-agent": [
     "Agent", "Model", "Reasoning effort", "Permission mode", "Speed", "Stream answers",
     "Return to search after", "Switching agent starts a new conversation",
@@ -69,8 +71,8 @@ private let settingsPanelText = [
     "Use Built-in", "Ask Agent to Merge", "Show in Finder", "Enabled",
   ],
   "settings-extension-trash": ["Move the local copy", "Weather", "Move to Trash", "Cancel"],
-  "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "Clear Clipboard History"],
-  "settings-quicklinks": ["Quicklinks", "Links", "Wicket Docs", "Swift", "Add Bookmark"],
+  "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "0 KB", "Clear Clipboard History"],
+  "settings-quicklinks": ["Quicklinks", "Bookmarks", "Wicket Docs", "Swift", "Add Bookmark"],
   "settings-quicklinks-add": ["Add Bookmark", "Title", "URL", "Keyword", "Save"],
   "settings-quicklinks-edit": ["Edit Bookmark", "Wicket Docs", "wicket.app", "Save"],
   "settings-quicklinks-search": ["Add Site Search", "Put {query} where the search text goes", "Save"],
@@ -104,7 +106,6 @@ private let states =
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
-    "settings-window", "settings-error", "settings-conflict",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
 
 /// Moments in the middle of a switch, recorded before the screens move to their own owners: each is
@@ -147,10 +148,6 @@ private func expectedText(_ name: String) -> [String] {
   if name == "weather-page" || name == "weather-default" {
     return ["Overcast", "Berlin, Germany", "Next hours", "Next days", "Wind"]
   }
-  if name == "settings-window" {
-    return ["Gap", "Windows", "Open Extension Settings"]
-  }
-  if name.contains("settings-") { return [] }
   if name == "extension-image-icons" {
     return ["Team Release Notes", "Team Tools", "Team Home", "Team Search", "Quicklinks"]
   }
@@ -294,6 +291,7 @@ private let nextAnswer =
 /// A panel that can never become key, so nothing here can take focus even by accident.
 @MainActor private final class CapturePanel: PalettePanel {
   override var canBecomeKey: Bool { false }
+  override func orderFrontRegardless() {}
 }
 
 @MainActor private final class FixedApps {
@@ -366,13 +364,11 @@ private func reportedExtensions() throws -> URL {
   let controller: PaletteController?
   let view: NSView
   let folder: URL
-  private let window: NSWindow?
   private var keep: [AnyObject] = []
-  init(model: LauncherModel, controller: PaletteController?, view: NSView, window: NSWindow?, folder: URL) {
+  init(model: LauncherModel, controller: PaletteController?, view: NSView, folder: URL) {
     self.model = model
     self.controller = controller
     self.view = view
-    self.window = window
     self.folder = folder
   }
   func finish() async {
@@ -382,7 +378,6 @@ private func reportedExtensions() throws -> URL {
     } else {
       await model.finish()
     }
-    window?.close()
     try? FileManager.default.removeItem(at: folder)
   }
 
@@ -408,9 +403,6 @@ private func reportedExtensions() throws -> URL {
       state != "settings-window-move-form"
     {
       return try await settingsPanel(state, folder: folder, appearance: appearance, draw: name != nil)
-    }
-    if state.hasPrefix("settings-"), state != "settings-window-move-form" {
-      return try await settings(state, folder: folder, appearance: appearance)
     }
 
     let (name, size) = textSize(state)
@@ -441,7 +433,7 @@ private func reportedExtensions() throws -> URL {
       model: model, drawsGlass: false, panel: panel, frozenLightElapsed: lightMoments[name],
       transcriber: { transcriber })
     let scenario = Scenario(
-      model: model, controller: controller, view: panel.contentView!, window: nil, folder: folder)
+      model: model, controller: controller, view: panel.contentView!, folder: folder)
     scenario.keep.append(transcriber)
     scenario.keep.append(apps)
 
@@ -1132,7 +1124,7 @@ private func reportedExtensions() throws -> URL {
       model.store.discover = { _ in [] }
       model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
     }
-    model.settingsCommand.microphoneStatus = { .authorized }
+    model.settingsCommand.microphoneStatus = { state == "settings-voice-returned" ? .denied : .authorized }
     model.settingsCommand.loginStatus = { .enabled }
     model.settingsCommand.automaticChecks = { true }
     model.settingsCommand.version = "0.10.0"
@@ -1191,11 +1183,12 @@ private func reportedExtensions() throws -> URL {
       model.store.load()
     }
     var controller: PaletteController?
-    if draw {
+    if draw || state == "settings-voice-returned" {
       let panel = CapturePanel()
       panel.appearance = appearance
       let drawing = PaletteController(
-        model: model, drawsGlass: false, panel: panel, transcriber: { FakeTranscriber() })
+        model: model, drawsGlass: false, panel: panel, transcriber: { FakeTranscriber() },
+        openURL: { _ in true })
       drawing.show(orderFront: false, listen: false)
       controller = drawing
     }
@@ -1203,9 +1196,9 @@ private func reportedExtensions() throws -> URL {
     let section =
       switch state {
       case "settings-general", "settings-general-larger", "settings-general-recording",
-        "settings-general-filter":
+        "settings-general-filter", "settings-hotkey-conflict":
         "general"
-      case "settings-voice": "voice"
+      case "settings-voice", "settings-voice-returned": "voice"
       case "settings-agent", "settings-agent-history", "settings-agent-confirm", "settings-agent-filter-back":
         "agent"
       case "settings-appearance": "appearance"
@@ -1221,6 +1214,9 @@ private func reportedExtensions() throws -> URL {
         "extensions/window"
       default: ""
       }
+    if state == "settings-hotkey-conflict" {
+      model.store.hotkeyProblem = "⌃K is in use. ⌥Space still opens Wicket."
+    }
     if !state.hasPrefix("settings-launcher-") { navigator.go(SettingsCommand.address(section)) }
     switch state {
     case "settings-launcher-match", "settings-launcher-landing":
@@ -1255,6 +1251,15 @@ private func reportedExtensions() throws -> URL {
       await model.store.discovery?.value
     case "settings-voice":
       navigator.select(navigator.results.first { $0.row.title == "Listen when Wicket opens" }?.id)
+    case "settings-voice-returned":
+      let controller = try #require(controller)
+      let microphone = try #require(navigator.results.first { $0.row.id == "#row:microphone-settings" })
+      let turn = navigator.pageTurn
+      navigator.runRow(microphone)
+      #expect(!controller.isShown)
+      model.settingsCommand.microphoneStatus = { .authorized }
+      controller.applicationBecameActive()
+      #expect(navigator.pageTurn == turn && navigator.selection == microphone.id)
     case "settings-agent", "settings-agent-history", "settings-agent-confirm":
       await model.store.discovery?.value
       if state != "settings-agent" {
@@ -1314,60 +1319,11 @@ private func reportedExtensions() throws -> URL {
     default: break
     }
     return Scenario(
-      model: model, controller: controller, view: controller?.panel.contentView ?? NSView(), window: nil,
+      model: model, controller: controller, view: controller?.panel.contentView ?? NSView(),
       folder: folder
     )
   }
 
-  private static func settings(_ state: String, folder: URL, appearance: NSAppearance?) async throws
-    -> Scenario
-  {
-    try ExtensionHost.installFiles(in: folder)
-    let store = ConfigurationStore(url: folder.appending(path: "config.json"))
-    var initial = Configuration()
-    initial.agent.model = "sonnet"
-    if state == "settings-window" {
-      initial.hotkeys = [
-        .init(
-          keys: try Shortcut("ctrl+option+left"),
-          target: HotkeyTarget(target: "extension:window", item: "left")),
-        .init(
-          keys: try Shortcut("ctrl+option+1"),
-          target: HotkeyTarget(target: "extension:window", item: "coding", entryList: "moves")),
-      ]
-      initial.extensions = [
-        "window": .object([
-          "gap": .string("8"), "moves": .array([.object(codingMove.mapValues(JSONValue.string))]),
-        ])
-      ]
-    }
-    try initial.save(at: store.url)
-    let host = ExtensionHost(folder: folder, bundled: bundledExtensions)
-    store.start(watching: false)
-    _ = host.applySettings(store.configuration.extensions)
-    await host.reload()
-    if state == "settings-error" {
-      try Data("{".utf8).write(to: store.url, options: .atomic)
-      store.load()
-    }
-    if state == "settings-conflict" { store.hotkeyProblem = "⌃K is in use. ⌥Space still opens Wicket." }
-    let showExtensions = state == "settings-window"
-    let selected = showExtensions ? "extension:window" : "apps"
-    let view = NSHostingView(
-      rootView: SettingsPane(
-        showExtensions: showExtensions, store: store, extensions: host,
-        updater: nil, pauseHotkey: { _ in }, selected: selected))
-    view.frame = NSRect(origin: .zero, size: SettingsPane.size)
-    let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.appearance = appearance
-    window.contentView = view
-    let model = LauncherModel.testing(in: folder)
-    let scenario = Scenario(model: model, controller: nil, view: view, window: window, folder: folder)
-    scenario.keep.append(store)
-    scenario.keep.append(host)
-    return scenario
-  }
 }
 
 /// Draws the view offscreen using the same native hierarchy as the panel.
@@ -1605,8 +1561,6 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.viewTitle == "Extensions › Weather")
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
-  case _ where state.hasPrefix("settings-"):
-    #expect(scenario.controller == nil && scenario.view.frame.size == SettingsPane.size)
   case _ where state.hasPrefix("permission"): #expect(model.agent.permissions.count == 1)
   case "working":
     #expect(model.agent.busy && model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt == nil)

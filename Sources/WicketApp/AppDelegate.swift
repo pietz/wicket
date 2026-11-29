@@ -13,7 +13,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var bindings = CommandHotKeys { shortcut, press in
     HotKey(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers.rawValue, handler: { _ in press() })
   }
-  private var settings: SettingsWindowController?
   private var status: NSStatusItem!
   private var shortcutItem: NSMenuItem!
   private var updater: Updater?
@@ -64,7 +63,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
           bindings: bindings.latest),
         configFingerprint: configuration.fingerprint)
     }
-    // Either recorder, Settings' or the panel's Set Hotkey…, pauses every hotkey, so it hears the keys.
+    // Recording a shortcut pauses every hotkey so the recorder hears the keys.
     let pause: (Bool) -> Void = { [weak self] paused in
       guard let self else { return }
       hotkey.pause(paused)
@@ -75,22 +74,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       model.settingsCommand.automaticChecks = { updater.automaticallyChecks }
       model.settingsCommand.setAutomaticChecks = { updater.automaticallyChecks = $0 }
     }
-    settings = SettingsWindowController(
-      store: configuration, extensions: model.extensions, updater: updater,
-      pauseHotkey: pause,
-      openPanelSettings: { [weak self] section in
-        self?.palette.show { model.navigator.go(SettingsCommand.address(section)) }
-      })
-    palette = PaletteController(model: model, settings: settings, pauseHotkeys: pause)
+    palette = PaletteController(model: model, pauseHotkeys: pause)
     apps.onChange = { [weak model] in model?.navigator.sourcesChanged([AppsProvider.id]) }
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     shortcutItem = menu.addItem(
       withTitle: "Open \(name)", action: #selector(show), keyEquivalent: "")
     shortcutItem.target = self
-    let settingsItem = menu.addItem(
-      withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
-    settingsItem.target = self
+    menu.addItem(palette.settingsMenuItem())
     let folder = menu.addItem(
       withTitle: "Open Config Folder", action: #selector(openConfigFolder), keyEquivalent: "")
     folder.target = self
@@ -142,6 +133,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     launchURLs = nil
   }
 
+  public func applicationDidBecomeActive(_ notification: Notification) {
+    palette?.applicationBecameActive()
+  }
+
   public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
     -> Bool
   {
@@ -181,7 +176,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc private func show() { palette.show() }
-  @objc private func showSettings() { palette.showSettings() }
   @objc private func openConfigFolder() {
     NSWorkspace.shared.open(configuration.url.deletingLastPathComponent())
   }

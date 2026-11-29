@@ -158,16 +158,3 @@ final class ConfigurationStore {
   }
   private var loaded = false
 }
-
-/// A slider's drag: held while it moves, saved once on release, rounded to hundredths.
-@MainActor struct SliderEdit {
-  let key: String
-  var value: Double?
-  init(_ key: String) { self.key = key }
-  mutating func editingChanged(_ editing: Bool, store: ConfigurationStore) {
-    guard !editing, let value else { return }
-    let rounded = (value * 100).rounded() / 100
-    store.change { try $0.set(key, to: rounded) }
-    self.value = nil
-  }
-}
