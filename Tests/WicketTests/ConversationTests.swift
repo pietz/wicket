@@ -22,7 +22,7 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
   let turn = surface.presentation.pageTurn
   #expect(surface.presentation.agent?.working == true)
 
-  func checkAnswer(_ items: [String], busy: Bool) async {
+  func checkAnswer(_ markdown: String, _ items: [String], busy: Bool) async {
     let blocks: [PageBlock] = [.list(ordered: true, start: 1, items: items.map { [.paragraph($0)] })]
     #expect(
       await eventually(within: .seconds(3)) {
@@ -33,14 +33,15 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
     #expect(surface.presentation.agent?.streaming == true)
     #expect(controller.renderer.renderedTurn == turn)
     #expect(controller.renderer.document.blocks == blocks)
+    #expect(model.agent.answer == markdown)
   }
 
   // Each next event is withheld until the previous canvas has rendered.
-  await checkAnswer(["Ashen"], busy: true)
+  await checkAnswer("1. Ashen", ["Ashen"], busy: true)
   lines.send(.string("next delta"))
-  await checkAnswer(["Ashenvale", "Brindlemoor"], busy: true)
+  await checkAnswer("1. Ashenvale\n2. Brindlemoor", ["Ashenvale", "Brindlemoor"], busy: true)
   lines.send(.string("complete turn"))
-  await checkAnswer(["Ashenvale", "Brindlemoor"], busy: false)
+  await checkAnswer("1. Ashenvale\n2. Brindlemoor", ["Ashenvale", "Brindlemoor"], busy: false)
   await model.finish()
 }
 
