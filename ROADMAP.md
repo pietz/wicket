@@ -20,8 +20,6 @@ Open between reviewers, to settle when reached: whether `itemList` and `promptIf
 
 ## 2. Settings navigation
 
-- Typing "Extensions" at the root opens Settings ▸ Extensions directly.
-- An extension's page lists its list entries directly, with an **Add** row, instead of a separate page per list.
 - No split layout: the panel is one keyboard-driven column, and a sidebar would add a second focus area in a narrow window.
 
 ## 3. Agent timing diagnostics
