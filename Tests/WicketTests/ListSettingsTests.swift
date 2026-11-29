@@ -752,3 +752,47 @@ func quicklinkMigrationRequiresAnEquivalentLauncherItem(hasDifferentAction: Bool
   #expect(nav.selectedTarget == "#row:setting-links")
   await model.finish()
 }
+
+@MainActor @Test func aCaptureDuringARunningAnswerKeepsTheAnswerAndABlankTitleKeepsItsRow() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let response = #"{"items":[],"actions":[{"type":"save","setting":"moves","values":{"title":" "}}]}"#
+  let list =
+    [
+      "name": "moves", "type": "list", "description": "Moves", "editable": false,
+      "fields": [["name": "title", "type": "text", "description": "Title", "optional": true]],
+    ] as [String: Any]
+  _ = try extensionFolder(
+    root, name: "owner", script: "echo '\(response)'", fields: ["settings": [list]])
+  let model = LauncherModel.testing(in: root, bundled: nil)
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let surface = RecordingSurface()
+  model.navigator.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  model.navigator.input = "Plan my day"
+  model.navigator.send()
+  #expect(await eventually { fake.running })
+  // The capture hotkey fires while the agent answers: the answer keeps running.
+  model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
+  await model.navigator.settled()
+  #expect(model.navigator.answering && model.navigator.command == nil)
+  #expect(model.navigator.actionProblem?.contains("still answering") == true)
+  fake.end()
+  #expect(await eventually { !model.agent.busy })
+  #expect(model.navigator.escape())
+
+  // ⌘Return over the capture form asks with the question's input showing; Escape brings the form back.
+  model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
+  await model.navigator.settled()
+  #expect(model.navigator.hidesSearch)
+  model.navigator.askAgent()
+  #expect(model.agent.active && !model.navigator.hidesSearch)
+  #expect(model.navigator.escape() && model.navigator.hidesSearch)
+  // Saved with a blank title, the entry still has a row to edit and delete.
+  model.navigator.run()
+  #expect(model.navigator.viewTitle == "Extensions › owner › Moves")
+  #expect(model.navigator.results.count == 1 && model.navigator.results[0].row.title.isEmpty == false)
+  await model.finish()
+}

@@ -843,7 +843,9 @@ import ServiceManagement
     let owner = "extension:" + folder
     var rows = saved.compactMap { values -> String? in
       guard let entry = values["id"] else { return nil }
-      let name = list.title(values)
+      // A page drops a row without a title, which would leave the entry unreachable to edit or delete.
+      let title = list.title(values)
+      let name = title.allSatisfy(\.isWhitespace) ? entry : title
       let target = list.row(values).flatMap { directory.itemHotkeyTarget($0, in: owner) }
       let binding = config.hotkeys.first { binding in
         binding.target.target == owner && binding.target.item == entry
