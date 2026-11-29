@@ -13,7 +13,7 @@ Three independent reviews of the UI (Astra, Fable, Neon) agreed that the shared 
 
 Wicket's own action kinds stay typed: turning them into string-named runs was tried and made the code bigger.
 
-Still open from the 0.10 review, folded in where they touch the same code: one dispatch outcome per extension request (view, permission gate or program work) instead of four places deciding; host commands returning `CommandOutcome`; one agent turn owning its connection and timers; Quicklinks special cases moved into the extension; one row view for list and page rows; unused `window` `capture` action deleted.
+Still open from the 0.10 review, folded in where they touch the same code: host commands returning `CommandOutcome`; one agent turn owning its connection and timers; Quicklinks special cases moved into the extension; one row view for list and page rows; unused `window` `capture` action deleted.
 
 Open between reviewers, to settle when reached: whether `itemList` and `promptIfEmpty` (Quicklinks is their only user) go or Windows moves onto `itemList`; whether the click and field revision checks are still needed; removing `ListMigration` before the catalog release.
 

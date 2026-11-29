@@ -77,8 +77,8 @@ func missingGrantsStayOffTheEmptyRoot(compact: Bool) async throws {
   await model.navigator.settled()
 
   #expect(surface.presentation.showsCard != compact)
-  #expect(!surface.presentation.rows.isEmpty && !Permissions.isGate(surface.presentation.rows))
-  #expect(!surface.presentation.rows.contains { $0.row.id.hasPrefix("permission:") })
+  #expect(
+    !surface.presentation.rows.isEmpty && !surface.presentation.rows.contains { $0.row.permission != nil })
   #expect(requests(root).isEmpty && fake.asked.isEmpty)
   await model.finish()
 }
@@ -226,7 +226,7 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
 @MainActor @Test func aPatternMissingAPermissionRunsNothingAtTheRoot() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, _) = try await gated(root, ["calendar"], fields: ["match": "^agenda"])
+  let (model, fake, _) = try await gated(root, ["calendar"], fields: ["match": "^agenda", "itemList": [:]])
   model.navigator.editInput("agenda")
   await model.navigator.settled()
   #expect(requests(root).isEmpty && fake.asked.isEmpty)
@@ -347,6 +347,33 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await model.finish()
 }
 
+@MainActor @Test func aPermissionPrefixedItemWaitsForSelectionInASubmitCommand() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let local = try extensionFolder(
+    root, name: "submit",
+    script: """
+      cat > request.json
+      echo '{"items":[{"id":"permission:calendar","title":"Copy result","actions":[{"type":"copy","text":"result"}]}]}'
+      """,
+    fields: ["submit": true])
+  let model = LauncherModel.testing(in: root)
+  let surface = RecordingSurface()
+  model.navigator.surface = surface
+  await model.extensions.reload()
+  model.navigator.go(Address(extensionName: "submit", input: "today"))
+  await model.navigator.settled()
+  #expect(model.navigator.results.first?.row.id == "permission:calendar")
+  #expect(model.navigator.selected?.row.id == "submit")
+  #expect(model.activateReturn())
+  await model.navigator.settled()
+  let request = try JSONDecoder().decode(
+    ProviderRequest.self, from: Data(contentsOf: local.appending(path: "request.json")))
+  #expect(request.submitted && request.input == "today")
+  #expect(surface.effects.isEmpty)
+  await model.finish()
+}
+
 @MainActor @Test func grantingAccessKeepsTheItemPreparedByTab() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -375,15 +402,41 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, fake, _) = try await gated(root, ["calendar", "accessibility"])
-  let command = try #require(model.extensions.commands["extension:gated"])
-  let refusal = try #require(Headless.refusal(command, fake.permissions))
+  let host = model.extensions
+  let command = try #require(host.commands["extension:gated"])
+  let request = ProviderRequest(input: "")
+  let (status, refusal) = try await Headless.extensionReply(command, request: request, host: host)
+  #expect(status == 1 && requests(root).isEmpty)
   let json = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(refusal))
   #expect(json["permissions"] == .array([.string("calendar"), .string("accessibility")]))
   #expect(
     json["error"].string
       == "Gated needs Calendar and Accessibility for Wicket: open it in the panel to allow it")
   fake.granted = [.calendar, .accessibility]
-  #expect(Headless.refusal(command, fake.permissions)?.error == nil)
+  let (allowed, _) = try await Headless.extensionReply(command, request: request, host: host)
+  #expect(allowed == 0 && requests(root).count == 1)
+  await model.finish()
+}
+
+@MainActor @Test func panelAndHeadlessOpenStaticItemsWithDeniedProgramPermissions() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["itemList": [:]])
+  model.navigator.go(Address(extensionName: "gated"))
+  await model.navigator.settled()
+  #expect(model.navigator.results.map(\.row.id) == ["left"])
+
+  let host = model.extensions
+  let command = try #require(host.commands["extension:gated"])
+  let (status, reply) = try await Headless.extensionReply(command, request: .init(input: ""), host: host)
+  let json = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(reply))
+  #expect(status == 0 && json["items"].array.first?["id"].string == "left")
+  let (cliStatus, cliReply) = try await cli(root, ["--extension", "gated"])
+  #expect(cliStatus == 0 && cliReply == json)
+  let directory = CommandDirectory(extensions: host, hosts: [], store: model.store)
+  #expect(directory.resolveHotkey(.init(target: command.id)).resolution == .ok)
+  #expect(directory.resolveHotkey(.init(target: command.id, item: "left")).resolution == .missingPermission)
+  #expect(requests(root).isEmpty && fake.asked.isEmpty)
   await model.finish()
 }
 

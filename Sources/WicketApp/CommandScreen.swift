@@ -129,6 +129,7 @@ enum CommandOutcome {
   }
   /// What the command shows now.
   private(set) var shown = Shown()
+  var showsPermissionGate: Bool { problem == nil && shown.view.items.first?.permission != nil }
   /// What a typed question tells the agent the command showed (`AgentContext`): the last view whose
   /// request the user did not cause by typing. Typing reruns never replace it, so a question typed into a
   /// command that is not `submit` sends the view it was asked about, not the rerun for its own text. Nil
@@ -394,7 +395,7 @@ enum CommandOutcome {
       return page != nil && item.hasPrefix("#") ? "#" + item : item
     }
     pendingFocus = nil
-    if Permissions.isGate(screen.rows) {
+    if showsPermissionGate {
       screen.startSelectionOver()
     } else if let focusedID, let row = (page?.targets ?? view.items).first(where: { $0.id == focusedID }) {
       screen.select(

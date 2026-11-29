@@ -101,7 +101,7 @@ struct ExtensionCommand: Sendable, Equatable {
     }
   }
   /// An opted-in program handles named actions and fields beyond the text used to filter the list.
-  func staticView(for request: ProviderRequest) -> ProviderView? {
+  fileprivate func staticView(for request: ProviderRequest) -> ProviderView? {
     if manifest.command != nil {
       guard manifest.itemList != nil, request.rootMatch != true, request.action == nil,
         request.fields.keys.allSatisfy({ $0 == manifest.inputField?.name })
@@ -298,7 +298,9 @@ final class ExtensionHost {
       guard !exists else { return }
       let request = ProviderRequest(
         input: "", fields: ["url": url.absoluteString], action: "cache-icon", submitted: true)
-      _ = try? await view(command, request: request, trigger: .item, silentSuccess: true)
+      if case .program(let work) = dispatch(command, request: request, hidden: true, trigger: .item) {
+        _ = try? await work()
+      }
     }
   }
 
@@ -487,13 +489,17 @@ final class ExtensionHost {
     return (commands, problems, locations)
   }
 
-  /// The view the command answers: from its items when it has no program, and nothing runs; Wicket's
-  /// permission rows while a permission it declares is missing, and nothing runs either; else what its
-  /// program printed within the deadline. Cancelling, or `shutdown`, stops the process.
-  func view(
+  typealias Work = @MainActor () async throws -> ProviderView
+  enum Dispatch {
+    case view(ProviderView)
+    case gate(ProviderView)
+    case program(Work)
+  }
+  func dispatch(
     _ command: ExtensionCommand, request: ProviderRequest, rootMatch: Bool = false,
-    trigger: RuntimeRecord.Trigger = .command, silentSuccess: Bool = false
-  ) async throws -> ProviderView {
+    hidden: Bool = false, trigger: RuntimeRecord.Trigger = .command,
+    permissionStatus: ((Permission) -> Permission.Status)? = nil
+  ) -> Dispatch {
     var request = request
     if let field = command.manifest.inputField {
       var fields = request.fields
@@ -503,13 +509,26 @@ final class ExtensionHost {
         input: input, fields: fields, action: request.action, submitted: request.submitted,
         locale: request.locale)
     }
-    request.settings = command.settings(settings[command.folder.lastPathComponent])
     if rootMatch { request.rootMatch = true }
-    if let view = command.staticView(for: request) { return view }
+    if let view = command.staticView(for: request) { return .view(view) }
     let rerun = Address(
       id: command.id, input: request.input, fields: request.fields, action: request.action,
-      link: !request.submitted)
-    if let gate = permissions.gate(command, rerun: rerun) { return gate }
+      link: !request.submitted, hidden: hidden)
+    let status = permissionStatus ?? permissions.status
+    let rows = command.manifest.permissions.compactMap {
+      $0.requestRow(status($0), neededBy: command.manifest.name, rerun: rerun)
+    }
+    if !rows.isEmpty { return .gate(ProviderView(items: rows)) }
+    return .program { try await self.run(command, request: request, trigger: trigger, silentSuccess: hidden) }
+  }
+
+  /// Runs the request selected by dispatch. Cancelling, or `shutdown`, stops the process.
+  private func run(
+    _ command: ExtensionCommand, request: ProviderRequest, trigger: RuntimeRecord.Trigger, silentSuccess: Bool
+  ) async throws -> ProviderView {
+    var request = request
+    request.settings = command.settings(settings[command.folder.lastPathComponent])
+    let rootMatch = request.rootMatch == true
     let id = UUID()
     let task = Task { [runner, request] in try await runner.run(command, request: request) }
     running[id] = task

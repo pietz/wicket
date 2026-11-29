@@ -13,7 +13,7 @@ struct ProviderRequest: Codable, Sendable, Equatable {
   /// The user's number format, so an extension reads and writes numbers as the user does without a
   /// locale library of its own (the calculator links no Foundation, which costs 10 ms per process).
   let locale: NumberMarks
-  /// An extension's settings from config.json over their manifest defaults (`ExtensionHost.view`).
+  /// An extension's settings from config.json over their manifest defaults (`ExtensionHost.run`).
   var settings: [String: JSONValue] = [:]
   /// True for a root pattern run. Omitted from other requests.
   var rootMatch: Bool?
@@ -171,6 +171,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var indexedItemID: String? = nil
   /// The extension whose assets a host list row can use.
   var iconProvider: String? = nil
+  /// Host only, set on permission gate rows by extension dispatch.
+  var permission: Permission? = nil
 
   init(
     id: String, title: String, subtitle: String? = nil, icon: String? = nil, actions: [RowAction],

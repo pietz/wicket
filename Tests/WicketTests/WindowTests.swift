@@ -647,13 +647,18 @@ private func windowView(_ action: String? = nil, submitted: Bool = false) async 
 
 /// Wicket checks Accessibility before running the program: without it the command answers Wicket's row,
 /// which opens the pane and says what to do when Wicket's switch is already on, and no move runs.
-@MainActor @Test func withoutAccessibilityWicketAnswersForTheWindowCommands() async throws {
+@MainActor @Test func withoutAccessibilityWicketAnswersForTheWindowCommands() throws {
   let window = try bundled("window")
   #expect(window.manifest.permissions == [.accessibility])
   let host = ExtensionHost(folder: URL(filePath: "/nonexistent"), bundled: bundledExtensions)
   host.permissions = Permissions(status: { _ in .denied }, request: { _ in })
-  let view = try await host.view(
-    window, request: ProviderRequest(input: "", action: "left", submitted: true))
+  guard
+    case .gate(let view) = host.dispatch(
+      window, request: ProviderRequest(input: "", action: "left", submitted: true))
+  else {
+    Issue.record("Expected the Accessibility gate")
+    return
+  }
   let row = try #require(view.items.first)
   #expect(view.items.count == 1 && row.title == "Allow Accessibility for Wicket")
   #expect(row.subtitle == "Windows needs it. If on, remove (–) and re-add Wicket.")
@@ -672,9 +677,9 @@ func apiDisabledOffersTheSameRecoveryAsTheHost(duringWrite: Bool) throws {
     ax.focusError = .apiDisabled
   }
   let command = try bundled("window")
-  let permissions = Permissions(status: { _ in .denied }, request: { _ in })
-  let gate = try #require(permissions.gate(command, rerun: Address(extensionName: "window")))
-  let hostRow = try #require(gate.items.first)
+  let hostRow = try #require(
+    Permission.accessibility.requestRow(
+      .denied, neededBy: command.manifest.name, rerun: Address(extensionName: "window")))
   let row = try #require(try ax.move(.left, in: folder, commandName: command.manifest.name))
   #expect(row.title == hostRow.title && row.subtitle == hostRow.subtitle)
   #expect(row.actions == hostRow.actions)

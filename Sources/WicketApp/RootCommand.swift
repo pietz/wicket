@@ -132,11 +132,14 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     // after it, without an Ask agent row first. A slower pattern adds its rows when it finishes.
     // One missing a permission it declares runs nothing here and shows nothing: typing never brings up
     // Wicket's permission row, which shows when the command is entered.
-    let matched = Set(
-      active.compactMap { extensions.commands[$0.id] }
-        .filter { $0.manifest.matches(input) && extensions.permissions.missing($0).isEmpty }.map(\.id))
-    matchedPatterns = matched
-    var holding = !matched.isEmpty
+    let programs = active.compactMap { entry -> (ExtensionCommand, ExtensionHost.Work)? in
+      guard let command = host.commands[entry.id], command.manifest.matches(input),
+        case .program(let work) = host.dispatch(command, request: request, rootMatch: true)
+      else { return nil }
+      return (command, work)
+    }
+    matchedPatterns = Set(programs.map { $0.0.id })
+    var holding = !programs.isEmpty
     let hold = Task { [weak self] in
       guard holding, (try? await Task.sleep(for: Self.patternHold)) != nil, let self, generation == current
       else { return }
@@ -154,33 +157,33 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
           if !holding { compose() }
         })
     }
-    for entry in active {
-      guard matched.contains(entry.id), let command = extensions.commands[entry.id] else { continue }
-      pending.insert(entry.id)
+    for (command, work) in programs {
+      let id = command.id
+      pending.insert(id)
       tasks.append(
         Task { [weak self] in
           do {
             if speaking { try await Task.sleep(for: .milliseconds(350)) }
-            let view = try await host.view(command, request: request, rootMatch: true)
+            let view = try await work()
             guard let self, !Task.isCancelled, generation == current else { return }
             // At the root a pattern result only contributes items; a body is entered like a detail.
-            patterns[entry.id] =
+            patterns[id] =
               view.pageBody(reservedFields: command.manifest.fields) == nil
               ? .items(view.items)
               : .items([
                 Row(
                   id: "detail", title: command.manifest.name, subtitle: "Show details",
                   icon: command.manifest.icon,
-                  actions: [.run(Address(id: entry.id, input: request.input, link: true))])
+                  actions: [.run(Address(id: id, input: input, link: true))])
               ])
           } catch {
             guard let self, !Task.isCancelled, generation == current else { return }
-            patterns[entry.id] = .failed(
+            patterns[id] = .failed(
               error.localizedDescription.components(separatedBy: "\n").first ?? "")
           }
           guard let self, !Task.isCancelled, generation == current else { return }
-          pending.remove(entry.id)
-          if holding, pending.isDisjoint(with: matched) {
+          pending.remove(id)
+          if holding, pending.isDisjoint(with: matchedPatterns) {
             holding = false
             hold.cancel()
           }

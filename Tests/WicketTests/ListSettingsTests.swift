@@ -116,8 +116,8 @@ private let linksID = "extension:links-search"
   #expect(navigator.results.contains { $0.row.title == "Needs repair" })
   #expect(surface.effects.isEmpty)
 
-  let command = try #require(model.extensions.commands["extension:echo"])
-  _ = try await model.extensions.view(command, request: ProviderRequest(input: ""))
+  navigator.go(Address(extensionName: "echo"))
+  await navigator.settled()
   #expect(
     try requests(in: folder).first?.settings["records"]
       == .array([
