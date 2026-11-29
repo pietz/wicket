@@ -851,7 +851,6 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   #expect(!transparency.isText && transparency.value == "0.65")
   #expect(transparency.sliderLabel("0.3") == "30%")
   #expect(!blur.isText && blur.value == "3.7" && blur.sliderLabel(blur.value) == "3.7")
-  #expect(!navigator.results.contains { $0.row.title == "Selected result" })
   #expect(navigator.stepField(1))
   #expect(surface.presentation.surfaceStyle?.transparency == 0.7)
   #expect(surface.presentation.surfaceStyle?.blurRadius == 3.7)

@@ -554,21 +554,6 @@ import ServiceManagement
         .init(
           name: "textSize", type: .choice, label: "Text size", options: sizes,
           value: config.textSize.rawValue, action: .named("textSize"))))
-    page.heading("Preview")
-    page.blocks.append(
-      """
-      <card>
-
-      ### A little of what you’ll see
-
-      Adjust the controls above to see how text and highlights look over your desktop.
-
-      <badge label="Sample"/>
-
-      <row title="Selected result" subtitle="A secondary line of text" icon="sparkles" highlighted="true"/>
-
-      </card>
-      """)
     var view = page.view
     view.surfaceStyle = preview
     view.keepsTurnOnRefresh = true
