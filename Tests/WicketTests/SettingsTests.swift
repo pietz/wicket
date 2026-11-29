@@ -138,8 +138,6 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
     store.start(watching: false)
     let pane = SettingsPane(
       showExtensions: false, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
-      clipboard: ClipboardHistory(
-        url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
       updater: nil, pauseHotkey: { _ in })
     #expect(pane.resultsOnlyWhenTyping.wrappedValue)
     pane.resultsOnlyWhenTyping.wrappedValue = false
@@ -501,7 +499,7 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   let files = FileManager.default
   defer { try? files.removeItem(at: root) }
   let local = try extensionFolder(root, name: "window", fields: ["version": "0.9.0"])
-  let standalone = try extensionFolder(root, name: "custom")
+  _ = try extensionFolder(root, name: "custom")
   let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
   var config = Configuration()
   config.extensions = ["window": .object(["gap": .string("8")])]
@@ -523,69 +521,83 @@ func resultsOnlyWhenTypingReadsTheLegacyKeyOnlyWhenTheNewKeyIsAbsent(json: Strin
   #expect(host.locations["extension:custom"]?.shadowsBuiltIn == false)
   #expect(host.locations["extension:calculator"]?.shadowsBuiltIn == false)
 
-  var prompts: [String] = []
-  var revealed: [URL] = []
-  let pane = SettingsPane(
-    showExtensions: true, store: model.store, extensions: host,
-    clipboard: ClipboardHistory(
-      url: root.appending(path: "clipboard-history.json"), pasteboard: FakePasteboard(), interval: nil),
-    updater: nil, pauseHotkey: { _ in },
-    canOpenMergeConversation: { !model.agent.busy },
-    openMergeConversation: { prompt in
-      prompts.append(prompt)
-      model.navigator.fill(prompt, newConversation: true)
-    },
-    revealExtension: { revealed.append($0) })
-  pane.showExtensionInFinder(id)
-  pane.showExtensionInFinder("extension:custom")
-  pane.showExtensionInFinder("extension:calculator")
-  #expect(revealed.count == 2)
-  #expect(zip(revealed, [local, standalone]).allSatisfy { Edition.sameFolder($0, $1) })
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  nav.go(SettingsCommand.extensionAddress(id))
+  let finder = try #require(nav.results.first { $0.row.title == "Show in Finder" })
+  nav.select(finder.id)
+  nav.run()
+  guard case .run(let action, let from) = surface.effects.last, case .reveal(let revealed) = action.kind
+  else { throw ExtensionFailure("Expected Show in Finder to reveal the local copy") }
+  #expect(Edition.sameFolder(revealed, local) && from == finder)
+  let merge = try #require(nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.first)
+  #expect(nav.body?.contains("Based on 0.9.0 · Built-in is") == true)
+  nav.go(SettingsCommand.extensionAddress("extension:custom"))
+  #expect(nav.results.contains { $0.row.title == "Move to Trash" })
+  #expect(!nav.results.contains { $0.row.title == "Ask Agent to Merge" })
+  nav.go(SettingsCommand.extensionAddress("extension:calculator"))
+  #expect(!nav.results.contains { $0.row.title == "Move to Trash" || $0.row.title == "Ask Agent to Merge" })
+  nav.go(SettingsCommand.extensionAddress(id))
 
   let prior = FakeAgent()
   model.agent.connect = { _, _, _ in prior }
-  model.navigator.send("An earlier conversation")
+  nav.send("An earlier conversation")
   #expect(await eventually { prior.running })
-  pane.askAgentToMerge(id)
-  #expect(prompts.isEmpty && model.agent.busy && !prior.stopped)
+  nav.run(merge)
+  #expect(model.agent.busy && !prior.stopped)
   prior.text("The earlier reply")
   prior.end()
   #expect(await eventually { !model.agent.busy && prior.stopped })
-  model.navigator.input = "An earlier draft"
+  #expect(nav.escape())
   model.agent.connect = { _, _, _ in
     Issue.record("Opening the merge draft must not start an agent")
     throw AgentFailure("The draft was sent")
   }
-  pane.askAgentToMerge("extension:custom")
-  pane.askAgentToMerge("extension:calculator")
-  #expect(prompts.isEmpty)
-  pane.askAgentToMerge(id)
-  let prompt = try #require(prompts.first)
-  #expect(prompts.count == 1)
+  model.settingsCommand.agentBusy = { true }
+  nav.commandDataChanged()
+  #expect(nav.body?.contains("Wait for the current agent turn") == true)
+  #expect(nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.isEmpty == true)
+  model.settingsCommand.agentBusy = { false }
+  nav.commandDataChanged()
+  nav.run(merge)
+  let prompt = nav.input
   #expect(prompt.contains(try #require(location.localFolder).path) && prompt.contains(builtIn.path))
   #expect(prompt.contains("current built-in version") && prompt.contains("my saved settings and hotkeys"))
   #expect(prompt.contains("https://github.com/pietz/wicket/tree/window/v0.9.0/Sources/Extensions/window"))
   #expect(prompt.contains("Resolve shared-source symlinks from the tag"))
   #expect(prompt.contains("\" --diagnose extensions") && prompt.contains("activeFolder"))
-  #expect(model.navigator.input == prompt)
   #expect(model.agent.active && model.agent.question.isEmpty && !model.agent.busy)
+  #expect(nav.escape() && nav.showsSettings)
 
   _ = try extensionFolder(root, name: "window", fields: ["contract": 1])
   await host.reload()
-  pane.askAgentToMerge(id)
-  let repair = try #require(prompts.last)
-  #expect(prompts.count == 2 && host.problems[id]?.usingBundled == true)
+  let mergeRepair = try #require(
+    nav.results.first { $0.row.title == "Ask Agent to Merge" }?.row.actions.first)
+  nav.run(mergeRepair)
+  let repair = nav.input
+  #expect(host.problems[id]?.usingBundled == true)
   #expect(
     repair.contains("two-way merge") && repair.contains("(contract 1)") && repair.contains("(contract 2)"))
+  #expect(nav.escape() && nav.showsSettings)
 
-  let localCopy = try #require(host.locations[id]?.localCopy)
+  let remove = try #require(nav.results.first { $0.row.title == "Move to Trash" }?.row.actions.first)
   host.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
-  #expect(throws: CocoaError.self) { try pane.trashExtension(id, confirmed: localCopy) }
+  nav.run(remove)
+  #expect(nav.selectedTarget == "#cancel")
+  #expect(
+    nav.page?.confirmation?.body == "Wicket will use the built-in with your saved settings and hotkeys.")
+  nav.run()
+  #expect(nav.actionProblem == nil && host.locations[id]?.source == .brokenFallback)
+  nav.run(remove)
+  try confirmSettingsAction(in: nav)
+  #expect(nav.actionProblem == CocoaError(.fileWriteNoPermission).localizedDescription)
   #expect(host.locations[id]?.source == .brokenFallback)
   let trash = root.appending(path: "Trashed extension")
   host.moveToTrash = { try files.moveItem(at: $0, to: trash) }
   let original = try Data(contentsOf: model.store.url)
-  try pane.trashExtension(id, confirmed: localCopy)
+  nav.run(remove)
+  try confirmSettingsAction(in: nav)
   #expect(await eventually { host.locations[id]?.source == .bundled })
   #expect(host.commands[id]?.folder == builtIn)
   #expect(host.ownFolder(id) == nil)
@@ -1250,18 +1262,62 @@ func retiredCopiesCanBeTrashedWithoutMovingUnrelatedFiles(keepItems: Bool) async
   await model.finish()
 }
 
-@MainActor @Test func aSettingsListLinkOpensItsEditorWhateverItFocuses() async throws {
+@MainActor @Test func aSettingsListLinkOpensItsPanelAndFocusesAnEntry() async throws {
   let folder = try scratch()
-  defer { try? FileManager.default.removeItem(at: folder) }
+  defer { removeHeadlessScratch(folder) }
   let model = LauncherModel.testing(in: folder, bundled: bundledExtensions)
+  model.store.start(watching: false)
+  #expect(
+    model.store.change {
+      try $0.set(
+        "links-search", to: ["links": [["id": "example", "title": "Example", "url": "https://example.com"]]],
+        in: "extensions")
+    })
   await model.extensions.reload()
-  for focus in [nil, "item:missing"] {
-    let link = Address(id: "settings", input: "window/moves", focus: focus, link: true)
-    guard case .effect(.settingsList(let destination)) = model.settingsCommand.route(link, from: nil) else {
-      Issue.record("\(focus ?? "no focus") did not open the list editor")
-      continue
-    }
-    #expect(destination.folder == "window" && destination.setting == "moves")
-  }
+  let nav = model.navigator
+  let moves = try #require(URL(string: "wicket://settings?input=window/moves"))
+  nav.go(try #require(Address(url: moves)))
+  #expect(nav.viewTitle == "Extensions › Windows › Saved Moves")
+  let link = try #require(URL(string: "wicket://settings?input=links-search/links&focus=item:example"))
+  nav.go(try #require(Address(url: link)))
+  #expect(nav.viewTitle == "Extensions › Quicklinks › Links")
+  #expect(nav.selectedTarget == "#row:entry-example")
+  #expect(nav.escape())
+  #expect(nav.viewTitle == "Extensions › Quicklinks" && nav.selectedTarget == "#row:setting-links")
+  await model.finish()
+}
+
+@MainActor func confirmSettingsAction(in nav: Navigator) throws {
+  let row = try #require(nav.results.first { $0.row.id == "#confirm" })
+  nav.select(row.id)
+  nav.run()
+}
+
+@MainActor @Test func panelClipboardSettingsShowUsageAndConfirmClear() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let clipboard = ClipboardHistory(
+    url: folder.appending(path: "private/clipboard-history.json"), pasteboard: FakePasteboard(), interval: nil
+  )
+  clipboard.capture("First")
+  let model = LauncherModel(
+    clipboard: clipboard, history: UsageHistory(url: folder.appending(path: "usage.json")),
+    folder: folder, bundled: nil)
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("extensions/clipboard", focus: "row:clear-clipboard"))
+  #expect(nav.selected?.row.title == "Clear Clipboard History")
+  #expect(nav.body?.contains("Image storage") == true)
+  clipboard.capture("Second")
+  #expect(nav.page?.source.contains("value=\"2\"") == true)
+  nav.run()
+  #expect(nav.selectedTarget == "#cancel" && nav.page?.confirmation?.destructive == true)
+  nav.run()
+  #expect(clipboard.clips.count == 2)
+  nav.run()
+  try confirmSettingsAction(in: nav)
+  #expect(clipboard.clips.isEmpty)
+  #expect(nav.page?.source.contains("value=\"0\"") == true)
+  #expect(nav.results.first { $0.row.title == "Clear Clipboard History" }?.row.actions.isEmpty == true)
   await model.finish()
 }

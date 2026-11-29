@@ -263,9 +263,6 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   @discardableResult func perform(_ effect: PaletteEffect) -> Bool {
     switch effect {
     case .hide: hide()
-    case .settingsList(let destination):
-      hide()
-      settings?.show(list: destination)
     case .checkForUpdates: model.checkForUpdates()
     case .run(let action, let result): return perform(action, from: result)
     }
@@ -409,8 +406,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       recorder.record(
         target, in: panel, store: model.store, pausing: pauseHotkeys,
         finished: { [weak navigator] in navigator?.commandDataChanged() })
-    case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice, .editList,
-      .save, .confirm, .decideConfirmation, .clearAgentHistory:
+    case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice,
+      .save, .confirm, .decideConfirmation, .clearAgentHistory, .saveSettingsEntry, .trashExtension,
+      .draftAgent:
       return false
     case .reveal(let url):
       NSWorkspace.shared.activateFileViewerSelecting([url])

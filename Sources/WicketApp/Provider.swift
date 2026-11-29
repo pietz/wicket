@@ -341,8 +341,9 @@ struct RowAction: Codable, Sendable, Equatable {
     /// Host only, never decoded: ask macOS for a permission, then replay the gated request.
     case grant(Permission, then: Address)
     case save(setting: String, values: [String: String])
-    /// Host only: show an extension list in Settings.
-    case editList(folder: String, setting: String)
+    case saveSettingsEntry
+    case trashExtension(String, ExtensionHost.LocalCopy)
+    case draftAgent(String)
     // Host notice actions, never decoded.
     case checkForUpdates
     case dismissNotice
@@ -458,8 +459,12 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode("save", forKey: .type)
       try c.encode(setting, forKey: .setting)
       try c.encode(values, forKey: .values)
-    case .editList:
-      try c.encode("editList", forKey: .type)
+    case .saveSettingsEntry:
+      try c.encode("saveSettingsEntry", forKey: .type)
+    case .trashExtension:
+      try c.encode("trashExtension", forKey: .type)
+    case .draftAgent:
+      try c.encode("draftAgent", forKey: .type)
     case .checkForUpdates:
       try c.encode("checkForUpdates", forKey: .type)
     case .dismissNotice:

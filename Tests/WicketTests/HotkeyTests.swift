@@ -731,11 +731,9 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   let draft = try #require(model.navigator.results.first { $0.row.id == "item:draft" })
   let draftHotkey = try #require(model.navigator.hotkeyTarget(of: draft))
   model.press(draftHotkey)
-  #expect(surface.shows == 0)
-  #expect(
-    surface.effects == [
-      .settingsList(.init(folder: "inline", setting: "notes", values: ["title": "Example"]))
-    ])
+  #expect(surface.shows == 1 && surface.effects.isEmpty)
+  #expect(model.navigator.viewTitle == "Extensions › inline › Notes › Add Entry")
+  #expect(model.navigator.page?.fields["setting-title"]?.value == "Example")
   await model.finish()
 }
 
@@ -835,14 +833,9 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   let target = HotkeyTarget(target: "extension:links", item: "notes")
   model.store.bind(try Shortcut("ctrl+1"), to: target)
   let directory = CommandDirectory(extensions: model.extensions, hosts: [], store: model.store)
-  let pane = SettingsPane(
-    showExtensions: true, store: model.store, extensions: model.extensions,
-    clipboard: ClipboardHistory(
-      url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-    updater: nil, pauseHotkey: { _ in })
+  model.navigator.go(SettingsCommand.extensionAddress("extension:links"))
   let resolution = directory.hotkeyResolutions()[target]
-  #expect(
-    pane.shortcutProblem(for: target, resolution: resolution) == "Hotkey unavailable: missing extension.")
+  #expect(model.navigator.results.contains { $0.row.subtitle == "Hotkey unavailable: missing extension." })
 
   let report = try JSONDecoder().decode(
     JSONValue.self,
@@ -850,6 +843,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
       folder: root, bundled: nil, permissions: model.extensions.permissions,
       environment: ["WICKET_CONFIG_DIR": root.path]))
   #expect(report["hotkeys"]["bindings"].array.first?["resolution"].string == resolution?.rawValue)
+  #expect(model.navigator.escape())
   model.press(target)
   await model.navigator.settled()
   #expect(model.navigator.actionProblem == "No extension named missing")
@@ -864,25 +858,35 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   await model.finish()
 }
 
-@MainActor @Test func recordingAListEntryOnlyReportsTheRejectionOnItsRow() throws {
+@MainActor @Test func recordingAListEntryOnlyReportsTheRejectionOnItsRow() async throws {
   let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
-  let store = ConfigurationStore(url: root.appending(path: "config.json"))
-  store.start(watching: false)
+  defer { removeHeadlessScratch(root) }
+  let model = LauncherModel.testing(in: root, bundled: bundledExtensions)
+  model.store.start(watching: false)
   let keys = try Shortcut("ctrl+1")
   let bindings = CommandHotKeys { _, _ in nil }
-  store.applyBinding = { keys, target in bindings.set(keys, for: target, launcher: nil) }
+  model.store.applyBinding = { keys, target in bindings.set(keys, for: target, launcher: nil) }
   let bookmark = HotkeyTarget(target: "extension:links-search", item: "example", entryList: "links")
-  let siteSearch = HotkeyTarget(target: "extension:links-search", item: "example", entryList: "searches")
-  let pane = SettingsPane(
-    showExtensions: true, store: store, extensions: ExtensionHost(folder: root, bundled: nil),
-    clipboard: ClipboardHistory(
-      url: root.appending(path: "clipboard.json"), pasteboard: FakePasteboard(), interval: nil),
-    updater: nil, pauseHotkey: { _ in })
-  store.bind(keys, to: bookmark)
-  #expect(pane.shortcutProblem(for: bookmark, resolution: .ok)?.contains("is in use") == true)
-  #expect(pane.shortcutProblem(for: siteSearch, resolution: .ok) == nil)
-  #expect(store.configuration.hotkeys.isEmpty)
+  #expect(
+    model.store.change {
+      try $0.set(
+        "links-search",
+        to: [
+          "links": [["id": "example", "title": "Bookmark", "url": "https://example.com"]],
+          "searches": [
+            ["id": "example", "title": "Search", "keyword": "ex", "url": "https://example.com/?q={query}"]
+          ],
+        ], in: "extensions")
+    })
+  await model.extensions.reload()
+  let nav = model.navigator
+  model.store.bind(keys, to: bookmark)
+  nav.go(SettingsCommand.listAddress("links-search", "links", entry: "example"))
+  #expect(nav.selected?.row.subtitle?.contains("is in use") == true)
+  nav.go(SettingsCommand.listAddress("links-search", "searches", entry: "example"))
+  #expect(nav.selected?.row.title == "Search" && nav.selected?.row.subtitle == nil)
+  #expect(model.configuration.hotkeys.isEmpty)
+  await model.finish()
 }
 
 /// A rejected recording changed no hotkey, so the footer says why only until the panel hides or the next

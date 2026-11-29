@@ -71,7 +71,6 @@ struct Field: Codable, Sendable, Equatable {
   var suggestions: [Option]?
   var `default`: String?
   var optional: Bool?
-  var multiline: Bool?
   var hidden: Bool?
   var min: Double?
   var max: Double?
@@ -83,6 +82,7 @@ struct Field: Codable, Sendable, Equatable {
   var sliderLabels: [String: String]?
   var sliderStep: Double?
   var sliderPercent = false
+  var usesNumberText = false
   var keyStepCommitDelay: Duration?
 
   var title: String { placeholder ?? description ?? name }
@@ -93,8 +93,7 @@ struct Field: Codable, Sendable, Equatable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case name, type, label, description, placeholder, options, suggestions, `default`, optional, multiline,
-      hidden,
+    case name, type, label, description, placeholder, options, suggestions, `default`, optional, hidden,
       min, max, step, value, action
   }
 
@@ -126,7 +125,6 @@ struct Field: Codable, Sendable, Equatable {
     options = try c.decodeIfPresent([Option].self, forKey: .options)
     suggestions = try c.decodeIfPresent([Option].self, forKey: .suggestions)
     optional = try c.decodeIfPresent(Bool.self, forKey: .optional)
-    multiline = try c.decodeIfPresent(Bool.self, forKey: .multiline)
     hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden)
     min = try c.decodeIfPresent(Double.self, forKey: .min)
     max = try c.decodeIfPresent(Double.self, forKey: .max)

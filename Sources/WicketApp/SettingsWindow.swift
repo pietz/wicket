@@ -5,32 +5,23 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
   private var window: NSWindow?
-  private let listRoute = SettingsListRoute()
   private let store: ConfigurationStore
   private let extensions: ExtensionHost
-  private let clipboard: ClipboardHistory
   private let updater: Updater?
   private let pauseHotkey: (Bool) -> Void
-  private let canOpenMergeConversation: () -> Bool
-  private let openMergeConversation: (String) -> Void
   private let openPanelSettings: (String) -> Void
   init(
-    store: ConfigurationStore, extensions: ExtensionHost, clipboard: ClipboardHistory,
+    store: ConfigurationStore, extensions: ExtensionHost,
     updater: Updater?, pauseHotkey: @escaping (Bool) -> Void,
-    canOpenMergeConversation: @escaping () -> Bool, openMergeConversation: @escaping (String) -> Void,
     openPanelSettings: @escaping (String) -> Void
   ) {
     self.store = store
     self.extensions = extensions
-    self.clipboard = clipboard
     self.updater = updater
     self.pauseHotkey = pauseHotkey
-    self.canOpenMergeConversation = canOpenMergeConversation
-    self.openMergeConversation = openMergeConversation
     self.openPanelSettings = openPanelSettings
   }
-  func show(list: SettingsListDestination? = nil) {
-    if let list { listRoute.request = .init(destination: list) }
+  func show() {
     NSApp.setActivationPolicy(.regular)
     if window == nil {
       let tabs = NSTabViewController()
@@ -39,14 +30,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         ("General", "gearshape", false), ("Extensions", "puzzlepiece.extension", true),
       ] {
         let pane = SettingsPane(
-          showExtensions: isExtensions, store: store, extensions: extensions, clipboard: clipboard,
-          updater: updater, pauseHotkey: pauseHotkey, canOpenMergeConversation: canOpenMergeConversation,
-          openMergeConversation: openMergeConversation,
+          showExtensions: isExtensions, store: store, extensions: extensions,
+          updater: updater, pauseHotkey: pauseHotkey,
           openPanelSettings: { [weak self] section in
             guard let self else { return }
             window?.close()
             openPanelSettings(section)
-          }, listRoute: listRoute)
+          })
         let controller = NSHostingController(rootView: pane)
         controller.title = title
         let tab = NSTabViewItem(viewController: controller)
@@ -63,9 +53,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
       window.center()
       self.window = window
     }
-    if list != nil {
-      (window?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = 1
-    }
     // Accessory apps cannot reliably activate cooperatively; carried from the first Wicket.
     (NSApp as any SettingsActivation).activate(ignoringOtherApps: true)
     window!.makeKeyAndOrderFront(nil)
@@ -81,28 +68,17 @@ struct SettingsPane: View {
   let showExtensions: Bool
   let store: ConfigurationStore
   let extensions: ExtensionHost
-  let clipboard: ClipboardHistory
   let updater: Updater?
   let pauseHotkey: (Bool) -> Void
-  var canOpenMergeConversation: () -> Bool = { true }
-  var openMergeConversation: (String) -> Void = { _ in }
   var openPanelSettings: (String) -> Void = { _ in }
-  var revealExtension: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
-  var listRoute: SettingsListRoute?
-  @State var entryEditor: SettingsEntryDraft?
   @State private var automaticChecks: Bool?
   @State private var recorder = ShortcutRecorder()
   @State private var transparency = SliderEdit("transparency")
   @State private var blur = SliderEdit("blurRadius")
   @State private var loginStatus = SMAppService.mainApp.status
   @State private var loginProblem: String?
-  @State private var confirmingClear = false
   /// The Extensions tab's selected source.
   @State var selected: String? = "apps"
-  @State private var extensionActionProblem: String?
-  @State private var confirmingTrash = false
-  /// The local copy as it was when the user asked to trash it.
-  @State private var trashing: ExtensionHost.LocalCopy?
   private var config: Configuration { store.configuration }
 
   var body: some View {
@@ -111,34 +87,9 @@ struct SettingsPane: View {
         HStack(spacing: 0) {
           extensionList
           Divider()
-          ScrollViewReader { scroll in
-            form { extensionDetail }.id(selected)
-              .task(id: selected) {
-                guard let request = listRoute?.request, let list = settingList(for: request.destination),
-                  selected == "extension:" + request.destination.folder
-                else { return }
-                completeListRoute(request, list: list, scroll: scroll)
-              }
-              .onChange(of: listRoute?.request, initial: true) {
-                guard let request = listRoute?.request, let list = settingList(for: request.destination)
-                else { return }
-                let target = "extension:" + request.destination.folder
-                if selected != target {
-                  selected = target
-                } else {
-                  completeListRoute(request, list: list, scroll: scroll)
-                }
-              }
-          }
+          form { extensionDetail }.id(selected)
         }
-        .sheet(item: $entryEditor) { draft in
-          SettingsEntryEditor(draft: draft, store: store) { entryEditor = nil }
-        }
-        .onChange(of: entryEditor?.id) { recorder.stop() }
-        .onChange(of: selected) {
-          recorder.stop()
-          extensionActionProblem = nil
-        }
+        .onChange(of: selected) { recorder.stop() }
       } else {
         form { general }
       }
@@ -374,25 +325,11 @@ struct SettingsPane: View {
     let resolutions = extensions.scanned ? directory.hotkeyResolutions() : [:]
     let command = extensions.commands[id]
     let location = extensions.locations[id]
-    let showsCopyActions = location?.shadowsBuiltIn == true || location?.source == .brokenFallback
-    if let location, showsCopyActions {
+    if id == "clipboard" || location?.localCopy != nil
+      || command?.manifest.settings.contains(where: { $0.list != nil }) == true
+    {
       Section {
-        if location.shadowsBuiltIn {
-          Label("A local copy replaces the built-in version", systemImage: "square.on.square")
-            .font(.callout)
-          if let base = location.version, let builtIn = location.builtInVersion, base.precedes(builtIn) {
-            Text("Based on \(base.rawValue) · Built-in is \(builtIn.rawValue)").foregroundStyle(.secondary)
-          }
-        }
-        HStack {
-          trashButton(id, label: location.shadowsBuiltIn ? "Use Built-in" : "Move to Trash…")
-          if location.bundledContract != nil {
-            Button("Ask Agent to Merge") { askAgentToMerge(id) }
-              .disabled(!canOpenMergeConversation())
-              .help(canOpenMergeConversation() ? "Draft a merge request" : "Wait for the current agent turn")
-          }
-          Button("Show in Finder") { showExtensionInFinder(id) }
-        }
+        Button("Open Extension Settings") { openPanelSettings(SettingsCommand.extensionSection(id)) }
       }
     }
     if let about = Self.builtins[id]?.2 ?? command?.manifest.description {
@@ -404,10 +341,6 @@ struct SettingsPane: View {
     }
     if let problem = extensions.problems[id] {
       warning(problem.message).textSelection(.enabled)
-    }
-    if let extensionActionProblem { warning(extensionActionProblem) }
-    if id == "clipboard" {
-      Section { clipboardRows(enabled: config.isEnabled(id, extensions: [])) }
     }
     if let command {
       let folder = command.folder.lastPathComponent
@@ -424,9 +357,6 @@ struct SettingsPane: View {
             }
           }
         }
-      }
-      ForEach(command.manifest.settings.compactMap(\.list), id: \.name) { list in
-        entryTable(list, folder: folder, target: id, resolutions: resolutions).id(list.name)
       }
     }
     let targets: [(String, HotkeyTarget)] =
@@ -457,168 +387,8 @@ struct SettingsPane: View {
         }
       }
     }
-    if !showsCopyActions, location?.localFolder != nil {
-      Section {
-        HStack {
-          Button("Show in Finder") { showExtensionInFinder(id) }
-          trashButton(id, label: "Move to Trash…")
-        }
-        .controlSize(.small)
-      }
-    }
   }
 
-  func showExtensionInFinder(_ id: String) {
-    if let folder = extensions.ownFolder(id) { revealExtension(folder) }
-  }
-
-  func askAgentToMerge(_ id: String) {
-    guard canOpenMergeConversation(), let location = extensions.locations[id],
-      location.shadowsBuiltIn || location.source == .brokenFallback,
-      let local = location.localFolder, let builtIn = location.bundledFolder,
-      let bundledContract = location.bundledContract
-    else { return }
-    let name = builtIn.lastPathComponent
-    let localContract = location.localContract.map(String.init) ?? "unknown"
-    let strategy: String
-    if let base = location.version?.rawValue {
-      let sources = "https://github.com/pietz/wicket/tree/\(name)/v\(base)/Sources/Extensions/\(name)"
-      strategy = """
-        My copy is based on version \(base). Find the base sources at \(sources). Resolve shared-source \
-        symlinks from the tag before diffing my copy against the base. Apply those changes to the current \
-        built-in. If the base sources are unavailable, do a two-way merge.
-        """
-    } else {
-      strategy =
-        "My copy’s base version is unknown. Do a two-way merge between my copy and the current built-in."
-    }
-    let version = location.builtInVersion.map { "Set `version` in `wicket.json` to \($0.rawValue). " } ?? ""
-    let wicket = (Bundle.main.executableURL?.path ?? "Wicket").debugDescription
-    recorder.stop()
-    openMergeConversation(
-      """
-      Please merge my local Wicket extension at \(local.path.debugDescription) (contract \(localContract)) \
-      onto the current built-in version at \(builtIn.path.debugDescription) (contract \(bundledContract)). \
-      Read the extension contract first. \(strategy) Keep my customizations, the built-in’s current \
-      features, and my saved settings and hotkeys. Write the merge to my local folder. \(version)Rebuild, \
-      then run `\(wicket) --diagnose extensions` to verify the discovery error is gone and `activeFolder` \
-      is my local copy. Exercise the customized behavior with `\(wicket) --extension \(name)`.
-      """)
-  }
-  private func completeListRoute(
-    _ request: SettingsListRoute.Request, list: SettingList, scroll: ScrollViewProxy
-  ) {
-    scroll.scrollTo(list.name, anchor: .top)
-    let destination = request.destination
-    if let values = destination.values {
-      entryEditor = .init(folder: destination.folder, list: list, values: values)
-    }
-    listRoute?.request = nil
-  }
-
-  private func settingList(for destination: SettingsListDestination) -> SettingList? {
-    extensions.commands["extension:" + destination.folder]?.manifest.settings
-      .first { $0.name == destination.setting }?.list
-  }
-
-  private func entryTable(
-    _ list: SettingList, folder: String, target: String,
-    resolutions: [HotkeyTarget: HotkeyRegistrations.Resolution]
-  ) -> some View {
-    let entries = config.extensions[folder].map { list.read($0[list.name]).entries } ?? []
-    let rows = entries.map { entry in
-      (entry, list.row(entry).flatMap { directory.itemHotkeyTarget($0, in: target) })
-    }
-    let hasHotkeys = rows.contains { $0.1 != nil }
-    return Section {
-      if entries.isEmpty {
-        Text("No entries").foregroundStyle(.secondary)
-      } else {
-        HStack {
-          Text("Title").frame(maxWidth: .infinity, alignment: .leading)
-          if hasHotkeys { Text("Hotkey").frame(width: 134) }
-          Color.clear.frame(width: 54, height: 1)
-        }
-        .font(.caption).foregroundStyle(.secondary)
-      }
-      ForEach(rows, id: \.0) { entry, binding in
-        if let id = entry["id"] {
-          let title = list.title(entry)
-          VStack(alignment: .leading) {
-            HStack {
-              Text(title).lineLimit(1).help(title).frame(maxWidth: .infinity, alignment: .leading)
-              if hasHotkeys {
-                Group {
-                  if let binding {
-                    shortcutControls(binding)
-                  } else {
-                    Color.clear
-                  }
-                }
-                .frame(width: 134)
-              }
-              Button("Edit", systemImage: "pencil") {
-                entryEditor = .init(folder: folder, list: list, values: entry, entryID: id)
-              }
-              .help("Edit \(title)")
-              Button("Delete", systemImage: "trash") {
-                recorder.stop()
-                store.change { try $0.changeEntry(in: list, folder: folder, id: id, values: nil) }
-              }
-              .help("Delete \(title)")
-            }
-            .labelStyle(.iconOnly).controlSize(.small)
-            if let binding { shortcutFeedback(for: binding, resolution: resolutions[binding]) }
-          }
-        }
-      }
-    } header: {
-      HStack {
-        Text(list.description)
-        Spacer()
-        if list.addable {
-          Button("Add \(list.entryName)", systemImage: "plus") {
-            entryEditor = .init(folder: folder, list: list)
-          }
-          .labelStyle(.iconOnly)
-        }
-      }
-    }
-  }
-
-  /// The user's own extension goes to the Trash, so it can be put back. With no bundled one of its name
-  /// to take its place, the selection moves to a neighbour.
-  private func trashButton(_ id: String, label: String) -> some View {
-    let restores = extensions.locations[id]?.bundledFolder != nil
-    let retired = extensions.locations[id]?.source == .retired
-    let item = restores ? "the \(retired ? "old" : "local") copy of “\(title(id))”" : "“\(title(id))”"
-    return Button(label) {
-      trashing = extensions.locations[id]?.localCopy
-      confirmingTrash = true
-    }
-    .disabled(store.problem != nil)
-    .confirmationDialog("Move \(item) to the Trash?", isPresented: $confirmingTrash) {
-      Button("Move to Trash", role: .destructive) {
-        extensionActionProblem = nil
-        do { try trashExtension(id, confirmed: trashing) } catch {
-          extensionActionProblem = error.localizedDescription
-        }
-      }
-    } message: {
-      if restores {
-        Text("Wicket will use the built-in with your saved settings and hotkeys.")
-      } else {
-        Text("Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.")
-      }
-    }
-  }
-  func trashExtension(_ id: String, confirmed: ExtensionHost.LocalCopy?) throws {
-    try extensions.trash(id, confirmed: confirmed)
-    guard extensions.locations[id]?.bundledFolder == nil else { return }
-    let others = extensionSources(config.sources(extensions: extensions.ids)).map(\.id)
-    let index = others.firstIndex(of: id) ?? 0
-    selected = others.dropFirst(index + 1).first ?? others.prefix(index).last ?? "apps"
-  }
   private func hotkeyRow(
     _ title: String, _ target: HotkeyTarget, resolution: HotkeyRegistrations.Resolution?
   ) -> some View {
@@ -680,29 +450,6 @@ struct SettingsPane: View {
       Text(recording ? "Press a shortcut…" : keys).frame(minWidth: minWidth)
     }
   }
-  @ViewBuilder private func clipboardRows(enabled: Bool) -> some View {
-    Text(
-      "Keeps the last \(ClipboardHistory.maxEntries) texts and images you copy for \(ClipboardHistory.maxDays) days, only on this Mac, outside the agent's working folder; what the agent can read follows its permission mode. Skips anything password managers mark as concealed and images over \(Self.megabytes(ClipboardHistory.imageLimits.each)); past \(Self.megabytes(ClipboardHistory.imageLimits.total)) of images, the oldest go. Type clip to search it."
-    )
-    .font(.callout).foregroundStyle(.secondary)
-    if enabled, !clipboard.readable {
-      Label(
-        "macOS asks before Wicket reads the clipboard. Allow Wicket under Paste from Other Apps in Privacy & Security.",
-        systemImage: "exclamationmark.triangle")
-    }
-    LabeledContent("Saved clips", value: "\(clipboard.clips.count)")
-    LabeledContent("Image storage", value: Self.megabytes(clipboard.imageBytes))
-    Button("Clear History…") { confirmingClear = true }.disabled(!clipboard.canClear)
-      .confirmationDialog("Clear clipboard history?", isPresented: $confirmingClear) {
-        Button("Clear History", role: .destructive) { clipboard.clear() }
-      } message: {
-        Text("Deletes every saved text and image. This can't be undone.")
-      }
-  }
-  private static func megabytes(_ bytes: Int) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-  }
-
   var resultsOnlyWhenTyping: Binding<Bool> {
     binding(config.resultsOnlyWhenTyping, key: "resultsOnlyWhenTyping")
   }
@@ -753,7 +500,6 @@ private struct SettingField: View {
 private struct SettingControl: View {
   let field: Field
   @Binding var value: String?
-  var editingEntry = false
   private var label: String { field.label ?? field.title }
   private var text: Binding<String> { Binding(get: { value ?? "" }, set: { value = $0 }) }
   private var choice: Binding<String?> {
@@ -763,12 +509,6 @@ private struct SettingControl: View {
   var body: some View {
     Group {
       switch field.type {
-      case .bool where editingEntry && field.optional == true:
-        Picker(label, selection: choice) {
-          Text("Unset").tag(nil as String?)
-          Text("On").tag(Optional("true"))
-          Text("Off").tag(Optional("false"))
-        }
       case .bool:
         Toggle(
           label,
@@ -778,7 +518,7 @@ private struct SettingControl: View {
           )
         ).toggleStyle(.switch)
       case .choice:
-        let filtersApps = !editingEntry && field.options?.contains { $0.requiresApp != nil } == true
+        let filtersApps = field.options?.contains { $0.requiresApp != nil } == true
         let options =
           filtersApps
           ? field.availableOptions { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
@@ -792,47 +532,13 @@ private struct SettingControl: View {
           )
           : choice
         Picker(label, selection: selection) {
-          if editingEntry {
-            if field.optional == true {
-              Text("Unset").tag(nil as String?)
-            } else if choice.wrappedValue == nil {
-              Text("Choose…").tag(nil as String?)
-            }
-          } else if !filtersApps || defaultOption == nil {
+          if !filtersApps || defaultOption == nil {
             Text(defaultOption.map { "Default (\($0.label))" } ?? "Unset").tag(nil as String?)
           }
           ForEach(options, id: \.value) { Text($0.label).tag(Optional($0.value)) }
         }
-      case .text where field.multiline == true:
-        VStack(alignment: .leading, spacing: 4) {
-          Text(label)
-          TextEditor(text: text)
-            .frame(minHeight: 72)
-            .padding(4)
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.quaternary) }
-            .accessibilityLabel(label)
-        }
       case .text, .number:
-        if editingEntry {
-          LabeledContent(label) {
-            HStack(spacing: 4) {
-              TextField("", text: text).accessibilityLabel(label).textFieldStyle(.roundedBorder)
-              if let suggestions = field.suggestions {
-                Menu {
-                  ForEach(suggestions, id: \.value) { suggestion in
-                    Button(suggestion.label) { value = field.canonical(suggestion.value) }
-                  }
-                } label: {
-                  Image(systemName: "chevron.down")
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("\(label) suggestions")
-              }
-            }
-          }
-        } else {
-          TextField(label, text: text, prompt: field.default.map { Text($0) })
-        }
+        TextField(label, text: text, prompt: field.default.map { Text($0) })
       }
     }
     .help(field.description ?? "")
@@ -843,120 +549,3 @@ private struct SettingControl: View {
   func activate(ignoringOtherApps flag: Bool)
 }
 extension NSApplication: SettingsActivation {}
-
-struct SettingsListDestination: Equatable {
-  let folder: String
-  let setting: String
-  var values: [String: String]?
-
-  init(folder: String, setting: String, values: [String: String]? = nil) {
-    self.folder = folder
-    self.setting = setting
-    self.values = values
-  }
-  init?(path: String) {
-    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-    guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
-    self.init(folder: String(parts[0]), setting: String(parts[1]))
-  }
-}
-
-@MainActor @Observable final class SettingsListRoute {
-  struct Request: Equatable {
-    let id = UUID()
-    let destination: SettingsListDestination
-  }
-  var request: Request?
-}
-
-struct SettingsEntryDraft: Identifiable {
-  let id = UUID()
-  let folder: String
-  let list: SettingList
-  var values: [String: String] = [:]
-  var entryID: String?
-
-  var initialValues: [String: String] { entryID == nil ? list.valuesForNewEntry(values) : values }
-}
-
-struct SettingsEntryEditor: View {
-  static func size(for list: SettingList) -> CGSize {
-    let fields = list.editableFields
-    let regularHeight: CGFloat = fields.count > 4 ? 400 : 350
-    return CGSize(width: 420, height: fields.contains(where: { $0.multiline == true }) ? 425 : regularHeight)
-  }
-  let draft: SettingsEntryDraft
-  let store: ConfigurationStore
-  let close: () -> Void
-  @State private var values: [String: String]
-
-  init(draft: SettingsEntryDraft, store: ConfigurationStore, close: @escaping () -> Void) {
-    self.draft = draft
-    self.store = store
-    self.close = close
-    _values = State(initialValue: draft.initialValues)
-  }
-
-  private func numberProblem(_ field: Field) -> String? {
-    guard field.type == .number, let value = values[field.name], field.canonical(value) == nil else {
-      return nil
-    }
-    guard let number = Field.number(value) else { return "Enter a number using a decimal point." }
-    if let min = field.min, let max = field.max, !(min...max).contains(number) {
-      return "Enter a number from \(Field.wire(min)) to \(Field.wire(max))."
-    }
-    if let min = field.min, number < min { return "Enter at least \(Field.wire(min))." }
-    if let max = field.max, number > max { return "Enter at most \(Field.wire(max))." }
-    return "Enter a number that matches the allowed step."
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("\(draft.entryID == nil ? "Add" : "Edit") \(draft.list.entryName)").font(.headline).padding()
-      Form {
-        ForEach(draft.list.editableFields, id: \.name) { field in
-          VStack(alignment: .leading, spacing: 4) {
-            SettingControl(
-              field: field,
-              value: Binding(
-                get: { values[field.name] },
-                set: { values[field.name] = $0?.isEmpty == false ? $0 : nil }
-              ), editingEntry: true)
-            if let description = field.description, description != field.title {
-              Text(description).font(.callout).foregroundStyle(.secondary)
-            }
-            if let problem = numberProblem(field) {
-              Text(problem).font(.callout).foregroundStyle(.red)
-            }
-          }
-        }
-        if draft.list.accepts(values), let problem = draft.list.urlProblem(values) {
-          Text(problem).foregroundStyle(.red)
-        }
-        if let problem = store.writeProblem { Text(problem).foregroundStyle(.red) }
-      }
-      .formStyle(.grouped)
-      Divider()
-      HStack {
-        Spacer()
-        Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
-        Button("Save") {
-          if store.change({
-            try $0.changeEntry(
-              in: draft.list, folder: draft.folder, id: draft.entryID ?? draft.id.uuidString.lowercased(),
-              values: values, original: draft.entryID == nil ? nil : draft.values,
-              inserting: draft.entryID == nil)
-          }) {
-            close()
-          }
-        }
-        .keyboardShortcut(.defaultAction)
-        .disabled(!draft.list.accepts(values) || draft.list.urlProblem(values) != nil)
-      }
-      .buttonStyle(.bordered)
-      .padding()
-    }
-    .frame(width: Self.size(for: draft.list).width, height: Self.size(for: draft.list).height)
-    .background(.background)
-  }
-}

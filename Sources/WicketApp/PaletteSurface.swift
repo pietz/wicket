@@ -27,7 +27,6 @@ enum PaletteEffect: Equatable {
   case run(RowAction, from: Result?)
   /// A hidden run starts (`Navigator.runHidden`): the panel hides, as the user hiding it would.
   case hide
-  case settingsList(SettingsListDestination)
   /// Ask the updater to show its window after the panel has hidden.
   case checkForUpdates
 }

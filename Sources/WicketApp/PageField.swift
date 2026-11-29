@@ -54,7 +54,7 @@ extension Page {
       guard field.name.wholeMatch(of: /[A-Za-z][A-Za-z0-9_.-]{0,63}/) != nil else { return nil }
       let hasSliderRange =
         if let min = field.min, let max = field.max {
-          field.type == .number && field.suggestions == nil
+          field.type == .number && !field.usesNumberText && field.suggestions == nil
             && (max - min) / (field.sliderStep ?? field.step ?? 1) <= 100 + 1e-10
         } else { false }
       let sliderStep = field.sliderStep ?? field.step ?? 1
@@ -64,7 +64,7 @@ extension Page {
       {
         declaration.value = nil
       }
-      guard declaration.valid, field.hidden != true, field.multiline != true else { return nil }
+      guard declaration.valid, field.hidden != true else { return nil }
       switch field.action {
       case nil, .automatic(false): action = nil
       case .automatic(true): action = "set-" + field.name

@@ -76,11 +76,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       model.settingsCommand.setAutomaticChecks = { updater.automaticallyChecks = $0 }
     }
     settings = SettingsWindowController(
-      store: configuration, extensions: model.extensions, clipboard: clipboard, updater: updater,
-      pauseHotkey: pause, canOpenMergeConversation: { !model.agent.busy },
-      openMergeConversation: { [weak self] prompt in
-        self?.palette.show { model.navigator.fill(prompt, newConversation: true) }
-      },
+      store: configuration, extensions: model.extensions, updater: updater,
+      pauseHotkey: pause,
       openPanelSettings: { [weak self] section in
         self?.palette.show { model.navigator.go(SettingsCommand.address(section)) }
       })

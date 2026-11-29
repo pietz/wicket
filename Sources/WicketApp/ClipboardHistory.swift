@@ -57,6 +57,7 @@ final class ClipboardHistory: HostCommand {
   nonisolated static let imageLimits = (each: 10_000_000, total: 200_000_000)
 
   private(set) var clips: [Clip]
+  @ObservationIgnored var onChange: (() -> Void)?
   private(set) var enabled = false
   private let pasteboard: any PasteboardAccess
   private let url: URL
@@ -294,6 +295,7 @@ final class ClipboardHistory: HostCommand {
     }
     clips = next
     save()
+    onChange?()
   }
 
   /// Drops what is over `maxEntries` or older than `maxDays`. Cheap when nothing expired, since the

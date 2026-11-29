@@ -19,7 +19,7 @@
     {
       "name": "links",
       "type": "list",
-      "description": "Bookmarks",
+      "description": "Links",
       "itemName": "Bookmark",
       "fields": [
         {"name":"title","type":"text","description":"Name shown in the launcher","placeholder":"Title"},
