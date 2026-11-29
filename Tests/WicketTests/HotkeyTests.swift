@@ -424,8 +424,29 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
     #expect(nav.command == nil && fake.cancels == 0)
     #expect(nav.actionProblem?.contains("still answering") == true)
   }
+  // Drafting a follow-up only fills the input, so it works during the answer.
+  model.press(try #require(HotkeyTarget("wicket://agent?input=Summarize")))
+  #expect(nav.answering && nav.input == "Summarize" && fake.cancels == 0)
   #expect(nav.escape())
   #expect(fake.cancels == 1)
+  await model.finish()
+}
+
+@MainActor @Test func theStillAnsweringNoticeGoesWhenTheAnswerEnds() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, surface) = try await windowLike(root)
+  surface.shown = true
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  let nav = model.navigator
+  nav.send("Plan my day")
+  try #require(await eventually { fake.running })
+  model.press(HotkeyTarget(target: "extension:mover"))
+  #expect(nav.actionProblem?.contains("still answering") == true)
+  fake.end()
+  #expect(await eventually { !model.agent.busy })
+  #expect(nav.agentScreen != nil && nav.actionProblem == nil)
   await model.finish()
 }
 
