@@ -66,9 +66,11 @@ final class LauncherModel {
     navigator.footerProblem = { [weak self] in self?.problem }
     settingsCommand.catalogInstallFinished = { [weak navigator] problem in
       guard let navigator else { return }
-      if let problem, navigator.visibleCommand?.id == "settings",
-        navigator.visibleCommand?.shown.fields["section"] == "extension-catalog",
-        navigator.page != nil, !navigator.inDetail, navigator.actionsTitle == nil
+      // Shown where the install was asked for: Get Extensions, setup, or the launcher setup lands in.
+      let command = navigator.visibleCommand
+      if let problem, navigator.actionsTitle == nil, !navigator.inDetail,
+        command == nil || command?.id == "onboarding"
+          || command?.id == "settings" && command?.shown.fields["section"] == "extension-catalog"
       {
         navigator.actionProblem = problem
       }

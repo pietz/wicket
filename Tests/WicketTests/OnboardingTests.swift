@@ -38,7 +38,8 @@ import os
   nav.dismiss()
   model.reopen()
   #expect(nav.viewTitle == "Your agent")
-  #expect(nav.escape() && nav.viewTitle == "Setup")
+  // The welcome hero names the screen, so it has no title of its own.
+  #expect(nav.escape() && nav.visibleCommand?.id == "onboarding" && nav.viewTitle == nil)
   nav.run()
   nav.run()
   #expect(nav.visibleCommand == nil)
@@ -48,7 +49,7 @@ import os
 
   nav.go(SettingsCommand.address(""))
   nav.runRow(try #require(nav.results.first { $0.row.title == "Run Setup Again" }))
-  #expect(nav.viewTitle == "Setup")
+  #expect(nav.visibleCommand?.id == "onboarding" && nav.viewTitle == nil)
   await model.finish()
 
   try Data("{}".utf8).write(to: file)
@@ -102,6 +103,7 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
   } else {
     #expect(nav.viewTitle == "Permissions")
     #expect(surface.presentation.footerTitle == "Step 4 of 4")
+    #expect(nav.results.first { $0.row.title == "Accessibility" }?.row.subtitle == "window needs this.")
     #expect(nav.selectedTarget == "#row:continue")
     let access = try #require(nav.results.first { $0.row.title == "Accessibility" })
     nav.runRow(access)
@@ -157,5 +159,40 @@ func onboardingInstallsOnlyAfterContinueAndChecksPermissions(chooseWindows: Bool
   nav.run()
   #expect(nav.visibleCommand == nil)
   #expect(Catalog.installs(in: folder).isEmpty)
+  await model.finish()
+}
+
+@MainActor @Test func onboardingUndoesAnExtensionSwitchedOffAfterGoingBack() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  let calculator = try extensionFolder(root, name: "calculator")
+  let windows = try extensionFolder(root, name: "window", fields: ["permissions": ["accessibility"]])
+  try writeCatalog([calculator, windows], to: index)
+  let model = setupModel(in: folder)
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  model.extensions.permissions = Permissions(status: { _ in .denied }, request: { _ in })
+  model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
+  model.reopen()
+  nav.run()
+  nav.run()
+  #expect(nav.viewTitle == "Extensions")
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+  #expect(nav.viewTitle == "Permissions")
+  #expect(
+    await eventually(within: .seconds(5)) {
+      model.extensions.locations["extension:window"]?.install != nil
+        && model.settingsCommand.installing.isEmpty
+    })
+  #expect(nav.escape() && nav.viewTitle == "Extensions")
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:continue" }))
+  #expect(nav.visibleCommand == nil)
+  #expect(!model.configuration.isEnabled("extension:window", extensions: model.extensions.ids))
+  #expect(model.configuration.isEnabled("extension:calculator", extensions: model.extensions.ids))
   await model.finish()
 }
