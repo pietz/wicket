@@ -60,7 +60,12 @@ extension QuicklinkSite {
     guard url.user == nil, url.password == nil, let destination = QuicklinkSite(url) else { return false }
     if home == destination.home { return true }
     let next = destination.home
-    return home.scheme == "http" && next.scheme == "https" && home.host == next.host
+    // Sites move between `example.com` and `www.example.com`; the icon is still theirs.
+    guard let host = home.host, let other = next.host,
+      host == other || "www." + host == other || host == "www." + other
+    else { return false }
+    if home.scheme == next.scheme { return home.port == next.port }
+    return home.scheme == "http" && next.scheme == "https"
       && (home.port.map { $0 == (next.port ?? 443) } ?? (next.port == nil))
   }
 }

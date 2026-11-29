@@ -938,6 +938,10 @@ import ServiceManagement
         in: list, folder: folder, id: entry ?? UUID().uuidString.lowercased(), values: values,
         original: entry == nil ? nil : original, inserting: entry == nil)
     }
+    if store.writeProblem == nil, folder == "links-search", let url = values["url"].flatMap(URL.init(string:))
+    {
+      extensions.cacheQuicklinkIcon(url)
+    }
     return store.writeProblem
   }
 
