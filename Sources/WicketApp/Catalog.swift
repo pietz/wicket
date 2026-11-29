@@ -52,7 +52,7 @@ struct Catalog: Sendable {
   func install(_ id: String) async throws {
     let entry = try entry(id)
     try vacant(entry, Self.installs(in: folder))
-    try await place(entry, over: nil)
+    try await place(entry, as: .install)
     let config = ConfigurationFile(url: folder.appending(path: "config.json"))
     // Without a config.json every extension is on.
     if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: true) }
@@ -70,11 +70,11 @@ struct Catalog: Sendable {
   }
 
   /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one
-  /// an `existing` user had on and has no folder for, so updating keeps them; a same-named folder of the
-  /// user's own stays theirs. One that fails, such as offline, is tried again on the next launch. A new
-  /// user gets none, since onboarding offers the choice. The mark means a later removal is never undone.
+  /// an `existing` user had on, preserving personal files and local manifests. Failures retry on the next
+  /// launch. A new user gets none, since onboarding offers the choice. The mark keeps removals removed.
   func adoptBundled(existing: Bool) async {
-    guard !entries.isEmpty, Self.lock(in: folder).unbundled != true else { return }
+    let lock = Self.lock(in: folder)
+    guard !entries.isEmpty, lock.unbundled != true else { return }
     if existing {
       guard let configuration = try? Configuration.load(at: folder.appending(path: "config.json"))
       else { return }
@@ -82,13 +82,28 @@ struct Catalog: Sendable {
       var failed = false
       for entry in entries
       where configuration.isEnabled("extension:" + entry.id, extensions: ids)
-        && !FileManager.default.fileExists(atPath: extensions.appending(path: entry.id).path)
+        && lock.installs[entry.id] == nil
       {
-        do { try await place(entry, over: nil) } catch { failed = true }
+        do {
+          if let adoption = try Self.adoption(at: extensions.appending(path: entry.id)) {
+            try await place(entry, as: .adopt(adoption))
+          }
+        } catch { failed = true }
       }
       guard !failed else { return }
     }
-    try? Self.mutate(in: folder) { $0.unbundled = true }
+    try? Self.mutate(in: folder) { lock in
+      guard lock.unbundled != true else { return }
+      if existing {
+        // A switched-off extension may still have saved items to convert, even without a local manifest.
+        let fallbacks = entries.compactMap { entry -> (String, ExtensionManifest)? in
+          guard (try? Self.adoption(at: extensions.appending(path: entry.id))) != nil else { return nil }
+          return ("extension:" + entry.id, entry.manifest)
+        }
+        try ListMigration.run(Dictionary(uniqueKeysWithValues: fallbacks), root: extensions)
+      }
+      lock.unbundled = true
+    }
   }
 
   /// Replaces each unmodified install the index has a newer version of and keeps changed ones. One that
@@ -99,13 +114,18 @@ struct Catalog: Sendable {
         install.version.flatMap(ExtensionManifest.Version.init)?.precedes(new) ?? true,
         !Self.changed(extensions.appending(path: id), from: install)
       else { continue }
-      try? await place(entry, over: install)
+      try? await place(entry, as: .update(install))
     }
   }
 
-  /// Places a download where nothing is (`over: nil`) or over the unchanged copy of `over`. Both are
-  /// checked again at the end, after the download, so a copy edited or removed meanwhile stays as it is.
-  private func place(_ entry: Entry, over old: Install?) async throws {
+  private enum Placement {
+    case install
+    case update(Install)
+    case adopt(Adoption)
+  }
+
+  /// Checks the destination again after the download so edits made meanwhile survive.
+  private func place(_ entry: Entry, as placement: Placement) async throws {
     let name = entry.manifest.name
     let data: Data
     do {
@@ -134,16 +154,66 @@ struct Catalog: Sendable {
     let target = extensions.appending(path: entry.id)
     willPlace()
     try Self.mutate(in: folder) { lock in
-      if let old {
+      switch placement {
+      case .update(let old):
         guard lock.installs[entry.id] == old, !Self.changed(target, from: old) else {
           throw ExtensionFailure("\(name) changed while downloading, so it was kept")
         }
         _ = try files.replaceItemAt(target, withItemAt: unpacked)
-      } else {
+      case .install:
         try vacant(entry, lock.installs)
         try files.moveItem(at: unpacked, to: target)
+      case .adopt(let adoption):
+        guard lock.unbundled != true, lock.installs[entry.id] == nil,
+          try Self.adoption(at: target) == adoption
+        else { throw ExtensionFailure("\(name) changed while downloading, so it was kept") }
+        switch adoption {
+        case .vacant: try files.moveItem(at: unpacked, to: target)
+        case .merge(let stock):
+          // Merge off to the side so a collision leaves every original file in place.
+          let merged = staging.appending(path: "merged")
+          try files.copyItem(at: target, to: merged)
+          for path in stock { try files.removeItem(at: merged.appending(path: path)) }
+          try Self.addFiles(from: unpacked, to: merged)
+          _ = try files.replaceItemAt(target, withItemAt: merged)
+        }
       }
       lock.installs[entry.id] = install
+    }
+  }
+
+  private enum Adoption: Equatable {
+    case vacant
+    case merge(stock: [String])
+  }
+
+  private static func adoption(at target: URL) throws -> Adoption? {
+    var info = stat()
+    guard lstat(target.path, &info) == 0 else {
+      if errno == ENOENT { return .vacant }
+      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+    }
+    let directory = info.st_mode & S_IFMT == S_IFDIR
+    if lstat(target.appending(path: "wicket.json").path, &info) == 0 {
+      guard directory, let stock = retiredFiles(in: target) else { return nil }
+      return .merge(stock: stock)
+    }
+    guard directory else { throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: target]) }
+    return .merge(stock: [])
+  }
+
+  private static func addFiles(from source: URL, to destination: URL) throws {
+    let files = FileManager.default
+    for item in try files.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey]) {
+      let target = destination.appending(path: item.lastPathComponent)
+      var info = stat()
+      if lstat(target.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+        try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
+      {
+        try addFiles(from: item, to: target)
+      } else {
+        try files.copyItem(at: item, to: target)
+      }
     }
   }
 
@@ -216,5 +286,44 @@ struct Catalog: Sendable {
 
   private static func hex(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+
+  // Shipped sources identify stock copies even though the binary varies with architecture and signing.
+  private static let releasedCopies: [String: Set<String>] = [
+    "units": [
+      "2e2fc50d60375a1bbcb2b44473e3770ae54c4a6b653a1989548f8923e616a913",  // 0.1.0–0.1.2 (Python)
+      "49c113315f8660efe5ae712bf6dfd0dcf4e70dfd92953242b2209bfbb3a0c1c7",  // 0.1.3–0.3.4 (Python)
+      "454a37227c89194c6bb31a840e231e5f96fcdbd8ad241e0f8205e79fef46f97c",  // 0.3.5–0.3.10
+      "0233260e83fd192ac1bb286c3ab664d4559345ecc283d6a9300384ab04072409",  // 0.4.0–0.5.1
+      "f994d83ff2c7b75b14032c537c4ee9d0dcd0e84988dcb3639f525acd3ceb3bee",  // 0.6.0
+    ],
+    "window": [
+      "5dc4346c7bc1b75df4acd52020530050b8c88e3edd48bcbb45603dff64a17423",  // 0.3.5–0.3.7
+      "3e3cc69264bb21bcc78b04b72fb8a49850a0010754ee1d539263d9e18d22365a",  // 0.3.8–0.3.10
+      "a244c611e78cb50c66dade79b38b572b1d0cf4f73cd63c485f464855dd00dbe1",  // 0.4.0
+      "6818c51e8eca95ec1c3d6c7509a68f64ee9b6c88b15650b85541fb0036458b6d",  // 0.5.0–0.5.1
+      "e4d81e5982661a10418626a1f84c027fd94e13f9f12c5ad1405be4e37acfad92",  // 0.6.0
+    ],
+  ]
+  private static func retiredFiles(in folder: URL) -> [String]? {
+    func isFile(_ name: String) -> Bool {
+      var info = stat()
+      return lstat(folder.appending(path: name).path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+    }
+    guard let known = releasedCopies[folder.lastPathComponent], isFile("wicket.json"),
+      let manifest = try? Data(contentsOf: folder.appending(path: "wicket.json")),
+      let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+    else { return nil }
+    var hash = SHA256()
+    hash.update(data: manifest)
+    let sources = files.filter { $0.hasSuffix(".swift") }.sorted()
+    let program = sources.isEmpty ? ["main.py"] : sources
+    for name in program {
+      guard isFile(name), let source = try? Data(contentsOf: folder.appending(path: name)) else { return nil }
+      if !sources.isEmpty { hash.update(data: Data((name + "\0").utf8)) }
+      hash.update(data: source)
+    }
+    guard known.contains(hash.finalize().map { String(format: "%02x", $0) }.joined()) else { return nil }
+    return ["wicket.json"] + program + (isFile("main") && !sources.isEmpty ? ["main"] : [])
   }
 }

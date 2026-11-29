@@ -308,6 +308,162 @@ func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool) as
   #expect(!exists(folder.appending(path: "extensions/on")))
 }
 
+@Test func catalogAdoptionFillsADataOnlyFolderOnceCollisionsAreCleared() async throws {
+  let root = try scratch()
+  let files = FileManager.default
+  defer { try? files.removeItem(at: root) }
+  let source = try extensionFolder(root.appending(path: "source"), name: "links-search")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  let home = root.appending(path: "config")
+  let folder = home.appending(path: "extensions/links-search")
+  try files.createDirectory(at: folder, withIntermediateDirectories: true)
+  let config = home.appending(path: "config.json")
+  try Data(#"{"migratedPersonalItems":["links-search"]}"#.utf8).write(to: config)
+  let user = folder.appending(path: "user.json")
+  let personal = Data(#"{"items":[{"id":"docs","title":"Docs","url":"https://example.com/"}]}"#.utf8)
+  try personal.write(to: user)
+  let collision = folder.appending(path: "main.sh")
+  try Data("mine".utf8).write(to: collision)
+  let catalog = try Catalog(folder: home, index: index)
+
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: home).unbundled == nil)
+  #expect(Catalog.installs(in: home).isEmpty)
+  #expect(!exists(folder.appending(path: "wicket.json")))
+  #expect(try String(contentsOf: collision, encoding: .utf8) == "mine")
+
+  try files.moveItem(at: collision, to: folder.appending(path: "personal.sh"))
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: home).unbundled == true)
+  #expect(Catalog.installs(in: home)["links-search"] != nil)
+  #expect(exists(folder.appending(path: "wicket.json")) && exists(collision))
+  #expect(try Data(contentsOf: user) == personal)
+  #expect(try String(contentsOf: folder.appending(path: "personal.sh"), encoding: .utf8) == "mine")
+  #expect(try Configuration.load(at: config).extensions["links-search"] == nil)
+}
+
+@Test func legacyItemHotkeysAreDroppedBeforeAdoptingExtensions() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let source = try extensionFolder(root.appending(path: "source"), name: "window")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  let file = root.appending(path: "config.json")
+  try Data(
+    #"""
+    {"hotkeys":[
+      {"keys":"ctrl+option+1","address":"wicket://window?user-item=left"},
+      {"keys":"ctrl+option+2","address":"wicket://window?user-item=right"},
+      {"keys":"ctrl+option+3","address":"wicket://window?item=restore"}]}
+    """#.utf8
+  ).write(to: file)
+
+  await (try Catalog(folder: root, index: index)).adoptBundled(existing: true)
+  #expect(Catalog.lock(in: root).unbundled == true)
+  #expect(Catalog.installs(in: root)["window"] != nil)
+  #expect(
+    try Configuration.load(at: file).hotkeys.map(\.target.description) == ["wicket://window?item=restore"])
+}
+
+@Test(arguments: [false, true]) func catalogAdoptionReplacesOnlyRetiredStockFiles(edited: Bool) async throws {
+  let root = try scratch()
+  let files = FileManager.default
+  defer { try? files.removeItem(at: root) }
+  let source = try extensionFolder(
+    root.appending(path: "source"), name: "units", fields: ["version": "1.0.0"])
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  let extensions = root.appending(path: "extensions")
+  try files.createDirectory(at: extensions, withIntermediateDirectories: true)
+  let units = extensions.appending(path: "units")
+  try files.copyItem(at: fixtureURL("retired-units"), to: units)
+  let notes = Data("my notes".utf8)
+  try notes.write(to: units.appending(path: "notes.txt"))
+  let program = units.appending(path: "main.py")
+  if edited { try (Data(contentsOf: program) + Data("# mine\n".utf8)).write(to: program) }
+  try Configuration().save(at: root.appending(path: "config.json"))
+
+  await (try Catalog(folder: root, index: index)).adoptBundled(existing: true)
+  #expect(Catalog.lock(in: root).unbundled == true)
+  #expect(try Data(contentsOf: units.appending(path: "notes.txt")) == notes)
+  if edited {
+    #expect(Catalog.installs(in: root).isEmpty)
+    #expect(try String(contentsOf: program, encoding: .utf8).hasSuffix("# mine\n"))
+  } else {
+    #expect(Catalog.installs(in: root)["units"]?.version == "1.0.0")
+    #expect(!exists(program) && exists(units.appending(path: "main.sh")))
+  }
+}
+
+@Test(arguments: [false, true]) func catalogAdoptionConvertsLegacyItemsAndWindowMoves(quicklinksOn: Bool)
+  async throws
+{
+  let root = try scratch()
+  let files = FileManager.default
+  defer { try? files.removeItem(at: root) }
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog(["links-search", "window"].map { officialExtensions.appending(path: $0) }, to: index)
+  let links = root.appending(path: "extensions/links-search")
+  try files.createDirectory(at: links, withIntermediateDirectories: true)
+  let user = links.appending(path: "user.json")
+  let items = Data(
+    #"""
+    {"items":[
+      {"id":"docs","title":"Docs","url":"https://example.com/"},
+      {"id":"fixed","title":"Fixed","actions":[{"type":"run","action":"open-link","hidden":true,
+        "fields":{"query":"fixed","template":"https://example.com/?q={query}"}}]}]}
+    """#.utf8
+  )
+  try Data("malformed legacy file".utf8).write(to: user)
+  let file = ConfigurationFile(url: root.appending(path: "config.json"))
+  try saveProviders(
+    [.init("extension:links-search", enabled: quicklinksOn), .init("extension:window")], in: root)
+  let move = [
+    "id": "legacy", "title": "Coding", "future": "kept",
+    "definition": #"{"kind":"move","placement":{"display":"current","rect":[0,0,0.5,1]}}"#,
+  ]
+  let target = try #require(HotkeyTarget("wicket://window?entry=moves/legacy"))
+  try file.bind(Shortcut("ctrl+option+1"), to: target)
+  try file.set("window", to: ["moves": [move]], in: "extensions")
+
+  let catalog = try Catalog(folder: root, index: index)
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: root).unbundled == nil)
+  #expect(Catalog.installs(in: root)["window"] != nil)
+
+  try items.write(to: user)
+  await catalog.adoptBundled(existing: true)
+  #expect(Catalog.lock(in: root).unbundled == true)
+  #expect((Catalog.installs(in: root)["links-search"] != nil) == quicklinksOn)
+  let configuration = try Configuration.load(at: file.url)
+  #expect(configuration.hotkeys.map(\.target) == [target])
+  #expect(configuration.extensions["links-search"]?["links"].array.first?["id"].string == "docs")
+  let expected = [
+    "id": "legacy", "title": "Coding", "future": "kept", "anchor": "left",
+    "width": "50", "height": "100",
+  ]
+  #expect(
+    configuration.extensions["window"]?["moves"].array == [.object(expected.mapValues(JSONValue.string))])
+  let (commands, _, _) = ExtensionHost.discover(root.appending(path: "extensions"))
+  let fixed = try #require(commands["extension:my-items"]?.items.first)
+  #expect(fixed.id == "fixed")
+  #expect(configuration.isEnabled("extension:my-items", extensions: commands.keys) == quicklinksOn)
+  let action = try #require(fixed.actions.first)
+  #expect(
+    action.kind
+      == .run(
+        Address(
+          extensionName: "links-search",
+          fields: [
+            "query": "fixed", "template": "https://example.com/?q={query}",
+          ], action: "open-link", hidden: true)))
+
+  let saved = try Data(contentsOf: file.url)
+  await catalog.adoptBundled(existing: true)
+  #expect(try Data(contentsOf: file.url) == saved)
+}
+
 /// The index an unbundled Wicket reads beside its executable, holding the official calculator.
 let testCatalog: Void = {
   try! writeCatalog(

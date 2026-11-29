@@ -52,6 +52,15 @@ struct Configuration: Codable, Equatable, Sendable {
       self.target = target
     }
     private enum CodingKeys: String, CodingKey { case keys, address }
+    static func decodeBindings(_ entries: inout any UnkeyedDecodingContainer) throws -> [Self] {
+      var bindings: [Self] = []
+      while !entries.isAtEnd {
+        let entry = try entries.superDecoder()
+        let address = try entry.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .address)
+        if !HotkeyTarget.isLegacyItem(address) { bindings.append(try Self(from: entry)) }
+      }
+      return bindings
+    }
     init(from decoder: any Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       keys = try c.decode(Shortcut.self, forKey: .keys)
@@ -104,7 +113,10 @@ struct Configuration: Codable, Equatable, Sendable {
     voice = try c.decodeIfPresent(Voice.self, forKey: .voice) ?? voice
     agent = try c.decodeIfPresent(AgentConfiguration.self, forKey: .agent) ?? agent
     hotkey = try c.decodeIfPresent(Shortcut.self, forKey: .hotkey) ?? hotkey
-    hotkeys = try c.decodeIfPresent([Hotkey].self, forKey: .hotkeys) ?? hotkeys
+    if c.contains(.hotkeys), try !c.decodeNil(forKey: .hotkeys) {
+      var entries = try c.nestedUnkeyedContainer(forKey: .hotkeys)
+      hotkeys = try Hotkey.decodeBindings(&entries)
+    }
     extensions = try c.decodeIfPresent([String: JSONValue].self, forKey: .extensions) ?? extensions
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? appearance
     resultsOnlyWhenTyping = try c.decodeIfPresent(Bool.self, forKey: .resultsOnlyWhenTyping) ?? false
