@@ -92,12 +92,12 @@ struct Configuration: Codable, Equatable, Sendable {
   var extensions: [String: JSONValue] = [:]
   var appearance = Appearance.system
   var resultsOnlyWhenTyping = false
-  /// Opacity of the window-background tint over the glass.
-  var tint = 0.0
+  /// How much the panel’s window color covers the backdrop.
+  var opacity = 0.0
   /// Multiplier for the regular glass's system blur.
   var blur = 1.0
-  static let tintRange = 0.0...0.85
-  static let blurRange = 0.0...3.0
+  static let opacityRange = 0.0...1.0
+  static let blurRange = 0.0...2.0
   static let builtins = ["apps", "files", "clipboard"]
   /// A source without an entry is on, except clipboard history, which keeps what the user copies.
   static func enabledByDefault(_ id: String) -> Bool { id != "clipboard" }
@@ -107,7 +107,7 @@ struct Configuration: Codable, Equatable, Sendable {
   var runsExtensions = true
   init() {}
   private enum CodingKeys: String, CodingKey {
-    case hotkey, hotkeys, appearance, tint, blur, providers, agent, voice, textSize,
+    case hotkey, hotkeys, appearance, opacity, blur, providers, agent, voice, textSize,
       extensions, resultsOnlyWhenTyping, onboarded
   }
   init(from decoder: any Decoder) throws {
@@ -124,7 +124,7 @@ struct Configuration: Codable, Equatable, Sendable {
     extensions = try c.decodeIfPresent([String: JSONValue].self, forKey: .extensions) ?? extensions
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? appearance
     resultsOnlyWhenTyping = try c.decodeIfPresent(Bool.self, forKey: .resultsOnlyWhenTyping) ?? false
-    tint = try c.decodeIfPresent(Double.self, forKey: .tint) ?? tint
+    opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? opacity
     blur = try c.decodeIfPresent(Double.self, forKey: .blur) ?? blur
     providers = try c.decodeIfPresent([ProviderEntry].self, forKey: .providers) ?? providers
     guard hotkey.leavesTypingAlone else {
@@ -135,13 +135,13 @@ struct Configuration: Codable, Equatable, Sendable {
       throw DecodingError.dataCorruptedError(
         forKey: .hotkeys, in: c, debugDescription: "One hotkey per address")
     }
-    guard Self.tintRange.contains(tint) else {
+    guard Self.opacityRange.contains(opacity) else {
       throw DecodingError.dataCorruptedError(
-        forKey: .tint, in: c, debugDescription: "Tint must be between 0 and 0.85")
+        forKey: .opacity, in: c, debugDescription: "Opacity must be between 0 and 1")
     }
     guard Self.blurRange.contains(blur) else {
       throw DecodingError.dataCorruptedError(
-        forKey: .blur, in: c, debugDescription: "Blur must be between 0 and 3")
+        forKey: .blur, in: c, debugDescription: "Blur must be between 0 and 2")
     }
     guard Set(providers.map(\.id)).count == providers.count,
       providers.allSatisfy({ !$0.id.isEmpty })

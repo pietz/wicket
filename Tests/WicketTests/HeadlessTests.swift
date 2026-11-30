@@ -54,7 +54,7 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(defaultsStatus == 0)
   #expect(defaults["hotkey"] == .string(Shortcut.default.description))
   #expect(defaults["voice"]["enabled"] == .bool(true))
-  #expect(defaults["tint"] == .number(0))
+  #expect(defaults["opacity"] == .number(0))
   #expect(defaults["blur"] == .number(1))
   #expect(defaults["extensions"]["status"]["limit"] == .string("5"))
   #expect(!FileManager.default.fileExists(atPath: file.path))
@@ -62,7 +62,7 @@ func removeHeadlessScratch(_ root: URL) {
   let saved = Data(
     """
     {"agent":{"name":"codex"},"providers":[{"id":"files","enabled":false}],
-    "tint":0.5,"blur":2.5}
+    "opacity":0.5,"blur":1.75}
     """.utf8)
   try saved.write(to: file)
   try AgentDiscovery.save([AgentModel(id: "gpt-6.2-terra")], agent: .codex, in: root)
@@ -70,8 +70,8 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(status == 0)
   #expect(settings["agent"]["model"] == .string("terra"))
   #expect(settings["agent"]["mode"] == .string("agent"))
-  #expect(settings["tint"] == .number(0.5))
-  #expect(settings["blur"] == .number(2.5))
+  #expect(settings["opacity"] == .number(0.5))
+  #expect(settings["blur"] == .number(1.75))
   let sources = settings["providers"].array
   #expect(sources.contains(.object("id", .string("files"), "enabled", .bool(false))))
   #expect(sources.contains(.object("id", .string("extension:status"), "enabled", .bool(true))))

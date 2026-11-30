@@ -38,7 +38,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     #expect(try !Configuration.load(at: file.url).resultsOnlyWhenTyping)
     try file.set("resultsOnlyWhenTyping", to: true)
     try file.set("hotkey", to: "ctrl+option+k")
-    try file.set("tint", to: 0.65)
+    try file.set("opacity", to: 0.65)
     try file.set("enabled", to: false, in: "voice")
     try file.selectAgent("codex")
     for (key, value) in [("model", "gpt-6"), ("effort", "high"), ("mode", "workspace-write")] {
@@ -49,7 +49,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     let config = try Configuration.load(at: file.url)
     #expect(config.resultsOnlyWhenTyping)
     #expect(config.hotkey == (try Shortcut("ctrl+option+k")))
-    #expect(config.tint == 0.65 && !config.voice.listenOnOpen)
+    #expect(config.opacity == 0.65 && !config.voice.listenOnOpen)
     #expect(config.agent.agent == .codex && config.agent.model == "gpt-6")
     #expect(config.agent.effort == "high" && config.agent.mode == "workspace-write")
     #expect(config.providers == [.init("files", enabled: false)])
@@ -130,13 +130,13 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
 
 @Test func settingsReadFreshDiskAndRejectInvalidInputWithoutWriting() throws {
   try withSettings { file in
-    try Data(#"{"external":true,"tint":0.8}"#.utf8).write(to: file.url, options: .atomic)
+    try Data(#"{"external":true,"opacity":0.8}"#.utf8).write(to: file.url, options: .atomic)
     try file.set("enabled", to: false, in: "voice")
     let good = try Data(contentsOf: file.url)
-    #expect(try Configuration.load(at: file.url).tint == 0.8)
+    #expect(try Configuration.load(at: file.url).opacity == 0.8)
     #expect(try JSONDecoder().decode(JSONValue.self, from: good)["external"] == .bool(true))
     for (key, value) in [
-      ("hotkey", "space" as Any), ("tint", 2 as Any), ("providers", false as Any),
+      ("hotkey", "space" as Any), ("opacity", 2 as Any), ("providers", false as Any),
     ] {
       #expect(throws: (any Error).self) { try file.set(key, to: value) }
       #expect(try Data(contentsOf: file.url) == good)
@@ -228,12 +228,12 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
 
 @Test func settingsWritesReadableDecimalsAndPaths() throws {
   try withSettings(#"{"future":"https://example.com/a"}"#) { file in
-    try file.set("tint", to: 0.65)
-    try file.set("blur", to: 2.7)
+    try file.set("opacity", to: 0.65)
+    try file.set("blur", to: 1.7)
     try file.set("enabled", to: false, in: "voice")
     let text = try String(contentsOf: file.url, encoding: .utf8)
     #expect(text.contains("0.65") && !text.contains("0.65000000000000002"))
-    #expect(text.contains("2.7") && !text.contains("2.7000000000000002"))
+    #expect(text.contains("1.7") && !text.contains("1.7000000000000002"))
     #expect(text.contains("https://example.com/a"))
   }
 }
@@ -241,13 +241,13 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
 @Test func legacyGlassSettingsStayInTheFileWithoutChangingTheNewDefaults() throws {
   try withSettings(#"{"transparency":0.4,"blurRadius":4}"#) { file in
     let config = try Configuration.load(at: file.url)
-    #expect(config.tint == 0 && config.blur == 1)
-    try file.set("tint", to: 0.85)
-    try file.set("blur", to: 3)
+    #expect(config.opacity == 0 && config.blur == 1)
+    try file.set("opacity", to: 1)
+    try file.set("blur", to: 2)
     let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file.url))
     #expect(json["transparency"] == .number(0.4) && json["blurRadius"] == .number(4))
     let updated = try Configuration.load(at: file.url)
-    #expect(updated.tint == 0.85 && updated.blur == 3)
+    #expect(updated.opacity == 1 && updated.blur == 2)
   }
 }
 
@@ -549,7 +549,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
 }
 
 @Test func anEditThatChangesNothingLeavesTheFileUntouched() throws {
-  for json in [#"{ "tint": 0.5 }"#, #"{ "blur": 2 }"#] {
+  for json in [#"{ "opacity": 0.5 }"#, #"{ "blur": 2 }"#] {
     try withSettings(json) { file in
       try file.bind(nil, to: HotkeyTarget(target: "extension:window", item: "left"))
       #expect(try String(contentsOf: file.url, encoding: .utf8) == json)
@@ -655,7 +655,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
         try ConfigurationFile(url: alias).edit { object in
           secondEditing.signal()
           #expect(object["resultsOnlyWhenTyping"] as? Bool == true)
-          object["tint"] = 0.75
+          object["opacity"] = 0.75
         }
       } catch { Issue.record(error) }
     }
@@ -664,7 +664,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     releaseFirst.signal()
     try #require(saves.wait(timeout: .now() + .seconds(5)) == .success)
     let updated = try Configuration.load(at: file.url)
-    #expect(updated.resultsOnlyWhenTyping && updated.tint == 0.75)
+    #expect(updated.resultsOnlyWhenTyping && updated.opacity == 0.75)
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: alias.path) == file.url.path)
   }
 }
@@ -675,8 +675,8 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   let model = LauncherModel.testing(in: folder, official: true)
   model.settingsCommand.loginStatus = { .notRegistered }
   var initial = Configuration()
-  initial.tint = 0.65
-  initial.blur = 2.7
+  initial.opacity = 0.6
+  initial.blur = 1.7
   try initial.save(at: model.store.url)
   model.store.load()
   _ = try extensionFolder(folder, name: "apps", fields: ["name": "Local Apps"])
@@ -686,39 +686,40 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   navigator.surface = surface
 
   navigator.go(try #require(Address(url: URL(string: "wicket://settings")!)))
-  navigator.input = "tint"
-  #expect(navigator.results.first?.row.title == "Tint")
+  navigator.input = "opacity"
+  #expect(navigator.results.first?.row.title == "Opacity")
   let searchTurn = navigator.pageTurn
   let searchSelection = navigator.selection
   navigator.run()
   #expect(navigator.viewTitle == "Appearance" && navigator.input.isEmpty)
-  #expect(navigator.selectedTarget == "#field:tint")
+  #expect(navigator.selectedTarget == "#field:opacity")
 
   let file = model.store.url
   let before = try Data(contentsOf: file)
   let turn = navigator.pageTurn
-  let tint = try #require(navigator.page?.fields["tint"])
+  let opacity = try #require(navigator.page?.fields["opacity"])
   let blur = try #require(navigator.page?.fields["blur"])
-  #expect(!tint.isText && tint.value == "0.65")
-  #expect(tint.sliderLabel("0.3") == "30%")
-  #expect(!blur.isText && blur.value == "2.7" && blur.sliderLabel(blur.value) == "2.7")
+  #expect(opacity.control == .slider(min: 0, max: 1, step: 0.1) && opacity.value == "0.6")
+  #expect(opacity.sliderLabel("1") == "100%")
+  #expect(blur.control == .slider(min: 0, max: 2, step: 0.25))
+  #expect(blur.value == "1.7" && blur.sliderLabel(blur.value) == "1.7")
   #expect(navigator.stepField(1))
-  #expect(surface.presentation.surfaceStyle?.tint == 0.7)
-  #expect(surface.presentation.surfaceStyle?.blur == 2.7)
-  #expect(model.store.configuration.tint == 0.65)
+  #expect(surface.presentation.surfaceStyle?.opacity == 0.7)
+  #expect(surface.presentation.surfaceStyle?.blur == 1.7)
+  #expect(model.store.configuration.opacity == 0.6)
   #expect(try Data(contentsOf: file) == before)
-  #expect(await eventually { model.store.configuration.tint == 0.7 })
+  #expect(await eventually { model.store.configuration.opacity == 0.7 })
   #expect(surface.presentation.surfaceStyle == nil)
-  navigator.changeField(.init(name: "tint", value: "0.8", phase: .commit), turn: turn)
+  navigator.changeField(.init(name: "opacity", value: "0.8", phase: .commit), turn: turn)
   #expect(surface.presentation.surfaceStyle == nil)
-  #expect(try Configuration.load(at: file).tint == 0.8)
-  navigator.changeField(.init(name: "tint", value: "0.85", phase: .preview), turn: turn)
+  #expect(try Configuration.load(at: file).opacity == 0.8)
+  navigator.changeField(.init(name: "opacity", value: "1", phase: .preview), turn: turn)
   #expect(navigator.escape())
   #expect(navigator.viewTitle == "Settings" && surface.presentation.surfaceStyle == nil)
-  #expect(navigator.input == "tint" && navigator.selection == searchSelection)
+  #expect(navigator.input == "opacity" && navigator.selection == searchSelection)
   #expect(navigator.pageTurn == searchTurn)
   #expect(navigator.escape() && navigator.input.isEmpty)
-  #expect(try Configuration.load(at: file).tint == 0.8)
+  #expect(try Configuration.load(at: file).opacity == 0.8)
 
   let extensions = try #require(navigator.results.first { $0.row.title == "Extensions" })
   navigator.runRow(extensions)
@@ -1103,7 +1104,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   // Escape lands inside the step's commit delay.
   #expect(navigator.stepField(1))
   #expect(navigator.escape() && navigator.command == nil)
-  #expect(try Configuration.load(at: model.store.url).blur == before + 0.5)
+  #expect(try Configuration.load(at: model.store.url).blur == before + 0.25)
   await model.finish()
 }
 

@@ -11,7 +11,7 @@ struct Look: Identifiable {
   let note: String
   var pillClear = false
   var cardClear = false
-  var tint = 0.2
+  var opacity = 0.0
   var rim = Rim.none
   var backing = 0.0
   var lightInk = false
@@ -24,19 +24,19 @@ struct Look: Identifiable {
 }
 
 let looks: [Look] = [
-  Look(id: 0, name: "Glass", note: "Wicket’s regular glass", tint: 0, native: 1),
+  Look(id: 0, name: "Glass", note: "Wicket’s regular glass", native: 1),
 ]
 
 @MainActor final class Lab: ObservableObject {
   @Published var selection = 0
   @Published var appearance = 1  // 0 system, 1 light, 2 dark
-  @Published var amount: [Int: Double] = [:]  // ←/→ per look: tint, scrim, or backing
+  @Published var amount: [Int: Double] = [:]  // ←/→ per look: opacity, scrim, or backing
   @Published var joined: Set<Int> = []  // ⌘J flips one piece per look
-  @Published var radius: Double = 1  // ⇧←/→: Blur slider, 0–3 in steps of 0.5
+  @Published var radius: Double = 1  // ⇧←/→: Blur slider, 0–2 in steps of 0.25
   var look: Look {
     var l = looks[selection]
     if let a = amount[l.id] {
-      if l.scrim > 0 { l.scrim = a } else if l.backing > 0 { l.backing = a } else { l.tint = a }
+      if l.scrim > 0 { l.scrim = a } else if l.backing > 0 { l.backing = a } else { l.opacity = a }
     }
     if joined.contains(l.id) { l.onePiece.toggle() }
     return l
@@ -44,16 +44,16 @@ let looks: [Look] = [
   var amountLabel: String {
     let l = look
     if l.scrim > 0 { return "scrim \(Int((l.scrim * 100).rounded()))%" }
-    let (name, amount) = l.backing > 0 ? ("backing", l.backing) : ("tint", l.tint)
+    let (name, amount) = l.backing > 0 ? ("backing", l.backing) : ("opacity", l.opacity)
     return "\(name) \(Int((amount * 100).rounded()))%"
   }
   func nudge(_ step: Double) {
     let l = look
     if l.native == 1 {
-      amount[l.id] = min(0.85, max(0, ((l.tint + step) * 20).rounded() / 20))
+      amount[l.id] = min(1, max(0, ((l.opacity + step) * 10).rounded() / 10))
       return
     }
-    let current = l.scrim > 0 ? l.scrim : l.backing > 0 ? l.backing : l.tint
+    let current = l.scrim > 0 ? l.scrim : l.backing > 0 ? l.backing : l.opacity
     amount[l.id] = min(1, max(0.01, current + step))
   }
   var appearanceName: String { ["System", "Light", "Dark"][appearance] }
@@ -324,13 +324,13 @@ struct LabView: View {
   @ViewBuilder private func surface(radius: CGFloat, clear: Bool, look: Look, card: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     if look.native == 1 {
-      GlassSurface(radius: radius, tint: look.tint, blur: lab.radius)
+      GlassSurface(radius: radius, opacity: look.opacity, blur: lab.radius)
     } else if reduceTransparency {
       shape.fill(Color(nsColor: .windowBackgroundColor))
     } else {
       ZStack {
         if look.native == 2 {
-          WidgetRimSurface(radius: radius, coverage: look.tint)
+          WidgetRimSurface(radius: radius, coverage: look.opacity)
         }
         if look.native == 0 && look.blur && (card || !look.blurCardOnly) { Blur(radius: radius, blur: lab.radius) }
         if look.scrim > 0 { shape.fill(Color(nsColor: .windowBackgroundColor).opacity(look.scrim)) }
@@ -343,7 +343,7 @@ struct LabView: View {
   }
 
   @ViewBuilder private func glass(clear: Bool, look: Look, shape: RoundedRectangle) -> some View {
-    let base = (clear ? Glass.clear : .regular).tint(Color(nsColor: .windowBackgroundColor).opacity(look.tint))
+    let base = (clear ? Glass.clear : .regular).tint(Color(nsColor: .windowBackgroundColor).opacity(look.opacity))
     let g = look.interactive ? base.interactive() : base
     if look.onePiece {
       Color.clear.glassEffect(g, in: shape).glassEffectUnion(id: "panel", namespace: glassSpace)
@@ -403,10 +403,10 @@ final class LabWindow: NSWindow {
       switch (event.keyCode, cmd, event.charactersIgnoringModifiers) {
       case (125, false, _): self.lab.selection = min(looks.count - 1, self.lab.selection + 1); return nil
       case (126, false, _): self.lab.selection = max(0, self.lab.selection - 1); return nil
-      case (123, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = max(0, self.lab.radius - 0.5); return nil
-      case (124, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = min(3, self.lab.radius + 0.5); return nil
-      case (123, false, _): self.lab.nudge(-0.05); return nil
-      case (124, false, _): self.lab.nudge(0.05); return nil
+      case (123, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = max(0, self.lab.radius - 0.25); return nil
+      case (124, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = min(2, self.lab.radius + 0.25); return nil
+      case (123, false, _): self.lab.nudge(-0.1); return nil
+      case (124, false, _): self.lab.nudge(0.1); return nil
       case (_, true, "d"): self.cycleAppearance(); return nil
       case (_, true, "j"): self.lab.joined.formSymmetricDifference([self.lab.look.id]); return nil
       case (_, true, "q"): NSApp.terminate(nil); return nil

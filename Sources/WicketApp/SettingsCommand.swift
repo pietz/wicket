@@ -153,7 +153,7 @@ import ServiceManagement
   func appearancePreview(for change: Page.Control.Change) -> PaletteSurfaceStyle? {
     guard let value = Field.number(change.value) else { return nil }
     return .init(
-      tint: change.name == "tint" ? value : config.tint,
+      opacity: change.name == "opacity" ? value : config.opacity,
       blur: change.name == "blur" ? value : config.blur)
   }
 
@@ -165,7 +165,7 @@ import ServiceManagement
       let section =
         switch action {
         case "agent": "agent"
-        case "appearance", "tint", "blur": "appearance"
+        case "appearance", "opacity", "blur": "appearance"
         default: "extension-catalog"
         }
       apply(action, section: section, fields: request.fields)
@@ -318,7 +318,7 @@ import ServiceManagement
         if let size = Configuration.TextSize(rawValue: value) {
           store.change { try $0.set(action, to: size.rawValue) }
         }
-      case "tint", "blur":
+      case "opacity", "blur":
         if let number = Field.number(value), glassField(action).map({ $0.canonical(value) != nil }) == true {
           store.change { try $0.set(action, to: number) }
         }
@@ -434,7 +434,7 @@ import ServiceManagement
     ("general", "Open Config Folder", "row:config-folder"),
     ("general", "Check for updates automatically", "field:automaticChecks"),
     ("general", "Check for Updates", "row:updates"),
-    ("appearance", "Tint", "field:tint"),
+    ("appearance", "Opacity", "field:opacity"),
     ("appearance", "Blur", "field:blur"),
     ("appearance", "Text size", "field:textSize"),
     ("voice", "Listen when Wicket opens", "field:listenOnOpen"),
@@ -734,7 +734,7 @@ import ServiceManagement
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
           value: config.appearance.rawValue, action: .named("appearance"))),
-      glassField("tint", preview: preview?.tint).flatMap { page.field($0) },
+      glassField("opacity", preview: preview?.opacity).flatMap { page.field($0) },
       glassField("blur", preview: preview?.blur).flatMap { page.field($0) },
     ]
   }
@@ -742,19 +742,19 @@ import ServiceManagement
   private func glassField(_ key: String, preview: Double? = nil) -> Field? {
     var field: Field
     switch key {
-    case "tint":
+    case "opacity":
       field = Field(
-        name: key, type: .number, label: "Tint", min: Configuration.tintRange.lowerBound,
-        max: Configuration.tintRange.upperBound,
-        value: Field.wire(preview ?? config.tint), action: .named(key))
-      field.sliderStep = 0.05
+        name: key, type: .number, label: "Opacity", min: Configuration.opacityRange.lowerBound,
+        max: Configuration.opacityRange.upperBound,
+        value: Field.wire(preview ?? config.opacity), action: .named(key))
+      field.sliderStep = 0.1
       field.sliderPercent = true
     case "blur":
       field = Field(
         name: key, type: .number, label: "Blur", min: Configuration.blurRange.lowerBound,
         max: Configuration.blurRange.upperBound,
         value: Field.wire(preview ?? config.blur), action: .named(key))
-      field.sliderStep = 0.5
+      field.sliderStep = 0.25
     default: return nil
     }
     field.keyStepCommitDelay = .milliseconds(180)
