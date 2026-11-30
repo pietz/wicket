@@ -146,15 +146,13 @@ private func expectedText(_ name: String) -> [String] {
   if name == "caffeinate-on" { return ["Awake until", "2 h 15 min left", "Turn Off", "Keep Awake"] }
   if name == "caffeinate-started" { return ["Awake until", "2 h left", "Turn Off", "Let your Mac sleep"] }
   if name == "calendar-agenda" {
-    return [
-      "Calendar", "Now: Design review until 14:30", "Agenda", "Week", "Today", "Focus time", "Tomorrow",
-    ]
+    return ["Calendar", "View", "Agenda", "Week", "Today", "Design review", "Focus time", "Tomorrow"]
   }
   if name == "calendar-week" {
     return ["Agenda", "Week", "Mon 30", "Sun 6", "Design review", "Focus time", "Climbing"]
   }
   if name == "calendar-empty-day" {
-    return ["1:1 with Sam", "tomorrow 10:00", "Nothing else today", "Team offsite"]
+    return ["View", "Agenda", "Week", "Nothing else today", "Tomorrow", "Team offsite"]
   }
   if name == "calendar-detail" {
     return ["Design review", "When", "Mon 30 Nov", "Calendar", "Work", "Join", "Onboarding flow"]
@@ -1750,12 +1748,13 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "extension-error": #expect(model.navigator.command?.problem?.contains("REPAIR") == true)
   case "calendar-agenda", "calendar-empty-day":
     #expect(model.navigator.command?.id == "extension:calendar")
-    #expect(
-      model.navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true
-        && model.navigator.viewActions.count >= 1)
+    #expect(model.navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
+    let actions = state == "calendar-agenda" ? ["Join Design review"] : []
+    #expect(model.navigator.viewActions.map(\.title) == actions)
   case "calendar-week":
     #expect(model.navigator.command?.id == "extension:calendar")
     #expect(model.navigator.page?.blocks.contains(where: \.isTimeline) == true)
+    #expect(model.navigator.viewActions.isEmpty)
   case "calendar-detail": #expect(model.navigator.inDetail)
   case "calendar-denied": #expect(model.navigator.command?.showsPermissionGate == true)
   case "history": #expect(model.navigator.command?.id == "history" && model.navigator.results.count == 2)
