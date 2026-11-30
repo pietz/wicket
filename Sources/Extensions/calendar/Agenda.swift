@@ -44,15 +44,35 @@ func agendaWindow(now: Date, calendar: Calendar) -> DateInterval {
   return DateInterval(start: today, end: calendar.date(byAdding: .day, value: agendaDays, to: today)!)
 }
 
-enum CalendarLayout: String, CaseIterable {
+enum CalendarLayout: String, CaseIterable, Codable {
   case agenda, week
 
-  init(_ request: JSON?) {
-    self =
-      Self.readsAgenda(request)
-      ? .agenda
-      : request?["fields"]?["view"]?.string.flatMap(Self.init(rawValue:))
-        ?? .agenda
+  private struct State: Codable {
+    static let currentFormat = 1
+    let format: Int
+    let view: CalendarLayout
+  }
+  private static let switchAction = "set-view"
+
+  init(_ request: JSON?, stateFile: URL?) {
+    if Self.readsAgenda(request) {
+      self = .agenda
+    } else if let view = request?["fields"]?["view"]?.string.flatMap(Self.init(rawValue:)) {
+      self = view
+      if let stateFile, request?["submitted"]?.isTrue == true,
+        request?["action"]?.string == Self.switchAction, request?["rootMatch"]?.isTrue != true
+      {
+        let state = State(format: State.currentFormat, view: view)
+        try? JSONEncoder().encode(state).write(to: stateFile, options: .atomic)
+      }
+    } else if let stateFile,
+      let state = try? JSONDecoder().decode(State.self, from: Data(contentsOf: stateFile)),
+      state.format == State.currentFormat
+    {
+      self = state.view
+    } else {
+      self = .agenda
+    }
   }
 
   static func readsAgenda(_ request: JSON?) -> Bool {
@@ -66,13 +86,13 @@ enum CalendarLayout: String, CaseIterable {
     }
   }
 
-  func control(label: String) -> String {
+  func control(label: String = "View") -> String {
     let options = Self.allCases.map {
       #"{"value":"\#($0.rawValue)","label":"\#($0.rawValue.capitalized)"}"#
     }.joined(separator: ",")
     let caption = self == .agenda && label.count > 60 ? String(label.prefix(59)) + "…" : label
     return
-      #"{"name":"view","type":"choice","description":\#(quoted(caption)),"value":"\#(rawValue)","options":[\#(options)]}"#
+      #"{"name":"view","type":"choice","description":\#(quoted(caption)),"value":"\#(rawValue)","options":[\#(options)],"action":"\#(Self.switchAction)"}"#
   }
 
   static let marker = #"<field name="view"/>"#
@@ -86,7 +106,9 @@ struct CalendarAccessDenied: Error, CustomStringConvertible {
 }
 
 /// The view for one request: the agenda page, the agent's read, or a row saying why there is nothing.
-func calendarView(_ request: JSON?, snapshot: Snapshot, now: Date, calendar: Calendar) throws -> String {
+func calendarView(
+  _ request: JSON?, layout: CalendarLayout, snapshot: Snapshot, now: Date, calendar: Calendar
+) throws -> String {
   let reads = CalendarLayout.readsAgenda(request)
   guard case .loaded(let calendars, let events) = snapshot else {
     if reads { throw CalendarAccessDenied() }
@@ -116,8 +138,7 @@ func calendarView(_ request: JSON?, snapshot: Snapshot, now: Date, calendar: Cal
     .trimmingCharacters(in: .whitespacesAndNewlines)
   let agenda = Agenda(
     events: events, calendars: calendars.filter { !hidden.contains($0.id) }, query: query,
-    showAllDay: settings?["showAllDay"]?.string != "false", now: now, calendar: calendar,
-    layout: CalendarLayout(request))
+    showAllDay: settings?["showAllDay"]?.string != "false", now: now, calendar: calendar, layout: layout)
   if reads { return agenda.read(calendars: calendars, hidden: hidden) }
   guard !agenda.names.isEmpty else {
     return rowView(
@@ -208,10 +229,6 @@ private struct Agenda {
         layout: layout)
     }
     var lines: [String] = []
-    // Return with nothing selected runs the first view action: Join for a call that is on or about to
-    // start, else Open Calendar. Links too long for a row's tag follow it.
-    let calls = query.isEmpty ? callsNow : []
-    var actions = calls.first.map { [openAction("Join \(title($0.0))", $0.1.url.absoluteString)] } ?? []
     if query.isEmpty, let first = events.first, day(first) != today {
       lines += ["", "### Today", "Nothing else today"]
     }
@@ -222,19 +239,19 @@ private struct Agenda {
         lines += ["", "### " + heading(day)]
         shownDay = day
       }
-      lines.append(row(event, &actions))
+      lines.append(row(event))
     }
     if total > events.count { lines += ["", "Showing the first \(events.count) of \(total) events."] }
-    return page(
-      lines, label: summary(calls), actions: calls.isEmpty ? [calendarApp] + actions : actions + [calendarApp]
-    )
+    let count = total == 1 ? "1 event" : "\(total) events"
+    let label = query.isEmpty ? "View" : "\(count) matching “\(query)”"
+    return page(lines, label: label, action: joinNow)
   }
 
-  private func page(_ lines: [String], label: String, actions: [String] = [calendarApp]) -> String {
+  private func page(_ lines: [String], label: String, action: String? = nil) -> String {
     let body = quoted(([CalendarLayout.marker, ""] + lines).joined(separator: "\n"))
     let back = layout == .agenda ? "" : #","back":{"view":"agenda"}"#
     return
-      #"{"body":\#(body),"fields":[\#(layout.control(label: label))],"actions":[\#(actions.joined(separator: ","))]\#(back)}"#
+      #"{"body":\#(body),"fields":[\#(layout.control(label: label))],"actions":[\#(action ?? "")]\#(back)}"#
   }
 
   private func dayOffset(_ day: Date, _ count: Int) -> Date {
@@ -275,8 +292,7 @@ private struct Agenda {
     lines.append(#"<timeline lanes="\#(labels.joined(separator: ","))"\#(bounds)\#(marker)>"#)
     lines += shown.map { span in
       let slots = #" lane="\#(span.lane)" from="\#(clock(span.from))" to="\#(clock(span.to))""#
-      var actions: [String] = []
-      return row(span.event, &actions, span: slots)
+      return row(span.event, span: slots)
     }
     lines.append("</timeline>")
     let limited = shown.count == spans.count ? "" : " · \(shown.count) of \(spans.count) timed entries"
@@ -289,43 +305,19 @@ private struct Agenda {
 
   private func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
 
-  private func eventCount(_ count: Int) -> String { count == 1 ? "1 event" : "\(count) events" }
-
-  /// Calls that are on or start within `joinLead`, each with its first link.
-  private var callsNow: [(AgendaEvent, MeetingLink)] {
-    events.filter { !$0.isAllDay && $0.start.timeIntervalSince(now) <= joinLead }.compactMap { event in
-      meetingLinks(in: event).first.map { (event, $0) }
-    }
-  }
-
-  private func summary(_ calls: [(AgendaEvent, MeetingLink)]) -> String {
-    if !query.isEmpty { return "\(eventCount(total)) matching “\(query)”" }
-    if let first = calls.first {
-      let overlapping = calls.filter { $0.0.start < first.0.end }.count
-      if overlapping > 1 {
-        let timing = first.0.start <= now ? "Now" : "Next"
-        return "\(timing): \(overlapping) overlapping calls"
+  /// Return with nothing selected joins a call that is on or about to start.
+  private var joinNow: String? {
+    guard query.isEmpty else { return nil }
+    for event in events where !event.isAllDay && event.start.timeIntervalSince(now) <= joinLead {
+      if let link = meetingLinks(in: event).first {
+        return openAction("Join \(title(event))", link.url.absoluteString)
       }
     }
-    let timed = events.filter { !$0.isAllDay }
-    guard let event = calls.first?.0 ?? timed.first(where: { $0.start > now }) ?? timed.first else {
-      return eventCount(total)
-    }
-    if event.start <= now {
-      let location = place(event)
-      let service = location.isEmpty ? calls.first?.1.service ?? "" : location
-      let end = endsSameDay(event) ? time(event.end) : "\(shortDay(event.end)) \(time(event.end))"
-      return "Now: \(title(event)) until \(end)" + (service.isEmpty ? "" : " · " + service)
-    }
-    let day = day(event)
-    let start =
-      day == today
-      ? "at " + time(event.start) : (nearDay(day)?.lowercased() ?? shortDay(day)) + " " + time(event.start)
-    return "Next: \(title(event)) \(start)"
+    return nil
   }
 
   /// An event’s row with its facts and links in the detail, and Join first in Agenda when it fits.
-  private func row(_ event: AgendaEvent, _ actions: inout [String], span: String? = nil) -> String {
+  private func row(_ event: AgendaEvent, span: String? = nil) -> String {
     let links = meetingLinks(in: event)
     let kind = span == nil ? "row" : "span"
     let timeLabel = layout == .agenda ? label(event) : time(event.start)
@@ -353,16 +345,12 @@ private struct Agenda {
     let fullLocation = event.location.split(whereSeparator: \.isWhitespace)
       .filter { meetingLink(String($0)) == nil }.joined(separator: " ")
     if !fullLocation.isEmpty { detail.append(property("Location", fullLocation)) }
-    var linkRows: [String] = []
-    for link in links where link != primary {
-      linkRows += target(
-        "Join \(link.service)", subtitle: link.host, icon: "video", link.url, action: "Join", event: event,
-        &actions)
+    var linkRows = links.filter { $0 != primary }.map { link in
+      target("Join \(link.service)", subtitle: link.host, icon: "video", link.url, action: "Join")
     }
     if let url = event.url, url.scheme == "https", !links.contains(where: { $0.url == url }) {
-      linkRows += target(
-        "Open \(url.host() ?? "link")", subtitle: "Event link", icon: "link", url, action: "Open",
-        event: event, &actions)
+      linkRows.append(
+        target("Open \(url.host() ?? "link")", subtitle: "Event link", icon: "link", url, action: "Open"))
     }
     func item(_ detail: [String]) -> String {
       tag + ">\n" + detail.joined(separator: "\n") + "\n</\(kind)>"
@@ -396,21 +384,15 @@ private struct Agenda {
     return quoted(text).utf8.count <= budget ? text : nil
   }
 
-  /// A row that opens `url`, or, when its tag would be too long for Wicket to read, a view action instead,
-  /// named after `event` when the row's own title does not say which event it belongs to.
+  /// Long URLs stay in the event's detail so they cannot become the page's default Return action.
   private func target(
-    _ title: String, subtitle: String, icon: String, _ url: URL, action: String, event: AgendaEvent? = nil,
-    _ actions: inout [String]
-  ) -> [String] {
+    _ title: String, subtitle: String, icon: String, _ url: URL, action: String
+  ) -> String {
     let tag =
       #"<row icon="\#(icon)" title="\#(attribute(title))" subtitle="\#(attribute(subtitle))" open="\#(url.absoluteString)" action="\#(action)"/>"#
-    guard tag.utf8.count > (layout == .agenda ? 1024 : 4096) else { return [tag] }
-    guard layout == .agenda else { return [] }
-    let link = quoted(url.absoluteString)
-    if !actions.contains(where: { $0.contains(link) }) {
-      actions.append(openAction(event.map { "\(title): \(self.title($0))" } ?? title, url.absoluteString))
-    }
-    return []
+    guard tag.utf8.count > (layout == .agenda ? 1024 : 4096) else { return tag }
+    let link = url.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
+    return "\n[\(literal(title))](<\(link)>)\n"
   }
 
   // MARK: The agent's read
@@ -568,7 +550,7 @@ private func rowView(
 ) -> String {
   let control =
     layout.map {
-      #""body":\#(quoted(CalendarLayout.marker)),"fields":[\#($0.control(label: "Next 7 days"))],"actions":[\#(action ?? "")],"#
+      #""body":\#(quoted(CalendarLayout.marker)),"fields":[\#($0.control())],"#
     } ?? ""
   return
     #"{\#(control)"items":[{"id":"\#(id)","title":\#(quoted(title)),"subtitle":\#(quoted(subtitle)),"icon":"\#(icon)","actions":[\#(action ?? "")]}]}"#

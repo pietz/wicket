@@ -77,8 +77,9 @@ struct CalendarWeek: Decodable {
     local.timeZone = try #require(TimeZone(identifier: timeZone))
     local.locale = Locale(identifier: "en_GB")
     local.firstWeekday = 2
+    let json = calendar.JSON.read(bytes, &position)
     return try calendarView(
-      calendar.JSON.read(bytes, &position), snapshot: snapshot ?? self.snapshot,
+      json, layout: CalendarLayout(json, stateFile: nil), snapshot: snapshot ?? self.snapshot,
       now: now.addingTimeInterval(minutes * 60), calendar: local)
   }
 }
@@ -99,13 +100,13 @@ private func detailOf(_ row: Row?) -> String? {
 @Test func calendarLeadsWithTheLiveCallAndReturnJoinsIt() throws {
   let view = try CalendarWeek.recorded().view()
   let body = try #require(view.body)
-  #expect(view.pageControls().first?.label == "Now: Design review until 14:30 · Zoom")
+  #expect(view.pageControls().first?.label == "View")
   #expect(body.hasPrefix(agendaStart + "\n### Today\n"))
   // With nothing selected Return runs the first view action.
   let zoom = "https://acme.zoom.us/j/81234567890?pwd=Xy7"
   #expect(
     view.actions.first?.title == "Join Design review" && opened(view.actions.first)?.absoluteString == zoom)
-  #expect(view.actions.last?.title == "Open Calendar")
+  #expect(view.actions.count == 1)
 
   let targets = try page(view).targets
   #expect(
@@ -129,25 +130,22 @@ private func detailOf(_ row: Row?) -> String? {
 @Test func calendarJoinIsReturnOnlyWithinTenMinutes() throws {
   let week = try CalendarWeek.recorded()
   let early = try week.view(minutes: -40)
-  #expect(early.pageControls().first?.label == "Next: Design review at 13:30")
   #expect(try page(early).targets.first?.title == "Design review")
-  #expect(early.actions.map(\.title) == ["Open Calendar"])
+  #expect(early.actions.isEmpty)
   let soon = try week.view(minutes: -34)
-  #expect(soon.pageControls().first?.label == "Next: Design review at 13:30")
   #expect(soon.actions.first?.title == "Join Design review")
   // After the call, the next event leads, without a link to join.
   let later = try week.view(minutes: 40)
-  #expect(later.pageControls().first?.label == "Next: Focus time at 15:00")
-  #expect(later.actions.map(\.title) == ["Open Calendar"])
-  // After the last event of the day: the rest of today is empty, and the next meeting is tomorrow.
+  #expect(try page(later).targets.first?.title == "Focus time")
+  #expect(later.actions.isEmpty)
+  // After the last event of the day, Today keeps its empty section.
   let evening = try week.view(minutes: 4 * 60)
   let body = try #require(evening.body)
-  #expect(evening.pageControls().first?.label == "Next: 1:1 with Sam tomorrow 10:00")
   #expect(body.contains("### Today\nNothing else today\n\n### Tomorrow"))
   #expect(try page(evening).targets.first?.title == "Team offsite")
 }
 
-@Test func calendarSummarizesOverlappingCallsAndKeepsTheirRows() throws {
+@Test func calendarKeepsOverlappingCallsAndJoinsTheFirst() throws {
   let week = try CalendarWeek.recorded()
   guard case .loaded(let calendars, var events) = week.snapshot else { return }
   events.append(
@@ -156,7 +154,6 @@ private func detailOf(_ row: Row?) -> String? {
       end: week.now.addingTimeInterval(35 * 60), calendarID: "work",
       notes: "Click https://teams.microsoft.com/meet/123456?p=abc to join"))
   let view = try week.view(snapshot: .loaded(calendars: calendars, events: events))
-  #expect(view.pageControls().first?.label == "Now: 2 overlapping calls")
   let targets = try page(view).targets
   #expect(targets.prefix(2).map(\.title) == ["Design review", "Vendor sync"])
   #expect(targets[1].subtitle == nil)
@@ -195,22 +192,24 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(detailOf(row)?.contains(#"<row label="Location" value="https://maps.apple.com/?q=Site"/>"#) == true)
 }
 
-@Test func calendarMovesLinksTooLongForATagIntoActionsAfterTheDefault() throws {
+@Test func calendarKeepsLongLinksInDetailsAndJoinsOnlyWhenImminent() throws {
   let week = try CalendarWeek.recorded()
   let long = "https://teams.microsoft.com/l/meetup-join/" + String(repeating: "a", count: 4050)
   let call = AgendaEvent(
     id: "long", title: "Board call", start: week.now.addingTimeInterval(3600),
     end: week.now.addingTimeInterval(7200), calendarID: "work", location: long)
   let work = [AgendaCalendar(id: "work", title: "Work")]
-  // An hour ahead, Return still opens Calendar; the link follows it.
+  // An hour ahead, the link is available from the event's detail.
   let view = try week.view(snapshot: .loaded(calendars: work, events: [call]))
   let row = try #require(try page(view).targets.first)
   #expect(row.title == "Board call" && row.actions.map(\.label) == ["Show details"])
-  #expect(view.actions.map(\.title) == ["Open Calendar", "Join Microsoft Teams: Board call"])
-  #expect(opened(view.actions.last)?.absoluteString == long)
-  // Five minutes ahead, Return joins it, once.
+  let detail = try #require(detailOf(row))
+  let links = Page(body: detail, runs: true).blocks.flatMap(\.inlineLinks)
+  #expect(links.map(\.absoluteString) == [long])
+  #expect(view.actions.isEmpty)
+  // Five minutes ahead, Return joins it.
   let soon = try week.view(minutes: 55, snapshot: .loaded(calendars: work, events: [call]))
-  #expect(soon.actions.map(\.title) == ["Join Board call", "Open Calendar"])
+  #expect(soon.actions.map(\.title) == ["Join Board call"])
   #expect(opened(soon.actions.first)?.absoluteString == long)
 }
 
@@ -290,7 +289,7 @@ private func detailOf(_ row: Row?) -> String? {
     snapshot: .loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: []))
   #expect(quiet.items.map(\.id) == ["no-events"] && quiet.items.first?.subtitle == "1 calendar")
   #expect(quiet.items.first?.actions.first?.title == "Open Calendar")
-  #expect(quiet.actions.first?.title == "Open Calendar")
+  #expect(quiet.actions.isEmpty)
 }
 
 @Test func calendarListsAtMostAHundredEvents() throws {
@@ -397,7 +396,7 @@ private func detailOf(_ row: Row?) -> String? {
 }
 
 /// Root typing never starts Calendar's program: it has no pattern, so only Return or a link runs it.
-@MainActor @Test func calendarRootItemsAndCanvasSwitchThroughTheCommand() async throws {
+@MainActor @Test func calendarHasOneRootEntryAndTheCanvasSubmitsViewChanges() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -430,28 +429,37 @@ private func detailOf(_ row: Row?) -> String? {
   for input in ["cal", "calendar", "calendar standup"] {
     model.navigator.input = input
     await model.navigator.settled()
-    #expect(model.navigator.results.contains { $0.provider == "extension:calendar" })
+    #expect(
+      model.navigator.results.filter { $0.provider == "extension:calendar" }.map(\.row.title)
+        == ["Calendar"])
   }
   #expect(!FileManager.default.fileExists(atPath: requestFile.path))
 
   let navigator = model.navigator
-  navigator.input = "Calendar Week"
+  navigator.input = "Calendar"
   await navigator.settled()
-  let week = try #require(navigator.results.first { $0.row.title == "Calendar Week" })
-  navigator.select(week.id)
+  let calendar = try #require(navigator.results.first { $0.provider == "extension:calendar" })
+  navigator.select(calendar.id)
   #expect(model.activateReturn())
+  await navigator.settled()
+  #expect(try request().fields["view"] == nil)
+  #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
+
+  navigator.changeField(.init(name: "view", value: "week", phase: .commit), turn: navigator.pageTurn)
   await navigator.settled()
   #expect(try request().fields["view"] == "week")
   #expect(try request().submitted)
+  #expect(try request().action == "set-view")
   #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
 
   #expect(navigator.escape())
   await navigator.settled()
+  #expect(try request().fields["view"] == "agenda")
+  #expect(try !request().submitted && request().action == nil)
   #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
-  model.press(try #require(HotkeyTarget("wicket://calendar?item=week")))
+
+  navigator.changeField(.init(name: "view", value: "week", phase: .commit), turn: navigator.pageTurn)
   await navigator.settled()
-  #expect(try request().fields["view"] == "week")
-  #expect(try request().submitted)
   #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
   let event = try #require(navigator.results.first { $0.row.title == "Design review" })
   navigator.select(event.id)
@@ -462,12 +470,54 @@ private func detailOf(_ row: Row?) -> String? {
 
   navigator.input = "studio"
   await navigator.settled()
+  #expect(try request().fields == ["view": "week", "query": "studio"])
+  #expect(try !request().submitted && request().action == nil)
   navigator.changeField(.init(name: "view", value: "agenda", phase: .commit), turn: navigator.pageTurn)
   await navigator.settled()
   #expect(try request().fields == ["view": "agenda", "query": "studio"])
-  #expect(try !request().submitted)
+  #expect(try request().submitted && request().action == "set-view")
   #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
   await model.finish()
+}
+
+@Test func calendarRemembersOnlyASubmittedViewSwitch() throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let state = root.appending(path: "view.json")
+  func layout(
+    _ view: String? = nil, action: String? = nil, submitted: Bool = false, rootMatch: Bool? = nil
+  ) throws -> CalendarLayout {
+    var request = ProviderRequest(
+      input: "", fields: view.map { ["view": $0] } ?? [:], action: action, submitted: submitted)
+    request.rootMatch = rootMatch
+    let bytes = try Array(JSONEncoder().encode(request))
+    var position = 0
+    return CalendarLayout(calendar.JSON.read(bytes, &position), stateFile: state)
+  }
+
+  #expect(try layout() == .agenda)
+  #expect(!FileManager.default.fileExists(atPath: state.path))
+  #expect(try layout("week", action: "set-view", submitted: true) == .week)
+  #expect(try layout() == .week)
+  let week = try Data(contentsOf: state)
+
+  #expect(try layout("agenda") == .agenda)
+  #expect(try layout("agenda", action: "set-view") == .agenda)
+  #expect(try layout("agenda", submitted: true) == .agenda)
+  #expect(try layout("agenda", action: "set-view", submitted: true, rootMatch: true) == .agenda)
+  #expect(try layout("other", action: "set-view", submitted: true) == .week)
+  #expect(try layout("week", action: "read-agenda", submitted: true) == .agenda)
+  #expect(try Data(contentsOf: state) == week)
+  #expect(try layout() == .week)
+
+  #expect(try layout("agenda", action: "set-view", submitted: true) == .agenda)
+  #expect(try layout() == .agenda)
+
+  for unusable in ["{", #"{"format":2,"view":"week"}"#, #"{"format":1,"view":"other"}"#] {
+    try Data(unusable.utf8).write(to: state)
+    #expect(try layout() == .agenda)
+    #expect(try Data(contentsOf: state) == Data(unusable.utf8))
+  }
 }
 
 @Test func calendarWeekIncludesPastEventsAndKeepsTheAgendaRead() throws {
@@ -481,6 +531,7 @@ private func detailOf(_ row: Row?) -> String? {
   }
   #expect(options.map(\.value) == ["agenda", "week"])
   #expect(control.value == "week" && control.label == "30 Nov – 6 Dec 2026")
+  #expect(week.actions.isEmpty)
   #expect(week.back == ["view": "agenda"])
   #expect(body.contains(#"lanes="Mon 30,Tue 1,Wed 2,Thu 3,Fri 4,Sat 5,Sun 6" now="13:55" now-lane="Mon 30""#))
   #expect(body.contains(#"lane="Mon 30" from="09:00" to="12:30""#))
@@ -566,7 +617,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(joins.targets.compactMap { opened($0.actions.first) }.filter { $0 == url }.count == 1)
 }
 
-@Test func calendarCallsThatOverlapInTheFutureAreNextAndJoinable() throws {
+@Test func calendarCanJoinMatchingRowsWithoutADefaultAction() throws {
   let week = try CalendarWeek.recorded()
   let events = [5.0, 8.0].map { minutes in
     AgendaEvent(
@@ -575,15 +626,12 @@ private func detailOf(_ row: Row?) -> String? {
       url: URL(string: "https://zoom.us/j/1234"))
   }
   let snapshot = Snapshot.loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: events)
-  let view = try week.view(snapshot: snapshot)
-  #expect(view.pageControls().first?.label == "Next: 2 overlapping calls")
-  #expect(view.actions.first?.title == "Join Call 5.0")
   let filtered = try week.view(query: "Call", snapshot: snapshot)
-  #expect(filtered.actions.first?.title == "Open Calendar")
+  #expect(filtered.actions.isEmpty)
   #expect(try page(filtered).targets.first?.actions.first?.title == "Join")
 }
 
-@Test func calendarSummaryReportsTheFullCountAndKeepsLongQueriesShort() throws {
+@Test func calendarSearchReportsTheFullCountAndKeepsLongQueriesShort() throws {
   let week = try CalendarWeek.recorded()
   let query = String(repeating: "Workshop ", count: 12).trimmingCharacters(in: .whitespaces)
   let start = week.now.addingTimeInterval(-3600)
@@ -593,8 +641,6 @@ private func detailOf(_ row: Row?) -> String? {
       isAllDay: true, calendarID: "work")
   }
   let snapshot = Snapshot.loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: events)
-  let allDay = try week.view(snapshot: snapshot)
-  #expect(allDay.pageControls().first?.label == "125 events")
   let filtered = try week.view(query: query, snapshot: snapshot)
   let label = try #require(filtered.pageControls().first?.label)
   #expect(label.hasPrefix("125 events matching “Workshop"))
