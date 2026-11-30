@@ -355,6 +355,25 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await model.finish()
 }
 
+/// Hiding the panel while macOS asks leaves it hidden: the answer never pulls the user back.
+@MainActor @Test func aGrantAnsweredAfterHidingDoesNotReopenThePanel() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, fake, surface) = try await gated(root, ["calendar"])
+  let nav = model.navigator
+  model.extensions.permissions.request = { _ in
+    surface.shown = false
+    nav.dismiss()
+    fake.granted.insert(.calendar)
+  }
+  nav.go(Address(extensionName: "gated"))
+  await nav.settled()
+  nav.runRow(try #require(nav.results.first { $0.row.id == "permission:calendar" }))
+  await nav.settled()
+  #expect(!surface.isShown && requests(root).isEmpty)
+  await model.finish()
+}
+
 /// In a submit command, where items otherwise wait for an arrow key, Return on the gate allows rather
 /// than sending the request again to the same gate. After an edit, Return first sends the edited request,
 /// so the grant follows that one.

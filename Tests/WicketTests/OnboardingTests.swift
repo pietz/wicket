@@ -117,6 +117,19 @@ import Testing
       Set(Catalog.installs(in: folder).keys) == expected
         && expected.allSatisfy { model.extensions.locations["extension:" + $0]?.install != nil }
     })
+
+  // Running setup again starts from what is on now and applies a switch turned off.
+  nav.go(OnboardingCommand.start)
+  nav.run()
+  #expect(nav.viewTitle == "Extensions")
+  #expect(nav.page?.fields["setting-units"]?.value == "false")
+  #expect(nav.page?.fields["setting-calendar"]?.value == "true")
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-calendar" }))
+  nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
+  #expect(nav.visibleCommand == nil)
+  #expect(!model.configuration.isEnabled("extension:calendar", extensions: model.extensions.ids))
+  #expect(model.configuration.isEnabled("extension:calculator", extensions: model.extensions.ids))
+  #expect(model.extensions.locations["extension:units"] == nil)
   await model.finish()
 }
 

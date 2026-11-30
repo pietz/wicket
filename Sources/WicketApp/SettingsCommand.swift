@@ -577,9 +577,7 @@ import ServiceManagement
       let id = "extension:" + entry.id
       let installed = extensions.locations[id]?.install != nil
       let busy = choices == nil && installing.contains(entry.id)
-      let enabled =
-        choices?.contains(entry.id)
-        ?? (!busy && installed && config.isEnabled(id, extensions: extensions.ids))
+      let enabled = choices?.contains(entry.id) ?? (!busy && catalogEntryEnabled(entry.id))
       let field = toggle(Self.settingID(entry.id), entry.manifest.name, enabled)
       return page.switchTile(
         field, subtitle: busy ? "Installing…" : entry.tileSubtitle,
@@ -588,6 +586,12 @@ import ServiceManagement
           ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
     }
     page.columns(tiles)
+  }
+
+  /// Installed from the catalog and switched on.
+  func catalogEntryEnabled(_ name: String) -> Bool {
+    let id = "extension:" + name
+    return extensions.locations[id]?.install != nil && config.isEnabled(id, extensions: extensions.ids)
   }
 
   func toggleCatalogEntry(_ name: String, enabled: Bool) {

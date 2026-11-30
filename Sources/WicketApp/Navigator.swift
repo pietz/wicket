@@ -1942,6 +1942,7 @@ final class Navigator {
   private func grant(_ permission: Permission, then address: Address) {
     guard !requestingPermission else { return }
     requestingPermission = true
+    let asking = visibleCommand?.id
     let id = UUID()
     hiddenRuns[id] = Task { [weak self, extensions] in
       await extensions.permissions.request(permission)
@@ -1951,6 +1952,8 @@ final class Navigator {
       if address.hidden {
         runHidden(address, from: nil, replacingFields: true)
       } else {
+        // The user may have hidden the panel or moved on while macOS asked; don't pull them back.
+        guard surface?.isShown ?? true, visibleCommand?.id == asking else { return }
         open(address, submitted: !address.link, replacingFields: true)
       }
       if surface?.isShown == true { surface?.perform(.restoreFocus) }
