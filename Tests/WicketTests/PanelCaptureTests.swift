@@ -119,7 +119,7 @@ private let states =
     "extension-image-icons", "extension-quicklinks-icons",
     "weather-keyword", "weather-root", "weather-page", "weather-default", "convert-cached-rate",
     "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on",
-    "caffeinate-started",
+    "caffeinate-started", "caffeinate-refreshed",
     "calendar-agenda", "calendar-clock-change", "calendar-week", "calendar-empty-day", "calendar-detail",
     "calendar-waiting", "calendar-denied",
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
@@ -156,7 +156,9 @@ private func expectedText(_ name: String) -> [String] {
   if name == "caffeinate-off" { return ["Caffeinate", "Keep Awake", "Until you turn it off"] }
   if name == "caffeinate-draft" { return ["Keep Awake for 2 h 30 min", "Until"] }
   if name == "caffeinate-on" { return ["Awake until", "2 h 15 min left", "Turn Off", "Keep Awake"] }
-  if name == "caffeinate-started" { return ["Awake until", "2 h left", "Turn Off", "Let your Mac sleep"] }
+  if name == "caffeinate-started" || name == "caffeinate-refreshed" {
+    return ["Awake until", "2 h left", "Turn Off", "Let your Mac sleep"]
+  }
   if name == "calendar-agenda" {
     return [
       "Calendar", "View", "Agenda", "Week", "Today", "Design review", "13:30", "14:30", "Now", "Zoom",
@@ -532,18 +534,42 @@ private func reportedExtensions() throws -> URL {
           await model.navigator.settled()
         }
       }
-    case "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on", "caffeinate-started":
-      if name == "caffeinate-started" {
-        // A local Caffeinate that answers what the official one answered to a submitted `caff 2`, so
-        // nothing keeps the Mac awake.
-        var manifest = try #require(
-          JSONSerialization.jsonObject(
-            with: Data(contentsOf: officialExtensions.appending(path: "caffeinate/wicket.json")))
-            as? [String: Any])
-        manifest["command"] = nil
-        let script = "cat >/dev/null\nprintf '%s' '" + (try recordedCaffeinateConfirmation()) + "'"
-        _ = try extensionFolder(folder, name: "caffeinate", script: script, fields: manifest)
+    case "caffeinate-started", "caffeinate-refreshed":
+      var manifest = try #require(
+        JSONSerialization.jsonObject(
+          with: Data(contentsOf: officialExtensions.appending(path: "caffeinate/wicket.json")))
+          as? [String: Any])
+      manifest["command"] = nil
+      let views = try recordedCaffeinateViews()
+      let script = """
+        case "$(cat)" in
+          *'"submitted":true'*) cat <<'CONFIRMATION'
+        \(views.confirmation)
+        CONFIRMATION
+            ;;
+          *) cat <<'PREVIEW'
+        \(views.preview)
+        PREVIEW
+            ;;
+        esac
+        """
+      _ = try extensionFolder(folder, name: "caffeinate", script: script, fields: manifest)
+      await model.extensions.reload()
+      // Opening the panel reruns the command unsubmitted and would replace the confirmation.
+      controller.show(orderFront: false, listen: false)
+      if name == "caffeinate-refreshed" {
+        model.navigator.go(Address(id: "extension:caffeinate", input: "2", link: true))
+      } else {
+        model.navigator.input = "caff 2"
       }
+      await model.navigator.settled()
+      if name == "caffeinate-refreshed" {
+        try #require(model.navigator.selected?.row.title == "Keep Awake for 2 h")
+      }
+      model.navigator.run()
+      await model.navigator.settled()
+      return scenario
+    case "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on":
       if name == "caffeinate-on" {
         // A record of a live process in place of a running keeper: this test process, which no run
         // here asks to stop.
@@ -556,7 +582,7 @@ private func reportedExtensions() throws -> URL {
           to: data.appending(path: "awake"), atomically: true, encoding: .utf8)
       }
       await model.extensions.reload()
-      model.navigator.input = name == "caffeinate-keyword" || name == "caffeinate-started" ? "caff 2" : "caff"
+      model.navigator.input = name == "caffeinate-keyword" ? "caff 2" : "caff"
       await model.navigator.settled()
       if name != "caffeinate-keyword" {
         try #require(model.activateReturn())
@@ -1932,15 +1958,20 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "caffeinate-keyword":
     #expect(
       model.navigator.command == nil && model.navigator.fieldSlots.map(\.name) == ["minutes", "seconds"])
-  case "caffeinate-off", "caffeinate-draft", "caffeinate-on", "caffeinate-started":
+  case "caffeinate-off", "caffeinate-draft", "caffeinate-on", "caffeinate-started", "caffeinate-refreshed":
     let titles = model.navigator.results.map(\.row.title)
     #expect(model.navigator.command?.id == "extension:caffeinate")
     if state == "caffeinate-off" { #expect(titles == ["Keep Awake"]) }
     if state == "caffeinate-draft" { #expect(titles == ["Keep Awake for 2 h 30 min"]) }
     if state == "caffeinate-on" { #expect(titles.count == 2 && titles[0].hasPrefix("Awake until")) }
-    if state == "caffeinate-started" {
-      #expect(titles.count == 2 && titles[0].hasPrefix("Awake until") && titles[1] == "Turn Off")
-      #expect(model.navigator.selected?.row.actions.isEmpty == true && model.navigator.returnAction == nil)
+    if state == "caffeinate-started" || state == "caffeinate-refreshed" {
+      #expect(titles == ["Turn Off"])
+      if state == "caffeinate-started" {
+        #expect(model.navigator.selectedTarget == nil && model.navigator.returnAction == nil)
+        model.navigator.move(1)
+      }
+      #expect(model.navigator.selectedTarget == "stop")
+      #expect(model.navigator.returnAction?.kind == .run(Address(action: "stop")))
     }
   case "weather-keyword":
     #expect(model.navigator.command == nil && model.navigator.fieldSlots.isEmpty)

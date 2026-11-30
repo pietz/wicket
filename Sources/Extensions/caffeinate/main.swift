@@ -158,24 +158,20 @@ func row(_ id: String, _ title: String, _ subtitle: String, icon: String, action
   -> String
 {
   let name = action == "stop" ? "Turn Off" : "Keep Awake"
-  let run = "{\"type\":\"run\",\"title\":\(quoted(name)),\"action\":\(quoted(action))}"
+  let focus = action == "start" ? ",\"focus\":\"item:stop\"" : ""
+  let run = "{\"type\":\"run\",\"title\":\(quoted(name)),\"action\":\(quoted(action))\(focus)}"
   return "{\"id\":\(quoted(id)),\"title\":\(quoted(title)),\"subtitle\":\(quoted(subtitle)),"
     + "\"icon\":\(quoted(icon)),\"actions\":[\(action.isEmpty ? "" : run)]}"
 }
 
-/// Whether the Mac is being kept awake, with Turn Off, which the footer names as Return. `action` is
-/// empty where Return on it should do nothing.
-func status(_ awake: Awake, now: Now, action: String = "stop") -> String {
+func status(_ awake: Awake, now: Now) -> (title: String, subtitle: String) {
   guard let until = awake.until else {
-    return row(
-      "awake", "Awake until you turn it off", "No timer", icon: "cup.and.saucer.fill", action: action)
+    return ("Awake until you turn it off", "No timer")
   }
   // Whole minutes left, rounded up, and seconds only in the last minute.
   let left = now.left(until)
   let remaining = left < 60 ? span(max(left, 1)) : span((left + 59) / 60 * 60)
-  return row(
-    "awake", "Awake until \(clock(now.wall + left, now: now.wall))", "\(remaining) left",
-    icon: "cup.and.saucer.fill", action: action)
+  return ("Awake until \(clock(now.wall + left, now: now.wall))", "\(remaining) left")
 }
 
 /// What Return would start with the fields as they are.
@@ -232,11 +228,14 @@ func answer(
         if record(started, in: folder) {
           // The new keeper took over before the old one goes, so the Mac never sleeps in between.
           if let awake { stop(awake) }
-          // Return on the selected state does nothing: `caff 2` submits without a named action, so a
-          // second Return there would otherwise turn off what the first started.
+          let state = status(started, now: now)
+          let title = state.title.replacingOccurrences(of: "\"", with: "”")
+          let body = """
+            <row title="\(title)" subtitle="\(state.subtitle)" icon="cup.and.saucer.fill"/>
+            """
           let turnOff = row(
             "stop", "Turn Off", "Let your Mac sleep as usual", icon: "moon.zzz", action: "stop")
-          return "{\"items\":[\(status(started, now: now, action: "")),\(turnOff)]}"
+          return "{\"body\":\(quoted(body)),\"items\":[\(turnOff)]}"
         }
         kill(pid, SIGTERM)
       }
@@ -251,7 +250,9 @@ func answer(
   let preview = start(typed, now: now)
   // What was typed leads, even a zero or a typo; with nothing typed, the state does.
   if let awake {
-    rows += typed == .empty ? [status(awake, now: now), preview] : [preview, status(awake, now: now)]
+    let state = status(awake, now: now)
+    let active = row("awake", state.title, state.subtitle, icon: "cup.and.saucer.fill", action: "stop")
+    rows += typed == .empty ? [active, preview] : [preview, active]
   } else {
     rows.append(preview)
   }

@@ -87,7 +87,7 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   // Entering, typing and links only describe; a typed duration leads with what Return starts.
   var shown = try rows(answered(request()))
   #expect(shown.map(\.title) == ["Keep Awake"] && shown[0].subtitle == "Until you turn it off")
-  #expect(shown[0].actions.map(\.kind) == [.run(Address(action: "start"))])
+  #expect(shown[0].actions.map(\.kind) == [.run(Address(action: "start", focus: "item:stop"))])
   shown = try rows(answered(request(hours: "2", minutes: "30")))
   #expect(shown.map(\.title) == ["Keep Awake for 2 h 30 min"])
   #expect(shown[0].subtitle == "Until " + clock(now.wall + 9000, now: now.wall))
@@ -95,15 +95,21 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   _ = answered(request(hours: "x", submitted: true, action: "start"))
   #expect(asked.isEmpty && running(in: folder.path) == nil)
 
-  // `caff 2` at the root: submitted with hours and no action. The keeper leaves this session. Return on
-  // the selected state does nothing, so a second Return cannot undo the first; Turn Off is its own row.
-  shown = try rows(answered(request(hours: "2", submitted: true)))
+  // `caff 2` at the root: submitted with hours and no action. The keeper leaves this session.
+  let confirmation = try JSONDecoder().decode(
+    ProviderView.self, from: Data(answered(request(hours: "2", submitted: true)).utf8))
   let first = try #require(running(in: folder.path))
   #expect(asked == [7200] && first.until == now.after(7200))
   #expect(getsid(first.pid) == first.pid && getpgid(first.pid) == first.pid)
-  #expect(shown.map(\.title) == ["Awake until " + clock(now.wall + 7200, now: now.wall), "Turn Off"])
-  #expect(shown[0].subtitle == "2 h left" && shown[0].actions.isEmpty)
-  #expect(shown[1].actions.map(\.kind) == [.run(Address(action: "stop"))])
+  let page = Page(body: try #require(confirmation.body), items: confirmation.items, runs: true)
+  guard case .rows(let items)? = page.blocks.first else {
+    Issue.record("Expected confirmation rows")
+    return
+  }
+  #expect(items.map(\.title) == ["Awake until " + clock(now.wall + 7200, now: now.wall), "Turn Off"])
+  #expect(items[0].subtitle == "2 h left" && items[0].target == nil)
+  #expect(page.targets.map(\.id) == ["stop"])
+  #expect(page.targets.first?.actions.map(\.kind) == [.run(Address(action: "stop"))])
 
   // Anything typed leads while one runs, even a zero or a typo; nothing typed shows the state first,
   // with Turn Off on it.
@@ -116,11 +122,13 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   #expect(shown[0].actions.map(\.kind) == [.run(Address(action: "stop"))])
 
   // Keep Awake with nothing typed replaces it with one that runs until turned off.
-  shown = try rows(answered(request(submitted: true, action: "start")))
+  let replacement = try JSONDecoder().decode(
+    ProviderView.self, from: Data(answered(request(submitted: true, action: "start")).utf8))
   let second = try #require(running(in: folder.path))
   #expect(asked == [7200, nil] && second.until == nil && second.pid != first.pid)
   #expect(ended(first.pid))
-  #expect(shown.map(\.title) == ["Awake until you turn it off", "Turn Off"])
+  #expect(replacement.body?.contains("Awake until you turn it off") == true)
+  #expect(replacement.items.map(\.title) == ["Turn Off"])
 
   // Turn Off stops it and forgets it.
   shown = try rows(answered(request(submitted: true, action: "stop")))
@@ -211,13 +219,14 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
 
 /// What a submitted `caff 2` answers, recorded for the panel capture with a stand-in keeper that is
 /// stopped again.
-func recordedCaffeinateConfirmation() throws -> String {
+func recordedCaffeinateViews() throws -> (preview: String, confirmation: String) {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
+  let preview = answer(request(hours: "2"), folder: folder.path)
   let started = Mutex<[pid_t]>([])
   let shown = answer(request(hours: "2", submitted: true), folder: folder.path) { _ in sleeper(started) }
   #expect(onlyTheRecordedKeeperRuns(started.withLock { $0 }, in: folder))
-  return shown
+  return (preview, shown)
 }
 
 /// `caff 2` fills the hours, so Return submits them; minutes and seconds stay slots.
