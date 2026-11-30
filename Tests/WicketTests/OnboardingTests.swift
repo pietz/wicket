@@ -116,6 +116,7 @@ import Testing
     await eventually(within: .seconds(5)) {
       Set(Catalog.installs(in: folder).keys) == expected
         && expected.allSatisfy { model.extensions.locations["extension:" + $0]?.install != nil }
+        && model.settingsCommand.installing.isEmpty
     })
 
   // Running setup again starts from what is on now and applies a switch turned off.

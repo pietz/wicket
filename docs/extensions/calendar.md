@@ -48,10 +48,9 @@ Wicket already carries `com.apple.security.personal-information.calendars` (`Res
 ## 6. Implementation plan
 
 0. **Owner's real-Mac checks:**
-   - **Working-folder extension:** Check 6 in [manual checks §7](../manual-checks.md#7-extensions).
    - **Release-update pair:** Compare `codesign -dr -` across two consecutive Developer ID releases; grant Calendar and Accessibility on the first, update via Sparkle, and verify both still work without resetting.
    - **Agent sandbox:** Run `Wicket --extension calendar --submitted --action read-agenda` from Wicket-launched Claude Code and Codex in each permission mode.
-   - **Calendar:** Check 13 in [manual checks §7](../manual-checks.md#7-extensions).
+   - **Calendar:** check 7 in [manual checks](../manual-checks.md).
 1. **Agenda and Join:** Built (section 4).
 2. **Later:** Calendar chooser (shared work 9).
 
