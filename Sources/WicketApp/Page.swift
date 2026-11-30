@@ -43,17 +43,24 @@ struct Page: Equatable, Sendable {
     self.picture = picture
   }
 
-  init(confirmation: ConfirmationContent, owner: Owner) {
+  init(confirmation: ConfirmationContent, owner: Owner, showsDetails: Bool = false) {
     blocks = [.confirmation(confirmation)]
+    var rows: [PageItem] = []
+    func add(_ id: String, _ kind: RowAction.Kind, title: String? = nil, tone: ActionTone? = nil) {
+      let action = RowAction(kind, title: title, tone: tone)
+      addTarget(Row(id: id, title: action.label, actions: [action], tone: tone), owner: owner)
+      rows.append(PageItem(target: id, title: action.label, tone: tone?.rawValue, icon: action.symbol))
+    }
     for allowed in [false, true] {
       let title = allowed ? confirmation.allow : confirmation.decline
       let tone: ActionTone? = allowed && confirmation.destructive ? .destructive : nil
-      addTarget(
-        Row(
-          id: ConfirmationContent.target(allowed), title: title,
-          actions: [.init(.decideConfirmation(allowed), title: title, tone: tone)], tone: tone),
-        owner: owner)
+      add(ConfirmationContent.target(allowed), .decideConfirmation(allowed), title: title, tone: tone)
     }
+    if confirmation.details != nil {
+      add("#details", .showConfirmationDetails(!showsDetails))
+    }
+    blocks.append(.rows(rows))
+    if showsDetails, let details = confirmation.details { blocks.append(.code(details, target: nil)) }
   }
 
   /// Only an extension's output can name a run on itself. A split preview has no code copy buttons.

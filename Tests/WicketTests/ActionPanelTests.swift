@@ -230,12 +230,13 @@ func returnAndCommandKCopyTheBodyOfASelectedRow(extensionPage: Bool) async throw
   #expect(
     model.navigator.actionsTitle == "Tue"
       && model.navigator.results.map(\.row.title) == ["Show details", "Copy"])
-  // The permission card must be seen: the panel goes, the target stays selected, ⌘K waits.
+  // The review takes the keys. The answer's target is selected again after the decision.
   fake.ask()
-  #expect(model.navigator.actionsTitle == nil && model.navigator.selectedTarget == "#0")
+  #expect(model.navigator.actionsTitle == nil && model.navigator.selectedTarget == "#cancel")
   model.navigator.toggleActions()
   #expect(model.navigator.actionsTitle == nil)
-  model.agent.decide(false)
+  model.navigator.run()
+  #expect(model.navigator.selectedTarget == "#0" && fake.decisions.map(\.allow) == [false])
   fake.end()
   await model.finish()
 }

@@ -985,6 +985,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   navigator.runRow(clear)
   #expect(navigator.presentation.hidesSearch)
   #expect(navigator.results.map(\.row.title) == ["Cancel", "Clear History"])
+  #expect(navigator.page?.blocks.flatMap(\.rows).map(\.title) == ["Cancel", "Clear History"])
   #expect(clear.row.tone == .destructive)
   #expect(navigator.results.last?.row.actions.first?.tone == .destructive)
   #expect(navigator.selectedTarget == ConfirmationContent.target(false))
@@ -999,7 +1000,8 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   #expect(navigator.escape() && runs.runs.count == 1 && navigator.selection == clear.id)
 
   navigator.runRow(clear)
-  #expect(navigator.clickTarget(ConfirmationContent.target(true), revision: navigator.pageTurn))
+  navigator.move(1)
+  navigator.run()
   #expect(runs.runs.isEmpty && navigator.viewTitle == "Agent")
   #expect(navigator.page?.blocks.flatMap(\.rows).first { $0.title == "Saved runs" }?.value == "0")
   #expect(!navigator.results.contains { $0.row.title == "Clear History…" })

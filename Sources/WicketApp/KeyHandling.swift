@@ -22,9 +22,9 @@ enum PaletteKeyAction: Equatable, Sendable {
     if permissionPending {
       if modifiers.isEmpty, keyCode == 53 { return .permission(false) }
       if modifiers == .command, keyCode == 36 || keyCode == 76 { return .permission(true) }
-      if keyCode == 36 || keyCode == 76 { return .consume }
+      if !modifiers.isEmpty, keyCode == 36 || keyCode == 76 { return .consume }
     }
-    // Tab is AppKit's wherever there are no argument fields, such as the confirmation card's buttons.
+    // Tab is AppKit's wherever there are no argument fields.
     if keyCode == 48, hasFields, !permissionPending, modifiers.isEmpty || modifiers == .shift {
       return .focus(modifiers.isEmpty ? 1 : -1)
     }

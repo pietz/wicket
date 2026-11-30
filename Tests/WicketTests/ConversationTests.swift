@@ -158,8 +158,12 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   }
   let routine = content("edit", path: folder.appending(path: "extensions/weather/main.py").path)
   #expect(routine.title == "Allow Claude to edit files?" && routine.consequence == nil)
+  #expect(routine.body == "extensions/weather/main.py")
   #expect(routine.details?.contains("full command") == true && routine.details?.contains("main.py") == true)
-  #expect(content("delete", path: "/tmp/working/old.py").allow == "Allow deletion")
+  let deletion = content("delete", path: "/tmp/working/old.py")
+  #expect(deletion.allow == "Allow deletion" && deletion.destructive)
+  #expect(deletion.consequence == "Deletes files outside the working folder.")
+  #expect(content("delete", path: "old.py").consequence == "Deletes the listed files.")
   #expect(content("read", path: "/tmp/outside/file").consequence == "Reaches outside the working folder.")
   #expect(content("read", path: "extensions/weather/main.py").consequence == nil)
   #expect(content("read", path: "escape/file").consequence == "Reaches outside the working folder.")
@@ -167,9 +171,63 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   #expect(content("read", path: "escape/file").consequence == "Reaches outside the working folder.")
   #expect(content("read", path: "escape/working/inside").consequence == nil)
   #expect(content("read", path: "escape/../outside").consequence == "Reaches outside the working folder.")
-  #expect(content("execute", path: "").consequence == "Runs a command without reported file locations.")
+  #expect(content("execute", path: "").consequence == nil)
   #expect(content("read", path: "").consequence == nil)
   #expect(content("execute", path: "extensions/weather/main.py").consequence == nil)
+}
+
+@MainActor @Test func permissionRowsUseReturnAndKeepShortcutsAcrossQueuedRequests() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = LauncherModel.testing(in: root)
+  let nav = model.navigator
+  let panel = RoutingPanel()
+  let controller = PaletteController(model: model, panel: panel)
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  for id in 1...4 { fake.ask(id) }
+
+  func press(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags = [], repeating: Bool = false) {
+    #expect(panel.route(voiceKey(code, "", modifiers, repeatKey: repeating)))
+  }
+  #expect(controller.presentation.returnLabel == "Don't allow")
+  press(126)
+  #expect(nav.selectedTarget == "#cancel")
+  press(36, repeating: true)
+  #expect(fake.decisions.isEmpty)
+  let first = nav.pageTurn
+  press(36)
+  #expect(fake.decisions.first?.id == .number(1) && fake.decisions.first?.allow == false)
+  #expect(nav.selectedTarget == "#cancel" && nav.pageTurn != first)
+  #expect(!nav.clickTarget("#confirm", revision: first))
+
+  press(125)
+  #expect(controller.presentation.returnLabel == "Allow once")
+  press(125)
+  #expect(controller.presentation.returnLabel == "Show details")
+  press(36)
+  #expect(controller.presentation.returnLabel == "Hide details")
+  if case .code(let raw, nil) = nav.page?.blocks.last {
+    #expect(raw.contains("allowed.txt"))
+  } else {
+    Issue.record("Missing expanded permission details")
+  }
+  press(36)
+  #expect(controller.presentation.returnLabel == "Show details")
+  press(126)
+  #expect(nav.selectedTarget == "#confirm")
+  press(76)
+  #expect(fake.decisions.map(\.allow) == [false, true] && nav.selectedTarget == "#cancel")
+
+  press(36, .command)
+  press(125)
+  press(53)
+  #expect(fake.decisions.map(\.id) == [1, 2, 3, 4].map { .number(Double($0)) })
+  #expect(fake.decisions.map(\.allow) == [false, true, true, false])
+  #expect(!controller.presentation.permissionPending && fake.cancels == 0)
+  await model.finish()
 }
 
 @Test func textSizesRoundTripAndGrowRowsWithoutChangingInput() throws {
@@ -285,11 +343,13 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
   let content = ConfirmationContent(
     title: String(repeating: "Long extension name\n", count: 100),
     body: String(repeating: "Long action\n", count: 100),
-    summary: [.path("/path/command"), .text("Changed file")],
     details: "Full details", consequence: "Review this action.")
+  let page = Page(confirmation: content, owner: .host)
   for size in Configuration.TextSize.allCases {
     let view = NSHostingView(
-      rootView: ConfirmationView(content: content, scale: size.scale, decide: { _ in }).frame(width: 640))
+      rootView: PageBody(document: page)
+        .environment(\.page, PageContext(scale: size.scale, rowHeight: size.rowHeight))
+        .frame(width: PaletteLayout.pageWidth))
     #expect(view.fittingSize.height < 560)
   }
 }

@@ -59,8 +59,7 @@ extension PaletteLayout {
     if screens.actionsTitle != nil { return list }
     if let agent = screens.agent {
       if agent.question.isEmpty { return answerMin + footer }
-      let content =
-        agent.permission == nil ? (agent.working ? answerMin : answer) : screens.confirmationHeight
+      let content = agent.working && !screens.permissionPending ? answerMin : answer
       return min(560, screens.headerHeight + content) + footer
     }
     if screens.problem != nil { return header + error + footer }

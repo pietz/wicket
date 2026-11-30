@@ -12,7 +12,7 @@ import Testing
       permissionPending: permission, hasFields: slots)
   }
   #expect(decide([], slots: true) == .focus(1) && decide(.shift, slots: true) == .focus(-1))
-  // Without slots, in the confirmation card and during composition, Tab stays AppKit's.
+  // Without slots, during permission review or during composition, Tab stays AppKit's.
   #expect(decide([], slots: false) == .passThrough && decide(.shift, slots: false) == .passThrough)
   #expect(decide([], slots: true, permission: true) == .passThrough)
   #expect(decide([], slots: true, marked: true) == .passThrough)

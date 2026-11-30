@@ -228,11 +228,7 @@ private struct PageBlockView: View {
       PageGroup(entries: names.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
-    case .confirmation(let content):
-      ConfirmationView(
-        content: content, scale: context.scale,
-        selection: selection.map { $0 == ConfirmationContent.target(true) },
-        decide: { context.click(ConfirmationContent.target($0)) })
+    case .confirmation(let content): ConfirmationView(content: content)
 
     }
   }
