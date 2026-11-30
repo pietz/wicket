@@ -1,0 +1,11 @@
+{
+  "now": "2026-10-25T02:45:00+02:00",
+  "timeZone": "Europe/Berlin",
+  "calendars": [{"id": "work", "title": "Work", "color": "#6476D9"}],
+  "events": [
+    {"id": "overnight", "title": "Night shift", "start": "2026-10-25T02:45:00+02:00",
+     "end": "2026-10-25T02:15:00+01:00", "calendar": "work"},
+    {"id": "late", "title": "Wrap", "start": "2026-10-25T23:30:00+01:00",
+     "end": "2026-10-26T00:00:00+01:00", "calendar": "work"}
+  ]
+}

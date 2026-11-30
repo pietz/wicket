@@ -4,10 +4,9 @@ import Testing
 @testable import WicketApp
 @testable import calendar
 
-// The bundled Calendar extension on a recorded week (`Fixtures/calendar-week.json`): nothing here reads
-// EventKit or asks for access.
+// The Calendar extension on recorded fixtures, without reading EventKit or asking for access.
 
-/// The recorded week: Monday 30 November 2026, 13:55 in Berlin, in the middle of a Zoom call.
+/// The default recording starts on Monday 30 November 2026, 13:55 in Berlin, in the middle of a Zoom call.
 struct CalendarWeek: Decodable {
   let now: Date
   let timeZone: String
@@ -32,10 +31,10 @@ struct CalendarWeek: Decodable {
     var declined: Bool?
   }
 
-  static func recorded() throws -> CalendarWeek {
+  static func recorded(_ filename: String = "calendar-week.json") throws -> CalendarWeek {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try decoder.decode(CalendarWeek.self, from: Data(contentsOf: fixtureURL("calendar-week.json")))
+    return try decoder.decode(CalendarWeek.self, from: Data(contentsOf: fixtureURL(filename)))
   }
 
   var snapshot: Snapshot {
@@ -122,7 +121,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(
     body.contains(
       ##"<row label="13:30–14:30" title="Design review" color="#6476D9" value="Now · Zoom" open="##))
-  #expect(body.contains(##"title="Focus time" color="#6476D9" value="in 1h 5m""##))
+  #expect(body.contains(##"<row label="15:00–17:00" title="Focus time" color="#6476D9">"##))
   #expect(targets[0].actions.map(\.label) == ["Join", "Show details"])
   #expect(opened(targets[0].actions.first)?.absoluteString == zoom)
   #expect(targets[1].actions.map(\.label) == ["Show details"])
@@ -162,7 +161,7 @@ private func detailOf(_ row: Row?) -> String? {
   let targets = try page(view).targets
   #expect(targets.prefix(2).map(\.title) == ["Design review", "Vendor sync"])
   #expect(targets[1].subtitle == nil)
-  #expect(view.body?.contains(##"title="Vendor sync" color="#6476D9" value="in 5m · Teams""##) == true)
+  #expect(view.body?.contains(##"title="Vendor sync" color="#6476D9" value="Teams""##) == true)
   #expect(view.actions.first?.title == "Join Design review")
 }
 
@@ -632,18 +631,14 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(week.body?.contains(#"lane="Sat 25" from="00:30" to="01:00""#) == true)
 }
 
-@Test func calendarWeekPreservesDurationAcrossTheRepeatedHour() throws {
-  let start = try Date("2026-10-25T02:45:00+02:00", strategy: .iso8601)
-  let end = try Date("2026-10-25T02:15:00+01:00", strategy: .iso8601)
-  let late = try Date("2026-10-25T23:30:00+01:00", strategy: .iso8601)
-  let meetings = [
-    AgendaEvent(id: "overnight", title: "Night shift", start: start, end: end, calendarID: "work"),
-    AgendaEvent(
-      id: "late", title: "Wrap", start: late, end: late.addingTimeInterval(1800), calendarID: "work"),
-  ]
-  let fixture = CalendarWeek(now: start, timeZone: "Europe/Berlin", calendars: [], events: [])
-  let snapshot = Snapshot.loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: meetings)
-  let week = try page(fixture.view(view: "week", snapshot: snapshot))
+@Test func calendarViewsDisambiguateTheRepeatedHour() throws {
+  let fixture = try CalendarWeek.recorded("calendar-clock-change.json")
+  let range = "02:45 UTC+02:00–02:15 UTC+01:00"
+  let agenda = try fixture.view()
+  #expect(agenda.body?.contains(#"<row label="\#(range)" title="Night shift""#) == true)
+  #expect(detailOf(try page(agenda).targets.first)?.contains(range) == true)
+  #expect(try fixture.view(action: "read-agenda").items.first?.subtitle?.contains(range) == true)
+  let week = try page(fixture.view(view: "week"))
   let blocks = week.blocks
   guard case .timeline(let timeline)? = blocks.last else {
     Issue.record("Expected a timeline")
@@ -651,7 +646,7 @@ private func detailOf(_ row: Row?) -> String? {
   }
   #expect(timeline.spans.map(\.from) == [165, 1470])
   #expect(timeline.spans.map(\.to) == [195, 1500])
-  #expect(detailOf(week.targets.first)?.contains("02:45 UTC+02:00–02:15 UTC+01:00") == true)
+  #expect(detailOf(week.targets.first)?.contains(range) == true)
 }
 
 @Test func calendarWeekReservesRoomForJoinBeforeTruncatingNotes() throws {
@@ -682,7 +677,7 @@ private func detailOf(_ row: Row?) -> String? {
     snapshot: .loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: [event]))
   let row = try #require(try page(view).targets.first)
   #expect(row.subtitle == "Room 2" && opened(row.actions.first) == url)
-  #expect(view.body?.contains(#"subtitle="Room 2" value="in 1h · Google Meet""#) == true)
+  #expect(view.body?.contains(#"subtitle="Room 2" value="Google Meet""#) == true)
   guard case .detail(let detail, let action)? = row.actions.last?.kind else {
     Issue.record("Expected event details")
     return

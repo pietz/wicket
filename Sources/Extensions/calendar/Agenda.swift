@@ -243,7 +243,6 @@ private struct Agenda {
     if query.isEmpty, let first = events.first, day(first) != today {
       lines += ["", "### Today", "Nothing else today"]
     }
-    var marksNext = true
     var shownDay: Date?
     for event in events {
       let day = day(event)
@@ -251,17 +250,7 @@ private struct Agenda {
         lines += ["", "### " + heading(day)]
         shownDay = day
       }
-      var status: String?
-      if !event.isAllDay && event.start <= now {
-        status = "Now"
-      } else if marksNext && !event.isAllDay && day == today {
-        marksNext = false
-        let minutes = (event.start.timeIntervalSince(now) / 60).rounded(.up)
-        let wait = Duration.seconds(minutes * 60).formatted(
-          .units(allowed: [.hours, .minutes], width: .narrow).locale(style.locale))
-        status = "in \(wait)"
-      }
-      lines.append(row(event, status: status))
+      lines.append(row(event))
     }
     if total > events.count { lines += ["", "Showing the first \(events.count) of \(total) events."] }
     let count = total == 1 ? "1 event" : "\(total) events"
@@ -340,7 +329,7 @@ private struct Agenda {
   }
 
   /// An event’s row with its facts and links in the detail, and Join first in Agenda when it fits.
-  private func row(_ event: AgendaEvent, span: String? = nil, status: String? = nil) -> String {
+  private func row(_ event: AgendaEvent, span: String? = nil) -> String {
     let links = meetingLinks(in: event)
     let kind = span == nil ? "row" : "span"
     let timeLabel = layout == .agenda || event.isAllDay ? label(event) : time(event.start)
@@ -352,6 +341,7 @@ private struct Agenda {
     if let color = colors[event.calendarID] { tag += #" color="\#(color)""# }
     var primary: MeetingLink?
     if layout == .agenda {
+      let status = !event.isAllDay && event.start <= now ? "Now" : nil
       let value = [status, service == "Microsoft Teams" ? "Teams" : service]
         .compactMap { $0 }.joined(separator: " · ")
       if !value.isEmpty { tag += #" value="\#(value)""# }
@@ -525,7 +515,7 @@ private struct Agenda {
     let zone = calendar.timeZone
     let startOffset = zone.secondsFromGMT(for: event.start)
     let endOffset = zone.secondsFromGMT(for: event.end)
-    let showOffset = layout != .agenda && startOffset != endOffset
+    let showOffset = startOffset != endOffset
     func endpoint(_ date: Date, offset: Int) -> String {
       let sign = offset < 0 ? "−" : "+"
       return time(date) + (showOffset ? " UTC\(sign)\(clock(abs(offset) / 60))" : "")
