@@ -7,19 +7,34 @@ struct GlassSurface: View {
   let opacity: Double
   let blur: Double
   var drawsGlass = true
+  @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    if drawsGlass && opacity < 1 {
-      // Regular glass supplies its own Reduce Transparency treatment and Increase Contrast rim. Opacity
-      // is a plain layer over untinted glass: the glass lifts its own tint colour toward white, so 90%
-      // tint read whiter than the 100% fill instead of blending into it.
-      GlassSlab(radius: radius, blur: blur)
-        .overlay { shape.fill(Color(nsColor: .windowBackgroundColor).opacity(opacity)) }
-    } else {
-      // Cover the backdrop completely at 100%, and approximate the glass when drawing offscreen.
-      shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.85 + 0.15 * opacity))
+    Group {
+      if drawsGlass && opacity < 1 {
+        // Regular glass supplies its own Reduce Transparency treatment and Increase Contrast rim. Opacity
+        // is a plain layer over untinted glass: the glass lifts its own tint colour toward white, so 90%
+        // tint read whiter than the 100% fill instead of blending into it.
+        GlassSlab(radius: radius, blur: blur)
+          .overlay { shape.fill(Color(nsColor: .windowBackgroundColor).opacity(opacity)) }
+      } else {
+        // Cover the backdrop completely at 100%, and approximate the glass when drawing offscreen.
+        shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.85 + 0.15 * opacity))
+      }
     }
+    .overlay {
+      if contrast == .increased {
+        shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+          .opacity(Self.contrastRim(opacity: opacity, drawsGlass: drawsGlass))
+      }
+    }
+  }
+
+  /// With Increase Contrast, the Opacity layer covers the glass's own rim, so a separator fades in as
+  /// much as the rim is covered; at 0% only the glass's rim shows, avoiding a double line.
+  static func contrastRim(opacity: Double, drawsGlass: Bool) -> Double {
+    drawsGlass ? min(1, max(0, opacity)) : 1
   }
 }
 

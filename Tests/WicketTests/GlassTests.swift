@@ -23,6 +23,13 @@ import Testing
   #expect(glass.style == .regular && glass.tintColor == nil)
 }
 
+@Test func increaseContrastRimFadesInAsOpacityCoversTheGlassRim() {
+  #expect(GlassSurface.contrastRim(opacity: 0, drawsGlass: true) == 0)
+  #expect(GlassSurface.contrastRim(opacity: 0.9, drawsGlass: true) == 0.9)
+  #expect(GlassSurface.contrastRim(opacity: 1, drawsGlass: true) == 1)
+  #expect(GlassSurface.contrastRim(opacity: 0, drawsGlass: false) == 1)
+}
+
 private final class FakeFilter: NSObject, NSCopying {
   @objc let type: String
   @objc let inputKeys: [String]
