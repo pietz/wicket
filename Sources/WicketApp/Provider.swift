@@ -171,6 +171,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var indexedItemID: String? = nil
   /// The extension whose assets a host list row can use.
   var iconProvider: String? = nil
+  /// Host only, the enabled state of a source shown in Settings.
+  var sourceEnabled: Bool? = nil
   /// Host only, set on permission gate rows by extension dispatch.
   var permission: Permission? = nil
 

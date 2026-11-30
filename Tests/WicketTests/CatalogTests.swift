@@ -30,7 +30,7 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil) thr
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
-@MainActor @Test func catalogRowsMoveInOrderAndReturnTogglesTheSelectedSwitch() async throws {
+@MainActor @Test func extensionRowsShowTheirStateAndReturnFollowsTheRow() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
@@ -49,7 +49,15 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions"))
   #expect(nav.results.contains { $0.row.id == "extension:personal" })
-  nav.runRow(try #require(nav.results.first { $0.row.id == "extension-catalog" }))
+  let installed = try #require(nav.results.first { $0.row.id == "extension:alpha" })
+  #expect(installed.row.sourceEnabled == true && Page.discloses(installed.row))
+  nav.select(installed.id)
+  nav.run()
+  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "true")
+  #expect(nav.escape() && nav.selection == installed.id)
+  let getExtensions = try #require(nav.results.first { $0.row.id == "extension-catalog" })
+  #expect(Page.discloses(getExtensions.row))
+  nav.runRow(getExtensions)
   #expect(nav.results.map(\.row.title) == ["alpha", "bravo", "charlie", "delta", "echo"])
   nav.move(1)
   #expect(nav.selectedTarget == "#field:setting-alpha")
@@ -63,6 +71,26 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   #expect(nav.page?.fields["setting-alpha"]?.value == "false")
   #expect(!model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
   #expect(exists(folder.appending(path: "extensions/alpha/main.sh")))
+  let catalogRow = try #require(nav.selected)
+  let settings = try #require(catalogRow.row.actions.first { $0.label == "Settings…" })
+  nav.runRow(catalogRow, action: settings)
+  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "false")
+  #expect(nav.escape() && nav.selection == catalogRow.id)
+  #expect(nav.escape() && nav.viewTitle == "Extensions")
+  let disabled = try #require(nav.results.first { $0.id == installed.id })
+  #expect(disabled.row.sourceEnabled == false && Page.discloses(disabled.row))
+  nav.select(disabled.id)
+  nav.run()
+  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "false")
+  #expect(nav.escape())
+
+  nav.runRow(getExtensions)
+  nav.input = "alpha"
+  let filtered = try #require(nav.results.first)
+  #expect(filtered.row.sourceEnabled == false && Page.discloses(filtered.row))
+  nav.run()
+  #expect(nav.selectedTarget == "#field:setting-alpha")
+  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
   nav.run()
   #expect(nav.page?.fields["setting-alpha"]?.value == "true")
   await model.finish()

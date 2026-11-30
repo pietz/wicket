@@ -720,7 +720,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   let windows = try #require(navigator.results.first { $0.row.title == "Windows" })
   let disable = try #require(windows.row.actions.last)
   navigator.runRow(windows, action: disable)
-  #expect(navigator.results.first?.row.subtitle?.hasPrefix("Off") == true)
+  #expect(navigator.results.first?.row.sourceEnabled == false)
   #expect(navigator.input == "windows")
   navigator.run()
   #expect(
