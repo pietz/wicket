@@ -6,6 +6,18 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.1</title>
+      <pubDate>Mon, 30 Nov 2026 19:15:49 +0000</pubDate>
+      <sparkle:version>68</sparkle:version>
+      <sparkle:shortVersionString>0.12.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Wicket 0.12.1
+
+- Typed text in the search bar is crisp again in dark mode; it no longer looks bold and smeared over the glass.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.1</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.1/Wicket-0.12.1.dmg" type="application/octet-stream" sparkle:edSignature="UclPbhfgcgxajQP7Wn7sD19dbvYe0bjigRaVLyRKdYUknRwRwyvSEDCle0pJjOioNIBqrwwLIDRgX6Irn8D+Cw==" length="4768959"/>
+    </item>
+    <item>
       <title>Wicket 0.12.0</title>
       <pubDate>Mon, 30 Nov 2026 18:46:13 +0000</pubDate>
       <sparkle:version>67</sparkle:version>
