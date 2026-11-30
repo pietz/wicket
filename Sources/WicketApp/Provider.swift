@@ -344,6 +344,7 @@ struct RowAction: Codable, Sendable, Equatable {
     /// Host-only confirmation shown as a page before the follow-on action is dispatched.
     indirect case confirm(ConfirmationContent, then: RowAction)
     case decideConfirmation(Bool)
+    case showConfirmationDetails(Bool)
     case clearAgentHistory
     case loginItems
     case save(setting: String, values: [String: String])
@@ -453,6 +454,8 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode("confirm", forKey: .type)
     case .decideConfirmation:
       try c.encode("decideConfirmation", forKey: .type)
+    case .showConfirmationDetails:
+      try c.encode("showConfirmationDetails", forKey: .type)
     case .clearAgentHistory:
       try c.encode("clearAgentHistory", forKey: .type)
     case .loginItems:

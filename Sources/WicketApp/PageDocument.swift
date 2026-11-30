@@ -59,8 +59,6 @@ indirect enum PageBlock: Equatable, Sendable {
       blocks.contains { $0.holds(target) }
     case .list(_, _, let items): items.contains { $0.contains { $0.holds(target) } }
     case .fields(let names): names.contains { "#field:" + $0 == target }
-    case .confirmation:
-      target == ConfirmationContent.target(true) || target == ConfirmationContent.target(false)
     default: false
     }
   }

@@ -1128,11 +1128,9 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   #expect(controller.panel.route(voiceKey(40, "k", .command)) && model.navigator.actionsTitle == "Tue")
   fake.ask()
   #expect(model.navigator.actionsTitle == nil)
-  // Return is no decision; ⌘↩ allows, Escape would deny.
+  // Return runs the review's default row, even when it replaced an open action panel.
   #expect(controller.panel.route(voiceKey(36, "\r")))
-  #expect(fake.decisions.isEmpty && model.agent.permissions.count == 1)
-  #expect(controller.panel.route(voiceKey(36, "\r", .command)))
-  #expect(fake.decisions.map(\.allow) == [true] && model.agent.permissions.isEmpty)
+  #expect(fake.decisions.map(\.allow) == [false] && model.agent.permissions.isEmpty)
   fake.end()
   controller.hide()
   await model.finish()
@@ -1577,11 +1575,11 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
   fake.ask()
   #expect(model.agent.permissions.count == 1 && fake.decisions.isEmpty)
   controller.show(orderFront: false, listen: false)
-  // The card is what shows: ⌘K waits, Return decides nothing, ⌘↩ allows.
+  // The review is what shows: ⌘K waits, and ⌘↩ allows even with Don't allow selected.
   #expect(controller.presentation.showsCard && controller.presentation.permissionPending)
+  #expect(controller.presentation.returnLabel == "Don't allow")
   #expect(model.agent.active && model.agent.permissions.count == 1 && model.navigator.actionsTitle == nil)
   #expect(controller.panel.route(voiceKey(40, "k", .command)) && model.navigator.actionsTitle == nil)
-  #expect(controller.panel.route(voiceKey(36, "\r")) && fake.decisions.isEmpty)
   #expect(controller.panel.route(voiceKey(36, "\r", .command)))
   #expect(fake.decisions.map(\.allow) == [true] && model.agent.permissions.isEmpty && model.agent.busy)
   fake.end()

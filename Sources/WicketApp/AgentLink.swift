@@ -11,14 +11,6 @@ struct AgentPermission: Identifiable, Equatable, Sendable {
   var command: String?
   /// What the CLI sent, for Show details.
   var raw: JSONValue = .null
-  var detail: String {
-    if !paths.isEmpty { return paths.joined(separator: "\n") }
-    if let command { return command }
-    if raw != .null, let data = try? JSONEncoder().encode(raw) {
-      return String(decoding: data, as: UTF8.self)
-    }
-    return "No location supplied by the agent."
-  }
 }
 
 /// What AgentSession needs from a CLI, whichever CLI it is.

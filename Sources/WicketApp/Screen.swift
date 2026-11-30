@@ -92,12 +92,13 @@ struct Screen {
 /// Escape drops it, and the page under it is as the user left it. A detail belongs to one page (`base`),
 /// so a new answer or view leaves it.
 struct Detail {
-  let page: Page
+  var page: Page
   let base: String
   /// Derived from the base's turn, so the renderer keeps each page's scroll position.
   let turn: String
   var confirmedAction: RowAction?
   var origin: Result?
+  var permissionID: JSONValue?
   var selection = Selection(reset: false)
 }
 
@@ -139,8 +140,6 @@ struct AgentPresentation: Equatable {
   let problem: String?
   /// The permission the card asks about; the others wait behind it.
   let permission: AgentPermission?
-  let agentName: String
-  let folder: URL
   let busy: Bool
   /// A turn with no answer to lay out yet.
   let working: Bool
@@ -157,8 +156,6 @@ struct AgentPresentation: Equatable {
     status = session.status
     problem = session.problem
     permission = session.permissions.first
-    agentName = session.agentName
-    folder = session.folder
     busy = session.busy
     working = session.busy && session.answer.isEmpty
     streaming = session.streaming

@@ -126,9 +126,11 @@ final class Navigator {
       if changed {
         pendingReturn = nil
         if command == nil, !conversing { revealedRootList = false }
-        resetSelection()
-        // Typing in a conversation goes back to the follow-up: Return no longer runs an item.
-        if conversing { clearSelection() }
+        if !confirming {
+          resetSelection()
+          // Typing in a conversation goes back to the follow-up: Return no longer runs an item.
+          if conversing { clearSelection() }
+        }
       }
       if !conversing, arriving == nil {
         if agentOwnsCommandInput { return publish() }
@@ -151,7 +153,16 @@ final class Navigator {
   private func agentChanged() {
     guard conversing, agent.active else { return }
     if !agent.busy, actionProblem == Self.stillAnswering { actionProblem = nil }
-    if !agent.permissions.isEmpty, overlay?.source != nil { closeActions() }
+    let permission = agent.permissions.first
+    let reviewing = openDetails.last?.permissionID
+    if reviewing != permission?.id {
+      if reviewing != nil { screen.closeDetail(over: baseTurn) }
+      if let permission {
+        let content = ConfirmationContent.agent(permission, name: agent.agentName, folder: agent.folder)
+        openConfirmation(content, owner: .answer, permissionID: permission.id)
+        if overlay != nil { return closeActions() }
+      }
+    }
     draw()
   }
   /// Ends the agent's screen, then its session. The caller draws the screen under it.
@@ -259,9 +270,6 @@ final class Navigator {
   var conversationHeaderHeight: CGFloat = 32 {
     didSet { if conversationHeaderHeight != oldValue { draw() } }
   }
-  var confirmationHeight: CGFloat = 210 {
-    didSet { if confirmationHeight != oldValue { draw() } }
-  }
   /// What the last action could not do, until the next action, the user's next input or the configuration
   /// changing. Draw it with the conversation or the root, where the card may be folded.
   var actionProblem: String? {
@@ -305,7 +313,19 @@ final class Navigator {
   /// The details open over the page shown; those of an earlier page are not.
   private var openDetails: [Detail] { screen.details(over: baseTurn) }
   var inDetail: Bool { !openDetails.isEmpty }
-  private var confirming: Bool { openDetails.last?.confirmedAction != nil }
+  private var confirming: Bool { openDetails.last?.page.confirmation != nil }
+  private func openConfirmation(
+    _ content: ConfirmationContent, owner: Page.Owner, action: RowAction? = nil, origin: Result? = nil,
+    permissionID: JSONValue? = nil
+  ) {
+    let page = Page(confirmation: content, owner: owner)
+    let cancel = Result(provider: owner.provider, row: page.targets[0])
+    screen.open(
+      Detail(
+        page: page, base: baseTurn, turn: pageTurn + ">" + UUID().uuidString,
+        confirmedAction: action, origin: origin, permissionID: permissionID,
+        selection: Selection(id: cancel.id, touched: true, reset: false)))
+  }
   /// The selected target's id as the page knows it.
   var selectedTarget: String? {
     page == nil || overlay != nil ? nil : results.first { $0.id == selection }?.row.id
@@ -457,7 +477,8 @@ final class Navigator {
   /// it runs the view's actions. Wicket's permission gate for what is typed and filled in now is the
   /// exception: sending that request again would only show the gate again, so Return opens Settings.
   private var itemsWait: Bool {
-    overlay == nil && (conversing || agentOwnsCommandInput || submits || page != nil) && !gateIsCurrent
+    overlay == nil && !confirming && (conversing || agentOwnsCommandInput || submits || page != nil)
+      && !gateIsCurrent
   }
   private var gateIsCurrent: Bool {
     guard let command, !conversing, command.showsPermissionGate else { return false }
@@ -544,7 +565,7 @@ final class Navigator {
     page?.textFields.contains(where: \.isDraft) == true || formAction != nil
   }
   var hidesSearch: Bool {
-    (hasDraftFields || confirming) && overlay == nil
+    (hasDraftFields || confirming && openDetails.last?.permissionID == nil) && overlay == nil
   }
 
   /// The open command's name, for the input placeholder and the footer.
@@ -1536,21 +1557,28 @@ final class Navigator {
     case .detail(let markdown, let action): openDetail(markdown, action: action, from: result)
     case .confirm(let content, let action):
       let owner: Page.Owner = conversing ? .answer : command.map { .command($0.id) } ?? .host
-      let page = Page(confirmation: content, owner: owner)
-      let cancel = Result(provider: owner.provider, row: page.targets[0])
-      screen.open(
-        Detail(
-          page: page, base: baseTurn, turn: pageTurn + ">" + UUID().uuidString,
-          confirmedAction: action, origin: result,
-          selection: Selection(id: cancel.id, touched: true, reset: false)))
+      openConfirmation(content, owner: owner, action: action, origin: result)
       draw()
     case .decideConfirmation(let allowed):
-      guard let detail = openDetails.last, let followOn = detail.confirmedAction else { return true }
+      guard let detail = openDetails.last else { return true }
+      if detail.permissionID != nil {
+        decide(allowed)
+        return true
+      }
+      guard let followOn = detail.confirmedAction else { return true }
       screen.closeDetail(over: baseTurn)
       draw()
       if allowed, !activate(followOn, from: detail.origin) {
         performOnSurface(followOn, from: detail.origin, recording: true)
       }
+    case .showConfirmationDetails(let show):
+      guard var detail = openDetails.last, let content = detail.page.confirmation,
+        let owner = detail.page.ownedTargets.first?.owner
+      else { return true }
+      detail.page = Page(confirmation: content, owner: owner, showsDetails: show)
+      screen.closeDetail(over: baseTurn)
+      screen.open(detail)
+      draw()
     case .clearAgentHistory:
       (directory.host("history") as? AgentHistory)?.clear()
       commandDataChanged()
@@ -1686,6 +1714,10 @@ final class Navigator {
     draw()
   }
   func escape() -> Bool {
+    if openDetails.last?.permissionID != nil {
+      decide(false)
+      return true
+    }
     if formAction != nil, overlay == nil, arriving == nil, !inDetail {
       guard leaveForm(submitting: false) else { return true }
     } else if pageTextEdit != nil {
@@ -1761,7 +1793,10 @@ final class Navigator {
     draw()
   }
   /// Answers the permission the card asks about.
-  func decide(_ allow: Bool) { agent.decide(allow) }
+  func decide(_ allow: Bool) {
+    guard let id = openDetails.last?.permissionID, id == agent.permissions.first?.id else { return }
+    agent.decide(allow)
+  }
   /// Calls off the running turn.
   func cancelTurn() { agent.cancel() }
   /// Who Return asks: a draft goes to the agent configured now, since settings apply when it is sent.

@@ -81,7 +81,7 @@ private let settingsPanelText = [
   "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
   "settings-extension-weather": ["Extensions", "Weather", "Enabled", "Move to Trash", "Show in Finder"],
-  "settings-extension-trash": ["Move “Weather” to the Trash", "Move to Trash", "Cancel"],
+  "settings-extension-trash": ["Weather", "to the Trash?", "Move to Trash", "Cancel"],
   "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "0 KB", "Clear Clipboard History"],
   "settings-quicklinks": [
     "Quicklinks", "Bookmarks", "Wicket Docs", "Swift", "Add Bookmark", "Site Searches", "YouTube",
@@ -109,7 +109,8 @@ private let states =
     "conversation-multi", "conversation-reopen", "conversation-long", "conversation-long-expanded",
     "working", "working-text", "streaming-long", "canvas-fields", "permission-routine", "permission-high",
     "answer-opaque", "answer-small", "answer-large", "answer-larger", "apps-larger",
-    "permission-routine-larger", "permission-command",
+    "permission-routine-larger", "permission-command", "permission-command-selected",
+    "permission-command-details",
     "extension-pattern", "extension-list", "extension-quicklinks-empty", "extension-detail", "extension-both",
     "extension-image-icons", "extension-quicklinks-icons",
     "weather-keyword", "weather-root", "weather-page", "weather-default", "convert-cached-rate",
@@ -183,14 +184,17 @@ private func expectedText(_ name: String) -> [String] {
   }
   if name.contains("permission-routine") {
     return [
-      "Allow Claude to edit files", "Update the weather extension", "2 files", "Don't allow", "Allow once",
+      "Allow Claude to edit files", "Update the weather extension", "main.py", "wicket.json",
+      "Don't allow", "Allow once",
     ]
   }
-  if name == "permission-command" {
-    return [
-      "Waiting for permission", "Stock price history", "Allow Claude to run a command", "Bash curl",
-      "Runs a command", "Show details", "\"input\"", "Allow once", "Don't allow",
+  if name.hasPrefix("permission-command") {
+    let rows = [
+      "Waiting for permission", "Stock price history", "Allow Claude to run a command", "curl", "python3",
+      "Allow once", "Don't allow",
     ]
+    return rows
+      + (name == "permission-command-details" ? ["Hide details", "regularMarketPrice"] : ["Show details"])
   }
   if name.contains("history-reopened") {
     return ["And for the whole week", "Build something useful", "Continuing conversation"]
@@ -561,7 +565,7 @@ private func reportedExtensions() throws -> URL {
         ? String(
           repeating: "How can I improve this launcher while keeping the experience calm and native? ",
           count: 5)
-        : (name == "permission-command"
+        : (name.hasPrefix("permission-command")
           ? "Stock price history"
           : (name.hasPrefix("permission") ? "Update the weather extension" : "What should I build next?"))
       model.navigator.send(question)
@@ -569,6 +573,12 @@ private func reportedExtensions() throws -> URL {
       if name.hasPrefix("permission") {
         agent.onEvent(.permission(permissionRequest(name, folder: folder)))
         #expect(await eventually { !model.agent.permissions.isEmpty })
+        if name == "permission-command-selected" { model.navigator.move(1) }
+        if name == "permission-command-details" {
+          model.navigator.move(1)
+          model.navigator.move(1)
+          model.navigator.run()
+        }
       } else if name == "working-text" {
         agent.text(nextAnswer)
         #expect(await eventually { !model.agent.answer.isEmpty })
@@ -945,7 +955,7 @@ private func reportedExtensions() throws -> URL {
   nonisolated static let moverProgram = "cat >/dev/null\necho 'REPAIR: no window to move' >&2\nexit 1"
 
   private static func permissionRequest(_ name: String, folder: URL) -> AgentPermission {
-    if name == "permission-command" {
+    if name.hasPrefix("permission-command") {
       let command =
         #"curl -s "https://market.example.com/chart/EXAMPLE?range=1y&interval=1mo" | python3 -c "import json,sys,datetime;r=json.load(sys.stdin)['chart']['result'][0];t=r['timestamp'];c=r['indicators']['quote'][0]['close'];m=r['meta'];print(m.get('regularMarketPrice'));print([(datetime.date.fromtimestamp(a),round(b,2)) for a,b in zip(t,c)])""#
       let input = JSONValue.object("command", .string(command))
@@ -1536,7 +1546,13 @@ func panelCapture(_ state: String) async throws {
     let text = try await recognizedText(in: target, expecting: expected)
     let missing = expected.filter { !text.localizedCaseInsensitiveContains($0) }
     #expect(missing.isEmpty, "\(target.lastPathComponent) is missing \(missing). Recognized text: \(text)")
-    if state == "permission-command" { #expect(!text.localizedCaseInsensitiveContains("Ask a follow-up")) }
+    if state.hasPrefix("permission-command") {
+      #expect(!text.localizedCaseInsensitiveContains("Ask a follow-up"))
+      if state != "permission-command-details" {
+        #expect(!text.localizedCaseInsensitiveContains("regularMarketPrice"))
+        #expect(text.lowercased().components(separatedBy: "curl").count == 2)
+      }
+    }
     #expect(!text.isEmpty, "\(target.lastPathComponent) is blank")
     await scenario.finish()
   }
@@ -1613,13 +1629,15 @@ func panelCapture(_ state: String) async throws {
 @MainActor @Test func agentCommandConfirmationFitsTheCardAndReplacesThePlaceholder() async throws {
   let scenario = try await Scenario.make("permission-command", dark: false, drawsGlass: true)
   let controller = try #require(scenario.controller)
-  let agent = try #require(controller.presentation.agent)
-  let permission = try #require(agent.permission)
-  let content = ConfirmationContent.agent(permission, name: agent.agentName, folder: agent.folder)
+  let page = try #require(controller.presentation.page)
+  let content = try #require(page.confirmation)
+  #expect(content.body.hasPrefix("curl -s"))
+  #expect(content.consequence == nil)
   for size in Configuration.TextSize.allCases {
-    let host = NSHostingController(rootView: ConfirmationView(content: content, scale: size.scale) { _ in })
-    let measured = host.sizeThatFits(in: CGSize(width: PaletteLayout.pageWidth, height: 560))
-    #expect(measured.width <= PaletteLayout.pageWidth)
+    scenario.model.store.update { $0.textSize = size }
+    #expect(controller.renderer.textSize == size)
+    #expect(controller.renderer.document == page)
+    #expect(controller.renderer.contentHeight <= controller.renderer.cap)
   }
   #expect(controller.panel.field?.placeholderString == "Waiting for permission…")
   scenario.model.navigator.decide(false)
@@ -1741,7 +1759,15 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     if state == "settings-catalog-installing" { #expect(nav.page?.fields["setting-window"]?.busy == true) }
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
-  case _ where state.hasPrefix("permission"): #expect(model.agent.permissions.count == 1)
+  case _ where state.hasPrefix("permission"):
+    let nav = model.navigator
+    #expect(model.agent.permissions.count == 1)
+    #expect(nav.page?.blocks.flatMap(\.rows).compactMap(\.target) == nav.results.map(\.row.id))
+    switch state {
+    case "permission-command-selected": #expect(nav.selectedTarget == "#confirm")
+    case "permission-command-details": #expect(nav.presentation.returnLabel == "Hide details")
+    default: #expect(nav.selectedTarget == "#cancel" && nav.page?.blocks.last?.isProse == false)
+    }
   case "working":
     #expect(model.agent.busy && model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt == nil)
   case "working-text":

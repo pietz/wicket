@@ -415,16 +415,17 @@ struct LauncherView: View {
     Spacer()
     if recorder.isRecording {
       Text("Esc Cancel")
-    } else if shown.permissionPending {
-      Text("⌘↩ Allow")
-      Text("Esc Don't allow")
     } else if let confirmation = shown.page?.confirmation {
+      let allowSelected = shown.selectedTarget == ConfirmationContent.target(true)
       if shown.selectedTarget == ConfirmationContent.target(false) {
         Text("↩ / Esc " + confirmation.decline)
       } else {
-        if let label = shown.returnLabel { Text("↩ " + label) }
+        if let label = shown.returnLabel {
+          Text((shown.permissionPending && allowSelected ? "↩ / ⌘↩ " : "↩ ") + label)
+        }
         Text("Esc " + confirmation.decline)
       }
+      if shown.permissionPending, !allowSelected { Text("⌘↩ " + confirmation.allow) }
     } else if shown.actionsTitle != nil {
       if let label = shown.returnLabel { Text("↩ " + label) }
       Text("esc Back")
@@ -541,7 +542,7 @@ struct LauncherView: View {
     let conversation = agent.flatMap { $0.question.isEmpty ? nil : $0 }
     let showsExtension = agent == nil && (shown.problem != nil || shown.page != nil)
     let showsFullPage =
-      conversation.map { $0.permission == nil && $0.problem == nil && !$0.working }
+      conversation.map { shown.permissionPending || $0.problem == nil && !$0.working }
       ?? (showsExtension && shown.problem == nil)
     let splitHeight = shown.preview.map { _ in PaletteLayout.listHeight(shown) }
     let pageHeight = splitHeight ?? (showsFullPage ? renderer.height : 0)
@@ -697,22 +698,14 @@ struct LauncherView: View {
       } action: {
         navigator.conversationHeaderHeight = $0
       }
-    if let permission = agent.permission {
-      ConfirmationView(
-        content: .agent(permission, name: agent.agentName, folder: agent.folder),
-        scale: textSize.scale, decide: { navigator.decide($0) }
-      )
-      .id(permission.id).onGeometryChange(for: CGFloat.self) {
-        $0.size.height
-      } action: {
-        navigator.confirmationHeight = $0
+    if agent.permission == nil {
+      if let problem = agent.problem {
+        Text(problem).font(.system(size: textSize.points)).textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
+          .frame(minHeight: renderer.height)
+      } else if agent.working {
+        Color.clear.frame(height: PaletteLayout.answerMin)
       }
-    } else if let problem = agent.problem {
-      Text(problem).font(.system(size: textSize.points)).textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
-        .frame(minHeight: renderer.height)
-    } else if agent.working {
-      Color.clear.frame(height: PaletteLayout.answerMin)
     }
   }
   private static func isLong(_ question: String) -> Bool {
@@ -834,6 +827,7 @@ extension RowAction {
     case .detail: "Show details"
     case .confirm: "Review"
     case .decideConfirmation(let allowed): allowed ? "Confirm" : "Cancel"
+    case .showConfirmationDetails(let show): show ? "Show details" : "Hide details"
     case .clearAgentHistory: "Clear History"
     case .field: "Change value"
     case .clip(_, let paste): paste ? "Paste into previous app" : "Copy"
@@ -858,6 +852,7 @@ extension RowAction {
     case .detail: "text.page"
     case .confirm: "exclamationmark.circle"
     case .decideConfirmation(let allowed): allowed ? "checkmark" : "xmark"
+    case .showConfirmationDetails: "text.page"
     case .clearAgentHistory: "trash"
     case .field: "slider.horizontal.3"
     case .hotkey(_, let record): record ? "keyboard" : "xmark.circle"

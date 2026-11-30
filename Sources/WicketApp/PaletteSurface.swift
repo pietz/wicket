@@ -72,7 +72,6 @@ struct PalettePresentation: Equatable {
   /// The agent's screen, nil while another one shows.
   var agent: AgentPresentation?
   var headerHeight: CGFloat = 32
-  var confirmationHeight: CGFloat = 210
   var permissionPending: Bool { actionsTitle == nil && agent?.permission != nil }
   /// The open command: its id, name, failure, whether it is running and has for long enough to say so
   /// (`Navigator.showsBusy`), and its view's own actions.
@@ -111,7 +110,7 @@ extension Navigator {
       rows: results, selection: selection, selected: selected, sizedRows: sizedRows,
       rowHeight: configuration.textSize.rowHeight, preview: preview,
       actionsTitle: actionsTitle, agent: agentScreen,
-      headerHeight: conversationHeaderHeight, confirmationHeight: confirmationHeight,
+      headerHeight: conversationHeaderHeight,
       command: command?.id, commandName: commandName,
       viewTitle: viewTitle,
       commandPlaceholder: commandPlaceholder, problem: command?.problem,
