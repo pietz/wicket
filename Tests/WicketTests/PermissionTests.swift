@@ -365,24 +365,30 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
 func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, surface) = try await gated(root, ["calendar"])
+  let (model, fake, surface) = try await gated(root, ["calendar"], fields: ["submit": true])
   let nav = model.navigator
   var reopened: UUID?
-  model.extensions.permissions.request = { _ in
+  model.extensions.permissions.request = { permission in
+    fake.asked.append(permission)
     let first = nav.command?.visit
     surface.shown = false
     nav.dismiss()
     if reopen {
-      nav.open(Address(extensionName: "gated", input: "later"))
+      model.press(HotkeyTarget(target: "extension:gated", input: "later"))
       reopened = nav.command?.visit
       #expect(reopened != nil && reopened != first)
+      #expect(surface.presentation.rows.map(\.row.id) == ["permission:calendar"])
     }
     fake.granted.insert(.calendar)
   }
-  nav.go(Address(extensionName: "gated", input: "today"))
+  nav.go(Address(extensionName: "gated", input: "today", action: "left"), submitted: true)
   await nav.settled()
   #expect(surface.isShown == reopen && nav.command?.visit == reopened)
-  #expect(requests(root).isEmpty && surface.effects.isEmpty)
+  let sent = requests(root)
+  #expect(sent.map(\.input) == (reopen ? ["later"] : []))
+  #expect(sent.allSatisfy { !$0.submitted && $0.action == nil })
+  if reopen { #expect(surface.presentation.rows.map(\.row.id) == ["ran"]) }
+  #expect(fake.asked == [.calendar] && surface.effects.isEmpty)
   await model.finish()
 }
 
