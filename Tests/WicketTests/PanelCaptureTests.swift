@@ -1197,7 +1197,7 @@ private func reportedExtensions() throws -> URL {
           AgentModel(id: "haiku", name: "Haiku 5.5", efforts: efforts),
         ],
         agent: .claude, in: folder)
-      model.settingsCommand.agentInstalled = { $0 == .claude }
+      model.store.agentInstalled = { $0 == .claude }
       model.store.discover = { _ in [] }
       model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
     }

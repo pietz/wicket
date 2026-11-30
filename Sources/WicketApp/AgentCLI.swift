@@ -35,8 +35,8 @@ enum AgentCLI {
 
   enum SignIn: Sendable { case signedIn, signedOut, unknown }
 
-  /// The CLI's own status command, with no model call, for Settings. A question never waits for
-  /// it: a signed-out run fails with the CLI's own error, which the translator recognizes.
+  /// The CLI's own status command, with no model call. The launcher uses the last available result
+  /// without waiting for this check.
   static func signIn(_ agent: AgentConfiguration.Agent) async -> SignIn {
     guard let cli = try? executable(agent) else { return .unknown }
     return await signIn(

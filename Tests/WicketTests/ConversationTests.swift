@@ -110,7 +110,7 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   let model = LauncherModel.testing(in: root)
   let url = model.store.url
   try Data(#"{"resultsOnlyWhenTyping":true}"#.utf8).write(to: url)
-  model.store.start(installed: { _ in false })
+  model.store.start()
   let navigator = model.navigator
   let surface = RecordingSurface()
   navigator.surface = surface

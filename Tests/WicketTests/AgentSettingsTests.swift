@@ -108,6 +108,115 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   #expect(AgentOptions.choices([], key: "speed", for: settings).first?.available == true)
 }
 
+@MainActor @Test(arguments: [false, true])
+func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(installed: Bool) async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let broken = try extensionFolder(folder, name: "broken")
+  try Data("{}".utf8).write(to: broken.appending(path: "wicket.json"))
+  _ = try extensionFolder(folder, name: "failing", script: "exit 1", fields: ["fields": []])
+  _ = try extensionFolder(folder, name: "ships", fields: ["fallback": true])
+
+  let model = LauncherModel.testing(in: folder)
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  model.store.agentInstalled = { $0 == .codex || installed }
+  model.store.checkSignIn = { installed && $0 == .claude ? .signedOut : .unknown }
+  model.store.discover = { _ in [] }
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in
+    Issue.record("A disconnected agent was started")
+    return fake
+  }
+  await model.extensions.reload()
+  if installed {
+    nav.go(SettingsCommand.address("agent", keepingPrevious: true))
+    await model.store.discovery?.value
+    #expect(nav.escape())
+  }
+
+  nav.input = "unmatched question"
+  #expect(!surface.presentation.agentConnected)
+  #expect(nav.results.first?.row.id == "fallback")
+  #expect(!nav.results.contains { $0.provider == "agent" })
+  nav.input = "ships cargo"
+  #expect(nav.results.first?.keywordArgument?.text == "cargo")
+  #expect(!nav.results.contains { $0.provider == "agent" })
+  let repair = try #require(nav.results.first { $0.row.id == "discovery-error" })
+  nav.runRow(repair)
+  #expect(nav.command?.id == "settings")
+  #expect(nav.visibleCommand?.shown.fields["section"] == "extensions/broken")
+  #expect(nav.results.contains { $0.row.title == "Needs repair" })
+  #expect(nav.escape())
+
+  nav.go(Address(id: "extension:failing"))
+  await nav.settled()
+  #expect(surface.presentation.problem != nil && !surface.presentation.agentConnected)
+  #expect(surface.presentation.commandPlaceholder == "Ask about failing…")
+  nav.input = "explain"
+  #expect(!surface.presentation.returnAsksAgent)
+  nav.run()
+  #expect(nav.command?.id == "extension:failing" && !model.agent.active)
+  nav.askAgent()
+  #expect(nav.viewTitle == "Agent")
+  #expect(nav.escape() && nav.command?.id == "extension:failing")
+
+  let url = try #require(URL(string: "wicket://agent?input=draft"))
+  nav.open(try #require(Address(url: url)))
+  #expect(nav.viewTitle == "Agent" && nav.input.isEmpty && !model.agent.active)
+  nav.go(SettingsCommand.address(""))
+  nav.input = "unmatched question"
+  #expect(nav.results.isEmpty)
+  try Data("{".utf8).write(to: model.store.url)
+  model.store.load()
+  #expect(nav.page?.blocks.flatMap(\.rows).map(\.title) == ["Config needs attention", "Open Config Folder"])
+  await model.store.discovery?.value
+  await model.finish()
+}
+
+@MainActor @Test func reopeningProbesInstallationAndAgentSettingsRefreshCachedSignIn() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  let nav = model.navigator
+  var installed = true
+  var probes = 0
+  model.store.agentInstalled = { _ in
+    probes += 1
+    return installed
+  }
+  var signIn = AgentCLI.SignIn.signedOut
+  model.store.checkSignIn = { _ in signIn }
+  model.store.discover = { _ in [] }
+  installed = false
+  model.reopen()
+  let probesAfterReopen = probes
+  installed = true
+  nav.input = "unmatched question"
+  #expect(!nav.presentation.agentConnected && nav.results.isEmpty)
+  #expect(probes == probesAfterReopen && model.store.signIn.isEmpty)
+
+  model.reopen()
+  #expect(probes == probesAfterReopen + 1)
+  #expect(nav.presentation.agentConnected && nav.results.first?.provider == "agent")
+  nav.go(SettingsCommand.address("agent", keepingPrevious: true))
+  await model.store.discovery?.value
+  #expect(!nav.presentation.agentConnected)
+  #expect(nav.escape() && nav.results.isEmpty)
+
+  signIn = .unknown
+  model.reopen()
+  #expect(!nav.presentation.agentConnected)
+  nav.go(SettingsCommand.address("agent", keepingPrevious: true))
+  #expect(!nav.presentation.agentConnected)
+  await model.store.discovery?.value
+  #expect(model.store.signIn[.claude] == .unknown)
+  #expect(nav.escape() && nav.results.first?.provider == "agent")
+  #expect(nav.presentation.agentConnected)
+  await model.finish()
+}
+
 @MainActor @Test func discoveryCachesBothAgentsRefreshesStaleReportsAndIgnoresOldFormats() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }

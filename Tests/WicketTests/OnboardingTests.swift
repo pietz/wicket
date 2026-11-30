@@ -6,9 +6,9 @@ import Testing
 @MainActor func setupModel(in folder: URL, apps: AppSearch? = nil) -> LauncherModel {
   let model = LauncherModel(
     apps: apps, history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
-  model.settingsCommand.agentInstalled = { $0 == .claude }
+  model.store.agentInstalled = { $0 == .claude }
   model.store.checkSignIn = { $0 == .claude ? .signedIn : .unknown }
-  model.store.start(watching: false, installed: model.settingsCommand.agentInstalled)
+  model.store.start(watching: false)
   return model
 }
 
@@ -82,7 +82,7 @@ import Testing
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = setupModel(in: folder)
-  model.settingsCommand.agentInstalled = { _ in true }
+  model.store.agentInstalled = { _ in true }
   model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
   let nav = model.navigator
   let surface = RecordingSurface()
@@ -114,7 +114,7 @@ import Testing
   nav.changeField(.init(name: "agent", value: "codex", phase: .commit), turn: turn)
   #expect(model.configuration.agent.agent == .codex)
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Couldn’t check sign-in") == true)
-  model.settingsCommand.agentInstalled = { $0 == .claude }
+  model.store.agentInstalled = { $0 == .claude }
   nav.commandDataChanged()
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Codex isn’t installed") == true)
   #expect(nav.pageTurn == turn)

@@ -26,7 +26,6 @@ import ServiceManagement
   let runs: AgentHistory?
   let clipboard: ClipboardHistory?
   var microphoneStatus: () -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: .audio) }
-  var agentInstalled: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed
   var automaticChecks: (() -> Bool)?
   var setAutomaticChecks: (Bool) -> Void = { _ in }
   var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -62,7 +61,7 @@ import ServiceManagement
     return address
   }
 
-  static func extensionSection(_ id: String) -> String {
+  nonisolated static func extensionSection(_ id: String) -> String {
     let name = Address(id: id).extensionName ?? id
     let needsPrefix = builtins[name] != nil || name.hasPrefix("extension:")
     return "extensions/" + (needsPrefix ? id : name)
@@ -73,7 +72,7 @@ import ServiceManagement
     return builtins[name] != nil || name.hasPrefix("extension:") ? name : "extension:" + name
   }
 
-  static func extensionAddress(_ id: String, keepingPrevious: Bool = false) -> Address {
+  nonisolated static func extensionAddress(_ id: String, keepingPrevious: Bool = false) -> Address {
     address(extensionSection(id), keepingPrevious: keepingPrevious)
   }
 
@@ -176,7 +175,7 @@ import ServiceManagement
     page.heading("Appearance")
     page.card(appearanceFields(in: &page, preview: preview))
     page.heading("Agent")
-    let (status, hint, _) = agentStatus(config.agent.agent)
+    let (status, hint, _) = agentStatus()
     page.card(page.field(agentField(description: hint.map { status + ". " + $0 } ?? status)))
     page.heading("Extensions")
     if catalog?.entries.isEmpty == false {
@@ -257,7 +256,7 @@ import ServiceManagement
     }
     let matches = SearchIndex(candidates).matches(query)
     let items =
-      matches.isEmpty
+      matches.isEmpty && store.agentConnected
       ? [Row(id: "ask", title: "Ask agent", subtitle: query, icon: "sparkles", actions: [.send(query)])]
       : matches
     return ProviderView(items: items, title: view.title)
@@ -536,7 +535,7 @@ import ServiceManagement
       icon: "gearshape", actions: [.run(address, title: "Open")])
   }
 
-  private static let builtins = [
+  nonisolated private static let builtins = [
     "apps": ("Apps", "square.grid.2x2", "Finds the apps on this Mac by name."),
     "files": ("Files", "doc", "Finds files by name with Spotlight, from two characters on."),
     "clipboard": (
@@ -790,7 +789,7 @@ import ServiceManagement
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
     if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
     page.card(page.field(answerRetention(settings.answerRetention)))
-    let (status, hint, icon) = agentStatus(settings.agent)
+    let (status, hint, icon) = agentStatus()
     page.card(page.row(status, id: "cli-sign-in", subtitle: hint, icon: icon))
     if let runs {
       page.heading(AgentHistory.title)
@@ -819,8 +818,9 @@ import ServiceManagement
       value: config.agent.agent.rawValue, action: .named("agent"))
   }
 
-  private func agentStatus(_ agent: AgentConfiguration.Agent) -> (String, String?, String) {
-    guard agentInstalled(agent) else {
+  private func agentStatus() -> (String, String?, String) {
+    let agent = config.agent.agent
+    guard store.agentIsInstalled else {
       return (
         "\(agent.product) isn’t installed", "Install it, then run \(agent.signIn) in Terminal.",
         "exclamationmark.triangle"
@@ -872,7 +872,9 @@ import ServiceManagement
     page.card(
       page.row("Config needs attention", subtitle: problem, icon: "exclamationmark.triangle"),
       page.row("Open Config Folder", id: "config-folder", icon: "folder", action: .open(configFolder)),
-      page.row("Ask agent", icon: "sparkles", action: .init(.ask, title: "Ask agent")))
+      store.agentConnected
+        ? page.row("Ask agent", icon: "sparkles", action: .init(.ask, title: "Ask agent")) : nil
+    )
     return page.view
   }
 

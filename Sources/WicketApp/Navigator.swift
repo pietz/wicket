@@ -17,12 +17,14 @@ final class Navigator {
   private let search: RootCommand
   private let store: ConfigurationStore
   private let history: UsageHistory
+  private var agentWasConnected: Bool
   /// Whether dictation is writing the input: a request made meanwhile waits for the transcript to settle,
   /// and what runs or prefills the input stops it first (`PanelInput`).
   @ObservationIgnored weak var speech: (any Speech)?
   /// The launcher's footer message, supplied by the model that owns its sources.
   @ObservationIgnored var footerProblem: () -> String? = { nil }
   var configuration: Configuration { store.configuration }
+  var agentConnected: Bool { store.agentConnected }
   var extensions: ExtensionHost { directory.extensions }
 
   init(
@@ -34,6 +36,7 @@ final class Navigator {
     search = root
     self.store = store
     self.history = history
+    agentWasConnected = store.agentConnected
     agent.onChange = { [weak self] in self?.agentChanged() }
     directory.extensions.onCatalogChange = { [weak self] in self?.sourcesChanged($0) }
   }
@@ -557,7 +560,8 @@ final class Navigator {
     return descriptor.asksAbout ? "Ask about \(descriptor.name)…" : "Ask agent…"
   }
   var returnAsksAgent: Bool {
-    !hidesSearch && agentOwnsCommandInput && overlay == nil && selectedRow?.row.actions.first == nil
+    agentConnected && !hidesSearch && agentOwnsCommandInput && overlay == nil
+      && selectedRow?.row.actions.first == nil
   }
   /// The open command or action prompt waits for Return.
   var submits: Bool { command?.submits == true }
@@ -1133,7 +1137,13 @@ final class Navigator {
   /// sources are on. The root composes again. An open command decides whether its view depends on
   /// what changed.
   func commandDataChanged() {
-    if target?.behavior.refreshes(after: nil) == true { refresh() }
+    let connectionChanged = agentWasConnected != agentConnected
+    agentWasConnected = agentConnected
+    if target?.behavior.refreshes(after: nil) == true || connectionChanged && target == nil && !conversing {
+      refresh()
+    } else if connectionChanged {
+      publish()
+    }
   }
   func sourcesChanged(_ ids: Set<String>) {
     if let target, !target.behavior.refreshes(after: ids) { return }
@@ -1143,6 +1153,7 @@ final class Navigator {
   /// problem goes, and the panel draws the rest (text size, appearance). Nil when only its file was read.
   func applied(switching switched: Set<String>?) {
     if let switched {
+      agentWasConnected = agentConnected
       actionProblem = nil
       sourcesChanged(switched)
     } else {
@@ -1368,6 +1379,7 @@ final class Navigator {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
     let destination = directory.destination(target)
+    if case .agent = destination, !agentConnected { return openAgentSettings(holding: holding) }
     if answering {
       // A draft only fills the follow-up input. Other hotkeys must leave the answer alone.
       switch destination {
@@ -1388,7 +1400,8 @@ final class Navigator {
         let target, let problem = extensions.problems[target],
         configuration.isEnabled(target, extensions: extensions.ids)
       {
-        let repair = Ranking.repairRow(target, problem: problem, hasCommand: false)
+        let repair = Ranking.repairRow(
+          target, problem: problem, hasCommand: false, agentConnected: agentConnected)
         let needsResults = !base.rows.contains { $0.id == repair.id }
         revealRootResults()
         if needsResults { retainSelection() }
@@ -1640,6 +1653,7 @@ final class Navigator {
   /// The panel shows again. A conversation or empty question kept past its time is gone, and the root
   /// starts over.
   func reopen(now: Date, availableUpdate: String?) {
+    let installationChanged = store.refreshAgentInstallation()
     if agent.reopen(now: now, retention: configuration.agent.answerRetention) {
       cancelWork()
       conversation = nil
@@ -1649,6 +1663,7 @@ final class Navigator {
       command = nil
       input = ""
     }
+    if installationChanged { commandDataChanged() }
     let update = availableUpdate.map {
       Result(
         provider: Self.noticeProvider,
@@ -1775,6 +1790,7 @@ final class Navigator {
   func send(_ text: String? = nil) {
     let text = text ?? input
     guard !agent.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    guard agentConnected else { return openAgentSettings() }
     // Only a new conversation asked from an extension's command learns what it showed.
     let context =
       conversing
@@ -1810,6 +1826,7 @@ final class Navigator {
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
     guard !confirming else { return }
+    guard agentConnected else { return openAgentSettings() }
     let form = hasDraftFields
     finishFieldStep()
     finishPageText()
@@ -1829,6 +1846,9 @@ final class Navigator {
     agent.open(settings: configuration.agent)
     clearSelection()
     input = ""
+  }
+  private func openAgentSettings(holding: Bool = true) {
+    go(SettingsCommand.address("agent", keepingPrevious: true), holding: holding)
   }
   /// Escape leaves the empty question for the screen under it, as Cmd+Return found it.
   var returnsOnEscape: Bool {

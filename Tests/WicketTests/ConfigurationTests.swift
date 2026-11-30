@@ -79,8 +79,8 @@ func invalidShortcut(spelling: String) {
   let url = FileManager.default.temporaryDirectory.appending(
     path: UUID().uuidString + "/config.json")
   defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-  let store = ConfigurationStore(url: url)
-  store.start(watching: false, installed: { codexOnly && $0 == .codex })
+  let store = ConfigurationStore(url: url, agentInstalled: { codexOnly && $0 == .codex })
+  store.start(watching: false)
   var expected: [String: JSONValue] = ["onboarded": .bool(false), "voice": .object("enabled", .bool(false))]
   if codexOnly { expected["agent"] = .object("name", .string("codex")) }
   #expect(try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url)) == .object(expected))
