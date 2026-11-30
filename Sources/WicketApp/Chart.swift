@@ -114,12 +114,18 @@ struct Chart: Equatable, Sendable {
   }
 
   func withUnit(_ value: String) -> String { unit.isEmpty ? value : "\(value) \(unit)" }
-  static func compact(_ value: Double) -> String {
+  static func compact(_ value: Double, minimumSpacing: Double = 0) -> String {
+    // Keep the rounding increment smaller than the gap between ticks.
+    let digits =
+      value.isFinite && value != 0 && minimumSpacing.isFinite && minimumSpacing > 0
+      ? Int(ceil(log10(abs(value)) - log10(minimumSpacing))) + 1 : 0
+    // At full precision, scaling by a suffix can round distinct Doubles to the same value.
+    if digits > 16 { return String(value) }
     for (base, suffix) in [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "k")]
     where abs(value) >= base && abs(value) < 1e15 {
-      return String(format: "%.3g", value / base) + suffix
+      return String(format: "%.*g", max(3, digits), value / base) + suffix
     }
-    return String(format: "%.4g", value == 0 ? 0 : value)
+    return String(format: "%.*g", max(4, digits), value == 0 ? 0 : value)
   }
 
 }

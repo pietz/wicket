@@ -134,6 +134,15 @@ struct ChartTests {
     }
   }
 
+  @Test(arguments: [
+    ([5001.0, 5001.5, 5002, 5002.5, 5003], 0.22, ["5.001k", "5.0015k", "5.002k", "5.0025k", "5.003k"]),
+    ([2000.0, 4000, 6000], 800.0, ["2k", "4k", "6k"]),
+    ([1.00001, 1.00002, 1.00003], 0.00001, ["1.00001", "1.00002", "1.00003"]),
+  ])
+  func axisLabelsDistinguishAdjacentTicks(values: [Double], minimumSpacing: Double, expected: [String]) {
+    #expect(values.map { WicketApp.Chart.compact($0, minimumSpacing: minimumSpacing) } == expected)
+  }
+
   @Test func chartsNeverContributeTargets() {
     let body = """
       <row title="Before" copy="before"/>
