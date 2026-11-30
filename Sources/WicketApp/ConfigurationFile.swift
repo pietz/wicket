@@ -193,7 +193,12 @@ struct ConfigurationFile {
         guard !id.allSatisfy(\.isWhitespace), list.accepts(merged) else {
           throw ExtensionFailure("Complete the required fields with valid values.")
         }
-        if let problem = list.urlProblem(merged) { throw ExtensionFailure(problem) }
+        if let problem = list.urlProblem(merged) { throw problem }
+        if folder == "links-search", list.name == "searches", let template = merged["url"],
+          SearchURL(template)?.needsQuery != true
+        {
+          throw FormProblem(message: SearchURL.invalidTemplate, field: "url")
+        }
         if inserting {
           guard index == nil else { throw ExtensionFailure("This entry already exists.") }
           entries.append(entry)

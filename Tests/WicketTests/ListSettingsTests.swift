@@ -350,7 +350,7 @@ private let linksID = "extension:links-search"
   for url in ["example.com", "https:///path", "https://", "https://example.com/a b"] {
     let bad = ["id": "bad", "title": "Bad", "url": url]
     #expect(list.urlProblem(bad) != nil && list.row(bad) == nil)
-    #expect(throws: ExtensionFailure.self) {
+    #expect(throws: FormProblem.self) {
       try file.changeEntry(in: list, folder: "links-search", id: "bad", values: bad, inserting: true)
     }
   }

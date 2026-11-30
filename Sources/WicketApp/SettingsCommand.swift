@@ -1034,7 +1034,7 @@ import ServiceManagement
           then: .run(remove)))
       return page.row(
         name, id: Self.entryID(list, entry),
-        subtitle: problem ?? list.urlProblem(values), value: value,
+        subtitle: problem ?? list.urlProblem(values)?.message, value: value,
         action: .run(Self.entryAddress(folder, list, values: values, entry: entry), title: "Edit"),
         extra: extra)
     }
@@ -1081,17 +1081,20 @@ import ServiceManagement
     return view
   }
 
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? {
-    let invalid = screen.invalidTextField
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem? {
     if !submitting, screen.refusedFormLeave || !screen.formEdited { return nil }
-    let error = invalid.map { "Enter a valid value for \($0.label)." } ?? commitEntry(screen.request().fields)
-    return error.map { $0 + (submitting ? "" : " Press Escape again to discard your changes.") }
+    var problem =
+      screen.invalidTextField.map {
+        FormProblem(message: "Enter a valid value for \($0.label).", field: $0.name)
+      } ?? commitEntry(screen.request().fields)
+    if !submitting { problem?.message += " Press Escape again to discard your changes." }
+    return problem
   }
 
-  private func commitEntry(_ fields: [String: String]) -> String? {
-    guard store.problem == nil else { return store.problem }
+  private func commitEntry(_ fields: [String: String]) -> FormProblem? {
+    if let problem = store.problem { return FormProblem(message: problem) }
     guard fields["form"] == "true", let (folder, list) = list(in: fields["section"] ?? "") else {
-      return "This list is no longer available."
+      return FormProblem(message: "This list is no longer available.")
     }
     let entry = fields["entry"]
     let original = Dictionary(
@@ -1109,16 +1112,23 @@ import ServiceManagement
       guard let value = values[field.name], !value.isEmpty else { return field.optional != true }
       return field.canonical(value) == nil || field.optional != true && value.allSatisfy(\.isWhitespace)
     }) {
-      return "Enter a valid value for \(field.label ?? field.title)."
+      return FormProblem(
+        message: "Enter a valid value for \(field.label ?? field.title).", field: Self.settingID(field.name))
     }
-    if let problem = list.urlProblem(values) { return problem }
     writing = true
     defer { writing = false }
+    var validation: FormProblem?
     store.change {
-      try $0.changeEntry(
-        in: list, folder: folder, id: entry ?? UUID().uuidString.lowercased(), values: values,
-        original: entry == nil ? nil : original, inserting: entry == nil)
+      do {
+        try $0.changeEntry(
+          in: list, folder: folder, id: entry ?? UUID().uuidString.lowercased(), values: values,
+          original: entry == nil ? nil : original, inserting: entry == nil)
+      } catch var problem as FormProblem {
+        problem.field = problem.field.map(Self.settingID)
+        validation = problem
+      }
     }
+    if let validation { return validation }
     // Only while Quicklinks is on: a turned-off extension contacts no site.
     if store.writeProblem == nil, folder == "links-search",
       directory.isAvailable("extension:links-search", in: config),
@@ -1126,7 +1136,7 @@ import ServiceManagement
     {
       extensions.cacheQuicklinkIcon(url)
     }
-    return store.writeProblem
+    return store.writeProblem.map { FormProblem(message: $0) }
   }
 
   private func clipboardRows(_ clipboard: ClipboardHistory, page: inout CommandPage) {

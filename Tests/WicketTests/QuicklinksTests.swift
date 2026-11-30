@@ -456,6 +456,47 @@ private func fields(_ values: [String: String]) throws -> String {
   await model.finish()
 }
 
+@MainActor
+@Test(arguments: [
+  ("links", "example.com", "Enter a complete URL, including its scheme."),
+  (
+    "searches", "example.com/?q={query}",
+    "Use an HTTP or HTTPS URL with {query} in a path segment or query value."
+  ),
+  (
+    "searches", "https://example.com/",
+    "Use an HTTP or HTTPS URL with {query} in a path segment or query value."
+  ),
+  (
+    "searches", "https://example.com/#{query}",
+    "Use an HTTP or HTTPS URL with {query} in a path segment or query value."
+  ),
+])
+func savingAnInvalidQuicklinkKeepsTheFormOpenAndFocusesItsURL(
+  list: String, url: String, message: String
+) async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let model = LauncherModel.testing(in: root, official: true)
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  nav.go(SettingsCommand.listAddress("links-search", list))
+  nav.run()
+  let turn = nav.pageTurn
+  for (name, value) in [("setting-title", "Team"), ("setting-url", url), ("setting-keyword", "team")] {
+    nav.focusPageText(name, turn: turn)
+    nav.editPageText(name, to: value, turn: turn)
+  }
+  nav.run()
+  #expect(model.problem == message && nav.pageTurn == turn)
+  #expect(surface.presentation.focusedPageField == "setting-url")
+  #expect(model.configuration.extensions["links-search"]?[list].array.isEmpty ?? true)
+  await model.finish()
+}
+
 @MainActor @Test(arguments: [true, false])
 func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bool) async throws {
   let root = try scratch()

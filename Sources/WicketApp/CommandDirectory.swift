@@ -11,7 +11,7 @@ import Foundation
   func view(for request: ProviderRequest) -> ProviderView
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView
   func route(_ address: Address, from origin: String?) -> Address
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem?
   func refreshesAfterDataChange() -> Bool
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match]
   func rootActions(for result: Result) -> [RowAction]
@@ -34,7 +34,7 @@ extension HostCommand {
     view(for: request)
   }
   func route(_ address: Address, from origin: String?) -> Address { address }
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? { nil }
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem? { nil }
   func refreshesAfterDataChange() -> Bool { false }
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] { [] }
   func rootActions(for result: Result) -> [RowAction] { [] }
@@ -307,7 +307,7 @@ struct HostScreen: CommandScreenBehavior {
     }
     return .immediate(.view(host.view(for: provider)))
   }
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? {
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem? {
     host.leaveForm(screen, submitting: submitting)
   }
   func refreshes(after changed: Set<String>?) -> Bool {

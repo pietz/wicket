@@ -22,7 +22,7 @@ private func status(_ message: String) -> String {
     return status("Choose a quicklink to open.")
   }
   guard let destination = SearchURL(template) else {
-    return status("Use an HTTP or HTTPS URL with {query} in a path segment or query value.")
+    return status(SearchURL.invalidTemplate)
   }
   guard case .bool(true)? = request["submitted"],
     !destination.needsQuery || !query.allSatisfy(\.isWhitespace)
