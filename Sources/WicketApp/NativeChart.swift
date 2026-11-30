@@ -203,6 +203,10 @@ struct NativeChart: View {
     let upperBound = min(Double.greatestFiniteMagnitude, high + padding)
     let areaBaseline = fitsTrend ? min(max(0, lowerBound), upperBound) : 0
     let roundBounds: Bool? = fitsTrend ? false : nil
+    let axisLow = fitsTrend ? lowerBound : min(0, lowerBound)
+    let axisHigh = fitsTrend ? upperBound : max(0, upperBound)
+    // Give the automatic axis room to choose round ticks, with a known minimum gap for formatting.
+    let minimumTickSpacing = max(Double.leastNonzeroMagnitude, axisHigh / 10 - axisLow / 10)
     let shown = Set(shownCategories)
     let categories = chart.labels.indices.map(String.init)
     let segmentCounts = Dictionary(grouping: points, by: \.segment).mapValues(\.count)
@@ -311,11 +315,14 @@ struct NativeChart: View {
       // The values on the leading edge, as a reader looks for them and the web draws them.
       AxisMarks(
         position: .leading,
-        values: .automatic(desiredCount: 4, roundLowerBound: roundBounds, roundUpperBound: roundBounds)
+        values: .automatic(
+          minimumStride: minimumTickSpacing, desiredCount: 4,
+          roundLowerBound: roundBounds, roundUpperBound: roundBounds)
       ) { value in
         AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         AxisValueLabel {
-          let number = value.as(Double.self).map(Chart.compact) ?? ""
+          let number =
+            value.as(Double.self).map { Chart.compact($0, minimumSpacing: minimumTickSpacing) } ?? ""
           Text(narrow && value.index == 0 ? chart.withUnit(number) : number)
             .font(context.small).foregroundStyle(.secondary)
         }
