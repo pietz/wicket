@@ -91,7 +91,7 @@ An unsubmitted request can load a configured default for display, as Weather doe
 
 ### Permissions
 
-`permissions` recognizes `accessibility` (controlling other apps/windows) and `calendar` (full EventKit access). Wicket holds no other protected macOS grants, so macOS refuses Contacts, Photos, Location, and Automation. macOS grants access to Wicket itself, shared by all enabled extensions and agent subprocesses. Static views are available in the panel and headless even when program permissions are missing. For requests that need the program, missing grants skip root matches or show a permission row when opening the command or pressing its hotkey. Calendar prompts inline and replays the request. Accessibility opens System Settings. A hidden hotkey's permission rows can open over a conversation and Esc returns to the draft.
+`permissions` recognizes `accessibility` (controlling other apps/windows) and `calendar` (full EventKit access). Wicket holds no other protected macOS grants, so macOS refuses Contacts, Photos, Location, and Automation. macOS grants access to Wicket itself, shared by all enabled extensions and agent subprocesses. Static views are available in the panel and headless even when program permissions are missing. For requests that need the program, missing grants skip root matches and return a structured error in headless mode. An explicit open or submission asks macOS for undecided Calendar access once per visit after the command is on screen. Wicket retries the request if the same visit is still open when macOS answers. Denied Calendar and missing Accessibility access show a row that opens System Settings. A hidden hotkey's permission rows can open over a conversation and Esc returns to the draft.
 
 ### Static items
 

@@ -275,7 +275,8 @@ struct ExtensionScreen: CommandScreenBehavior {
     // Typing, voice and refreshes leave submit commands and prompts waiting for Return.
     if request.cause == .rerun, request.prompting || command.manifest.submit { return .keepView }
     switch directory.extensions.dispatch(command, request: request.provider, trigger: request.trigger) {
-    case .view(let view), .gate(let view): return .immediate(.view(view))
+    case .view(let view): return .immediate(.view(view))
+    case .gate(let view): return .gate(view)
     case .program(let program):
       return .deferred {
         do {

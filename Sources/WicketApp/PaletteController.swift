@@ -453,7 +453,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       recorder.record(
         target, in: panel, store: model.store, pausing: pauseHotkeys,
         finished: { [weak navigator] in navigator?.commandDataChanged() })
-    case .run, .send, .ask, .detail, .field, .hotkey, .grant, .checkForUpdates, .dismissNotice,
+    case .run, .send, .ask, .detail, .field, .hotkey, .checkForUpdates, .dismissNotice,
       .save, .confirm, .decideConfirmation, .clearAgentHistory, .saveSettingsEntry, .trashExtension:
       return false
     case .reveal(let url):

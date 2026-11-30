@@ -19,25 +19,16 @@ enum Permission: String, Codable, Sendable, CaseIterable {
   }
   var title: String { self == .accessibility ? "Accessibility" : "Calendar" }
 
-  /// Ask inline when macOS allows it, replaying the request the program did not get.
-  func requestRow(_ status: Status, neededBy name: String, rerun: Address) -> Row? {
-    let open = RowAction.open(pane, title: "Open Privacy & Security")
-    let (subtitle, action): (String, RowAction)
-    switch (self, status) {
-    case (_, .granted): return nil
-    case (.accessibility, _):
-      // An older grant can still show its switch on after an update or rebuild.
-      (subtitle, action) = ("\(name) needs it. If on, remove (–) and re-add Wicket.", open)
-    case (.calendar, .askable):
-      (subtitle, action) = (
-        "\(name) needs it", RowAction(.grant(.calendar, then: rerun), title: "Allow Calendar Access")
-      )
-    case (.calendar, .denied):
-      (subtitle, action) = ("\(name) needs it. Turn on Wicket under Calendars", open)
-    }
+  func settingsRow(neededBy name: String) -> Row {
+    // An older Accessibility grant can still show its switch on after an update or rebuild.
+    let subtitle =
+      self == .accessibility
+      ? "\(name) needs it. If on, remove (–) and re-add Wicket."
+      : "\(name) needs it. Turn on Wicket under Calendars"
     var row = Row(
       id: "permission:" + rawValue, title: "Allow \(title) for Wicket",
-      subtitle: subtitle, icon: self == .accessibility ? "lock" : "calendar", actions: [action])
+      subtitle: subtitle, icon: self == .accessibility ? "lock" : "calendar",
+      actions: [.open(pane, title: "Open Privacy & Security")])
     row.permission = self
     return row
   }

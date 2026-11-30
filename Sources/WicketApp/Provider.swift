@@ -346,8 +346,6 @@ struct RowAction: Codable, Sendable, Equatable {
     case decideConfirmation(Bool)
     case clearAgentHistory
     case loginItems
-    /// Host only, never decoded: ask macOS for a permission, then replay the gated request.
-    case grant(Permission, then: Address)
     case save(setting: String, values: [String: String])
     case saveSettingsEntry
     case trashExtension(String)
@@ -459,9 +457,6 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode("clearAgentHistory", forKey: .type)
     case .loginItems:
       try c.encode("loginItems", forKey: .type)
-    case .grant(let permission, _):
-      try c.encode("grant", forKey: .type)
-      try c.encode(permission.rawValue, forKey: .text)
     case .save(let setting, let values):
       try c.encode("save", forKey: .type)
       try c.encode(setting, forKey: .setting)

@@ -157,41 +157,49 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
   #expect(rows.first { $0.provider == "extension:zero" }?.row.title == "extension:zero needs repair")
 }
 
-/// Entering a command whose permission is missing runs nothing and shows Wicket's row; allowing asks
-/// macOS from Wicket and then sends the request the gate held back, as it was.
-@MainActor @Test func aMissingPermissionShowsWicketsRowAndAllowingRunsTheRequest() async throws {
+enum CalendarEntry: Sendable { case row, hotkey, url }
+
+@MainActor @Test(arguments: [CalendarEntry.row, .hotkey, .url])
+func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, fake, _) = try await gated(root, ["calendar"])
-  let controller = PaletteController(model: model, drawsGlass: false, panel: CapturePanel())
+  let panel = FrontRecordingPanel()
+  let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
   let surface = RecordingSurface(wrapping: controller)
   model.navigator.surface = surface
+  var fronted = false
+  panel.onFront = { fronted = true }
   let requestPermission = model.extensions.permissions.request
   model.extensions.permissions.request = { [weak controller] permission in
+    #expect(fronted && requests(root).isEmpty)
+    #expect(controller?.presentation.command == "extension:gated")
+    #expect(controller?.presentation.showsCard == true)
+    #expect(controller?.presentation.rows.map(\.row.title) == ["Waiting for Calendar Access"])
+    #expect(controller?.presentation.rows.first?.row.actions.isEmpty == true)
     controller?.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
-    #expect(controller?.isShown == true && controller?.navigator.selected?.row.permission == .calendar)
+    #expect(controller?.isShown == true)
     await requestPermission(permission)
   }
   model.store.update { $0.resultsOnlyWhenTyping = true }
   await model.navigator.settled()
-  controller.show(orderFront: false, listen: false) {
+  switch entry {
+  case .row:
+    controller.show(listen: false)
     model.navigator.go(Address(extensionName: "gated", input: "today"), submitted: true)
+  case .hotkey: model.press(HotkeyTarget(target: "extension:gated"))
+  case .url: controller.open(URL(string: "wicket://gated?input=today")!)
   }
-  await model.navigator.settled()
+  let visit = try #require(model.navigator.command?.visit)
+  #expect(fronted)
   #expect(requests(root).isEmpty && fake.asked.isEmpty)
-  let gate = try #require(model.navigator.results.first)
-  #expect(model.navigator.results.count == 1 && gate.row.title == "Allow Calendar for Wicket")
-  #expect(surface.presentation.showsCard && surface.presentation.selected?.id == gate.id)
-  #expect(gate.row.subtitle == "Gated needs it")
-
-  controller.run()
-  controller.run()
   await model.navigator.settled()
   #expect(controller.isShown && surface.effects == [.restoreFocus])
   #expect(fake.asked == [.calendar])
   let request = try #require(requests(root).first)
-  #expect(requests(root).count == 1 && request.input == "today" && request.submitted)
-  #expect(model.navigator.command?.id == "extension:gated" && model.navigator.results.first?.row.id == "ran")
+  #expect(requests(root).count == 1 && request.input == (entry == .hotkey ? "" : "today"))
+  #expect(request.submitted == (entry == .row))
+  #expect(model.navigator.command?.visit == visit && model.navigator.results.first?.row.id == "ran")
   await model.finish()
 }
 
@@ -338,67 +346,66 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await model.finish()
 }
 
-/// Allowed from the gate, a hidden run is sent again hidden, and its success shows nothing.
-@MainActor @Test func aHiddenRunAllowedFromTheGateRunsHidden() async throws {
+@MainActor @Test func aHiddenRunAsksBeforeRunningHidden() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, _, surface) = try await gated(root, ["calendar"])
+  let (model, fake, surface) = try await gated(root, ["calendar"])
   surface.shown = false
   model.press(HotkeyTarget(target: "extension:gated", item: "left"))
-  await model.navigator.settled()
-  let gate = try #require(model.navigator.results.first)
-  #expect(model.navigator.selected?.id == gate.id)
-  guard case .grant(.calendar, let address) = gate.row.actions[0].kind else {
-    Issue.record("The gate does not ask for Calendar")
-    return
-  }
-  #expect(address.hidden && address.action == "left")
-  model.navigator.activate(gate.row.actions[0], from: gate)
+  #expect(surface.isShown && surface.presentation.command == "extension:gated")
+  #expect(surface.presentation.rows.first?.row.title == "Waiting for Calendar Access")
   await model.navigator.settled()
   let request = try #require(requests(root).first)
   #expect(requests(root).count == 1 && request.submitted && request.action == "left")
-  #expect(surface.effects.contains(.hide))
+  #expect(fake.asked == [.calendar] && surface.effects == [.hide])
   await model.finish()
 }
 
-/// Hiding the panel while macOS asks leaves it hidden: the answer never pulls the user back.
-@MainActor @Test func aGrantAnsweredAfterHidingDoesNotReopenThePanel() async throws {
+@MainActor @Test(arguments: [false, true])
+func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, fake, surface) = try await gated(root, ["calendar"])
   let nav = model.navigator
+  var reopened: UUID?
   model.extensions.permissions.request = { _ in
+    let first = nav.command?.visit
     surface.shown = false
     nav.dismiss()
+    if reopen {
+      nav.open(Address(extensionName: "gated", input: "later"))
+      reopened = nav.command?.visit
+      #expect(reopened != nil && reopened != first)
+    }
     fake.granted.insert(.calendar)
   }
-  nav.go(Address(extensionName: "gated"))
+  nav.go(Address(extensionName: "gated", input: "today"))
   await nav.settled()
-  nav.runRow(try #require(nav.results.first { $0.row.id == "permission:calendar" }))
-  await nav.settled()
-  #expect(!surface.isShown && requests(root).isEmpty)
+  #expect(surface.isShown == reopen && nav.command?.visit == reopened)
+  #expect(requests(root).isEmpty && surface.effects.isEmpty)
   await model.finish()
 }
 
-/// In a submit command, where items otherwise wait for an arrow key, Return on the gate allows rather
-/// than sending the request again to the same gate. After an edit, Return first sends the edited request,
-/// so the grant follows that one.
-@MainActor @Test func returnOnTheGateInASubmitCommandAllows() async throws {
+@MainActor @Test func submittingWithAnUndecidedGrantAsksOncePerVisit() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, _) = try await gated(root, ["calendar"], fields: ["submit": true])
+  let (model, fake, surface) = try await gated(root, ["calendar"], fields: ["submit": true])
+  fake.granted = [.calendar]
   model.navigator.go(Address(extensionName: "gated"))
   await model.navigator.settled()
-  #expect(model.navigator.selected?.row.id == "permission:calendar")
+  fake.granted = []
+  model.extensions.permissions.request = { fake.asked.append($0) }
   model.navigator.editInput("today")
   #expect(model.navigator.selected?.row.id == "submit")
+  #expect(fake.asked.isEmpty)
   #expect(model.activateReturn())
   await model.navigator.settled()
-  #expect(requests(root).isEmpty && model.navigator.selected?.row.id == "permission:calendar")
-  model.activateReturn()
+  #expect(requests(root).map(\.input) == [""] && fake.asked == [.calendar])
+  #expect(model.navigator.selected?.row.actions.map(\.kind) == [.open(Permission.calendar.pane)])
+  model.navigator.go(Address(extensionName: "gated", input: "tomorrow"), submitted: true)
   await model.navigator.settled()
-  #expect(fake.asked == [.calendar] && requests(root).map(\.input) == ["today"])
-  #expect(model.navigator.results.first?.row.id == "ran")
+  #expect(fake.asked == [.calendar] && requests(root).map(\.input) == [""])
+  #expect(surface.presentation.selected?.row.id == "permission:calendar")
   await model.finish()
 }
 
@@ -438,9 +445,6 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await nav.settled()
   #expect(nav.selected?.row.id == "item:left" && nav.moveFocus(1))
   await nav.settled()
-  #expect(nav.selected?.row.id == "permission:calendar")
-  nav.run()
-  await nav.settled()
   #expect(fake.asked == [.calendar] && requests(root).map(\.submitted) == [false])
   nav.editInput("today")
   nav.run()
@@ -460,8 +464,10 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   let host = model.extensions
   let command = try #require(host.commands["extension:gated"])
   let request = ProviderRequest(input: "")
+  let directory = CommandDirectory(extensions: host, hosts: [], store: model.store)
+  #expect(directory.resolveHotkey(.init(target: command.id)).resolution == .missingPermission)
   let (status, refusal) = try await Headless.extensionReply(command, request: request, host: host)
-  #expect(status == 1 && requests(root).isEmpty)
+  #expect(status == 1 && requests(root).isEmpty && fake.asked.isEmpty)
   let json = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(refusal))
   #expect(json["permissions"] == .array([.string("calendar"), .string("accessibility")]))
   #expect(
@@ -499,6 +505,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, permissions, _) = try await gated(root, ["calendar"], fields: ["fields": []])
+  model.extensions.permissions.status = { _ in .denied }
   let agent = FakeAgent()
   model.agent.connect = { _, _, _ in agent }
   model.navigator.go(Address(id: "gated"))
@@ -511,7 +518,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
 
   model.navigator.move(1)
   #expect(model.navigator.selected?.row.id == "permission:calendar")
-  #expect(model.navigator.returnAction?.label == "Allow Calendar Access")
+  #expect(model.navigator.returnAction?.label == "Open Privacy & Security")
   model.navigator.move(-1)
   #expect(model.navigator.selection == nil && model.activateReturn())
   #expect(await eventually { agent.running })
@@ -520,12 +527,10 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await model.finish()
 }
 
-/// Replaying a permission-gated request restores the saved field set instead of merging fields filled
-/// while the gate was visible.
-@MainActor @Test func replayingAGatedRequestRestoresTheOriginalFields() async throws {
+@MainActor @Test func theCalendarGrantReplaysTheOriginalSubmission() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, _) = try await gated(
+  let (model, fake, surface) = try await gated(
     root, ["calendar"],
     fields: [
       "submit": true,
@@ -534,21 +539,14 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
         ["name": "days", "type": "number", "description": "Number of days"],
       ],
     ])
-  model.navigator.go(Address(extensionName: "gated", fields: ["query": "today"]), submitted: true)
-  await model.navigator.settled()
-  #expect(requests(root).isEmpty && model.navigator.selected?.row.id == "permission:calendar")
-
-  // Fill the previously empty optional field while the gate is up, then explicitly select the gate.
-  model.navigator.setField("days", to: "7")
-  model.navigator.move(1)
-  #expect(model.navigator.selected?.row.id == "permission:calendar")
-  #expect(model.activateReturn())
+  model.navigator.go(
+    Address(extensionName: "gated", fields: ["query": "today", "days": "7"]), submitted: true)
   await model.navigator.settled()
 
   #expect(fake.asked == [.calendar])
+  #expect(surface.effects == [.restoreFocus])
   let request = try #require(requests(root).first)
   #expect(requests(root).count == 1 && request.submitted)
-  #expect(request.fields == ["query": "today"])
-  #expect(model.navigator.fieldValues["days"] == nil)
+  #expect(request.fields == ["query": "today", "days": "7"])
   await model.finish()
 }

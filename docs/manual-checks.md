@@ -9,7 +9,7 @@ updates. Run on Wicket Dev (`Scripts/build-app.sh`, ⌃⌥Space) before a releas
 4. **Glass:** at 0% Opacity, icons, subtitles and inactive tabs read well in light and dark over a busy wallpaper and a same-colour window. At 100%, the solid panel keeps its shadow. Check Increase Contrast.
 5. **Voice:** the first listen asks for the microphone, speech fills the field, typing takes over.
 6. **First run** (fresh `WICKET_CONFIG_DIR`): the root shows Set up Wicket until opened, and an extension installs when switched on in Setup.
-7. **Calendar:** first use shows Allow; macOS's dialog names Wicket; the agenda appears.
+7. **Calendar:** open with access undecided, including by hotkey on a hidden panel. The macOS dialog names Wicket and Calendar shows its waiting row. Allow opens the agenda. Don't Allow leaves a row that opens Calendar privacy settings.
 8. **Windows:** first use shows Allow; Wicket is listed in Accessibility; after switching it on, Left Half works.
 9. **Upgrade from 0.11** with saved Quicklinks, an extension switched off and a custom one: links and hotkeys
    still work, the off one stays uninstalled, the custom one is untouched. Offline, it retries next launch.

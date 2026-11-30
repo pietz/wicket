@@ -432,13 +432,9 @@ final class ExtensionHost {
     }
     if rootMatch { request.rootMatch = true }
     if let view = command.staticView(for: request) { return .view(view) }
-    let rerun = Address(
-      id: command.id, input: request.input, fields: request.fields, action: request.action,
-      link: !request.submitted, hidden: hidden)
     let status = permissionStatus ?? permissions.status
-    let rows = command.manifest.permissions.compactMap {
-      $0.requestRow(status($0), neededBy: command.manifest.name, rerun: rerun)
-    }
+    let rows = command.manifest.permissions.filter { status($0) != .granted }
+      .map { $0.settingsRow(neededBy: command.manifest.name) }
     if !rows.isEmpty { return .gate(ProviderView(items: rows)) }
     return .program { try await self.run(command, request: request, trigger: trigger, silentSuccess: hidden) }
   }
