@@ -1621,11 +1621,14 @@ func panelCapture(_ state: String) async throws {
     let measured = host.sizeThatFits(in: CGSize(width: PaletteLayout.pageWidth, height: 560))
     #expect(measured.width <= PaletteLayout.pageWidth)
   }
-  #expect(controller.panel.field?.placeholderString == "Waiting for permission…")
+  let placeholder = try #require(controller.panel.field?.placeholderAttributedString)
+  #expect(placeholder.string == "Waiting for permission…")
+  let color = placeholder.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+  #expect(color == .secondaryLabelColor)
   scenario.model.navigator.decide(false)
   try #require(await eventually { !controller.presentation.permissionPending })
   scenario.view.layoutSubtreeIfNeeded()
-  #expect(controller.panel.field?.placeholderString == "Ask a follow-up…")
+  #expect(controller.panel.field?.placeholderAttributedString?.string == "Ask a follow-up…")
   await scenario.finish()
 }
 
