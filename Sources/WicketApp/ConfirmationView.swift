@@ -89,7 +89,7 @@ struct ConfirmationView: View {
           } else {
             Text(path).truncationMode(.middle)
           }
-        }.lineLimit(1).foregroundStyle(Ink.secondary)
+        }.lineLimit(1).foregroundStyle(.secondary)
       }
       if let consequence = content.consequence { Text(consequence).fontWeight(.medium) }
       if let details = content.details {
@@ -123,9 +123,10 @@ struct ConfirmationView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private func selectionRing(for allowed: Bool) -> some View {
-    RoundedRectangle(cornerRadius: 8)
-      .strokeBorder(selection == allowed ? Ink.secondary : .clear, lineWidth: 1.5)
-      .padding(-3).allowsHitTesting(false).accessibilityHidden(true)
+  @ViewBuilder private func selectionRing(for allowed: Bool) -> some View {
+    if selection == allowed {
+      RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary, lineWidth: 1.5)
+        .padding(-3).allowsHitTesting(false).accessibilityHidden(true)
+    }
   }
 }

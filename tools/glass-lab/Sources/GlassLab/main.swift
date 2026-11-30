@@ -257,49 +257,67 @@ struct LabView: View {
   var body: some View {
     let look = lab.look
     ZStack(alignment: .top) {
-      GlassEffectContainer(spacing: look.onePiece ? 30 : 8) {
-        VStack(spacing: 8) {
-          surface(radius: 28, clear: look.pillClear, look: look, card: false).frame(height: 56)
-          surface(radius: 22, clear: look.cardClear, look: look, card: true).frame(height: Self.cardHeight)
+      if look.native != 1 {
+        GlassEffectContainer(spacing: look.onePiece ? 30 : 8) {
+          VStack(spacing: 8) {
+            surface(radius: 28, clear: look.pillClear, look: look, card: false).frame(height: 56)
+            surface(radius: 22, clear: look.cardClear, look: look, card: true).frame(height: Self.cardHeight)
+          }
         }
       }
       VStack(spacing: 8) {
-        HStack(spacing: 12) {
-          Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium))
-            .foregroundStyle(.secondary).frame(width: 24)
-          TextField("Search or ask…", text: $query).textFieldStyle(.plain).font(.system(size: 21))
-          Text("⌘D \(lab.appearanceName)").font(.system(size: 12)).foregroundStyle(.tertiary)
-          Image(systemName: "mic").font(.system(size: 18)).foregroundStyle(.secondary)
-        }.padding(.horizontal, 18).frame(height: 56)
-        .overlay { border(look.rim, shape: RoundedRectangle(cornerRadius: 28, style: .continuous)) }
-        VStack(spacing: 0) {
-          ScrollViewReader { proxy in
-            ScrollView {
-              VStack(spacing: 2) { ForEach(looks) { row($0) } }.padding(10)
-            }
-            .scrollIndicators(.never)
-            .frame(height: Self.listHeight)
-            .onChange(of: lab.selection) { _, id in withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) } }
-          }
-          Divider().opacity(0.6)
-          SamplePage().frame(height: Self.canvasHeight)
-          Divider().opacity(0.6)
-          HStack {
-            Text(lab.look.blur
-              ? "↑↓ look · ←→ \(lab.amountLabel) · ⇧←→ blur \(lab.radius.formatted())× · ⌘D \(lab.appearanceName) · ⌘Q"
-              : "↑↓ look · ←→ \(lab.amountLabel) · ⌘D \(lab.appearanceName) · ⌘Q")
-            Spacer()
-            Text("\(lab.selection + 1)/\(looks.count)")
-          }.font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 20).frame(height: 34)
-        }
-        .frame(height: Self.cardHeight)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay { border(look.rim, shape: RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+        surfaceContent(radius: 28, look: look) { searchRow }.frame(height: 56)
+        surfaceContent(radius: 22, look: look) { card }.frame(height: Self.cardHeight)
       }
     }
     .padding(40)
     .frame(width: 720)
     .environment(\.colorScheme, look.lightInk && !reduceTransparency ? .dark : colorScheme)
+  }
+
+  private var searchRow: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .medium))
+        .foregroundStyle(.secondary).frame(width: 24)
+      TextField("Search or ask…", text: $query).textFieldStyle(.plain).font(.system(size: 21))
+      Text("⌘D \(lab.appearanceName)").font(.system(size: 12)).foregroundStyle(.tertiary)
+      Image(systemName: "mic").font(.system(size: 18)).foregroundStyle(.secondary)
+    }.padding(.horizontal, 18).frame(height: 56)
+  }
+
+  private var card: some View {
+    VStack(spacing: 0) {
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(spacing: 2) { ForEach(looks) { row($0) } }.padding(10)
+        }
+        .scrollIndicators(.never)
+        .frame(height: Self.listHeight)
+        .onChange(of: lab.selection) { _, id in withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) } }
+      }
+      Divider().opacity(0.6)
+      SamplePage().frame(height: Self.canvasHeight)
+      Divider().opacity(0.6)
+      HStack {
+        Text(lab.look.blur
+          ? "↑↓ look · ←→ \(lab.amountLabel) · ⇧←→ blur \(lab.radius.formatted())× · ⌘D \(lab.appearanceName) · ⌘Q"
+          : "↑↓ look · ←→ \(lab.amountLabel) · ⌘D \(lab.appearanceName) · ⌘Q")
+        Spacer()
+        Text("\(lab.selection + 1)/\(looks.count)")
+      }.font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 20).frame(height: 34)
+    }
+    .frame(height: Self.cardHeight)
+    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+  }
+
+  @ViewBuilder private func surfaceContent<Content: View>(
+    radius: CGFloat, look: Look, @ViewBuilder content: () -> Content
+  ) -> some View {
+    if look.native == 1 {
+      GlassSurface(radius: radius, opacity: look.opacity, content: content)
+    } else {
+      content().overlay { border(look.rim, shape: RoundedRectangle(cornerRadius: radius, style: .continuous)) }
+    }
   }
 
   private func row(_ item: Look) -> some View {
@@ -323,9 +341,7 @@ struct LabView: View {
 
   @ViewBuilder private func surface(radius: CGFloat, clear: Bool, look: Look, card: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    if look.native == 1 {
-      GlassSurface(radius: radius, opacity: look.opacity)
-    } else if reduceTransparency {
+    if reduceTransparency {
       shape.fill(Color(nsColor: .windowBackgroundColor))
     } else {
       ZStack {

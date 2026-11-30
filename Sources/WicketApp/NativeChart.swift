@@ -87,7 +87,7 @@ struct NativeChart: View {
                 .fill(chosen.map { $0 == index ? color(0) : Ink.chartNeutral } ?? color(0))
                 .frame(width: abs(end - zero), height: context.size(14))
                 .offset(x: min(zero, end))
-              Text(chart.withUnit(Chart.compact(values[index]))).foregroundStyle(Ink.secondary).fixedSize()
+              Text(chart.withUnit(Chart.compact(values[index]))).foregroundStyle(.secondary).fixedSize()
                 .frame(width: room - 6, alignment: values[index] < 0 ? .trailing : .leading)
                 .offset(x: values[index] < 0 ? end - room : end + 6)
             }
@@ -131,7 +131,7 @@ struct NativeChart: View {
         HStack(spacing: 5) {
           Circle().fill(color(entries[index].color)).frame(width: 7, height: 7).accessibilityHidden(true)
           Text(entries[index].name)
-          if let values { Text(values[index]).foregroundStyle(Ink.secondary) }
+          if let values { Text(values[index]).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .combine)
       }
@@ -260,7 +260,7 @@ struct NativeChart: View {
       }
       ForEach(rules.indices, id: \.self) { index in
         let rule = rules[index]
-        let tone = Ink.tone(rule.tone) ?? Ink.secondary
+        let tone = Ink.tone(rule.tone) ?? Ink.chartRule
         if let at = rule.at, let index = chart.labels.firstIndex(of: at) {
           RuleMark(x: .value("Category", categories[index]))
             .foregroundStyle(tone).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -286,7 +286,7 @@ struct NativeChart: View {
             ? nil : ordinal == 0 ? .leading : ordinal == chart.labels.count - 1 ? .trailing : nil
           AxisValueLabel(collisionResolution: .disabled) {
             Text(label).font(context.small).hidden().overlay {
-              Text(label).font(context.small).foregroundStyle(Ink.secondary).fixedSize()
+              Text(label).font(context.small).foregroundStyle(.secondary).fixedSize()
                 .alignmentGuide(HorizontalAlignment.center) { $0[edge ?? HorizontalAlignment.center] }
             }
           }
@@ -300,12 +300,12 @@ struct NativeChart: View {
         AxisValueLabel {
           let number = value.as(Double.self).map(Chart.compact) ?? ""
           Text(narrow && value.index == 0 ? chart.withUnit(number) : number)
-            .font(context.small).foregroundStyle(Ink.secondary)
+            .font(context.small).foregroundStyle(.secondary)
         }
       }
     }
     .chartYAxisLabel(position: .top, alignment: .trailing) {
-      if !narrow, !chart.unit.isEmpty { Text(chart.unit).font(context.small).foregroundStyle(Ink.secondary) }
+      if !narrow, !chart.unit.isEmpty { Text(chart.unit).font(context.small).foregroundStyle(.secondary) }
     }
     .chartLegend(.hidden)
     .accessibilityLabel(
@@ -333,7 +333,7 @@ struct NativeChart: View {
   private var plotWidth: CGFloat { max(1, (width ?? context.width - 40) - context.size(32)) }
 
   private func ruleLabel(_ label: String) -> some View {
-    Text(label).foregroundStyle(Ink.secondary).lineLimit(1)
+    Text(label).foregroundStyle(.secondary).lineLimit(1)
   }
 
   private func description(_ summary: String) -> String {
@@ -355,7 +355,7 @@ struct NativeChart: View {
           ForEach(series.indices, id: \.self) { Text(chart.seriesName(series[$0], $0)) }
         }
       }
-      .fontWeight(.medium).foregroundStyle(Ink.secondary)
+      .fontWeight(.medium).foregroundStyle(.secondary)
       Rectangle().fill(.separator).frame(height: 1).gridCellUnsizedAxes(.horizontal)
       ForEach(0..<(series.isEmpty ? 0 : count), id: \.self) { index in
         GridRow {

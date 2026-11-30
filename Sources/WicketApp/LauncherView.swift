@@ -288,70 +288,61 @@ struct LauncherView: View {
   @Environment(\.colorSchemeContrast) private var contrast
   var body: some View {
     if panel != nil {
-      content.foregroundStyle(Ink.primary)
+      content
         .onChange(of: scheme) { panel?.appearanceChanged() }
         .onChange(of: contrast) { panel?.appearanceChanged() }
     }
   }
   private var content: some View {
-    let configuration = model.configuration
-    return ZStack(alignment: .top) {
-      VStack(spacing: PaletteLayout.gap) {
-        if !shown.hidesSearch {
-          GlassSurface(
-            radius: PaletteLayout.searchRadius,
-            opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
-            drawsGlass: drawsGlass
-          ).frame(height: PaletteLayout.search)
-        }
-        if shown.showsCard {
-          GlassSurface(
-            radius: PaletteLayout.cardRadius,
-            opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
-            drawsGlass: drawsGlass
-          ).frame(height: cardHeight)
-        }
+    let opacity = shown.surfaceStyle?.opacity ?? model.configuration.opacity
+    return VStack(spacing: PaletteLayout.gap) {
+      if !shown.hidesSearch {
+        GlassSurface(radius: PaletteLayout.searchRadius, opacity: opacity, drawsGlass: drawsGlass) {
+          pill
+        }.frame(height: PaletteLayout.search)
       }
-      VStack(spacing: PaletteLayout.gap) {
-        if !shown.hidesSearch {
-          HStack(spacing: 12) {
-            Image(systemName: agent != nil ? "sparkles" : "magnifyingglass").font(
-              .system(size: 19, weight: .medium)
-            ).foregroundStyle(Ink.secondary).frame(width: 24)
-            InputBar {
-              inputField
-              ForEach(navigator.fieldSlots, id: \.name) { fieldSlot($0) }
-            }
-            .frame(height: 30)
-            // The free space after the slots belongs to the input.
-            .contentShape(Rectangle())
-            .onTapGesture { navigator.focusedField = nil }
-            if let status = input.bluetoothHint ?? shown.pillStatus {
-              Text(status).font(.system(size: 12)).foregroundStyle(Ink.secondary)
-                .lineLimit(1).frame(maxWidth: PaletteLayout.width / 2, alignment: .trailing).fixedSize()
-                .help(status)
-            }
-            if input.offersVoice {
-              Button {
-                input.toggle()
-              } label: {
-                Image(systemName: input.voice?.state == .listening ? "mic.fill" : "mic")
-                  .font(.system(size: 18)).foregroundStyle(input.speaking ? Color.accentColor : Ink.secondary)
-              }.buttonStyle(.plain)
-                .help(input.speaking ? "Stop listening" : "Start listening")
-                .accessibilityLabel(input.speaking ? "Stop listening" : "Start listening")
-            }
-          }
-          .padding(.horizontal, 18).frame(height: PaletteLayout.search)
-        }
-
-        if shown.showsCard { card }
+      if shown.showsCard {
+        GlassSurface(radius: PaletteLayout.cardRadius, opacity: opacity, drawsGlass: drawsGlass) {
+          card
+        }.frame(height: cardHeight)
       }
     }
     .padding(PaletteLayout.margin)
 
     // The host can briefly be taller than its new content. Never centre the input in it.
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+  }
+  private var pill: some View {
+    HStack(spacing: 12) {
+      Image(systemName: agent != nil ? "sparkles" : "magnifyingglass").font(
+        .system(size: 19, weight: .medium)
+      ).foregroundStyle(.secondary).frame(width: 24)
+      InputBar {
+        inputField
+        ForEach(navigator.fieldSlots, id: \.name) { fieldSlot($0) }
+      }
+      .frame(height: 30)
+      // The free space after the slots belongs to the input.
+      .contentShape(Rectangle())
+      .onTapGesture { navigator.focusedField = nil }
+      if let status = input.bluetoothHint ?? shown.pillStatus {
+        Text(status).font(.system(size: 12)).foregroundStyle(.secondary)
+          .lineLimit(1).frame(maxWidth: PaletteLayout.width / 2, alignment: .trailing).fixedSize()
+          .help(status)
+      }
+      if input.offersVoice {
+        Button {
+          input.toggle()
+        } label: {
+          Image(systemName: input.voice?.state == .listening ? "mic.fill" : "mic")
+            .font(.system(size: 18)).foregroundStyle(
+              input.speaking ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+        }.buttonStyle(.plain)
+          .help(input.speaking ? "Stop listening" : "Start listening")
+          .accessibilityLabel(input.speaking ? "Stop listening" : "Start listening")
+      }
+    }
+    .padding(.horizontal, 18).frame(height: PaletteLayout.search)
   }
   private var card: some View {
     let showsTurn =
@@ -371,7 +362,7 @@ struct LauncherView: View {
       HStack(spacing: 12) {
         footerItems
       }
-      .font(.system(size: 12)).foregroundStyle(Ink.secondary)
+      .font(.system(size: 12)).foregroundStyle(.secondary)
       .padding(.horizontal, 20).frame(height: PaletteLayout.footer - 1)
     }
     .frame(height: cardHeight)
@@ -472,7 +463,7 @@ struct LauncherView: View {
   private func elapsedLabel(_ elapsed: TimeInterval) -> some View {
     let seconds = max(0, Int(elapsed))
     return Text(seconds < 60 ? "\(seconds)s" : String(format: "%d:%02d", seconds / 60, seconds % 60))
-      .monospacedDigit().foregroundStyle(Ink.tertiary).accessibilityHidden(elapsed < 3)
+      .monospacedDigit().foregroundStyle(.tertiary).accessibilityHidden(elapsed < 3)
       .opacity(elapsed >= 3 ? 1 : 0).animation(.easeInOut(duration: 0.45), value: elapsed >= 3)
   }
   /// The main input, sized by a hidden copy of its text (or placeholder) so the slots can follow it; the
@@ -529,7 +520,7 @@ struct LauncherView: View {
         LazyVStack(spacing: 2) {
           if shown.rows.isEmpty {
             Text(shown.showsBusy ? "Running…" : shown.waitingForRows ? " " : "No results")
-              .foregroundStyle(Ink.secondary).frame(height: PaletteLayout.header)
+              .foregroundStyle(.secondary).frame(height: PaletteLayout.header)
           }
           ForEach(shown.rows) { result in resultRow(result) }
         }
@@ -575,12 +566,12 @@ struct LauncherView: View {
           Text(result.row.title).font(
             .system(size: 24 * textSize.scale, weight: .medium).monospacedDigit())
           Text(result.row.subtitle ?? "").font(.system(size: 12)).foregroundStyle(
-            Ink.secondary)
+            .secondary)
         }.lineLimit(1)
       } else if result.row.permission == .accessibility, let subtitle = result.row.subtitle {
         VStack(alignment: .leading, spacing: 0) {
           Text(result.row.title)
-          Text(subtitle).foregroundStyle(Ink.secondary)
+          Text(subtitle).foregroundStyle(.secondary)
         }
         .font(.system(size: 14 * textSize.scale)).lineLimit(1)
       } else {
@@ -593,20 +584,20 @@ struct LauncherView: View {
             1)
         // Beside a detail the list is narrow, and the detail says more.
         if let subtitle = result.row.subtitle, result.provider != "apps", shown.preview == nil {
-          Text(subtitle).font(.system(size: 14 * textSize.scale)).foregroundStyle(Ink.secondary)
+          Text(subtitle).font(.system(size: 14 * textSize.scale)).foregroundStyle(.secondary)
             .lineLimit(1)
         }
       }
       Spacer(minLength: 8)
       if result.provider == "apps", let subtitle = result.row.subtitle {
-        Text(subtitle).font(.system(size: 13 * textSize.scale)).foregroundStyle(Ink.secondary)
+        Text(subtitle).font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary)
           .lineLimit(1)
       }
       if recorder.target != nil, recorder.target == navigator.hotkeyTarget(of: result) {
         Text(recorder.rejected ? "Add ⌘, ⌃ or ⌥ · Esc cancels" : "Press a shortcut · ⌫ removes · Esc cancels")
-          .font(.system(size: 13 * textSize.scale)).foregroundStyle(Ink.secondary).lineLimit(1)
+          .font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary).lineLimit(1)
       } else if let hotkey = navigator.hotkey(of: result) {
-        Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(Ink.tertiary)
+        Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(.tertiary)
           .lineLimit(1)
       }
     }
@@ -672,24 +663,24 @@ struct LauncherView: View {
           ?? "Type a question for \(shown.askingName)."
         : "Press Return to ask \(shown.askingName), or edit the question first."
     )
-    .font(.system(size: textSize.points)).foregroundStyle(Ink.secondary)
+    .font(.system(size: textSize.points)).foregroundStyle(.secondary)
     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
     .frame(height: PaletteLayout.answerMin)
   }
   @ViewBuilder private func conversationContent(_ agent: AgentPresentation) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       if let source = agent.source {
-        Text("from \(source)").font(.system(size: 11)).foregroundStyle(Ink.tertiary)
+        Text("from \(source)").font(.system(size: 11)).foregroundStyle(.tertiary)
       }
       Text(agent.question).font(.system(size: 13, weight: .medium))
         .lineLimit(agent.expanded ? nil : 2).textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
       if Self.isLong(agent.question) {
         Button(agent.expanded ? "Show less" : "Show more") { navigator.toggleQuestion() }
-          .font(.system(size: 12)).buttonStyle(.plain).foregroundStyle(Ink.secondary)
+          .font(.system(size: 12)).buttonStyle(.plain).foregroundStyle(.secondary)
       }
       if let notice = agent.notice {
-        Text(notice).font(.system(size: 11)).foregroundStyle(Ink.tertiary)
+        Text(notice).font(.system(size: 11)).foregroundStyle(.tertiary)
       }
     }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 2)
       .onGeometryChange(for: CGFloat.self) {
@@ -727,7 +718,7 @@ struct LauncherView: View {
     } else if let command = navigator.extensions.commands[result.row.iconProvider ?? result.provider] {
       ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions)
     } else {
-      Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(Ink.secondary)
+      Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(.secondary)
     }
   }
 }
@@ -779,7 +770,7 @@ struct ExtensionIcon: View {
     let scope = host.iconScope(for: command)
     let (paths, fallback) = ExtensionIcons.choices(value, manifest: scope.manifest)
     if paths.isEmpty {
-      Image(systemName: fallback).font(.system(size: symbolSize)).foregroundStyle(Ink.secondary)
+      Image(systemName: fallback).font(.system(size: symbolSize)).foregroundStyle(.secondary)
     } else {
       let _ = host.iconRevision
       RowImage(
@@ -801,7 +792,7 @@ struct RowImage: View {
         Image(decorative: image, scale: 3)
           .resizable().scaledToFit().clipShape(.rect(cornerRadius: 4))
       } else {
-        Image(systemName: fallback).font(.system(size: symbolSize)).foregroundStyle(Ink.secondary)
+        Image(systemName: fallback).font(.system(size: symbolSize)).foregroundStyle(.secondary)
       }
     }
     .task(id: version) {
@@ -874,18 +865,9 @@ extension RowAction {
   }
 }
 
-/// Text colors over the glass: solid ink, because over clear glass a translucent label (the system's
-/// `.primary` is 85%) takes on the wallpaper behind it. Explicit colors, since a scroll view's content
-/// resolves `.secondary` from the system again.
+/// Wicket's colors for selection, surfaces and explicit tints.
 enum Ink {
-  static let primary = Color(nsColor: primaryColor)
-  static let secondary = Color(nsColor: secondaryColor)
-  static let primaryColor = NSColor.textColor
-  static let secondaryColor = adaptive(
-    light: NSColor(white: 0.29, alpha: 1), dark: NSColor(white: 0.76, alpha: 1),
-    contrast: (NSColor(white: 0.2, alpha: 1), NSColor(white: 0.85, alpha: 1))
-  )
-  static let tertiary = primary.opacity(0.5)
+  static let primary = Color(nsColor: .textColor)
   static let selection = Color(nsColor: selectionColor)
   static let destructive = Color(nsColor: .systemRed)
   static let surface = Color(nsColor: surfaceColor)
@@ -896,6 +878,10 @@ enum Ink {
   static let surfaceColor = adaptive(
     light: .black.withAlphaComponent(0.06), dark: .white.withAlphaComponent(0.08),
     contrast: (.black.withAlphaComponent(0.08), .white.withAlphaComponent(0.12)))
+  static let chartRule = Color(
+    nsColor: adaptive(
+      light: NSColor(white: 0.29, alpha: 1), dark: NSColor(white: 0.76, alpha: 1),
+      contrast: (NSColor(white: 0.2, alpha: 1), NSColor(white: 0.85, alpha: 1))))
   static let chartNeutral = Color(
     nsColor: adaptive(
       light: NSColor(white: 0.38, alpha: 1), dark: NSColor(white: 0.52, alpha: 1),

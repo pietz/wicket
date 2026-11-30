@@ -268,19 +268,14 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   #expect(await eventually { codeIsVisible() })
 }
 
-@MainActor @Test func secondaryInkResolvesToSolidTextInEitherAppearance() throws {
-  func white(_ appearance: NSAppearance.Name) throws -> CGFloat {
-    let appearance = try #require(NSAppearance(named: appearance))
-    var color: NSColor?
-    appearance.performAsCurrentDrawingAppearance {
-      color = Ink.secondaryColor.usingColorSpace(.sRGB)
-    }
-    let resolved = try #require(color)
-    #expect(resolved.alphaComponent == 1)
-    return resolved.redComponent
-  }
-  #expect(try white(.aqua) < 0.5)
-  #expect(try white(.darkAqua) > 0.5)
+@MainActor @Test func proseUsesSystemLabelColorsForTableHeaders() {
+  let text = prose("| Name | Size |\n|---|---|\n| Bread | Large |")
+  let header = (text.string as NSString).range(of: "Name")
+  let cell = (text.string as NSString).range(of: "Bread")
+  #expect(
+    text.attribute(.foregroundColor, at: header.location, effectiveRange: nil) as? NSColor
+      == .secondaryLabelColor)
+  #expect(text.attribute(.foregroundColor, at: cell.location, effectiveRange: nil) as? NSColor == .textColor)
 }
 
 @MainActor @Test func aProgressFromAnEmptyTotalStillDraws() {
