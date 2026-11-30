@@ -175,7 +175,7 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   #expect(store.agentConnected == connected)
 }
 
-@MainActor @Test func reopeningProbesInstallationAndRefreshesCachedLogout() async throws {
+@MainActor @Test func reopeningProbesInstallationAndThrottlesSelectedAgentSignInChecks() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = LauncherModel.testing(in: folder)
@@ -207,8 +207,28 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   #expect(!nav.presentation.agentConnected)
   #expect(nav.escape() && nav.results.isEmpty)
 
+  let opened = Date()
+  model.reopen(now: opened)
+  #expect(Set(model.store.signInChecks.keys) == [.claude])
+  await model.store.signInChecks[.claude]?.value
+  #expect(!surface.presentation.agentConnected)
+
+  model.reopen(now: opened.addingTimeInterval(30))
+  #expect(model.store.signInChecks.isEmpty)
+  var setup = OnboardingCommand.start
+  setup.keepsPreviousScreen = true
+  for address in [setup, SettingsCommand.address("agent", keepingPrevious: true)] {
+    nav.go(address)
+    #expect(Set(model.store.signInChecks.keys) == [.claude, .codex])
+    for request in model.store.signInChecks.values { await request.value }
+    #expect(nav.escape())
+  }
+
   signIn = .signedIn
-  model.reopen()
+  model.reopen(now: opened.addingTimeInterval(59))
+  #expect(model.store.signInChecks.isEmpty)
+  model.reopen(now: opened.addingTimeInterval(60))
+  #expect(Set(model.store.signInChecks.keys) == [.claude])
   #expect(!surface.presentation.agentConnected)
   #expect(await eventually { surface.presentation.agentConnected && nav.results.first?.provider == "agent" })
   await model.finish()
