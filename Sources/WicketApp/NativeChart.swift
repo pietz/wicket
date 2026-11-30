@@ -194,6 +194,15 @@ struct NativeChart: View {
       ? chart.highlighted(points.filter { $0.series == columns[0] }.map(\.value)) : nil
     let rules = chart.marks.filter { $0.kind == .rule }
     let points = self.points
+    let fitsTrend = columns.isEmpty
+    let values = points.map(\.value) + rules.compactMap(\.value)
+    let low = values.min() ?? 0
+    let high = values.max() ?? 0
+    let padding = low == high ? (low == 0 ? 1 : abs(low) * 0.05) : high * 0.05 - low * 0.05
+    let lowerBound = max(-Double.greatestFiniteMagnitude, low - padding)
+    let upperBound = min(Double.greatestFiniteMagnitude, high + padding)
+    let areaBaseline = fitsTrend ? min(max(0, lowerBound), upperBound) : 0
+    let roundBounds: Bool? = fitsTrend ? false : nil
     let shown = Set(shownCategories)
     let categories = chart.labels.indices.map(String.init)
     let segmentCounts = Dictionary(grouping: points, by: \.segment).mapValues(\.count)
@@ -224,10 +233,10 @@ struct NativeChart: View {
           .foregroundStyle(
             chosen.map { $0 == point.ordinal ? color(0) : Ink.chartNeutral } ?? color(point.series))
         case .area:
-          // Each area fills from zero, as its outline shows; Swift Charts would stack them.
+          // Clamp zero to the visible domain so the fill stays within the plot.
           AreaMark(
-            x: x, y: .value(names[point.series], point.value),
-            series: .value("Segment", point.segment), stacking: .unstacked
+            x: x, yStart: .value("Baseline", areaBaseline), yEnd: .value(names[point.series], point.value),
+            series: .value("Segment", point.segment)
           )
           .foregroundStyle(
             LinearGradient(
@@ -273,6 +282,11 @@ struct NativeChart: View {
       }
     }
     .chartXScale(domain: categories)
+    .chartYScale(
+      domain: .automatic(includesZero: !fitsTrend, dataType: Double.self) { domain in
+        if fitsTrend { domain = [lowerBound, upperBound] }
+      }
+    )
     .chartXAxis {
       AxisMarks { value in
         // Each label centres under its point, but the first starts at its point and the last ends at its
@@ -295,7 +309,10 @@ struct NativeChart: View {
     }
     .chartYAxis {
       // The values on the leading edge, as a reader looks for them and the web draws them.
-      AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+      AxisMarks(
+        position: .leading,
+        values: .automatic(desiredCount: 4, roundLowerBound: roundBounds, roundUpperBound: roundBounds)
+      ) { value in
         AxisGridLine(stroke: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         AxisValueLabel {
           let number = value.as(Double.self).map(Chart.compact) ?? ""
