@@ -105,7 +105,7 @@ private let settingsPanelText = [
 
 private let states =
   [
-    "empty", "apps", "actions", "math", "ask", "answer", "listening",
+    "empty", "apps", "actions", "math", "ask", "answer", "answer-badges", "listening",
     "conversation-multi", "conversation-reopen", "conversation-long", "conversation-long-expanded",
     "working", "working-text", "streaming-long", "canvas-fields", "permission-routine", "permission-high",
     "answer-opaque", "answer-small", "answer-large", "answer-larger", "apps-larger",
@@ -138,6 +138,13 @@ private let transitions = [
 private func expectedText(_ name: String) -> [String] {
   if let text = transitionText[name] ?? settingsPanelText[name] ?? setupText[name] { return text }
   if let chart = ChartFixture.all[name] { return chart.text }
+  if name == "answer-badges" {
+    return [
+      "Release", "Preview", "Ready", "Review", "Blocked",
+      "Draft", "Passing", "Delayed", "Failed",
+      "Queued", "Synced", "Needs attention", "Offline",
+    ]
+  }
   if name == "weather-keyword" { return ["weather", "Ask agent"] }
   if name == "weather-root" { return ["Berlin", "overcast", "Ask agent"] }
   if name == "convert-cached-rate" { return ["80 EUR", "Cached rate"] }
@@ -289,6 +296,14 @@ private let transitionText = [
 
 private let launchAnswer =
   "# A good start\nTwelve extensions, all local\n<columns><tile label=\"Extensions\" icon=\"puzzlepiece.extension\" title=\"12\" subtitle=\"3 new this week\"/><tile label=\"Response\" icon=\"bolt\" title=\"42 ms\"/></columns>\n<card icon=\"exclamationmark.triangle\">\n## Restart once\nAfter updating, quit and reopen Wicket.\n</card>\n<row label=\"Owner\" value=\"You\"/>\n<row label=\"Next\" value=\"Build something useful\"/>\n<progress label=\"Disk used\" value=\"420 of 600 GB\" percent=\"70\"/>\n<row label=\"14:30\" title=\"Train departs\" subtitle=\"Platform 6\"/>\n<row label=\"16:05\" title=\"Arrives in Berlin\"/>\n<badge label=\"Healthy\" tone=\"positive\"/> <badge label=\"v2.4\"/>\n<row title=\"Swift Testing\" subtitle=\"Apple guide\" open=\"https://developer.apple.com/documentation/testing\"/>\n<row title=\"Copy the summary\" copy=\"A good start\"/>\n<row title=\"How do I add an extension?\" ask=\"How do I add an extension?\"/>"
+private let badgeAnswer = """
+  # Release <badge label="Preview"/> <badge label="Ready" tone="positive"/> <badge label="Review" tone="warning"/> <badge label="Blocked" tone="negative"/>
+
+  <badge label="Draft"/> <badge label="Passing" tone="positive"/> <badge label="Delayed" tone="warning"/> <badge label="Failed" tone="negative"/>
+
+  Build <badge label="Queued"/>, notes <badge label="Synced" tone="positive"/>, feed <badge label="Offline" tone="negative"/>. Export <badge label="Needs attention" tone="warning"/>.
+  """
+
 private let streamingAnswer =
   launchAnswer
   + "\n\n## Next steps\n"
@@ -474,7 +489,9 @@ private func reportedExtensions() throws -> URL {
     scenario.keep.append(transcriber)
     scenario.keep.append(apps)
 
-    if name.hasPrefix("answer") || (name.hasPrefix("conversation") && !transitions.contains(name)) {
+    if name == "answer-badges" {
+      try await finishTurn(model, "What is the release status?", badgeAnswer)
+    } else if name.hasPrefix("answer") || (name.hasPrefix("conversation") && !transitions.contains(name)) {
       try await finishTurn(model, turn.question, turn.reply)
     }
     if transitions.contains(name) {
@@ -1807,6 +1824,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case _ where ChartFixture.all[state] != nil:
     #expect(model.agent.active && model.agent.answer == ChartFixture.all[state]?.body)
     #expect(model.agent.busy == (state == "chart-pending"))
+  case "answer-badges":
+    #expect(model.agent.active && model.agent.answer == badgeAnswer)
   case _ where state.hasPrefix("answer"):
     #expect(
       model.agent.active && model.agent.answer.contains("A good start")

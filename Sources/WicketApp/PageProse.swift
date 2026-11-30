@@ -32,24 +32,43 @@ struct PageProse: NSViewRepresentable {
   }
 }
 
-/// The prose's text view: selectable, not editable, drawing nothing behind its text, with a copy
-/// button on each code block that copies.
-/// Inline code and badges sit on rounded chips, as on the web; TextKit fills their background square.
+extension NSAttributedString.Key {
+  fileprivate static let badgeHeight = Self("WicketBadgeHeight")
+}
+
+/// Inline code and badges have rounded backgrounds where TextKit would fill a rectangle.
 private final class ProseLayoutManager: NSLayoutManager {
   override func fillBackgroundRectArray(
     _ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor
   ) {
     // The selection fills through here too, and stays square.
-    guard let storage = textStorage, range.location < storage.length,
-      storage.attribute(.backgroundColor, at: range.location, effectiveRange: nil) as? NSColor == color
+    guard let storage = textStorage, range.location < storage.length
+    else { return super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color) }
+    let attributes = storage.attributes(at: range.location, effectiveRange: nil)
+    guard attributes[.backgroundColor] as? NSColor == color
     else { return super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color) }
     for index in 0..<count {
-      let rect = rects[index].insetBy(dx: -2, dy: 1)
-      NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
+      let rect = rects[index]
+      if let height = attributes[.badgeHeight] as? CGFloat, let font = attributes[.font] as? NSFont,
+        let container = textContainers.first
+      {
+        // TextKit's background spans the full line, even when the badge sits in a larger heading.
+        let glyph = glyphIndex(for: CGPoint(x: rect.midX, y: rect.midY), in: container)
+        let baseline = location(forGlyphAt: glyph).y - ((attributes[.baselineOffset] as? CGFloat) ?? 0)
+        let height = min(height, rect.height)
+        let top = baseline - (font.capHeight + height) / 2
+        let y = rect.minY + min(max(0, top), rect.height - height)
+        let capsule = CGRect(x: rect.minX, y: y, width: rect.width, height: height)
+        let radius = min(rect.width, height) / 2
+        NSBezierPath(roundedRect: capsule, xRadius: radius, yRadius: radius).fill()
+      } else {
+        NSBezierPath(roundedRect: rect.insetBy(dx: -2, dy: 1), xRadius: 4, yRadius: 4).fill()
+      }
     }
   }
 }
 
+/// Selectable prose, with a copy button on actionable code blocks.
 final class ProseTextView: NSTextView {
   struct Input: Equatable {
     let blocks: [PageBlock]
@@ -541,22 +560,13 @@ private final class RoundedBlock: NSTextBlock {
             NSAttributedString(string: String(text[piece.range].characters), attributes: attributes))
         }
       case .badge(let item):
-        let tone = Ink.tone(item.tone).map { NSColor($0) }
-        let small = NSFont.systemFont(ofSize: context.size(PageMetrics.smallSize), weight: .medium)
-        if item.tone == "warning", let tone {
-          result.append(
-            NSAttributedString(
-              string: "● ",
-              attributes: [.font: NSFont.systemFont(ofSize: context.size(8)), .foregroundColor: tone]))
-        }
-        let filled = item.tone != "warning" ? tone : nil
         result.append(
           NSAttributedString(
-            string: "\u{2009}\(item.label ?? "")\u{2009}",
+            string: "\u{2002}\(item.label ?? "")\u{2002}",
             attributes: [
-              .font: small, .foregroundColor: filled == nil ? muted : ink,
-              .backgroundColor: filled?.withAlphaComponent(0.16)
-                ?? (dark ? NSColor.white : .black).withAlphaComponent(0.08),
+              .font: self.font(PageBadgeStyle.fontSize, .semibold), .foregroundColor: ink,
+              .backgroundColor: PageBadgeStyle.fill(item.tone, dark: dark),
+              .badgeHeight: context.size(PageBadgeStyle.height),
             ]))
       }
     }
