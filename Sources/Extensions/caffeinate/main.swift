@@ -229,13 +229,8 @@ func answer(
           // The new keeper took over before the old one goes, so the Mac never sleeps in between.
           if let awake { stop(awake) }
           let state = status(started, now: now)
-          let title = state.title.replacingOccurrences(of: "\"", with: "”")
-          let body = """
-            <row title="\(title)" subtitle="\(state.subtitle)" icon="cup.and.saucer.fill"/>
-            """
-          let turnOff = row(
-            "stop", "Turn Off", "Let your Mac sleep as usual", icon: "moon.zzz", action: "stop")
-          return "{\"body\":\(quoted(body)),\"items\":[\(turnOff)]}"
+          let active = row("stop", state.title, state.subtitle, icon: "cup.and.saucer.fill", action: "stop")
+          return "{\"items\":[\(active)]}"
         }
         kill(pid, SIGTERM)
       }

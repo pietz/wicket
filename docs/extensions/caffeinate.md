@@ -2,7 +2,7 @@
 
 Type `caff 2` and press Return to keep the Mac and its display awake for two hours. Type `caff`, then Tab to fill hours, minutes and seconds. With no duration, or a duration of zero, the Mac stays awake until you turn it off. A fraction of a second counts as one second. Running Caffeinate again replaces the current timer.
 
-The confirmation shows when the timer ends and offers **Turn Off**. Starting from the **Keep Awake** row selects **Turn Off** immediately. Starting from the root with `caff 2` leaves the confirmation unselected. Press Down to select **Turn Off**, then Return to stop the timer.
+Starting Caffeinate selects the status row. For a timed run it shows when the timer ends and how much time is left. Press Return again to run **Turn Off**.
 
 Inside Caffeinate, hours take the main field and Tab reaches minutes and seconds. The list leads with what you typed, **Keep Awake for 2 h 30 min** until a local time, or a hint for anything that is not a duration, and shows the current state, **Awake until 17:30** with the time left. Return on the state row runs **Turn Off**. Only with nothing typed does the state come first. Hours accept decimals with either mark (`1.5`, `1,5`). Other text shows a hint row.
 
