@@ -63,7 +63,7 @@ Built in from day one: Apps, Files, Calculator, Convert, Weather, Calendar, Wind
 | --- | --- |
 | ⌥Space | Open or close Wicket |
 | Return | Run the selected result |
-| ⌘Return | Ask the agent what you typed, or about what is on screen |
+| ⌘Return | Ask the agent what you typed or about what is on screen. Opens Settings › Agent if the selected CLI is missing or known to be signed out. |
 | ⌘, | Open Settings in the launcher |
 | ⌘K | All actions on the selected row |
 | Tab | Move into a command's fields |

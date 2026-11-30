@@ -82,8 +82,8 @@ func explicitlyChoosingTheDefaultWorkingFolderSharesExtensionData(_ edition: Edi
   ]
   for (name, text) in old { try Data(text.utf8).write(to: folder.appending(path: name)) }
 
-  let store = ConfigurationStore(url: folder.appending(path: "config.json"))
-  store.start(watching: false, installed: { _ in false })
+  let store = ConfigurationStore(url: folder.appending(path: "config.json"), agentInstalled: { _ in false })
+  store.start(watching: false)
   var fresh = Configuration()
   fresh.onboarded = false
   fresh.voice.listenOnOpen = false

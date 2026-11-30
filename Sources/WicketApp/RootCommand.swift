@@ -252,6 +252,6 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       problems: extensions.problems.filter { enabled.contains($0.key) },
       hosts: directory.rootRows(configuration),
       hostFields: { directory.availableFields($0, in: configuration) },
-      usage: history.store, now: Date())
+      usage: history.store, now: Date(), agentConnected: store.agentConnected)
   }
 }

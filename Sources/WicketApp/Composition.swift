@@ -167,7 +167,9 @@ enum Ranking {
     }
   }
 
-  static func repairRow(_ id: String, problem: ExtensionHost.Problem, hasCommand: Bool) -> Result {
+  static func repairRow(
+    _ id: String, problem: ExtensionHost.Problem, hasCommand: Bool, agentConnected: Bool
+  ) -> Result {
     // A manifest for a newer contract is not broken: updating Wicket is the fix, in Settings.
     if !hasCommand, problem.detail.contains(ExtensionManifest.ContractError.newerPhrase) {
       return Result(
@@ -191,7 +193,10 @@ enum Ranking {
         id: "discovery-error", title: id + " needs repair", subtitle: repair,
         icon: "exclamationmark.triangle",
         actions: [
-          .agent("Fix this extension. " + problem.detail.split(separator: "\n").joined(separator: ": "))
+          agentConnected
+            ? .agent("Fix this extension. " + problem.detail.split(separator: "\n").joined(separator: ": "))
+            : .run(
+              SettingsCommand.extensionAddress(id, keepingPrevious: true), title: "Open Extension Settings")
         ]))
   }
 
@@ -203,8 +208,8 @@ enum Ranking {
   ///    History, and Clipboard when it is on: `hosts`) and files, by tier, then usage for this exact input, then
   ///    files after every other kind, then fuzzy score, then kind in that order, then title.
   ///    Tied files keep the order set by file search. Usage never crosses a tier.
-  /// 4. Ask agent, on top when nothing is strong and below the results for a keyword with text.
-  /// 5. Fallback extensions, only when nothing is strong, right after Ask agent.
+  /// 4. Ask agent when connected, on top when nothing is strong and below the results for a keyword with text.
+  /// 5. Fallback extensions, only when nothing is strong, after Ask agent if present.
   ///
   /// Without a keyword argument, Ask agent and fallbacks wait while a matched pattern extension is
   /// running (`running`). Once it answers nothing or fails they show.
@@ -227,7 +232,7 @@ enum Ranking {
     query search: SearchQuery, names: [Names], patterns: [String: Pattern], running: Set<String> = [],
     extensions: [String: ExtensionManifest], problems: [String: ExtensionHost.Problem], hosts: [Result] = [],
     hostFields: (String) -> [Field] = { _ in [] },
-    usage: UsageStore, now: Date = Date()
+    usage: UsageStore, now: Date = Date(), agentConnected: Bool = true
   ) -> Output {
     let input = search.input
     let query = search.scalars
@@ -343,11 +348,16 @@ enum Ranking {
       reason = "title prefix: " + first.result.id
     }
 
-    let ask = Result(
-      provider: "agent",
-      row: Row(id: "ask", title: "Ask agent", subtitle: "⌘↩", icon: "sparkles", actions: [.send(input)]))
+    let ask: [Result] =
+      agentConnected
+      ? [
+        Result(
+          provider: "agent",
+          row: Row(id: "ask", title: "Ask agent", subtitle: "⌘↩", icon: "sparkles", actions: [.send(input)]))
+      ]
+      : []
     let repairs = problems.keys.sorted().map { id in
-      repairRow(id, problem: problems[id]!, hasCommand: extensions[id] != nil)
+      repairRow(id, problem: problems[id]!, hasCommand: extensions[id] != nil, agentConnected: agentConnected)
     }
     let firstProblem = failures.first?.row.title ?? repairs.first?.row.title
     if query.isEmpty {
@@ -382,7 +392,7 @@ enum Ranking {
         matches + patternRows.filter { !ids.contains($0.id) }
         + candidates.dropFirst(matches.count).map(\.result)
       return Output(
-        results: ordered + [ask] + failures + repairs, strongReason: reason, firstProblem: firstProblem)
+        results: ordered + ask + failures + repairs, strongReason: reason, firstProblem: firstProblem)
     }
 
     // Fallbacks replace their extension's own command row when nothing is strong.
@@ -400,7 +410,7 @@ enum Ranking {
       }
     }
     // Sorted by tier, so the strong come first; with none strong there are no pattern rows either.
-    let ordered = (fallsBack ? [ask] + fallbacks : patternRows) + candidates.map(\.result)
+    let ordered = (fallsBack ? ask + fallbacks : patternRows) + candidates.map(\.result)
     return Output(results: ordered + failures + repairs, strongReason: reason, firstProblem: firstProblem)
   }
 }

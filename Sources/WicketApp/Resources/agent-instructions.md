@@ -69,7 +69,7 @@ Each item takes at most one action (run on Return, labelled by `action`):
 - `open`: `http`, `https`, `mailto`, `wicket://`, or an absolute/`~` path (apps, folders, documents; scripts/installers refused). A `wicket://` link opens a view unsubmitted. Settings opens in the launcher panel. When pointing to a specific setting, use a focused link when you know the target, for example `wicket://settings?input=appearance&focus=field:opacity`. To select a saved entry on an extension’s Settings page, use its list and ID, for example `wicket://settings?input=links-search/links&focus=item:docs`.
 - `copy`: text to copy.
 - `copy-body`: copy the draft inside `<row title="Copy draft" copy-body="true">…</row>`.
-- `ask`: draft text placed in the follow-up field without sending. Each run of line breaks becomes one space in the draft. Name the row for the exact action (`Create event`, never `Yes`) and act only once sent.
+- `ask`: draft text placed in the follow-up field without sending. Each run of line breaks becomes one space in the draft. If the selected CLI is unavailable, the row opens Agent settings. Name the row for the exact action (`Create event`, never `Yes`) and act only once sent.
 
 Content between opening and closing tags becomes the item's detail screen, using the same Markdown and tags. Return normally opens it with any action at its end, and Escape leaves. A row that copies its body offers Show details in ⌘K. Action or detail requires `title` and makes the item selectable. Two actions or a refused `open` drops it.
 

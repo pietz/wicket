@@ -93,6 +93,7 @@ struct PalettePresentation: Equatable {
   var focusedPageField: String?
   var offersActions = false
   var returnsOnEscape = false
+  var agentConnected = false
   var askingAbout: String?
   var returnAsksAgent = false
   var askingName = ""
@@ -119,7 +120,8 @@ extension Navigator {
       viewRow: viewRow,
       page: page, pageTurn: pageTurn, inDetail: inDetail, selectedTarget: selectedTarget,
       focusedPageField: focusedPageField,
-      offersActions: offersActions, returnsOnEscape: returnsOnEscape, askingAbout: askingAbout,
+      offersActions: offersActions, returnsOnEscape: returnsOnEscape, agentConnected: agentConnected,
+      askingAbout: askingAbout,
       returnAsksAgent: returnAsksAgent, askingName: askingName,
       returnLabel: returnPlan() == .refuse ? nil : returnAction?.label,
       surfaceStyle: visibleCommand?.shown.view.surfaceStyle)

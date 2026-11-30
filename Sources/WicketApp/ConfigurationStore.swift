@@ -26,8 +26,13 @@ final class ConfigurationStore {
   var discover: (AgentConfiguration.Agent) async throws -> [AgentModel] = {
     try await AgentDiscovery.discover($0)
   }
-  /// Each CLI's sign-in, checked when Settings shows the agent; missing while checking.
+  /// Each CLI's last sign-in check, kept while another check runs.
   private(set) var signIn: [AgentConfiguration.Agent: AgentCLI.SignIn] = [:]
+  var agentInstalled: (AgentConfiguration.Agent) -> Bool {
+    didSet { refreshAgentInstallation() }
+  }
+  private(set) var agentIsInstalled: Bool
+  var agentConnected: Bool { agentIsInstalled && signIn[configuration.agent.agent] != .signedOut }
   var checkSignIn: (AgentConfiguration.Agent) async -> AgentCLI.SignIn = { await AgentCLI.signIn($0) }
   private var signInCheck: Task<Void, Never>?
   private(set) var discovery: Task<Void, Never>?
@@ -38,7 +43,17 @@ final class ConfigurationStore {
   private var watcher: FileWatcher?
   private var optionsWatcher: FileWatcher?
 
-  init(url: URL) { self.url = url }
+  init(url: URL, agentInstalled: @escaping (AgentConfiguration.Agent) -> Bool = AgentCLI.installed) {
+    self.url = url
+    self.agentInstalled = agentInstalled
+    agentIsInstalled = agentInstalled(AgentConfiguration().agent)
+  }
+  @discardableResult func refreshAgentInstallation() -> Bool {
+    let installed = agentInstalled(configuration.agent.agent)
+    guard installed != agentIsInstalled else { return false }
+    agentIsInstalled = installed
+    return true
+  }
   /// On first use, prefer Claude unless only Codex is installed.
   static func initialAgent(installed: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed)
     -> AgentConfiguration.Agent
@@ -46,9 +61,9 @@ final class ConfigurationStore {
     !installed(.claude) && installed(.codex) ? .codex : .claude
   }
   /// Creates the file when missing and reads it. Headless runs pass `watching: false`.
-  func start(watching: Bool = true, installed: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed) {
+  func start(watching: Bool = true) {
     do {
-      try ConfigurationFile(url: url).initializeIfNeeded { Self.initialAgent(installed: installed) }
+      try ConfigurationFile(url: url).initializeIfNeeded { Self.initialAgent(installed: agentInstalled) }
     } catch { failed(error) }
     load()
     guard watching else { return }
@@ -75,11 +90,11 @@ final class ConfigurationStore {
     return true
   }
   func discoverOptions() {
+    refreshSignIn()
     guard discovery == nil else { return }
     discovery = Task { [weak self] in
       guard let self else { return }
       defer { discovery = nil }
-      refreshSignIn()
       let requests = AgentConfiguration.Agent.allCases.map { agent in Task { await discoverOptions(agent) } }
       for request in requests { await request.value }
       await signInCheck?.value
@@ -167,7 +182,10 @@ final class ConfigurationStore {
   func load() {
     do {
       let data = try Data(contentsOf: url)
-      configuration = try JSONDecoder().decode(Configuration.self, from: data)
+      let updated = try JSONDecoder().decode(Configuration.self, from: data)
+      let switchedAgent = updated.agent.agent != configuration.agent.agent
+      configuration = updated
+      if switchedAgent { refreshAgentInstallation() }
       fingerprint = Self.fingerprint(data)
       loaded = true
       problem = nil

@@ -901,7 +901,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   initial.agent.speed = "on"
   try initial.save(at: model.store.url)
   model.store.load()
-  model.settingsCommand.agentInstalled = { $0 == .claude }
+  model.store.agentInstalled = { $0 == .claude }
   model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
   model.store.discover = {
     $0 == .claude ? [.init(id: "sonnet", name: "Sonnet", efforts: ["low", "high"])] : []
@@ -976,7 +976,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     folder: folder)
   model.store.discover = { _ in [] }
   model.store.checkSignIn = { _ in .unknown }
-  model.settingsCommand.agentInstalled = { _ in false }
+  model.store.agentInstalled = { _ in false }
   let navigator = model.navigator
   navigator.go(SettingsCommand.address("agent"))
   await model.store.discovery?.value

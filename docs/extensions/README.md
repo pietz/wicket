@@ -46,7 +46,7 @@ Fixed numbers referenced by the individual specs:
 8. **Meeting links:** Accept conferencing URL schemes (`zoommtg:`, `msteams:`) in `open` behind an explicit action.
 9. **Saving a page's choices to `config.json`:** Use the shared configuration writer.
 10. **Extension catalog:** [ROADMAP step 3](../../ROADMAP.md#3-extension-catalog).
-11. **Keyword, space, text:** Shipped. The root keyword and argument fill the first editable text field and rank first while keeping Ask agent. A lone editable text field uses the main bar. Multiple editable fields or an editable number use slots.
+11. **Keyword, space, text:** Shipped. The root keyword and argument fill the first editable text field and rank first while keeping Ask agent when connected. A lone editable text field uses the main bar. Multiple editable fields or an editable number use slots.
 
 ## Next, in order
 

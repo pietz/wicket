@@ -448,7 +448,7 @@ struct LauncherView: View {
       }
       if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
       // The one hint that may grow with a name: it gives way first.
-      if !shown.returnAsksAgent { Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1) }
+      if shown.agentConnected, !shown.returnAsksAgent { Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1) }
       Text(shown.command == nil ? "esc Close" : "esc Back")
     }
   }
@@ -640,7 +640,7 @@ struct LauncherView: View {
         if shown.showsBusy { ProgressView().controlSize(.small) }
         if let error = shown.problem {
           Button("Copy") { Pasteboard.write(error) }
-          Button("Ask agent") { navigator.send(error) }
+          if shown.agentConnected { Button("Ask agent") { navigator.send(error) } }
         } else if shown.viewActions.count == 1, let action = shown.viewActions.first {
           Button(action.label) { navigator.run(action, fromView: true) }
             .buttonStyle(.bordered).controlSize(.small)

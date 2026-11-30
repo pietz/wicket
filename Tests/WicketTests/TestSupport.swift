@@ -35,6 +35,8 @@ extension LauncherModel {
     if official { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
+    model.store.agentInstalled = { _ in true }
+    model.store.checkSignIn = { _ in .unknown }
     model.extensions.permissions = Permissions(status: { _ in .granted }, request: { _ in })
     return model
   }
