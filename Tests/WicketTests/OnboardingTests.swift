@@ -87,7 +87,8 @@ import Testing
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
-  nav.go(OnboardingCommand.start)
+  #expect(nav.activate(.run(Address(id: OnboardingCommand.commandID))))
+  #expect(surface.presentation.commandPlaceholder == "Ask agent…")
   let turn = nav.pageTurn
   let headings = nav.page?.blocks.compactMap {
     if case .heading(_, let text) = $0 { text.plain } else { nil }

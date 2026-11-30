@@ -14,7 +14,7 @@ import Foundation
   func refreshes(after changed: Set<String>?) -> Bool
   /// What answering a request takes. Synchronous, so what needs no process shows before Return returns.
   func work(for request: CommandScreenRequest) -> CommandWork
-  /// What a question asked from the screen tells the agent it showed; nil for the host's own commands.
+  /// Context a question from this screen sends to the agent, if the command provides it.
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext?
 }
 
@@ -80,7 +80,6 @@ enum CommandOutcome {
   case problem(String, summary: String)
   /// A run from Agent History opens as a conversation over the screen, which Escape returns to.
   case restore(AgentHistory.Run)
-  case navigate(Address)
 }
 
 /// One visit to a command: its behavior, what is typed and filled in there with its selection and details

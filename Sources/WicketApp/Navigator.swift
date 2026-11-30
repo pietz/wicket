@@ -547,8 +547,9 @@ final class Navigator {
     command != nil && !conversing && command?.descriptor?.inputField == nil
   }
   var commandPlaceholder: String? {
-    guard let name = commandName else { return nil }
-    return command?.descriptor?.inputField.map { $0.placeholder ?? name } ?? "Ask about \(name)…"
+    guard let descriptor = command?.descriptor else { return nil }
+    if let field = descriptor.inputField { return field.placeholder ?? descriptor.name }
+    return descriptor.asksAbout ? "Ask about \(descriptor.name)…" : "Ask agent…"
   }
   var returnAsksAgent: Bool {
     !hidesSearch && agentOwnsCommandInput && overlay == nil && selectedRow?.row.actions.first == nil
@@ -1278,9 +1279,6 @@ final class Navigator {
       command?.fail(problem, remembered: remembered)
     case .restore(let run):
       restore(run)
-      return
-    case .navigate(let address):
-      go(address)
       return
     }
     sizeList()

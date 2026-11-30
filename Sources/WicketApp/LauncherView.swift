@@ -553,7 +553,7 @@ struct LauncherView: View {
         Divider()
       }
       VStack(spacing: 0) {
-        if showsExtension, shown.page?.showsCommandHeader != false { extensionContent }
+        if showsExtension, shown.page?.confirmation == nil { extensionContent }
         if agent?.question.isEmpty == true { agentDraft }
         ScrollView {
           VStack(spacing: 0) {
