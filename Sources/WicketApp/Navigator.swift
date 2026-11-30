@@ -1658,7 +1658,7 @@ final class Navigator {
       input = ""
     }
     store.refreshAgentInstallation()
-    if store.agentIsInstalled, !agentConnected { store.refreshSignIn() }
+    store.refreshSelectedSignIn(now: now)
     let update = availableUpdate.map {
       Result(
         provider: Self.noticeProvider,

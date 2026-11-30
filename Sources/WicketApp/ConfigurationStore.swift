@@ -34,7 +34,8 @@ final class ConfigurationStore {
   private(set) var agentIsInstalled: Bool
   var agentConnected: Bool { agentIsInstalled && signIn[configuration.agent.agent] != .signedOut }
   var checkSignIn: (AgentConfiguration.Agent) async -> AgentCLI.SignIn = { await AgentCLI.signIn($0) }
-  private var signInCheck: Task<Void, Never>?
+  private(set) var signInChecks: [AgentConfiguration.Agent: Task<Void, Never>] = [:]
+  private var lastAutomaticSignInCheck = Date.distantPast
   private(set) var discovery: Task<Void, Never>?
   var onAgentOptionsChange: (_ connectionChanged: Bool) -> Void = { _ in }
   /// After each load, with `configuration`: what was read, or when the file could not be read the
@@ -100,22 +101,27 @@ final class ConfigurationStore {
       defer { discovery = nil }
       let requests = AgentConfiguration.Agent.allCases.map { agent in Task { await discoverOptions(agent) } }
       for request in requests { await request.value }
-      await signInCheck?.value
+      for request in signInChecks.values { await request.value }
     }
   }
+  func refreshSelectedSignIn(now: Date) {
+    guard agentIsInstalled, !agentConnected, now.timeIntervalSince(lastAutomaticSignInCheck) >= 60,
+      refreshSignIn(configuration.agent.agent)
+    else { return }
+    lastAutomaticSignInCheck = now
+  }
   func refreshSignIn() {
-    guard signInCheck == nil else { return }
-    signInCheck = Task { [weak self] in
+    for agent in AgentConfiguration.Agent.allCases { refreshSignIn(agent) }
+  }
+  @discardableResult private func refreshSignIn(_ agent: AgentConfiguration.Agent) -> Bool {
+    guard signInChecks[agent] == nil else { return false }
+    signInChecks[agent] = Task { [weak self] in
       guard let self else { return }
-      defer { signInCheck = nil }
-      let requests = AgentConfiguration.Agent.allCases.map { agent in
-        Task {
-          let status = await checkSignIn(agent)
-          if signIn[agent] != status { changeAgentOptions { signIn[agent] = status } }
-        }
-      }
-      for request in requests { await request.value }
+      defer { signInChecks[agent] = nil }
+      let status = await checkSignIn(agent)
+      if signIn[agent] != status { changeAgentOptions { signIn[agent] = status } }
     }
+    return true
   }
 
   private func discoverOptions(_ agent: AgentConfiguration.Agent) async {
