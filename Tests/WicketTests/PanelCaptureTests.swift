@@ -115,7 +115,7 @@ private let states =
     "weather-keyword", "weather-root", "weather-page", "weather-default", "convert-cached-rate",
     "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on",
     "caffeinate-started",
-    "calendar-agenda", "calendar-week", "calendar-empty-day", "calendar-detail",
+    "calendar-agenda", "calendar-clock-change", "calendar-week", "calendar-empty-day", "calendar-detail",
     "calendar-waiting", "calendar-denied",
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
@@ -147,10 +147,11 @@ private func expectedText(_ name: String) -> [String] {
   if name == "caffeinate-started" { return ["Awake until", "2 h left", "Turn Off", "Let your Mac sleep"] }
   if name == "calendar-agenda" {
     return [
-      "Calendar", "View", "Agenda", "Week", "Today", "Design review", "13:30", "14:30", "Focus time",
-      "Tomorrow",
+      "Calendar", "View", "Agenda", "Week", "Today", "Design review", "13:30", "14:30", "Now", "Zoom",
+      "Focus time", "15:00", "17:00", "Tomorrow",
     ]
   }
+  if name == "calendar-clock-change" { return ["Today", "Night shift", "UTC+02:00", "UTC+01:00", "Now"] }
   if name == "calendar-week" {
     return ["Agenda", "Week", "Mon 30", "Sun 6", "Team offsite", "Design review", "Focus time", "Climbing"]
   }
@@ -1046,11 +1047,11 @@ private func reportedExtensions() throws -> URL {
   }
 
   /// The official Calendar's manifest, in place of the linked extension, printing what its program prints
-  /// for the recorded week (`CalendarWeek`): during a call, after the day's last event, an event's detail,
-  /// while macOS asks, and without access.
+  /// for the Calendar fixtures, including an Agenda event spanning a clock change.
   private static func configureCalendar(_ state: String, _ scenario: Scenario) async throws {
     let model = scenario.model
-    let view = try CalendarWeek.recorded().view(
+    let fixture = state == "calendar-clock-change" ? "calendar-clock-change.json" : "calendar-week.json"
+    let view = try CalendarWeek.recorded(fixture).view(
       minutes: state == "calendar-empty-day" ? 4 * 60 : 0,
       view: state == "calendar-week" ? "week" : nil)
     let folder = model.agent.folder.appending(path: "extensions/calendar")
@@ -1771,6 +1772,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
     let actions = state == "calendar-agenda" ? ["Join Design review"] : []
     #expect(model.navigator.viewActions.map(\.title) == actions)
+  case "calendar-clock-change":
+    #expect(model.navigator.page?.targets.map(\.title) == ["View", "Night shift", "Wrap"])
   case "calendar-week":
     #expect(model.navigator.command?.id == "extension:calendar")
     #expect(model.navigator.page?.blocks.contains(where: \.isTimeline) == true)
