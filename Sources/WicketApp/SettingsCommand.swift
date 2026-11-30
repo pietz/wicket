@@ -742,6 +742,7 @@ import ServiceManagement
       value: Field.wire(preview ?? config.opacity), action: .named("opacity"))
     field.sliderStep = 0.1
     field.sliderPercent = true
+    field.showsSliderValue = false
     field.keyStepCommitDelay = .milliseconds(180)
     return field
   }

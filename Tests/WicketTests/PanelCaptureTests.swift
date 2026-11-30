@@ -67,7 +67,7 @@ private let settingsPanelText = [
   "settings-agent-confirm": [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
-  "settings-appearance": ["Appearance", "Opacity", "Text size", "0%"],
+  "settings-appearance": ["Appearance", "Opacity", "Text size"],
   "settings-extensions": ["Extensions", "Get Extensions", "Clipboard", "Off", "Calculator"],
   "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Window manager"],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],

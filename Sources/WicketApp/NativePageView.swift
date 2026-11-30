@@ -673,10 +673,12 @@ private struct PageControl: View {
           @unknown default: break
           }
         }
-        Text(control.sliderLabel(dragged.map(Field.wire) ?? control.value))
-          .monospacedDigit().foregroundStyle(Ink.secondary).lineLimit(1)
-          .frame(minWidth: context.size(34), alignment: .trailing)
-          .accessibilityHidden(true)
+        if control.definition.showsSliderValue {
+          Text(control.sliderLabel(dragged.map(Field.wire) ?? control.value))
+            .monospacedDigit().foregroundStyle(Ink.secondary).lineLimit(1)
+            .frame(minWidth: context.size(34), alignment: .trailing)
+            .accessibilityHidden(true)
+        }
       }
     case .choice(let options):
       let selection = Binding(get: { control.value }, set: { commit($0) })

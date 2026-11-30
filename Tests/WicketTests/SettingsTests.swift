@@ -696,7 +696,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   let turn = navigator.pageTurn
   let opacity = try #require(navigator.page?.fields["opacity"])
   #expect(opacity.control == .slider(min: 0, max: 1, step: 0.1) && opacity.value == "0.6")
-  #expect(opacity.sliderLabel("1") == "100%")
+  #expect(opacity.sliderLabel("1") == "100%" && !opacity.definition.showsSliderValue)
   #expect(navigator.stepField(1))
   #expect(surface.presentation.surfaceStyle?.opacity == 0.7)
   #expect(model.store.configuration.opacity == 0.6)
