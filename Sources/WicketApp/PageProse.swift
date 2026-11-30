@@ -536,7 +536,7 @@ private final class RoundedBlock: NSTextBlock {
   /// Inline text with its styles: strong, emphasis, code, links and badges.
   private func attributed(_ inline: PageInline, font: NSFont, color: NSColor) -> NSAttributedString {
     let result = NSMutableAttributedString()
-    for run in inline.runs {
+    for (index, run) in inline.runs.enumerated() {
       switch run {
       case .text(let text):
         for piece in text.runs {
@@ -560,9 +560,17 @@ private final class RoundedBlock: NSTextBlock {
             NSAttributedString(string: String(text[piece.range].characters), attributes: attributes))
         }
       case .badge(let item):
+        let trailing: String
+        if case .text(let next)? = inline.runs.dropFirst(index + 1).first,
+          next.characters.first?.isPunctuation == true
+        {
+          trailing = "\u{00A0}"
+        } else {
+          trailing = "\u{2002}"
+        }
         result.append(
           NSAttributedString(
-            string: "\u{2002}\(item.label ?? "")\u{2002}",
+            string: "\u{2002}\(item.label ?? "")\(trailing)",
             attributes: [
               .font: self.font(PageBadgeStyle.fontSize, .semibold), .foregroundColor: ink,
               .backgroundColor: PageBadgeStyle.fill(item.tone, dark: dark),
