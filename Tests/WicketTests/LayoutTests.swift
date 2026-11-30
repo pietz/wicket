@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -27,4 +28,42 @@ import Testing
     #expect(frame.maxY - PaletteLayout.margin == 760)
     #expect(frame.minX == 300 && frame.width == 720)
   }
+}
+
+@MainActor @Test func scrollingBackToTheFirstRowKeepsTheListsTopMargin() async throws {
+  _ = NSApplication.shared
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let extensionFolder = folder.appending(path: "extensions/long")
+  try FileManager.default.createDirectory(at: extensionFolder, withIntermediateDirectories: true)
+  let manifest: [String: Any] = [
+    "name": "Long", "keyword": "long",
+    "items": (1...15).map {
+      ["id": "i\($0)", "title": "Item \($0)", "actions": [["type": "copy", "text": "\($0)"]]]
+    },
+  ]
+  try JSONSerialization.data(withJSONObject: manifest).write(
+    to: extensionFolder.appending(path: "wicket.json"))
+  let model = LauncherModel.testing(in: folder)
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let panel = CapturePanel()
+  let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
+  let view = try #require(panel.contentView)
+  let navigator = model.navigator
+  controller.show(orderFront: false, listen: false)
+  navigator.go(try #require(Address(url: URL(string: "wicket://long")!)))
+  await navigator.settled()
+  #expect(navigator.results.count == 15)
+  let turn = "list:" + navigator.pageTurn
+  func offset() -> CGFloat? {
+    view.layoutSubtreeIfNeeded()
+    return controller.renderer.positions[turn]
+  }
+  navigator.select(navigator.results.last?.id)
+  #expect(await eventually { (offset() ?? 0) > 100 })
+  // The first row scrolls back below the list's top margin instead of flush against the card's edge.
+  navigator.select(navigator.results.first?.id)
+  #expect(await eventually { (offset() ?? 1) <= 0 }, "offset \(offset() ?? .nan)")
+  await model.finish()
 }

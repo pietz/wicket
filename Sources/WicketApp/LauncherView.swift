@@ -299,14 +299,14 @@ struct LauncherView: View {
       VStack(spacing: PaletteLayout.gap) {
         if !shown.hidesSearch {
           GlassSurface(
-            radius: 28,
+            radius: PaletteLayout.searchRadius,
             opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
             drawsGlass: drawsGlass
           ).frame(height: PaletteLayout.search)
         }
         if shown.showsCard {
           GlassSurface(
-            radius: 22,
+            radius: PaletteLayout.cardRadius,
             opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
             drawsGlass: drawsGlass
           ).frame(height: cardHeight)
@@ -395,7 +395,7 @@ struct LauncherView: View {
           .allowsHitTesting(false)
       }
     }
-    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .clipShape(RoundedRectangle(cornerRadius: PaletteLayout.cardRadius, style: .continuous))
   }
 
   @ViewBuilder private var footerItems: some View {
@@ -532,7 +532,7 @@ struct LauncherView: View {
               .foregroundStyle(Ink.secondary).frame(height: PaletteLayout.header)
           }
           ForEach(shown.rows) { result in resultRow(result) }
-        }.padding(10)
+        }
       }
       .frame(height: PaletteLayout.listHeight(shown))
     }
@@ -616,7 +616,7 @@ struct LauncherView: View {
     )
     .background {
       if result.id == shown.selection {
-        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Ink.selection)
+        RoundedRectangle(cornerRadius: PaletteLayout.rowRadius, style: .continuous).fill(Ink.selection)
       }
     }
     .contentShape(Rectangle()).id(result.id)
@@ -750,6 +750,8 @@ private struct ResultList<Content: View>: View {
 
   var body: some View {
     ScrollView { content }
+      // A margin rather than padding: scrolling a row into view then keeps the gap to the card's edge.
+      .contentMargins(PaletteLayout.listInset, for: .scrollContent)
       .scrollPosition($position)
       .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, offset in
         if !turn.isEmpty, displayedTurn == turn { renderer.rememberScroll(offset, for: turn) }
