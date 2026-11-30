@@ -2,9 +2,14 @@ import Foundation
 import SwiftUI
 
 struct ConfirmationContent: Equatable, Sendable {
+  enum Summary: Equatable, Sendable {
+    case text(String)
+    case path(String)
+  }
+
   let title: String
   let body: String
-  var summary: [String] = []
+  var summary: [Summary] = []
   var details: String?
   var allow = "Allow once"
   var decline = "Don't allow"
@@ -42,14 +47,16 @@ struct ConfirmationContent: Equatable, Sendable {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     let data = try? encoder.encode(permission.raw)
-    var summary = permission.paths.isEmpty ? [permission.detail] : Array(permission.paths.prefix(3))
+    var summary =
+      permission.paths.isEmpty
+      ? [Summary.text(permission.detail)] : permission.paths.prefix(3).map(Summary.path)
     let parents = Set(permission.paths.map { ($0 as NSString).deletingLastPathComponent })
     if permission.paths.count > 1, parents.count == 1, let parent = parents.first {
       let relative =
         parent.hasPrefix(folder.path + "/") ? String(parent.dropFirst(folder.path.count + 1)) : parent
       summary =
-        ["\(permission.paths.count) files in \(relative)"]
-        + permission.paths.prefix(3).map { ($0 as NSString).lastPathComponent }
+        [.text("\(permission.paths.count) files in \(relative)")]
+        + permission.paths.prefix(3).map { .path(($0 as NSString).lastPathComponent) }
     }
     return Self(
       title: "Allow \(name) to \(verbs[permission.kind] ?? "continue")?",
@@ -80,16 +87,22 @@ struct ConfirmationView: View {
       Text(content.title).font(.system(size: 16 * scale, weight: .semibold)).lineLimit(2)
       Text(content.body).lineLimit(2).fixedSize(horizontal: false, vertical: true)
       ForEach(Array(content.summary.enumerated()), id: \.offset) { _, line in
-        // The directory may truncate, but the file name remains intact.
-        HStack(spacing: 0) {
-          let path = ConfirmationContent.abbreviated(line)
-          if path.contains("/") {
-            Text((path as NSString).deletingLastPathComponent + "/").truncationMode(.middle)
-            Text((path as NSString).lastPathComponent).fixedSize()
-          } else {
-            Text(path).truncationMode(.middle)
+        Group {
+          switch line {
+          case .text(let text):
+            Text(text)
+          case .path(let value):
+            let path = ConfirmationContent.abbreviated(value)
+            if path.contains("/") {
+              HStack(spacing: 0) {
+                Text((path as NSString).deletingLastPathComponent + "/")
+                Text((path as NSString).lastPathComponent).layoutPriority(1)
+              }
+            } else {
+              Text(path)
+            }
           }
-        }.lineLimit(1).foregroundStyle(.secondary)
+        }.lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
       }
       if let consequence = content.consequence { Text(consequence).fontWeight(.medium) }
       if let details = content.details {

@@ -109,7 +109,7 @@ private let states =
     "conversation-multi", "conversation-reopen", "conversation-long", "conversation-long-expanded",
     "working", "working-text", "streaming-long", "canvas-fields", "permission-routine", "permission-high",
     "answer-opaque", "answer-small", "answer-large", "answer-larger", "apps-larger",
-    "permission-routine-larger",
+    "permission-routine-larger", "permission-command",
     "extension-pattern", "extension-list", "extension-quicklinks-empty", "extension-detail", "extension-both",
     "extension-image-icons", "extension-quicklinks-icons",
     "weather-keyword", "weather-root", "weather-page", "weather-default", "convert-cached-rate",
@@ -184,6 +184,12 @@ private func expectedText(_ name: String) -> [String] {
   if name.contains("permission-routine") {
     return [
       "Allow Claude to edit files", "Update the weather extension", "2 files", "Don't allow", "Allow once",
+    ]
+  }
+  if name == "permission-command" {
+    return [
+      "Waiting for permission", "Stock price history", "Allow Claude to run a command", "Bash curl",
+      "Runs a command", "Show details", "\"input\"", "Allow once", "Don't allow",
     ]
   }
   if name.contains("history-reopened") {
@@ -413,7 +419,7 @@ private func reportedExtensions() throws -> URL {
   /// `folder` names the scratch folder, so paths a capture draws (an extension's report) repeat; nil is a
   /// unique one.
   static func make(
-    _ state: String, dark: Bool, folder name: String? = nil,
+    _ state: String, dark: Bool, folder name: String? = nil, drawsGlass: Bool = false,
     turn: (question: String, reply: String) = ("How is the launch going?", launchAnswer)
   ) async throws -> Scenario {
     _ = NSApplication.shared
@@ -457,7 +463,7 @@ private func reportedExtensions() throws -> URL {
     panel.appearance = appearance
     let lightMoments = ["working": 0.62, "working-text": 4.4]
     let controller = PaletteController(
-      model: model, drawsGlass: false, panel: panel, frozenLightElapsed: lightMoments[name],
+      model: model, drawsGlass: drawsGlass, panel: panel, frozenLightElapsed: lightMoments[name],
       transcriber: { transcriber })
     let scenario = Scenario(
       model: model, controller: controller, view: panel.contentView!, folder: folder)
@@ -555,11 +561,13 @@ private func reportedExtensions() throws -> URL {
         ? String(
           repeating: "How can I improve this launcher while keeping the experience calm and native? ",
           count: 5)
-        : (name.hasPrefix("permission") ? "Update the weather extension" : "What should I build next?")
+        : (name == "permission-command"
+          ? "Stock price history"
+          : (name.hasPrefix("permission") ? "Update the weather extension" : "What should I build next?"))
       model.navigator.send(question)
       #expect(await eventually { agent.running })
       if name.hasPrefix("permission") {
-        agent.onEvent(.permission(permissionRequest(high: name == "permission-high", folder: folder)))
+        agent.onEvent(.permission(permissionRequest(name, folder: folder)))
         #expect(await eventually { !model.agent.permissions.isEmpty })
       } else if name == "working-text" {
         agent.text(nextAnswer)
@@ -936,7 +944,16 @@ private func reportedExtensions() throws -> URL {
   }
   nonisolated static let moverProgram = "cat >/dev/null\necho 'REPAIR: no window to move' >&2\nexit 1"
 
-  private static func permissionRequest(high: Bool, folder: URL) -> AgentPermission {
+  private static func permissionRequest(_ name: String, folder: URL) -> AgentPermission {
+    if name == "permission-command" {
+      let command =
+        #"curl -s "https://market.example.com/chart/EXAMPLE?range=1y&interval=1mo" | python3 -c "import json,sys,datetime;r=json.load(sys.stdin)['chart']['result'][0];t=r['timestamp'];c=r['indicators']['quote'][0]['close'];m=r['meta'];print(m.get('regularMarketPrice'));print([(datetime.date.fromtimestamp(a),round(b,2)) for a,b in zip(t,c)])""#
+      let input = JSONValue.object("command", .string(command))
+      return AgentPermission(
+        id: .number(1), title: ClaudeTranslator.title("Bash", input), kind: .execute, command: command,
+        raw: .object("tool_name", .string("Bash"), "input", input))
+    }
+    let high = name == "permission-high"
     let paths =
       high
       ? ["/Users/example/Documents/old-weather.json"]
@@ -1519,6 +1536,7 @@ func panelCapture(_ state: String) async throws {
     let text = try await recognizedText(in: target, expecting: expected)
     let missing = expected.filter { !text.localizedCaseInsensitiveContains($0) }
     #expect(missing.isEmpty, "\(target.lastPathComponent) is missing \(missing). Recognized text: \(text)")
+    if state == "permission-command" { #expect(!text.localizedCaseInsensitiveContains("Ask a follow-up")) }
     #expect(!text.isEmpty, "\(target.lastPathComponent) is blank")
     await scenario.finish()
   }
@@ -1590,6 +1608,25 @@ func panelCapture(_ state: String) async throws {
       && surface.presentation.page?.blocks.contains(.heading(2, "Report")) == true)
   #expect(controller.renderer.width == PaletteLayout.pageWidth)
   await controller.finish()
+}
+
+@MainActor @Test func agentCommandConfirmationFitsTheCardAndReplacesThePlaceholder() async throws {
+  let scenario = try await Scenario.make("permission-command", dark: false, drawsGlass: true)
+  let controller = try #require(scenario.controller)
+  let agent = try #require(controller.presentation.agent)
+  let permission = try #require(agent.permission)
+  let content = ConfirmationContent.agent(permission, name: agent.agentName, folder: agent.folder)
+  for size in Configuration.TextSize.allCases {
+    let host = NSHostingController(rootView: ConfirmationView(content: content, scale: size.scale) { _ in })
+    let measured = host.sizeThatFits(in: CGSize(width: PaletteLayout.pageWidth, height: 560))
+    #expect(measured.width <= PaletteLayout.pageWidth)
+  }
+  #expect(controller.panel.field?.placeholderString == "Waiting for permission…")
+  scenario.model.navigator.decide(false)
+  try #require(await eventually { !controller.presentation.permissionPending })
+  scenario.view.layoutSubtreeIfNeeded()
+  #expect(controller.panel.field?.placeholderString == "Ask a follow-up…")
+  await scenario.finish()
 }
 
 /// Always runs. Sets every state up the way the capture does, without drawing, so the capture

@@ -284,7 +284,8 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
   _ = NSApplication.shared
   let content = ConfirmationContent(
     title: String(repeating: "Long extension name\n", count: 100),
-    body: String(repeating: "Long action\n", count: 100), summary: ["/path/command", "Changed file"],
+    body: String(repeating: "Long action\n", count: 100),
+    summary: [.path("/path/command"), .text("Changed file")],
     details: "Full details", consequence: "Review this action.")
   for size in Configuration.TextSize.allCases {
     let view = NSHostingView(
