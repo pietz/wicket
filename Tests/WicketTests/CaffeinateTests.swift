@@ -101,15 +101,12 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   let first = try #require(running(in: folder.path))
   #expect(asked == [7200] && first.until == now.after(7200))
   #expect(getsid(first.pid) == first.pid && getpgid(first.pid) == first.pid)
-  let page = Page(body: try #require(confirmation.body), items: confirmation.items, runs: true)
-  guard case .rows(let items)? = page.blocks.first else {
-    Issue.record("Expected confirmation rows")
-    return
-  }
-  #expect(items.map(\.title) == ["Awake until " + clock(now.wall + 7200, now: now.wall), "Turn Off"])
-  #expect(items[0].subtitle == "2 h left" && items[0].target == nil)
-  #expect(page.targets.map(\.id) == ["stop"])
-  #expect(page.targets.first?.actions.map(\.kind) == [.run(Address(action: "stop"))])
+  #expect(confirmation.body == nil && confirmation.items.map(\.id) == ["stop"])
+  let active = try #require(confirmation.items.first)
+  #expect(active.title == "Awake until " + clock(now.wall + 7200, now: now.wall))
+  #expect(active.subtitle == "2 h left")
+  #expect(active.actions.map(\.title) == ["Turn Off"])
+  #expect(active.actions.map(\.kind) == [.run(Address(action: "stop"))])
 
   // Anything typed leads while one runs, even a zero or a typo; nothing typed shows the state first,
   // with Turn Off on it.
@@ -127,8 +124,9 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   let second = try #require(running(in: folder.path))
   #expect(asked == [7200, nil] && second.until == nil && second.pid != first.pid)
   #expect(ended(first.pid))
-  #expect(replacement.body?.contains("Awake until you turn it off") == true)
-  #expect(replacement.items.map(\.title) == ["Turn Off"])
+  #expect(replacement.body == nil && replacement.items.map(\.id) == ["stop"])
+  #expect(replacement.items.map(\.title) == ["Awake until you turn it off"])
+  #expect(replacement.items.first?.subtitle == "No timer")
 
   // Turn Off stops it and forgets it.
   shown = try rows(answered(request(submitted: true, action: "stop")))

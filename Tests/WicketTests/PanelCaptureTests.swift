@@ -157,7 +157,7 @@ private func expectedText(_ name: String) -> [String] {
   if name == "caffeinate-draft" { return ["Keep Awake for 2 h 30 min", "Until"] }
   if name == "caffeinate-on" { return ["Awake until", "2 h 15 min left", "Turn Off", "Keep Awake"] }
   if name == "caffeinate-started" || name == "caffeinate-refreshed" {
-    return ["Awake until", "2 h left", "Turn Off", "Let your Mac sleep"]
+    return ["Awake until", "2 h left", "Turn Off"]
   }
   if name == "calendar-agenda" {
     return [
@@ -543,6 +543,9 @@ private func reportedExtensions() throws -> URL {
       let views = try recordedCaffeinateViews()
       let script = """
         case "$(cat)" in
+          *'"submitted":true'*'"action":"stop"'*|*'"action":"stop"'*'"submitted":true'*)
+            echo '{"items":[{"id":"stopped","title":"Timer stopped","actions":[]}]}'
+            ;;
           *'"submitted":true'*) cat <<'CONFIRMATION'
         \(views.confirmation)
         CONFIRMATION
@@ -1965,13 +1968,13 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     if state == "caffeinate-draft" { #expect(titles == ["Keep Awake for 2 h 30 min"]) }
     if state == "caffeinate-on" { #expect(titles.count == 2 && titles[0].hasPrefix("Awake until")) }
     if state == "caffeinate-started" || state == "caffeinate-refreshed" {
-      #expect(titles == ["Turn Off"])
-      if state == "caffeinate-started" {
-        #expect(model.navigator.selectedTarget == nil && model.navigator.returnAction == nil)
-        model.navigator.move(1)
-      }
-      #expect(model.navigator.selectedTarget == "stop")
+      #expect(titles.count == 1 && titles[0].hasPrefix("Awake until"))
+      #expect(model.navigator.selected?.row.id == "stop")
+      #expect(model.navigator.returnAction?.title == "Turn Off")
       #expect(model.navigator.returnAction?.kind == .run(Address(action: "stop")))
+      model.navigator.run()
+      await model.navigator.settled()
+      #expect(model.navigator.results.map(\.row.id) == ["stopped"])
     }
   case "weather-keyword":
     #expect(model.navigator.command == nil && model.navigator.fieldSlots.isEmpty)
