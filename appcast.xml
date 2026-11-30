@@ -6,6 +6,31 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.0</title>
+      <pubDate>Mon, 30 Nov 2026 18:46:13 +0000</pubDate>
+      <sparkle:version>67</sparkle:version>
+      <sparkle:shortVersionString>0.12.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Wicket 0.12
+
+**Extensions now come from a catalog.** The official extensions (Calculator, Convert, Quicklinks, Weather, Window, Shell, Caffeinate, Calendar) no longer ship inside the app. Turn on the ones you want in Settings › Get Extensions, and each installs in a moment. Extensions you already use stay on after the update.
+
+**A simpler first launch.** Wicket opens straight into the launcher with one "Set up Wicket" row. Setup is a single page: shortcut, appearance, agent and extensions.
+
+**Glass that holds up.** The panel now uses the system's own Liquid Glass, so it stays readable over light and dark windows. Opacity replaces the old Blur setting.
+
+**Calendar**
+- One Calendar entry; it opens in Agenda or Week, whichever you used last.
+- macOS asks for calendar access as soon as you open Calendar.
+- Cleaner page: no separate Open Calendar button or Now/Next summary.
+
+**Smaller things**
+- Extensions ask for permissions the first time they need them.
+- Many fixes to Settings, extension forms, and answers that keep running while you use hotkeys.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.0/Wicket-0.12.0.dmg" type="application/octet-stream" sparkle:edSignature="LN1vyA+cq6yKUWHJ27/xpJoUKwKNVk/Iez4FTbJJRIDqrWew4po0+cLX5C/a8AXGCjY28qpqU+bOsHJ8UauhAg==" length="4768959"/>
+    </item>
+    <item>
       <title>Wicket 0.11.3</title>
       <pubDate>Sun, 29 Nov 2026 13:33:02 +0000</pubDate>
       <sparkle:version>66</sparkle:version>
