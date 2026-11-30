@@ -1,4 +1,6 @@
+import Charts
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import WicketApp
@@ -16,7 +18,7 @@ struct ChartFixture: Decodable {
 }
 
 struct ChartTests {
-  private func chart(_ body: String, streaming: Bool = false) -> (Chart, Bool)? {
+  private func chart(_ body: String, streaming: Bool = false) -> (WicketApp.Chart, Bool)? {
     document(body, streaming: streaming).blocks.compactMap {
       if case .chart(let chart, let pending) = $0 { (chart, pending) } else { nil }
     }.first
@@ -101,6 +103,35 @@ struct ChartTests {
     #expect(chart(partial, streaming: true)?.1 == true && chart(body, streaming: true)?.1 == false)
     renderer.update(Page(body: body, runs: false), turn: "chart")
     #expect(renderer.height == height)
+  }
+
+  @MainActor
+  @Test(arguments: [
+    (#"<line values="180,195,210"/>"#, false),
+    (#"<area values="180,195,210"/>"#, false),
+    (#"<column values="180,195,210"/>"#, true),
+    (#"<column values="180,195,210"/><line values="195,200,205"/>"#, true),
+  ])
+  func plotDomainPadsTrendsAndIncludesZeroForColumns(marks: String, includesZero: Bool) throws {
+    let (parsed, _) = try #require(chart("<chart labels=\"A,B,C\">\(marks)</chart>"))
+    var lower: Double?
+    var upper: Double?
+    let view = NativeChart(chart: parsed, pending: false)
+      .chartOverlay { proxy in
+        lower = proxy.value(atY: proxy.plotSize.height, as: Double.self)
+        upper = proxy.value(atY: 0, as: Double.self)
+        return Color.clear
+      }
+      .frame(width: 350)
+    try #require(ImageRenderer(content: view).cgImage != nil)
+    let low = try #require(lower)
+    let high = try #require(upper)
+    #expect(low < 180 && high > 210)
+    if includesZero {
+      #expect(low <= 0)
+    } else {
+      #expect(low > 175 && high < 215)
+    }
   }
 
   @Test func chartsNeverContributeTargets() {

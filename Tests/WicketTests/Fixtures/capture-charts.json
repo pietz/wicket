@@ -14,8 +14,7 @@
     "text": [
       "p95 latency",
       "Deploy",
-      "SLA",
-      "300"
+      "SLA"
     ]
   },
   "chart-columns": {
@@ -35,6 +34,14 @@
       "Apps",
       "Photos",
       "Free"
+    ]
+  },
+  "chart-etf": {
+    "question": "How is the MSCI World doing?",
+    "body": "<chart title=\"MSCI World (iShares URTH ETF)\" unit=\"USD\" labels=\"Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov\">\n<line values=\"186,190,191,180,197,205,202,203,210,207,205,199\"/>\n</chart>",
+    "text": [
+      "iShares URTH ETF",
+      "Dec"
     ]
   },
   "chart-lines-larger": {
