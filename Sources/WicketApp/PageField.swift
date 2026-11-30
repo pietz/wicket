@@ -8,6 +8,7 @@ extension Page {
     var label: String { definition.label ?? (isText ? definition.description ?? name : definition.title) }
     var isText: Bool { control == .text }
     var isDraft: Bool { isText && action == nil }
+    var icon: String?
     var busy = false
     var invalidText: String?
     var text: String { (invalidText ?? value).singleLineInput }

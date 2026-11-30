@@ -1,4 +1,3 @@
-import AppKit
 import CryptoKit
 import Foundation
 import Testing
@@ -31,7 +30,7 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil) thr
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
-@MainActor @Test func catalogTilesMoveByColumnAndReturnTogglesTheSelectedSwitch() async throws {
+@MainActor @Test func catalogRowsMoveInOrderAndReturnTogglesTheSelectedSwitch() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
@@ -47,42 +46,15 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   model.settingsCommand.catalog = catalog
   model.store.start(watching: false)
   await model.extensions.reload()
-  _ = NSApplication.shared
-  let panel = CapturePanel()
-  let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
-  controller.show(orderFront: false, listen: false)
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions"))
   #expect(nav.results.contains { $0.row.id == "extension:personal" })
   nav.runRow(try #require(nav.results.first { $0.row.id == "extension-catalog" }))
   #expect(nav.results.map(\.row.title) == ["alpha", "bravo", "charlie", "delta", "echo"])
-  try #require(
-    await eventually {
-      panel.contentView?.layoutSubtreeIfNeeded()
-      return controller.tileGrid(containing: "#field:setting-alpha", turn: nav.pageTurn) != nil
-    })
-
   nav.move(1)
   #expect(nav.selectedTarget == "#field:setting-alpha")
-  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-bravo")
-  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-bravo")
-  nav.move(-1)
-  #expect(nav.selectedTarget == nil)
   nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-alpha")
-  #expect(nav.stepField(1) && nav.selectedTarget == "#field:setting-bravo")
-  nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-delta")
-  nav.move(-1)
   #expect(nav.selectedTarget == "#field:setting-bravo")
-  nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-delta")
-  #expect(nav.stepField(-1) && nav.selectedTarget == "#field:setting-charlie")
-  nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-echo")
-  nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-echo")
-  nav.move(-1)
   nav.move(-1)
   #expect(nav.selectedTarget == "#field:setting-alpha")
 
@@ -93,11 +65,11 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   #expect(exists(folder.appending(path: "extensions/alpha/main.sh")))
   nav.run()
   #expect(nav.page?.fields["setting-alpha"]?.value == "true")
-  await controller.finish()
+  await model.finish()
 }
 
 @MainActor @Test(arguments: [(true, false), (false, false), (false, true)])
-func catalogTileInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, leaves: Bool) async throws {
+func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, leaves: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")

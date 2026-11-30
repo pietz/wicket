@@ -146,13 +146,50 @@ import ServiceManagement
   }
 
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
-    guard request.fields["section"] == "appearance", store.problem == nil,
-      let value = Field.number(change.value)
-    else { return view(for: request) }
-    return appearance(
-      preview: .init(
-        transparency: change.name == "transparency" ? value : config.transparency,
-        blurRadius: change.name == "blurRadius" ? value : config.blurRadius))
+    guard request.fields["section"] == "appearance", store.problem == nil else { return view(for: request) }
+    return appearance(preview: appearancePreview(for: change))
+  }
+
+  func appearancePreview(for change: Page.Control.Change) -> PaletteSurfaceStyle? {
+    guard let value = Field.number(change.value) else { return nil }
+    return .init(
+      transparency: change.name == "transparency" ? value : config.transparency,
+      blurRadius: change.name == "blurRadius" ? value : config.blurRadius)
+  }
+
+  func setup(for request: ProviderRequest, preview: PaletteSurfaceStyle? = nil) -> ProviderView {
+    if let problem = store.problem { return brokenConfig(problem) }
+    writing = true
+    if config.onboarded == false { store.change { try $0.set("onboarded", to: true) } }
+    if request.submitted, let action = request.action {
+      let section =
+        switch action {
+        case "agent": "agent"
+        case "appearance", "transparency", "blurRadius": "appearance"
+        default: "extension-catalog"
+        }
+      apply(action, section: section, fields: request.fields)
+    }
+    writing = false
+
+    var page = CommandPage(title: OnboardingCommand.title, owner: OnboardingCommand.commandID)
+    page.heading("Shortcut")
+    page.card(launcherHotkey(in: &page))
+    page.heading("Appearance")
+    page.card(appearanceFields(in: &page, preview: preview))
+    page.heading("Agent")
+    let (status, hint, _) = agentStatus(config.agent.agent)
+    page.card(page.field(agentField(description: hint.map { status + ". " + $0 } ?? status)))
+    page.heading("Extensions")
+    if catalog?.entries.isEmpty == false {
+      catalogRows(in: &page)
+    } else {
+      page.paragraph("No extensions available.")
+    }
+    var view = page.view
+    view.surfaceStyle = preview
+    view.keepsTurnOnRefresh = true
+    return view
   }
 
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext? {
@@ -231,11 +268,12 @@ import ServiceManagement
   private func apply(_ action: String, section: String, fields: [String: String]) {
     let source = Self.source(in: section)
     let command = source.flatMap { extensions.commands[$0] }
-    if section == "extension-catalog",
-      let entry = catalog?.entries.first(where: { Self.settingID($0.id) == action }),
-      let enabled = fields[action].flatMap(Bool.init)
-    {
-      toggleCatalogEntry(entry.id, enabled: enabled)
+    if section == "extension-catalog" {
+      if let entry = catalog?.entries.first(where: { Self.settingID($0.id) == action }),
+        let enabled = fields[action].flatMap(Bool.init)
+      {
+        toggleCatalogEntry(entry.id, enabled: enabled)
+      }
       return
     }
     if action == "enabled", let id = fields["source"] ?? source,
@@ -378,11 +416,14 @@ import ServiceManagement
             action: .run(Self.address("general", keepingPrevious: true), title: "Open"))
         ]
       } ?? []
+    var setup = OnboardingCommand.start
+    setup.keepsPreviousScreen = true
     return problems + rows.map { row($0.0, $0.1, $0.2, icon: $0.3, action: $0.4) }
       + [
         Row(
-          id: "onboarding", title: "Run Setup Again", icon: "sparkles",
-          actions: [.run(OnboardingCommand.start, title: "Open")])
+          id: OnboardingCommand.commandID, title: OnboardingCommand.title,
+          icon: OnboardingCommand.row.row.icon,
+          actions: [.run(setup, title: "Open")])
       ]
   }
 
@@ -561,11 +602,11 @@ import ServiceManagement
 
   private func catalogPage() -> ProviderView {
     var page = CommandPage(title: "Get Extensions")
-    catalogTiles(in: &page)
+    catalogRows(in: &page)
     return page.view
   }
 
-  func catalogTiles(in page: inout CommandPage, choices: Set<String>? = nil) {
+  private func catalogRows(in page: inout CommandPage) {
     let entries =
       catalog?.entries.sorted {
         let first = Catalog.setupDefaults.firstIndex(of: $0.id) ?? Catalog.setupDefaults.count
@@ -573,28 +614,22 @@ import ServiceManagement
         if first != second { return first < second }
         return $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
       } ?? []
-    let tiles = entries.compactMap { entry in
+    let rows = entries.map { entry in
       let id = "extension:" + entry.id
       let installed = extensions.locations[id]?.install != nil
-      let busy = choices == nil && installing.contains(entry.id)
-      let enabled = choices?.contains(entry.id) ?? (!busy && catalogEntryEnabled(entry.id))
-      let field = toggle(Self.settingID(entry.id), entry.manifest.name, enabled)
-      return page.switchTile(
-        field, subtitle: busy ? "Installing…" : entry.tileSubtitle,
-        icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: busy,
-        extra: choices == nil && installed
-          ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
+      let busy = installing.contains(entry.id)
+      let field = toggle(
+        Self.settingID(entry.id), entry.manifest.name,
+        installed && !busy && config.isEnabled(id, extensions: extensions.ids),
+        description: busy ? "Installing…" : entry.subtitle?.singleLineInput)
+      return page.field(
+        field, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: busy,
+        extra: installed ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
     }
-    page.columns(tiles)
+    page.card(rows)
   }
 
-  /// Installed from the catalog and switched on.
-  func catalogEntryEnabled(_ name: String) -> Bool {
-    let id = "extension:" + name
-    return extensions.locations[id]?.install != nil && config.isEnabled(id, extensions: extensions.ids)
-  }
-
-  func toggleCatalogEntry(_ name: String, enabled: Bool) {
+  private func toggleCatalogEntry(_ name: String, enabled: Bool) {
     guard let catalog else { return }
     let id = "extension:" + name
     guard !installing.contains(name) else { return }
@@ -629,7 +664,7 @@ import ServiceManagement
     let typing = toggle(
       "resultsOnlyWhenTyping", "Only show results when typing", config.resultsOnlyWhenTyping)
     page.card(
-      hotkey(nil, title: "Open Wicket", keys: config.hotkey, problem: store.hotkeyProblem, page: &page),
+      launcherHotkey(in: &page),
       page.field(loginField),
       login == .requiresApproval
         ? page.row("Open Login Items", id: "login-items", action: .init(.loginItems)) : nil,
@@ -665,29 +700,43 @@ import ServiceManagement
     return page.view
   }
 
+  private func launcherHotkey(in page: inout CommandPage) -> PageBlock {
+    hotkey(nil, title: "Open Wicket", keys: config.hotkey, problem: store.hotkeyProblem, page: &page)
+  }
+
   private func appearance(preview: PaletteSurfaceStyle? = nil) -> ProviderView {
     var page = CommandPage(title: "Appearance")
-    let modes = Configuration.Appearance.allCases.map {
-      Field.Option($0.rawValue, label: $0.rawValue.capitalized)
-    }
     let sizes = Configuration.TextSize.allCases.map {
       Field.Option($0.rawValue, label: $0.rawValue.capitalized)
     }
+    let fields = appearanceFields(in: &page, preview: preview)
     page.card(
+      fields + [
+        page.field(
+          .init(
+            name: "textSize", type: .choice, label: "Text size", options: sizes,
+            value: config.textSize.rawValue, action: .named("textSize")))
+      ])
+    var view = page.view
+    view.surfaceStyle = preview
+    view.keepsTurnOnRefresh = true
+    return view
+  }
+
+  private func appearanceFields(
+    in page: inout CommandPage, preview: PaletteSurfaceStyle?
+  ) -> [PageBlock?] {
+    let modes = Configuration.Appearance.allCases.map {
+      Field.Option($0.rawValue, label: $0.rawValue.capitalized)
+    }
+    return [
       page.field(
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
           value: config.appearance.rawValue, action: .named("appearance"))),
       glassField("transparency", preview: preview?.transparency).flatMap { page.field($0) },
       glassField("blurRadius", preview: preview?.blurRadius).flatMap { page.field($0) },
-      page.field(
-        .init(
-          name: "textSize", type: .choice, label: "Text size", options: sizes,
-          value: config.textSize.rawValue, action: .named("textSize"))))
-    var view = page.view
-    view.surfaceStyle = preview
-    view.keepsTurnOnRefresh = true
-    return view
+    ]
   }
 
   private func glassField(_ key: String, preview: Double? = nil) -> Field? {
@@ -743,12 +792,8 @@ import ServiceManagement
   private func agent() -> ProviderView {
     var page = CommandPage(title: "Agent")
     let settings = config.agent
-    let agents = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
     page.card(
-      page.field(
-        .init(
-          name: "agent", type: .choice, label: "Agent", options: agents, value: settings.agent.rawValue,
-          action: .named("agent"))),
+      page.field(agentField()),
       page.field(agentOption("Model", key: "model")),
       page.field(agentOption("Reasoning effort", key: "effort")),
       page.field(agentOption("Permission mode", key: "mode")),
@@ -778,6 +823,13 @@ import ServiceManagement
               title: "Clear History…", tone: .destructive) : nil))
     }
     return page.view
+  }
+
+  private func agentField(description: String? = nil) -> Field {
+    let options = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
+    return .init(
+      name: "agent", type: .choice, label: "Agent", description: description, options: options,
+      value: config.agent.agent.rawValue, action: .named("agent"))
   }
 
   private func agentStatus(_ agent: AgentConfiguration.Agent) -> (String, String?, String) {
@@ -1182,19 +1234,6 @@ struct CommandPage {
 
   mutating func paragraph(_ text: String) { page.blocks.append(.paragraph(PageInline(text))) }
   mutating func heading(_ text: String) { page.blocks.append(.heading(3, PageInline(text))) }
-  mutating func columns(_ tiles: [PageBlock]) { page.blocks.append(.columns(tiles, maximum: 2)) }
-
-  mutating func tile(
-    _ title: String, id: String, subtitle: String, icon: String, image: NSImage?, chosen: Bool,
-    action: RowAction
-  ) -> PageBlock {
-    let target = "#row:" + id
-    page.addTarget(
-      Row(id: target, title: title, subtitle: subtitle, icon: icon, actions: [action]), owner: owner)
-    return .tile(
-      PageItem(target: target, title: title, subtitle: subtitle, icon: icon, iconImage: image, chosen: chosen)
-    )
-  }
 
   mutating func card(_ rows: PageBlock?...) { card(rows) }
   mutating func card(_ rows: [PageBlock?]) {
@@ -1203,22 +1242,13 @@ struct CommandPage {
     page.blocks.append(.card(icon: nil, blocks))
   }
 
-  mutating func field(_ field: Field) -> PageBlock? {
-    guard let control = Page.Control(field), page.fields[control.name] == nil else { return nil }
-    return page.addField(control, owner: owner)
-  }
-
-  mutating func switchTile(
-    _ field: Field, subtitle: String?, icon: String, busy: Bool, extra: [RowAction]
+  mutating func field(
+    _ field: Field, icon: String? = nil, busy: Bool = false, extra: [RowAction] = []
   ) -> PageBlock? {
-    guard var control = Page.Control(field), control.control == .toggle, page.fields[control.name] == nil
-    else { return nil }
+    guard var control = Page.Control(field), page.fields[control.name] == nil else { return nil }
+    control.icon = icon
     control.busy = busy
-    _ = page.addField(control, owner: owner, subtitle: subtitle, icon: icon, extra: extra)
-    return .tile(
-      PageItem(
-        target: control.id, title: control.label, subtitle: subtitle?.singleLineInput, icon: icon,
-        toggle: control.name))
+    return page.addField(control, owner: owner, extra: extra)
   }
 
   mutating func row(

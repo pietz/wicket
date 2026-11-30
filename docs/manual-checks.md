@@ -8,7 +8,7 @@ updates. Run on Wicket Dev (`Scripts/build-app.sh`, ⌃⌥Space) before a releas
 3. **Agent:** a question streams its answer, Escape cancels, a supervised edit prompts and ⌘Return allows it.
 4. **Glass:** light and dark over a busy wallpaper read well.
 5. **Voice:** the first listen asks for the microphone, speech fills the field, typing takes over.
-6. **First run** (fresh `WICKET_CONFIG_DIR`): Welcome → Extensions → Done, and the chosen ones install.
+6. **First run** (fresh `WICKET_CONFIG_DIR`): the root shows Set up Wicket until opened, and an extension installs when switched on in Setup.
 7. **Calendar:** first use shows Allow; macOS's dialog names Wicket; the agenda appears.
 8. **Windows:** first use shows Allow; Wicket is listed in Accessibility; after switching it on, Left Half works.
 9. **Upgrade from 0.11** with saved Quicklinks, an extension switched off and a custom one: links and hotkeys

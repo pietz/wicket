@@ -134,7 +134,7 @@ final class Navigator {
         refresh(typed: changed)
         // The card can change as soon as the input changes, before the new rows arrive.
         if newValue.isEmpty != previous.isEmpty, search.isSearching {
-          if command == nil, rootNotice != nil {
+          if command == nil, rootNotice != nil || configuration.onboarded == false {
             sizeList()
             publish()
           } else if configuration.resultsOnlyWhenTyping {
@@ -198,8 +198,12 @@ final class Navigator {
     if let overlay { return overlay.rows }
     guard let page else {
       if conversing { return [] }
-      if command == nil, input.isEmpty, let rootNotice {
-        return rootResultsHeld ? [rootNotice] : [rootNotice] + listed
+      if command == nil, input.isEmpty {
+        let pinned = [rootSetup, rootNotice].compactMap { $0 }
+        // While apps answer we may still be holding the list for a typed query.
+        if rootResultsHeld, !pinned.isEmpty { return pinned }
+        let rows = composedInput.isEmpty ? listed : listed.filter { $0.id != OnboardingCommand.row.id }
+        return pinned + rows
       }
       return listed
     }
@@ -262,6 +266,10 @@ final class Navigator {
   private var revealedRootList = false
   /// Snapshot at open so a background update cannot replace the row under the selection.
   private var rootNotice: Result?
+  private var rootSetup: Result? {
+    guard input.isEmpty, configuration.onboarded == false else { return nil }
+    return OnboardingCommand.invitation(shortcut: configuration.hotkey)
+  }
   private var dismissedNotices: Set<String> = []
   private static let noticeProvider = "notices"
   private var rootListProblem: String?
@@ -273,7 +281,7 @@ final class Navigator {
   var rootResultsProblem: String? {
     rootResultsCanBeHidden ? rootListProblem : nil
   }
-  var showsCard: Bool { !rootResultsHeld || rootNotice != nil }
+  var showsCard: Bool { !rootResultsHeld || rootNotice != nil || rootSetup != nil }
 
   /// The panel the screens show in (`PaletteSurface`).
   @ObservationIgnored weak var surface: (any PaletteSurface)?
@@ -331,10 +339,9 @@ final class Navigator {
   /// The open command's page as a row: its title and the view's own actions. Nil in a detail.
   var viewRow: Result? {
     guard !conversing, let command, body != nil, !inDetail else { return nil }
-    let actions = command.shown.view.footerSteps.map { [$0.next] } ?? viewActions
     return Result(
       provider: command.id,
-      row: Row(id: "detail", title: viewTitle ?? commandName ?? "Details", actions: actions))
+      row: Row(id: "detail", title: viewTitle ?? commandName ?? "Details", actions: viewActions))
   }
   /// Whether ⌘K has more to offer than Return, for the footer.
   var offersActions: Bool { overlay == nil && actionSource.map { actions(of: $0).count > 1 } == true }
@@ -531,7 +538,7 @@ final class Navigator {
     page?.textFields.contains(where: \.isDraft) == true || formAction != nil
   }
   var hidesSearch: Bool {
-    (hasDraftFields || confirming || visibleCommand?.descriptor?.hidesSearch == true) && overlay == nil
+    (hasDraftFields || confirming) && overlay == nil
   }
 
   /// The open command's name, for the input placeholder and the footer.
@@ -920,7 +927,9 @@ final class Navigator {
       if replay, command.problem != nil || command.showsPermissionGate { return .refuse }
       return .run
     }
-    if let rootNotice, input.isEmpty, selection == rootNotice.id { return replay ? .refuse : .run }
+    if input.isEmpty, let selection, selection == rootNotice?.id || selection == rootSetup?.id {
+      return replay ? .refuse : .run
+    }
     if composedInput != input { return .wait }
     if current.picked || keywordArgument != nil || !replay && search.isPatternResult(selected) { return .run }
     if search.outranked(selected) { return .wait }
@@ -1596,8 +1605,7 @@ final class Navigator {
     finishPageText()
     overlay = nil
     revealedRootList = false
-    let keepsScreen = keepingCommand || visibleCommand?.descriptor?.resumesAfterDismissal == true
-    if !keepsScreen {
+    if !keepingCommand {
       screen.startSelectionOver()
       base.startSelectionOver()
     }
@@ -1610,7 +1618,7 @@ final class Navigator {
     stopArriving()
     // Hiding stops a running command, also under a conversation.
     cancelWork()
-    if conversing || keepsScreen { return }
+    if conversing || keepingCommand { return }
     backSteps.removeAll()
     command = nil
     input = ""
@@ -1636,7 +1644,8 @@ final class Navigator {
           icon: "arrow.down.circle", actions: [RowAction(.checkForUpdates), RowAction(.dismissNotice)]))
     }
     let notice = update.flatMap { dismissedNotices.contains($0.row.id) ? nil : $0 }
-    guard notice != rootNotice else { return }
+    let selectingSetup = command == nil && !conversing && selection == nil && rootSetup != nil
+    guard notice != rootNotice || selectingSetup else { return }
     rootNotice = notice
     // A Return made before the notice appeared must never answer it.
     pendingReturn = nil
@@ -1695,11 +1704,10 @@ final class Navigator {
     // A pending arrow-key step saves before the page it belongs to goes away.
     finishFieldStep()
     if restoreScreen() { return true }
-    if let command, let back = command.behavior.back(from: command.shown.view) {
-      go(back, from: command.id)
+    if let command, let fields = command.shown.view.back {
+      go(Address(fields: fields), from: command.id)
       return true
     }
-    if command?.descriptor?.resumesAfterDismissal == true { return false }
     if command != nil {
       arrive(nil, input: "", back: true)
       return true

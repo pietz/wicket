@@ -21,7 +21,7 @@ Users install only the extensions they choose. The headless catalog exists (`Cat
 - Any executable following the contract works; manifest `requires` (e.g. `python3`) names prerequisites. Official entries must run on a clean Mac without extra installs.
 - Own and third-party extensions install from local folders (marked unreviewed; local folders left untouched). URL installs wait for a real need.
 - Any newly enabled extension (via UI, agent, or file copy into `extensions/`) shows one notice at the root.
-- One catalog screen: a canvas grid using canvas fields whose switches install/enable/disable (off keeps files; removal is a named action). It shows a changed install as "Based on 1.4 · Changed". Settings ▸ Extensions links to it rather than adding a second UI.
+- Show changed installs as "Based on 1.4 · Changed" in the shared catalog rows.
 
 ## 4. Drafts
 
@@ -63,7 +63,6 @@ UI cleanup leftovers, done only when a change already touches that code and only
 
 - Quicklinks special cases move into the extension; settle then whether `itemList` and `promptIfEmpty` go or Windows moves onto `itemList`.
 - One row view for list and page rows (see the page-row entry in ISSUES.md).
-- Visits become one stack where Escape always pops, if onboarding would otherwise need another host-only navigation flag.
 - Delete the unused `window` `capture` action.
 
 ## To decide

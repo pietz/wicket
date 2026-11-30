@@ -9,7 +9,6 @@ import Foundation
   /// Nil once the command is gone, such as a removed extension.
   var descriptor: CommandDescriptor? { get }
   var iconScope: ExtensionIcons.Scope? { get }
-  func back(from view: ProviderView) -> Address?
   /// A problem that keeps a native form open on Return or Escape.
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
   func refreshes(after changed: Set<String>?) -> Bool
@@ -21,7 +20,6 @@ import Foundation
 
 extension CommandScreenBehavior {
   var iconScope: ExtensionIcons.Scope? { nil }
-  func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? { nil }
   func refreshes(after changed: Set<String>?) -> Bool { changed?.contains(id) == true }
 }
@@ -39,8 +37,6 @@ struct CommandDescriptor {
   var hidden = false
   /// Typing opens a filter over this view, which Escape or clearing the query leaves.
   var restoresUnfilteredView = false
-  var hidesSearch = false
-  var resumesAfterDismissal = false
   var stopsAutomaticDictation = false
   var resumesAfterExternalAction = false
   var keepsRunningAnswer = false
@@ -257,7 +253,8 @@ enum CommandOutcome {
 
   /// Keeps the latest local edit visible and stages only the work this control calls for.
   mutating func edit(_ change: Page.Control.Change) -> EditResult {
-    guard let field = document?.fields[change.name], let value = field.canonical(change.value) else {
+    guard let field = document?.fields[change.name], !field.busy, let value = field.canonical(change.value)
+    else {
       return .ignored
     }
     if change.phase == .preview {

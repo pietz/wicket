@@ -371,11 +371,7 @@ struct LauncherView: View {
       .frame(height: actions ? cardHeight - PaletteLayout.footer : nil, alignment: .top).clipped()
       Divider().anchorPreference(key: FooterDividerBounds.self, value: .bounds) { $0 }
       HStack(spacing: 12) {
-        if let steps = shown.footerSteps, !actions, !recorder.isRecording {
-          stepFooter(steps)
-        } else {
-          footerItems
-        }
+        footerItems
       }
       .font(.system(size: 12)).foregroundStyle(Ink.secondary)
       .padding(.horizontal, 20).frame(height: PaletteLayout.footer - 1)
@@ -463,33 +459,6 @@ struct LauncherView: View {
       if !shown.returnAsksAgent { Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1) }
       Text(shown.command == nil ? "esc Close" : "esc Back")
     }
-  }
-
-  @ViewBuilder private func stepFooter(_ steps: FooterSteps) -> some View {
-    HStack(spacing: 8) {
-      if steps.current > 1 {
-        Button("‹ Back") { _ = navigator.escape() }.buttonStyle(.plain)
-          .accessibilityLabel("Back")
-      }
-      if let status = shown.voiceStatus ?? shown.footerMessage {
-        Text(status).lineLimit(1).help(status)
-      }
-      Spacer(minLength: 0)
-    }
-    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-    HStack(spacing: 5) {
-      ForEach(1...steps.total, id: \.self) { step in
-        Circle().fill(step == steps.current ? Ink.primary : Ink.selection).frame(width: 5, height: 5)
-      }
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Step \(steps.current) of \(steps.total)")
-    Button(steps.next.label + (steps.current == steps.total ? "" : " ›")) {
-      navigator.run(steps.next, fromView: true)
-    }
-    .buttonStyle(.plain).foregroundStyle(Ink.primary)
-    .accessibilityLabel(steps.next.label)
-    .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
   }
 
   @ViewBuilder private func elapsedTimer(from start: Date) -> some View {

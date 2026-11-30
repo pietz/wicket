@@ -72,7 +72,10 @@ func missingGrantsStayOffTheEmptyRoot(compact: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, fake, surface) = try await gated(root, ["accessibility", "calendar"], fields: ["match": "^$"])
-  model.store.update { $0.resultsOnlyWhenTyping = compact }
+  model.store.update {
+    $0.onboarded = true
+    $0.resultsOnlyWhenTyping = compact
+  }
   model.reopen()
   model.navigator.refresh()
   await model.navigator.settled()
@@ -92,7 +95,10 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
     _ = try extensionFolder(root, name: "calendar", fields: ["contract": 0])
   }
   let (model, fake, surface) = try await gated(root, ["accessibility"])
-  model.store.update { $0.resultsOnlyWhenTyping = compact }
+  model.store.update {
+    $0.onboarded = true
+    $0.resultsOnlyWhenTyping = compact
+  }
   model.navigator.refresh()
   await model.navigator.settled()
   surface.shown = false

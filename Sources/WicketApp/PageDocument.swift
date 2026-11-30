@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
@@ -19,8 +18,7 @@ indirect enum PageBlock: Equatable, Sendable {
   /// A paragraph of nothing but badges.
   case badges([PageItem])
   case card(icon: String?, [PageBlock])
-  case columns([PageBlock], maximum: Int = .max)
-  case welcome(Shortcut, icon: NSImage, shortcutStatus: String?)
+  case columns([PageBlock])
   case fields([String])
   case chart(Chart, pending: Bool)
   case timeline(Timeline)
@@ -29,7 +27,7 @@ indirect enum PageBlock: Equatable, Sendable {
   func firstTextField(in fields: [String: Page.Control]) -> String? {
     switch self {
     case .fields(let names): names.first { fields[$0]?.isText == true }
-    case .card(_, let blocks), .columns(let blocks, _), .quote(let blocks):
+    case .card(_, let blocks), .columns(let blocks), .quote(let blocks):
       blocks.lazy.compactMap { $0.firstTextField(in: fields) }.first
     case .list(_, _, let items): items.joined().lazy.compactMap { $0.firstTextField(in: fields) }.first
     default: nil
@@ -54,9 +52,8 @@ indirect enum PageBlock: Equatable, Sendable {
     case .rows(let items), .properties(let items), .progresses(let items), .badges(let items):
       items.contains { $0.target == target }
     case .tile(let item): item.target == target
-    case .welcome: target == OnboardingWelcome.shortcutTarget
     case .timeline(let timeline): timeline.spans.contains { $0.item.target == target }
-    case .card(_, let blocks), .columns(let blocks, _), .quote(let blocks):
+    case .card(_, let blocks), .columns(let blocks), .quote(let blocks):
       blocks.contains { $0.holds(target) }
     case .list(_, _, let items): items.contains { $0.contains { $0.holds(target) } }
     case .fields(let names): names.contains { "#field:" + $0 == target }
@@ -84,13 +81,8 @@ struct PageItem: Equatable, Sendable {
   var percent: Double?
   var tone: String?
   var icon: String?
-  var iconImage: NSImage?
   /// A file's own icon, when the target opens or reveals it.
   var file: URL?
-  /// A host page can place a toggle field inside the tile's own target.
-  var toggle: String?
-  /// A choice tile keeps its chosen state separate from keyboard focus.
-  var chosen: Bool?
 }
 
 /// Text with inline styles and the badges written in it.

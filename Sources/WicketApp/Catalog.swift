@@ -17,7 +17,7 @@ struct Catalog: Sendable {
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
 
-    var tileSubtitle: String? {
+    var subtitle: String? {
       switch id {
       case "calculator": "Math as you type"
       case "units": "Units and currencies"
