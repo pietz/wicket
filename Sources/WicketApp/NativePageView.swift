@@ -267,7 +267,8 @@ enum PageBadgeStyle {
     NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
       let base = NSColor.textBackgroundColor
       let tint = Ink.tone(tone).map { NSColor($0) }
-      fill = base.blended(withFraction: tint == nil ? 0.10 : 0.22, of: tint ?? .textColor) ?? fill
+      let fraction = tint == nil ? (dark ? 0.26 : 0.10) : 0.22
+      fill = base.blended(withFraction: fraction, of: tint ?? .textColor) ?? fill
     }
     return fill
   }
