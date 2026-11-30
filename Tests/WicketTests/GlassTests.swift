@@ -218,12 +218,9 @@ private final class KeylessFilter: NSObject, NSCopying {
   #expect(model.configuration.blur == 2)
   await expectBlur(2)
 
+  // The glass stays at 100% Opacity, so its shadow and blur don't jump between 90% and 100%.
   navigator.changeField(.init(name: "opacity", value: "1", phase: .preview), turn: turn)
-  #expect(
-    await eventually {
-      root.layoutSubtreeIfNeeded()
-      return root.layer.map(glassFilters)?.isEmpty == true
-    })
+  await expectBlur(2)
   navigator.changeField(.init(name: "opacity", value: "0", phase: .commit), turn: turn)
   await expectBlur(2)
 

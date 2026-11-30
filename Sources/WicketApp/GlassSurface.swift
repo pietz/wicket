@@ -12,14 +12,14 @@ struct GlassSurface: View {
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     Group {
-      if drawsGlass && opacity < 1 {
-        // Regular glass supplies its own Reduce Transparency treatment and Increase Contrast rim. Opacity
-        // is a plain layer over untinted glass: the glass lifts its own tint colour toward white, so 90%
-        // tint read whiter than the 100% fill instead of blending into it.
+      if drawsGlass {
+        // Regular glass supplies its shadow, Reduce Transparency treatment and Increase Contrast rim.
+        // Opacity is a plain layer over untinted glass at every value, 100% included, so the slider
+        // only changes how much backdrop shows: the glass lifts its own tint colour toward white.
         GlassSlab(radius: radius, blur: blur)
           .overlay { shape.fill(Color(nsColor: .windowBackgroundColor).opacity(opacity)) }
       } else {
-        // Cover the backdrop completely at 100%, and approximate the glass when drawing offscreen.
+        // The backdrop isn't available offscreen; approximate the glass.
         shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.85 + 0.15 * opacity))
       }
     }
