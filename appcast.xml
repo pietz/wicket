@@ -6,6 +6,21 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.2</title>
+      <pubDate>Mon, 30 Nov 2026 21:03:42 +0000</pubDate>
+      <sparkle:version>69</sparkle:version>
+      <sparkle:shortVersionString>0.12.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Wicket 0.12.2
+
+- **Agent permission prompts fit the panel.** Long commands no longer push the page off the edges; the full request wraps under Show details, and the search bar says "Waiting for permission…".
+- **Works without an agent.** If Claude Code or Codex isn't installed or signed in, Ask options are hidden and ⌘↩ opens Settings › Agent instead of failing. Signing in from Terminal brings Ask back.
+- **Readable placeholder** in the search bar in dark mode.
+- **Calendar 1.3:** calendar colours, all-day events in Week, time ranges and "Now" in Agenda, and a current-time line.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.2</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.2/Wicket-0.12.2.dmg" type="application/octet-stream" sparkle:edSignature="aFLq4aVWIlcona4YS89Di8aQrtEX7DOXduk7hL2xX+8L+3qmxe5Vbg2dNm0r/pkyWnvz3pv2I+Bp/Pdz/hE1Ag==" length="4783808"/>
+    </item>
+    <item>
       <title>Wicket 0.12.1</title>
       <pubDate>Mon, 30 Nov 2026 19:15:49 +0000</pubDate>
       <sparkle:version>68</sparkle:version>
