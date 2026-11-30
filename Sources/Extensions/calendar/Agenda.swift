@@ -53,11 +53,15 @@ enum CalendarLayout: String, CaseIterable, Codable {
     let view: CalendarLayout
   }
   private static let switchAction = "set-view"
+  // The canvas echoes its value on refresh, so Week can keep its Back target for this visit.
+  static let weekFromAgenda = "week-from-agenda"
 
   init(_ request: JSON?, stateFile: URL?) {
     if Self.readsAgenda(request) {
       self = .agenda
-    } else if let view = request?["fields"]?["view"]?.string.flatMap(Self.init(rawValue:)) {
+    } else if let value = request?["fields"]?["view"]?.string,
+      let view = value == Self.weekFromAgenda ? .week : Self(rawValue: value)
+    {
       self = view
       if let stateFile, request?["submitted"]?.isTrue == true,
         request?["action"]?.string == Self.switchAction, request?["rootMatch"]?.isTrue != true
@@ -86,13 +90,16 @@ enum CalendarLayout: String, CaseIterable, Codable {
     }
   }
 
-  func control(label: String = "View") -> String {
+  func control(label: String = "View", backToAgenda: Bool = false) -> String {
+    func value(_ layout: Self) -> String {
+      layout == .week && (self == .agenda || backToAgenda) ? Self.weekFromAgenda : layout.rawValue
+    }
     let options = Self.allCases.map {
-      #"{"value":"\#($0.rawValue)","label":"\#($0.rawValue.capitalized)"}"#
+      #"{"value":"\#(value($0))","label":"\#($0.rawValue.capitalized)"}"#
     }.joined(separator: ",")
     let caption = self == .agenda && label.count > 60 ? String(label.prefix(59)) + "…" : label
     return
-      #"{"name":"view","type":"choice","description":\#(quoted(caption)),"value":"\#(rawValue)","options":[\#(options)],"action":"\#(Self.switchAction)"}"#
+      #"{"name":"view","type":"choice","description":\#(quoted(caption)),"value":"\#(value(self))","options":[\#(options)],"action":"\#(Self.switchAction)"}"#
   }
 
   static let marker = #"<field name="view"/>"#
@@ -147,7 +154,8 @@ func calendarView(
   }
   switch agenda.layout {
   case .agenda: return agenda.page()
-  case .week: return agenda.week()
+  case .week:
+    return agenda.week(backToAgenda: request?["fields"]?["view"]?.string == CalendarLayout.weekFromAgenda)
   }
 }
 
@@ -247,11 +255,14 @@ private struct Agenda {
     return page(lines, label: label, action: joinNow)
   }
 
-  private func page(_ lines: [String], label: String, action: String? = nil) -> String {
+  private func page(_ lines: [String], label: String, action: String? = nil, backToAgenda: Bool = false)
+    -> String
+  {
     let body = quoted(([CalendarLayout.marker, ""] + lines).joined(separator: "\n"))
-    let back = layout == .agenda ? "" : #","back":{"view":"agenda"}"#
+    let back = backToAgenda ? #","back":{"view":"agenda"}"# : ""
+    let control = layout.control(label: label, backToAgenda: backToAgenda)
     return
-      #"{"body":\#(body),"fields":[\#(layout.control(label: label))],"actions":[\#(action ?? "")]\#(back)}"#
+      #"{"body":\#(body),"fields":[\#(control)],"actions":[\#(action ?? "")]\#(back)}"#
   }
 
   private func dayOffset(_ day: Date, _ count: Int) -> Date {
@@ -262,7 +273,7 @@ private struct Agenda {
     events.filter { $0.start < day.end && ($0.end > day.start || $0.start >= day.start) }
   }
 
-  func week() -> String {
+  func week(backToAgenda: Bool) -> String {
     let days = (0..<7).map { offset in
       calendar.dateInterval(of: .day, for: dayOffset(window.start, offset))!
     }
@@ -296,7 +307,7 @@ private struct Agenda {
     }
     lines.append("</timeline>")
     let limited = shown.count == spans.count ? "" : " · \(shown.count) of \(spans.count) timed entries"
-    return page(lines, label: period + limited)
+    return page(lines, label: period + limited, backToAgenda: backToAgenda)
   }
 
   private func minute(_ date: Date, in day: DateInterval) -> Int {
