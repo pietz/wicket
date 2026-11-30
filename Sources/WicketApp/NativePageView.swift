@@ -229,7 +229,8 @@ private struct PageBlockView: View {
       PageGroup(entries: names.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
-    case .welcome(let shortcut, let icon): OnboardingWelcome(shortcut: shortcut, icon: icon)
+    case .welcome(let shortcut, let icon, let status):
+      OnboardingWelcome(shortcut: shortcut, icon: icon, shortcutStatus: status)
     case .confirmation(let content):
       ConfirmationView(
         content: content, scale: context.scale,

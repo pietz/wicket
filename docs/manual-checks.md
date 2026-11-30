@@ -8,15 +8,24 @@ Run `--diagnose` on the app binary to see Wicket's configuration and recent fail
 
 ## First-run setup
 
-- Launch a Dev build with a fresh `WICKET_CONFIG_DIR`. Next or Return keeps the shown shortcut.
-  Press ↓ then Return to record another shortcut. Try a shortcut already in use and check that
-  Wicket keeps the old one and shows the conflict.
-- On Your agent, switch focus to Terminal, then reopen Wicket with its shortcut. Setup should resume at
-  Your agent. Back and Escape go to Welcome. Advance with the default agent, then turn on Windows
-  with the arrow keys and Return. The footer should change from Done to Next and add a fourth dot.
-- Click Next to reach Permissions, open Accessibility in System Settings, and allow Wicket. Return to
-  Wicket and confirm Permissions shows Allowed. Done opens the launcher and the next launch skips setup.
-  Settings › Run Setup Again opens Welcome.
+- Launch a Dev build with a fresh `WICKET_CONFIG_DIR`. Welcome shows the shortcut and both agent tiles.
+  Click the keycaps, or press ↓ then Return, to record a shortcut. Try one already in use and verify that
+  Wicket keeps the old one and shows the conflict. Select an agent that needs setup, copy its command,
+  and reopen Wicket after running it in Terminal. Welcome should resume and refresh the sign-in status.
+- Use Next, or Return with no row selected, to reach Extensions. The first tiles are Calculator, Convert,
+  Quicklinks, and Caffeinate. Back and Escape return to Welcome. Turn on Windows and Calendar separately
+  and together. The footer adds a third dot only when a chosen extension still needs permission.
+- On Permissions, check that nothing prompts on entry. With Calendar access undecided, activate its row
+  and allow access in the macOS dialog. The panel should stay open and the row should change to Allowed.
+  Repeat with access undecided and deny it. Activate the row again and check that it opens Privacy &
+  Security › Calendars. Grant access there and reopen Wicket to confirm the row changes to Allowed.
+- Activate Accessibility and verify that Wicket is listed in Privacy & Security › Accessibility and can
+  be enabled there. Check for duplicate prompts. Reopen Wicket with its shortcut and confirm setup resumes
+  on Permissions with refreshed status. Repeat with both grants already enabled and verify that setup
+  finishes from Extensions.
+- Turn on Voice on Permissions. Done should open the launcher. On the next normal hotkey open, the first
+  listen should ask for microphone access if needed. Check that denial leaves typed input usable.
+  The next launch skips setup. Settings › Run Setup Again opens Welcome.
 
 ## 1. Open and close
 

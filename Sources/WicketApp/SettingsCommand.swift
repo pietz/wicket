@@ -568,7 +568,10 @@ import ServiceManagement
   func catalogTiles(in page: inout CommandPage, choices: Set<String>? = nil) {
     let entries =
       catalog?.entries.sorted {
-        $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
+        let first = Catalog.setupDefaults.firstIndex(of: $0.id) ?? Catalog.setupDefaults.count
+        let second = Catalog.setupDefaults.firstIndex(of: $1.id) ?? Catalog.setupDefaults.count
+        if first != second { return first < second }
+        return $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
       } ?? []
     let tiles = entries.compactMap { entry in
       let id = "extension:" + entry.id

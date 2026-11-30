@@ -60,7 +60,7 @@ extension PaletteLayout {
     }
     if screens.problem != nil { return header + error + footer }
     if let page = screens.page {
-      return (page.confirmation == nil ? header : 0) + min(answer, CGFloat(cap)) + footer
+      return (page.showsCommandHeader ? header : 0) + min(answer, CGFloat(cap)) + footer
     }
     return list
   }

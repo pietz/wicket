@@ -36,6 +36,12 @@ struct Page: Equatable, Sendable {
   var confirmation: ConfirmationContent? {
     if case .confirmation(let content) = blocks.first { content } else { nil }
   }
+  var showsCommandHeader: Bool {
+    switch blocks.first {
+    case .welcome, .confirmation: false
+    default: true
+    }
+  }
   var hasTextFields: Bool { fields.values.contains(where: \.isText) }
 
   init(blocks: [PageBlock] = [], picture: URL? = nil) {

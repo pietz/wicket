@@ -20,7 +20,7 @@ import SwiftUI
   var appIcon: URL? = (Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
     .flatMap { Bundle.main.url(forResource: $0, withExtension: "icns") }
   private var writing = false
-  private static let defaults: Set<String> = ["calculator", "units", "links-search", "caffeinate"]
+  private static let defaults = Set(Catalog.setupDefaults)
   private var choices = defaults
   /// Turned on when advancing from Extensions, so going back and switching one off undoes it.
   private var started: Set<String> = []
@@ -29,7 +29,7 @@ import SwiftUI
 
   private enum Step: Int {
     case welcome = 1
-    case agent, extensions, permissions
+    case extensions, permissions
 
     init(_ fields: [String: String]?) {
       self = fields?["step"].flatMap(Int.init).flatMap(Self.init(rawValue:)) ?? .welcome
@@ -51,7 +51,6 @@ import SwiftUI
     asked = []
     started = []
     voice = nil
-    store.refreshSignIn()
     return Step.welcome.address()
   }
 
@@ -68,7 +67,7 @@ import SwiftUI
   func work(for request: CommandScreenRequest) -> CommandWork {
     let step = Step(request.fields)
     // The user may have signed in in Terminal while the panel was closed.
-    if step == .agent, request.cause == .rerun { store.refreshSignIn() }
+    if step == .welcome, request.cause != .submission { store.refreshSignIn() }
     if request.cause == .submission, let action = request.action {
       writing = true
       defer { writing = false }
@@ -78,12 +77,8 @@ import SwiftUI
         if let agent = request.fields["agent"].flatMap(AgentConfiguration.Agent.init(rawValue:)),
           agent != store.configuration.agent.agent
         {
-          guard store.change({ try $0.selectAgent(agent.rawValue) }), agentCommand(agent) == nil else {
-            return .immediate(.view(page(for: step)))
-          }
+          store.change { try $0.selectAgent(agent.rawValue) }
         }
-        if offersExtensions { return .immediate(.navigate(Step.extensions.address())) }
-        done = true
       case "install":
         if offersExtensions {
           asked = pendingPermissions
@@ -105,12 +100,12 @@ import SwiftUI
       }
       if done {
         let fresh = store.configuration.onboarded == false
-        if fresh || (step == .permissions && voice != nil) {
+        if fresh || voice != nil {
           guard
             store.change({ file in
               try file.edit { object in
                 if fresh { object["onboarded"] = true }
-                if step == .permissions, let voice {
+                if let voice {
                   var settings = object["voice"] as? [String: Any] ?? [:]
                   settings["enabled"] = voice
                   object["voice"] = settings
@@ -131,7 +126,6 @@ import SwiftUI
     let title =
       switch step {
       case .welcome: ""
-      case .agent: "Your agent"
       case .extensions: "Extensions"
       case .permissions: "Permissions"
       }
@@ -139,23 +133,25 @@ import SwiftUI
     let next: Address
     switch step {
     case .welcome:
-      page.page.blocks.append(.welcome(store.configuration.hotkey, icon: appIcon))
       let recording = settings.recording
-      page.card(
-        page.row(
-          "Record another shortcut…", id: "shortcut",
-          subtitle: store.rejection?.problem ?? store.hotkeyProblem,
-          value: recording.map { $0.rejected ? "Use ⌘, ⌃, ⌥ or an F-key" : "Press a shortcut" },
-          action: .init(.hotkey(nil, record: true), title: "Record")))
-      next = Step.agent.address()
-    case .agent:
-      next = offersExtensions ? Step.extensions.address() : Step.agent.address(action: "done")
+      let shortcutStatus =
+        recording.map { $0.rejected ? "Use ⌘, ⌃, ⌥ or an F-key" : "Press a shortcut" }
+        ?? store.rejection?.problem ?? store.hotkeyProblem
+      page.page.addTarget(
+        Row(
+          id: OnboardingWelcome.shortcutTarget, title: "Change shortcut", subtitle: shortcutStatus,
+          actions: [.init(.hotkey(nil, record: true), title: "Record")]),
+        owner: .command(id))
+      page.page.blocks.append(
+        .welcome(store.configuration.hotkey, icon: appIcon, shortcutStatus: shortcutStatus))
+      next = offersExtensions ? Step.extensions.address() : step.address(action: "done")
       let agent = store.configuration.agent.agent
       let tiles = AgentConfiguration.Agent.allCases.map { option in
-        var address = Step.agent.address(action: "choose-agent")
+        var address = step.address(action: "choose-agent")
         address.fields?["agent"] = option.rawValue
         return page.tile(
-          option.product, id: option.rawValue, subtitle: status(option),
+          option.product, id: option.rawValue,
+          subtitle: status(option) + (option == agent ? " · Selected" : ""),
           icon: option == .claude ? "asterisk" : "sparkles",
           action: .run(address, title: "Choose " + option.product))
       }
@@ -179,17 +175,24 @@ import SwiftUI
         let status = permissions.status(permission)
         let names = chosen.filter { $0.manifest.permissions.contains(permission) }.map(\.manifest.name)
           .joined(separator: ", ")
-        let request = permission.requestRow(status, neededBy: names, rerun: step.address())
+        let request = permission.requestRow(status, neededBy: names)
+        let action = request?.actions.first
+        let value =
+          switch action?.kind {
+          case .grant: "Allow…"
+          case .open: "Open Settings…"
+          default: "Allowed"
+          }
         return page.row(
           permission.title, id: permission.rawValue, subtitle: request.map { _ in "\(names) needs this." },
-          value: status == .granted ? "Allowed" : "Not allowed", icon: request?.icon ?? "checkmark.circle",
-          action: request?.actions.first)
+          value: value, icon: request?.icon ?? "checkmark.circle", action: action)
       }
       page.card(rows)
       page.card(
         page.field(
           settings.toggle(
-            "voice", "Voice: listen when Wicket opens", voice ?? store.configuration.voice.listenOnOpen)))
+            "voice", "Voice: listen when Wicket opens", voice ?? store.configuration.voice.listenOnOpen,
+            description: "Wicket asks for microphone access the first time it listens.")))
       next = step.address(action: "done")
     }
 
@@ -197,8 +200,8 @@ import SwiftUI
     view.keepsTurnOnRefresh = true
     let steps =
       if step == .permissions || offersExtensions && !pendingPermissions.isEmpty {
-        4
-      } else if offersExtensions || step == .extensions { 3 } else { 2 }
+        3
+      } else if offersExtensions || step == .extensions { 2 } else { 1 }
     view.footerSteps = FooterSteps(
       current: step.rawValue, total: steps, next: .run(next, title: step.rawValue == steps ? "Done" : "Next"))
     if let previous = Step(rawValue: step.rawValue - 1) { view.back = previous.address().fields }
@@ -232,33 +235,51 @@ import SwiftUI
 }
 
 struct OnboardingWelcome: View {
+  nonisolated static let shortcutTarget = "#row:shortcut"
   let shortcut: Shortcut
   let icon: URL?
+  let shortcutStatus: String?
   @Environment(\.page) private var context
+  @Environment(\.pageSelection) private var selection
 
   var body: some View {
-    VStack(spacing: context.size(8)) {
+    VStack(spacing: context.size(4)) {
       Group {
         if let icon, let image = NSImage(contentsOf: icon) {
           Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
         } else {
           Image(systemName: "rectangle.topthird.inset.filled").resizable().aspectRatio(contentMode: .fit)
-            .padding(12).foregroundStyle(.white)
-            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+            .padding(9).foregroundStyle(.white)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12))
         }
       }
-      .frame(width: 64, height: 64).accessibilityHidden(true)
+      .frame(width: 44, height: 44).accessibilityHidden(true)
       Text("Welcome to Wicket").font(.system(size: context.size(25), weight: .semibold))
       Text("Your launcher, with your own agent built in.").foregroundStyle(Ink.secondary)
-      HStack(spacing: 5) {
-        ForEach(shortcut.keycaps, id: \.self) { key in
-          Text(key).font(.system(size: context.size(19), weight: .medium))
-            .padding(.horizontal, 12).frame(height: context.size(34))
-            .background(Ink.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
+      Button {
+        context.click(Self.shortcutTarget)
+      } label: {
+        HStack(spacing: 5) {
+          ForEach(shortcut.keycaps, id: \.self) { key in
+            Text(key).font(.system(size: context.size(16), weight: .medium)).fixedSize()
+              .padding(.horizontal, 8).frame(height: context.size(26))
+              .background(Ink.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+          }
+          Text(shortcutStatus ?? "Change shortcut").font(context.small).foregroundStyle(Ink.secondary)
+            .lineLimit(1).padding(.leading, 4)
         }
+        .padding(4)
+        .background(
+          selection == Self.shortcutTarget ? Ink.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
       }
-      .padding(.top, 4)
+      .buttonStyle(.plain)
+      .accessibilityLabel("Change shortcut")
+      .accessibilityValue(shortcut.keycaps.joined(separator: " "))
+      .accessibilityHint(shortcutStatus ?? "")
+      .help(shortcutStatus ?? "Change shortcut")
+      .id(Self.shortcutTarget)
     }
-    .frame(maxWidth: .infinity).padding(.bottom, 12)
+    .lineHeight(PageMetrics.lineHeight(PageMetrics.headline))
+    .frame(maxWidth: .infinity)
   }
 }

@@ -34,19 +34,17 @@ private let controlStates = [
 
 private let onboardingText = [
   "onboarding-welcome": [
-    "Welcome to Wicket", "Space", "Record another shortcut", "Next",
+    "Welcome to Wicket", "Space", "Change shortcut", "Claude Code", "Signed in", "Codex", "Next",
   ],
-  "onboarding-agent": [
-    "Your agent", "Claude Code", "Signed in", "Codex", "Not installed", "Back", "Next",
-  ],
-  "onboarding-agent-not-ready": [
-    "Your agent", "Not installed", "brew install --cask codex", "Copy", "Back", "Next",
+  "onboarding-welcome-not-ready": [
+    "Welcome to Wicket", "Not installed", "brew install --cask codex", "Next",
   ],
   "onboarding-extensions": [
     "Extensions", "Calculator", "Quicklinks", "Window manager", "Your calendar at a glance", "Back", "Done",
   ],
   "onboarding-permissions": [
-    "Permissions", "Accessibility", "Windows needs this", "Not allowed", "Voice", "Back", "Done",
+    "Permissions", "Accessibility", "Windows needs this", "Calendar", "Open Settings", "Allow", "Voice",
+    "Back", "Done",
   ],
 ]
 
@@ -1140,7 +1138,8 @@ private func reportedExtensions() throws -> URL {
       at: officialExtensions, includingPropertiesForKeys: nil)
     try writeCatalog(entries, to: index)
     model.settingsCommand.catalog = try Catalog(folder: config, index: index)
-    model.extensions.permissions = Permissions(status: { _ in .denied }, request: { _ in })
+    model.extensions.permissions = Permissions(
+      status: { $0 == .calendar ? .askable : .denied }, request: { _ in })
     model.onboarding.appIcon = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/AppIcon.icns")
     let panel = CapturePanel()
@@ -1153,19 +1152,19 @@ private func reportedExtensions() throws -> URL {
       model: model, controller: controller, view: panel.contentView!, folder: folder)
     scenario.keep.append(surface)
     controller.show(orderFront: false, listen: false)
-    if state != "onboarding-welcome" {
-      nav.run()
-      try #require(await eventually { model.store.signIn[.claude] == .signedIn })
-    }
-    if state == "onboarding-agent-not-ready" {
+    try #require(await eventually { model.store.signIn[.claude] == .signedIn })
+    if state == "onboarding-welcome-not-ready" {
       nav.runRow(try #require(nav.results.first { $0.row.title == "Codex" }))
+      let command = try #require(nav.results.first { $0.row.id == "#row:agent-command" })
+      #expect(command.row.actions == [.copy("brew install --cask codex", title: "Copy Command")])
     }
     if ["onboarding-extensions", "onboarding-permissions"].contains(state) {
       nav.run()
       if state == "onboarding-permissions" {
         nav.runRow(try #require(nav.results.first { $0.row.title == "Windows" }))
+        nav.runRow(try #require(nav.results.first { $0.row.title == "Calendar" }))
         nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
-        #expect(await eventually(within: .seconds(5)) { Catalog.installs(in: config).count == 5 })
+        #expect(await eventually(within: .seconds(5)) { Catalog.installs(in: config).count == 6 })
       }
     }
     return scenario
@@ -1606,10 +1605,13 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(
       model.navigator.viewTitle
         == [
-          "onboarding-welcome": nil, "onboarding-agent": "Your agent",
-          "onboarding-agent-not-ready": "Your agent", "onboarding-extensions": "Extensions",
-          "onboarding-permissions": "Permissions",
+          "onboarding-extensions": "Extensions", "onboarding-permissions": "Permissions",
         ][state])
+    if state == "onboarding-extensions" {
+      #expect(
+        Array(model.navigator.results.prefix(4).map(\.row.title))
+          == ["Calculator", "Convert", "Quicklinks", "Caffeinate"])
+    }
   case "arrival-root-held":
     #expect(
       model.navigator.command == nil && model.navigator.sizedRows == 8
