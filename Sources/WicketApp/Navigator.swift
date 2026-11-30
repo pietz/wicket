@@ -736,8 +736,8 @@ final class Navigator {
       return true
     }
     if !submitting { self.command?.refusedFormLeave = true }
-    if let name = command.invalidTextField?.name { focusPageText(name, turn: pageTurn) }
-    reportActionProblem(problem)
+    if let name = problem.field { focusPageText(name, turn: pageTurn) }
+    reportActionProblem(problem.message)
     if !submitting { draw() }
     return false
   }

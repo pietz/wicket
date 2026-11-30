@@ -10,7 +10,7 @@ import Foundation
   var descriptor: CommandDescriptor? { get }
   var iconScope: ExtensionIcons.Scope? { get }
   /// A problem that keeps a native form open on Return or Escape.
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem?
   func refreshes(after changed: Set<String>?) -> Bool
   /// What answering a request takes. Synchronous, so what needs no process shows before Return returns.
   func work(for request: CommandScreenRequest) -> CommandWork
@@ -20,8 +20,14 @@ import Foundation
 
 extension CommandScreenBehavior {
   var iconScope: ExtensionIcons.Scope? { nil }
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? { nil }
+  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem? { nil }
   func refreshes(after changed: Set<String>?) -> Bool { changed?.contains(id) == true }
+}
+
+struct FormProblem: LocalizedError {
+  var message: String
+  var field: String? = nil
+  var errorDescription: String? { message }
 }
 
 /// What a command is to its screen and the keys.

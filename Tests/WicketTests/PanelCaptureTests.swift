@@ -90,6 +90,10 @@ private let settingsPanelText = [
   "settings-quicklinks-add": ["Add Bookmark", "Title", "URL", "Keyword", "Save"],
   "settings-quicklinks-edit": ["Edit Bookmark", "Wicket Docs", "wicket.app", "Save"],
   "settings-quicklinks-search": ["Add Site Search", "Put {query} where the search text goes", "Save"],
+  "settings-quicklinks-bookmark-invalid": ["Add Bookmark", "example.com", "Enter a complete URL", "Save"],
+  "settings-quicklinks-search-invalid": [
+    "Add Site Search", "example.com", "Use an HTTP or HTTPS URL", "Save",
+  ],
   "settings-window-add": ["Add Window Move", "Title", "Anchor", "Center", "Width", "Height", "Save"],
   "settings-window-invalid": ["Add Window Move", "Coding", "Width", "Enter a number from 10 to 100", "Save"],
   "settings-text-editing": ["Windows", "Gap (points)", "Save"],
@@ -1375,12 +1379,13 @@ private func reportedExtensions() throws -> URL {
       let trash = try #require(navigator.results.first { $0.row.id == "#row:trash" })
       navigator.select(trash.id)
       navigator.run()
-    case "settings-quicklinks-add", "settings-quicklinks-search", "settings-window-add",
+    case "settings-quicklinks-add", "settings-quicklinks-search", "settings-quicklinks-bookmark-invalid",
+      "settings-quicklinks-search-invalid", "settings-window-add",
       "settings-window-invalid":
       let title =
         switch state {
-        case "settings-quicklinks-add": "Add Bookmark"
-        case "settings-quicklinks-search": "Add Site Search"
+        case "settings-quicklinks-add", "settings-quicklinks-bookmark-invalid": "Add Bookmark"
+        case "settings-quicklinks-search", "settings-quicklinks-search-invalid": "Add Site Search"
         default: "Add Window Move"
         }
       let add = try #require(navigator.results.first { $0.row.title == title })
@@ -1391,6 +1396,15 @@ private func reportedExtensions() throws -> URL {
         navigator.editPageText("setting-title", to: "Coding", turn: turn)
         navigator.focusPageText("setting-width", turn: turn)
         navigator.editPageText("setting-width", to: "5", turn: turn)
+        navigator.run()
+      } else if state.hasSuffix("-invalid") {
+        let turn = navigator.pageTurn
+        for (name, value) in [
+          ("setting-title", "Team"), ("setting-url", "example.com"), ("setting-keyword", "team"),
+        ] {
+          navigator.focusPageText(name, turn: turn)
+          navigator.editPageText(name, to: value, turn: turn)
+        }
         navigator.run()
       }
     case "settings-quicklinks-edit":
@@ -1737,6 +1751,11 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     "settings-window-add", "settings-window-invalid":
     #expect(model.navigator.presentation.hidesSearch)
     #expect(model.navigator.viewActions.first?.title == "Save")
+  case "settings-quicklinks-bookmark-invalid", "settings-quicklinks-search-invalid":
+    #expect(model.navigator.presentation.hidesSearch)
+    #expect(model.navigator.viewActions.first?.title == "Save")
+    #expect(model.navigator.focusedPageField == "setting-url")
+    #expect(model.problem != nil)
   case "settings-window-move-form":
     #expect(model.navigator.presentation.hidesSearch)
     #expect(

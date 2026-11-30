@@ -110,18 +110,25 @@ struct SettingList: Decodable, Sendable, Equatable {
       ?? values["id"] ?? name
   }
 
-  func urlProblem(_ values: [String: String]) -> String? {
+  func urlProblem(_ values: [String: String]) -> FormProblem? {
     for action in item?["actions"].array ?? [] where action["type"].string == "open" {
       guard let template = action["url"].string else { continue }
       let destination = substitute(template, values)
       guard let url = URL(string: destination, encodingInvalidCharacters: false),
         let scheme = url.scheme?.lowercased()
-      else { return "Enter a complete URL, including its scheme." }
+      else {
+        return FormProblem(
+          message: "Enter a complete URL, including its scheme.", field: urlField(for: template))
+      }
       if ["http", "https"].contains(scheme), url.host()?.isEmpty != false {
-        return "Enter a web URL with a host."
+        return FormProblem(message: "Enter a web URL with a host.", field: urlField(for: template))
       }
     }
     return nil
+  }
+
+  private func urlField(for template: String) -> String? {
+    editableFields.first { template == "{\($0.name)}" }?.name
   }
 
   func row(_ values: [String: String]) -> Row? {
