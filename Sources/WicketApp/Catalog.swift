@@ -90,7 +90,7 @@ struct Catalog: Sendable {
 
   /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one
   /// an `existing` user had on, preserving personal files and local manifests. Failures retry on the next
-  /// launch. A new user gets none, since onboarding offers the choice. The mark keeps removals removed.
+  /// launch. A new user gets none, since Setup offers the choice. The mark keeps removals removed.
   func adoptBundled(existing: Bool) async {
     let lock = Self.lock(in: folder)
     guard !entries.isEmpty, lock.unbundled != true else { return }

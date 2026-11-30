@@ -25,7 +25,7 @@
   }
 
   func route(_ address: Address, from origin: String?) -> Address {
-    if address.link { settings.store.refreshSignIn() }
+    settings.store.refreshSignIn()
     return address
   }
 

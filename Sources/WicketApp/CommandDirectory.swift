@@ -9,7 +9,6 @@ import Foundation
   nonisolated static var row: Result { get }
   nonisolated static var descriptor: CommandDescriptor { get }
   func view(for request: ProviderRequest) -> ProviderView
-  func work(for request: CommandScreenRequest) -> CommandWork
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView
   func route(_ address: Address, from origin: String?) -> Address
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
@@ -31,14 +30,6 @@ extension HostCommand {
       submits: false, asksAbout: false)
   }
   func reopened(_ request: ProviderRequest) -> AgentHistory.Run? { nil }
-  func work(for request: CommandScreenRequest) -> CommandWork {
-    let provider = request.provider
-    if let run = reopened(provider) { return .immediate(.restore(run)) }
-    if let change = request.fieldChange, change.phase == .preview {
-      return .immediate(.view(preview(change, in: provider)))
-    }
-    return .immediate(.view(view(for: provider)))
-  }
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
     view(for: request)
   }
@@ -308,7 +299,12 @@ struct HostScreen: CommandScreenBehavior {
   var descriptor: CommandDescriptor? { type(of: host).descriptor }
   func work(for request: CommandScreenRequest) -> CommandWork {
     if let problem = directory.unavailability(of: id) { return .unavailable(problem) }
-    return host.work(for: request)
+    let provider = request.provider
+    if let run = host.reopened(provider) { return .immediate(.restore(run)) }
+    if let change = request.fieldChange, change.phase == .preview {
+      return .immediate(.view(host.preview(change, in: provider)))
+    }
+    return .immediate(.view(host.view(for: provider)))
   }
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? {
     host.leaveForm(screen, submitting: submitting)

@@ -34,7 +34,7 @@ import ServiceManagement
   private var loginProblem: String?
   private var writing = false
   var catalog: Catalog?
-  private(set) var installing: Set<String> = []
+  private var installing: Set<String> = []
   var catalogInstallFinished: (String?) -> Void = { _ in }
   struct Recording {
     let target: HotkeyTarget?
@@ -363,7 +363,7 @@ import ServiceManagement
     }
   }
 
-  static func settingID(_ name: String) -> String {
+  private static func settingID(_ name: String) -> String {
     if name.wholeMatch(of: /[A-Za-z0-9_.-]{1,56}/) != nil { return "setting-" + name }
     // Manifest keys can use characters and lengths outside the page field name grammar.
     let digest = Data(SHA256.hash(data: Data(name.precomposedStringWithCanonicalMapping.utf8)))
@@ -1176,7 +1176,7 @@ import ServiceManagement
     field.availableOptions { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
   }
 
-  func toggle(_ name: String, _ label: String, _ value: Bool, description: String? = nil) -> Field {
+  private func toggle(_ name: String, _ label: String, _ value: Bool, description: String? = nil) -> Field {
     Field(
       name: name, type: .bool, label: label, description: description, value: String(value),
       action: .named(name))
@@ -1215,10 +1215,10 @@ import ServiceManagement
   }
 }
 
-struct CommandPage {
+private struct CommandPage {
   let title: String
   private let owner: Page.Owner
-  var page = Page()
+  private var page = Page()
   private var nextID = 0
 
   init(title: String, owner: String = "settings") {
