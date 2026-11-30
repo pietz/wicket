@@ -19,7 +19,7 @@ indirect enum PageBlock: Equatable, Sendable {
   case badges([PageItem])
   case card(icon: String?, [PageBlock])
   case columns([PageBlock], maximum: Int = .max)
-  case welcome(Shortcut, icon: URL?)
+  case welcome(Shortcut, icon: URL?, shortcutStatus: String?)
   case fields([String])
   case chart(Chart, pending: Bool)
   case timeline(Timeline)
@@ -53,6 +53,7 @@ indirect enum PageBlock: Equatable, Sendable {
     case .rows(let items), .properties(let items), .progresses(let items), .badges(let items):
       items.contains { $0.target == target }
     case .tile(let item): item.target == target
+    case .welcome: target == OnboardingWelcome.shortcutTarget
     case .timeline(let timeline): timeline.spans.contains { $0.item.target == target }
     case .card(_, let blocks), .columns(let blocks, _), .quote(let blocks):
       blocks.contains { $0.holds(target) }

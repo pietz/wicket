@@ -29,6 +29,8 @@ enum PaletteEffect: Equatable {
   case run(RowAction, from: Result?)
   /// A hidden run starts (`Navigator.runHidden`): the panel hides, as the user hiding it would.
   case hide
+  /// Return the keyboard to the panel after macOS consent.
+  case restoreFocus
   /// Ask the updater to show its window after the panel has hidden.
   case checkForUpdates
 }

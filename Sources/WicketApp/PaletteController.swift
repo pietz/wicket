@@ -277,6 +277,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   @discardableResult func perform(_ effect: PaletteEffect) -> Bool {
     switch effect {
     case .hide: hide()
+    case .restoreFocus: if panel.isVisible { panel.makeKey() }
     case .checkForUpdates: model.checkForUpdates()
     case .run(let action, let result): return perform(action, from: result)
     }
@@ -499,6 +500,10 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
         handoff = .permission(permission)
       }
       if let handoff { hide(for: handoff) }
+      if url == Permission.accessibility.pane, model.extensions.permissions.status(.accessibility) != .granted
+      {
+        model.extensions.permissions.prepareAccessibility()
+      }
       guard openURL(url) else {
         if handoff != nil { show(listen: false) }
         navigator.actionProblem = "Could not open \(url.absoluteString)"
@@ -534,8 +539,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   }
 
   func windowDidResignKey(_ notification: Notification) {
-    // Only the system consent dialog may borrow focus while voice starts.
-    if input.voice?.requestingPermission != true { hide() }
+    // A consent dialog may borrow focus and leave the panel in place.
+    if input.voice?.requestingPermission != true, !navigator.requestingPermission { hide() }
   }
   func windowDidChangeOcclusionState(_ notification: Notification) {
     guard panel.occlusionState.contains(.visible), let started = visibleStarted else { return }

@@ -312,7 +312,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await model.navigator.settled()
   let gate = try #require(model.navigator.results.first)
   #expect(model.navigator.selected?.id == gate.id)
-  guard case .grant(.calendar, let address) = gate.row.actions[0].kind else {
+  guard case .grant(.calendar, let address?) = gate.row.actions[0].kind else {
     Issue.record("The gate does not ask for Calendar")
     return
   }

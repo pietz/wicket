@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import os
@@ -29,7 +30,7 @@ import os
   #expect(surface.presentation.hidesSearch)
   #expect(surface.presentation.selectedTarget == nil)
   #expect(surface.presentation.footerSteps?.current == 1)
-  #expect(surface.presentation.returnLabel == "Next")
+  #expect(surface.presentation.returnLabel == "Done")
   #expect(nav.escape() == false)
   nav.dismiss()
   model.reopen()
@@ -41,18 +42,6 @@ import os
     surface.effects.last == .run(.init(.hotkey(nil, record: true), title: "Record"), from: nav.selected))
   // The footer's Next works even when Return is bound to a selected row.
   nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
-  #expect(nav.viewTitle == "Your agent")
-  #expect(nav.selectedTarget == nil)
-  nav.dismiss()
-  model.reopen()
-  #expect(nav.viewTitle == "Your agent")
-  // The welcome hero names the screen, so it has no title of its own.
-  #expect(nav.escape() && nav.visibleCommand?.id == "onboarding" && nav.viewTitle == nil)
-  #expect(nav.selectedTarget == nil)
-  nav.run()
-  nav.move(1)
-  #expect(nav.selectedTarget == "#row:claude")
-  nav.run()
   #expect(nav.visibleCommand == nil)
   #expect(try Configuration.load(at: file).onboarded == true)
   model.reopen()
@@ -71,85 +60,128 @@ import os
   await existing.finish()
 }
 
-@MainActor @Test(arguments: [(false, false), (true, true), (true, false)])
-func onboardingInstallsOnlyWhenAdvancingAndChecksPermissions(chooseWindows: Bool, granted: Bool) async throws
-{
+@MainActor
+@Test(
+  arguments: [
+    (nil, nil, false),
+    (.granted, .granted, false),
+    (nil, .denied, false),
+    (.askable, nil, true),
+    (.askable, nil, false),
+    (.askable, .denied, true),
+  ] as [(Permission.Status?, Permission.Status?, Bool)])
+func onboardingInstallsOnlyWhenAdvancingAndChecksPermissions(
+  calendar: Permission.Status?, accessibility: Permission.Status?, allowDialog: Bool
+) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
   let index = root.appending(path: "extensions.json")
   let calculator = try extensionFolder(root, name: "calculator")
+  let events = try extensionFolder(root, name: "calendar", fields: ["permissions": ["calendar"]])
   let windows = try extensionFolder(root, name: "window", fields: ["permissions": ["accessibility"]])
-  try writeCatalog([calculator, windows], to: index)
+  try writeCatalog([events, windows, calculator], to: index)
   let model = setupModel(in: folder)
-  let surface = RecordingSurface()
   let nav = model.navigator
-  nav.surface = surface
-  let allowed = OSAllocatedUnfairLock(initialState: granted)
+  let status = OSAllocatedUnfairLock(initialState: [
+    Permission.calendar: calendar ?? .denied, .accessibility: accessibility ?? .denied,
+  ])
+  var requests: [Permission] = []
+  var prepared = 0
   model.extensions.permissions = Permissions(
-    status: { _ in allowed.withLock { $0 } ? .granted : .denied }, request: { _ in })
+    status: { permission in status.withLock { $0[permission] ?? .denied } },
+    request: { permission in
+      requests.append(permission)
+      status.withLock { $0[permission] = allowDialog ? .granted : .denied }
+    },
+    prepareAccessibility: { prepared += 1 })
+  var opened: [URL] = []
+  let controller = PaletteController(
+    model: model, drawsGlass: false, panel: FrontRecordingPanel(),
+    openURL: { url in
+      if url == Permission.accessibility.pane { #expect(prepared == 1) }
+      opened.append(url)
+      return true
+    })
   model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
 
-  model.reopen()
-  nav.run()
-  #expect(nav.viewTitle == "Your agent")
-  nav.move(1)
-  nav.move(1)
-  #expect(nav.selectedTarget == "#row:codex")
-  nav.run()
+  controller.show(orderFront: false, listen: false)
+  let notReady = try #require(nav.results.first { $0.row.id == "#row:codex" })
+  nav.runRow(notReady)
   #expect(model.configuration.agent.agent == .codex)
-  #expect(nav.results.contains { $0.row.title == "brew install --cask codex" })
-  nav.run()
+  #expect(nav.viewTitle == nil && nav.results.contains { $0.row.title == "brew install --cask codex" })
+  try #require(await eventually { model.store.signIn[.claude] == .signedIn })
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:claude" }))
+  #expect(model.configuration.agent.agent == .claude && nav.viewTitle == nil)
+  #expect(!nav.results.contains { $0.row.id == "#row:agent-command" })
+  nav.run(try #require(controller.presentation.footerSteps?.next), fromView: true)
+
   #expect(nav.viewTitle == "Extensions")
   #expect(nav.selectedTarget == nil)
-  #expect(surface.presentation.footerSteps?.current == 3)
-  #expect(surface.presentation.footerSteps?.total == 3)
-  #expect(surface.presentation.returnLabel == "Done")
+  #expect(controller.presentation.footerSteps?.current == 2)
+  #expect(controller.presentation.footerSteps?.total == 2)
+  #expect(controller.presentation.returnLabel == "Done")
+  #expect(nav.results.map(\.row.title) == ["calculator", "calendar", "window"])
   #expect(nav.page?.fields["setting-calculator"]?.value == "true")
-  #expect(nav.page?.fields["setting-window"]?.value == "false")
-  #expect(Catalog.installs(in: folder).isEmpty)
-  if chooseWindows {
-    nav.move(1)
-    nav.move(1)
-    #expect(nav.selectedTarget == "#field:setting-window")
-    nav.run()
-    #expect(nav.page?.fields["setting-window"]?.value == "true")
-    #expect(surface.presentation.footerSteps?.total == (granted ? 3 : 4))
-    #expect(surface.presentation.footerSteps?.next.label == (granted ? "Done" : "Next"))
-    nav.move(-1)
-    nav.move(-1)
+  var expected: Set<String> = ["calculator"]
+  var pending: [Permission] = []
+  for (permission, state, entry) in [
+    (Permission.accessibility, accessibility, "window"), (.calendar, calendar, "calendar"),
+  ] {
+    guard let state else { continue }
+    nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-" + entry }))
+    expected.insert(entry)
+    if state != .granted { pending.append(permission) }
   }
+  #expect(controller.presentation.footerSteps?.total == (pending.isEmpty ? 2 : 3))
+  #expect(controller.presentation.footerSteps?.next.label == (pending.isEmpty ? "Done" : "Next"))
   #expect(Catalog.installs(in: folder).isEmpty)
-  #expect(nav.selectedTarget == nil)
-  nav.run()
-  if granted || !chooseWindows {
-    #expect(nav.visibleCommand == nil)
-    #expect(!model.configuration.voice.listenOnOpen)
-  } else {
+  nav.run(try #require(controller.presentation.footerSteps?.next), fromView: true)
+  #expect(requests.isEmpty && opened.isEmpty && prepared == 0)
+  if !pending.isEmpty {
     #expect(nav.viewTitle == "Permissions")
-    #expect(surface.presentation.footerSteps?.current == 4)
-    #expect(surface.presentation.footerSteps?.total == 4)
-    #expect(nav.results.first { $0.row.title == "Accessibility" }?.row.subtitle == "window needs this.")
+    #expect(controller.presentation.footerSteps?.current == 3)
+    #expect(controller.presentation.footerSteps?.total == 3)
     #expect(nav.selectedTarget == nil)
-    let access = try #require(nav.results.first { $0.row.title == "Accessibility" })
-    nav.runRow(access)
-    #expect(
-      surface.effects.last
-        == .run(.open(Permission.accessibility.pane, title: "Open Privacy & Security"), from: access))
-    nav.dismiss()
-    allowed.withLock { $0 = true }
-    model.reopen()
-    nav.refresh()
-    #expect(nav.viewTitle == "Permissions")
-    #expect(nav.results.first { $0.row.id == access.row.id }?.row.actions.isEmpty == true)
+    if calendar == .askable {
+      let turn = nav.pageTurn
+      let row = try #require(nav.results.first { $0.row.title == "Calendar" })
+      nav.runRow(row)
+      nav.runRow(row)
+      controller.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+      #expect(controller.isShown && nav.viewTitle == "Permissions")
+      await nav.settled()
+      #expect(requests == [.calendar] && opened.isEmpty)
+      #expect(controller.isShown && nav.viewTitle == "Permissions" && nav.pageTurn == turn)
+      #expect(
+        nav.page?.blocks.flatMap(\.rows).first { $0.title == "Calendar" }?.value
+          == (allowDialog ? "Allowed" : "Open Settings…"))
+    }
+    for permission in pending {
+      let row = try #require(nav.results.first { $0.row.title == permission.title })
+      if !(permission == .calendar && allowDialog) {
+        nav.runRow(row)
+        #expect(!controller.isShown && opened.last == permission.pane)
+        status.withLock { $0[permission] = .granted }
+        controller.applicationBecameActive()
+        #expect(controller.isShown && nav.viewTitle == "Permissions")
+      }
+      #expect(nav.results.first { $0.row.id == row.row.id }?.row.actions.isEmpty == true)
+      #expect(nav.page?.blocks.flatMap(\.rows).first { $0.title == permission.title }?.value == "Allowed")
+    }
+    #expect(requests == (calendar == .askable ? [.calendar] : []))
+    #expect(opened == pending.filter { $0 != .calendar || !allowDialog }.map(\.pane))
+    #expect(prepared == (accessibility == .denied ? 1 : 0))
     #expect(nav.page?.fields["voice"]?.value == "false")
     nav.runRow(try #require(nav.results.first { $0.row.id == "#field:voice" }))
-    #expect(!model.configuration.voice.listenOnOpen)
-    nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
-    #expect(nav.visibleCommand == nil)
-    #expect(model.configuration.voice.listenOnOpen)
+    #expect(!model.configuration.voice.listenOnOpen && controller.input.voice == nil)
+    #expect(nav.escape() && nav.viewTitle == "Extensions")
+    #expect(controller.presentation.footerSteps?.next.label == "Done")
+    nav.run()
   }
-  let expected: Set<String> = chooseWindows ? ["calculator", "window"] : ["calculator"]
+  #expect(nav.visibleCommand == nil)
+  #expect(model.configuration.voice.listenOnOpen == !pending.isEmpty)
+  #expect(controller.input.voice == nil)
   #expect(
     await eventually(within: .seconds(5)) {
       Set(Catalog.installs(in: folder).keys) == expected
@@ -171,20 +203,22 @@ func onboardingInstallsOnlyWhenAdvancingAndChecksPermissions(chooseWindows: Bool
   let model = setupModel(in: folder)
   model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
   model.onboarding.online = false
-  let surface = RecordingSurface()
+  let panel = CapturePanel()
+  let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
   let nav = model.navigator
-  nav.surface = surface
-  model.reopen()
-  nav.run()
-  #expect(nav.viewTitle == "Your agent")
-  #expect(surface.presentation.footerSteps?.current == 2)
-  #expect(surface.presentation.footerSteps?.total == 2)
-  #expect(surface.presentation.returnLabel == "Done")
+  controller.show(orderFront: false, listen: false)
+  #expect(nav.viewTitle == nil)
+  #expect(controller.presentation.footerSteps?.current == 1)
+  #expect(controller.presentation.footerSteps?.total == 1)
+  #expect(controller.presentation.returnLabel == "Done")
   #expect(
     nav.page?.blocks.contains {
       if case .paragraph(let text) = $0 { text.plain.contains("Get Extensions") } else { false }
     } == true)
-  nav.run()
+  nav.runRow(try #require(nav.results.first { $0.row.id == "#row:codex" }))
+  // The four-row Extensions screen is 463 points tall at the default text size.
+  #expect(panel.frame.height <= 463)
+  nav.run(try #require(controller.presentation.footerSteps?.next), fromView: true)
   #expect(nav.visibleCommand == nil)
   #expect(Catalog.installs(in: folder).isEmpty)
   await model.finish()
@@ -205,7 +239,6 @@ func onboardingInstallsOnlyWhenAdvancingAndChecksPermissions(chooseWindows: Bool
   model.extensions.permissions = Permissions(status: { _ in .denied }, request: { _ in })
   model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
   model.reopen()
-  nav.run()
   nav.run()
   #expect(nav.viewTitle == "Extensions")
   nav.runRow(try #require(nav.results.first { $0.row.id == "#field:setting-window" }))

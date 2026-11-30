@@ -8,6 +8,8 @@ import Foundation
 /// recorded in `extensions-lock.json` in the working folder, beside the folders it describes, so a copied
 /// or synced working folder keeps both together.
 struct Catalog: Sendable {
+  static let setupDefaults = ["calculator", "units", "links-search", "caffeinate"]
+
   struct Entry: Decodable, Sendable {
     let id: String
     let url: URL

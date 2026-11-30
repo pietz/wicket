@@ -1,5 +1,5 @@
 import AVFoundation
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import EventKit
 import Foundation
 
@@ -19,8 +19,8 @@ enum Permission: String, Codable, Sendable, CaseIterable {
   }
   var title: String { self == .accessibility ? "Accessibility" : "Calendar" }
 
-  /// Ask inline when macOS allows it, replaying the request the program did not get.
-  func requestRow(_ status: Status, neededBy name: String, rerun: Address) -> Row? {
+  /// Ask inline when macOS allows it. An extension gate also replays the request the program did not get.
+  func requestRow(_ status: Status, neededBy name: String, rerun: Address? = nil) -> Row? {
     let open = RowAction.open(pane, title: "Open Privacy & Security")
     let (subtitle, action): (String, RowAction)
     switch (self, status) {
@@ -44,12 +44,13 @@ enum Permission: String, Codable, Sendable, CaseIterable {
 }
 
 /// The system's permission state, behind closures so tests never touch TCC. Reading a status never
-/// prompts; only `request` may, and only Calendar can be asked for inline: Accessibility is granted in
-/// System Settings alone.
+/// prompts. Calendar can be asked for inline, and Accessibility is granted in System Settings.
 struct Permissions: Sendable {
   var status: @Sendable (Permission) -> Permission.Status
   /// Asks macOS from Wicket's own process, so the prompt names Wicket; returns once the user answered.
   var request: @MainActor @Sendable (Permission) async -> Void
+  /// Ask macOS to list Wicket in Accessibility before opening the pane.
+  var prepareAccessibility: @MainActor @Sendable () -> Void = {}
 
   static let system = Permissions(
     status: { permission in
@@ -66,6 +67,10 @@ struct Permissions: Sendable {
     request: { permission in
       guard permission == .calendar else { return }
       _ = try? await EKEventStore().requestFullAccessToEvents()
+    },
+    prepareAccessibility: {
+      let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+      _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
     })
 
   var microphone: @Sendable () -> Permission.Status = {
