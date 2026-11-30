@@ -477,7 +477,8 @@ struct LauncherView: View {
     let placeholder =
       shown.actionsTitle.map { "Actions for \($0)" }
       ?? (agent.map {
-        $0.question.isEmpty
+        if shown.permissionPending { return "Waiting for permission…" }
+        return $0.question.isEmpty
           ? shown.askingAbout.map { "Ask about \($0)…" } ?? "Ask \(shown.askingName)…"
           : "Ask a follow-up…"
       } ?? (shown.commandPlaceholder ?? "Search or ask anything…"))
