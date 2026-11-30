@@ -715,10 +715,10 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   func check(_ cli: String, _ arguments: [String] = []) async -> AgentCLI.SignIn {
     await AgentCLI.signIn(URL(fileURLWithPath: cli), arguments: arguments)
   }
-  #expect(await check("/usr/bin/true") == .signedIn)
   #expect(await check("/bin/echo", [#"{"loggedIn":true}"#]) == .signedIn)
-  #expect(await check("/usr/bin/false") == .signedOut)
+  #expect(await check("/usr/bin/false") == .unknown)
   #expect(await check("/bin/echo", [#"{"loggedIn":false}"#]) == .signedOut)
+  #expect(await check("/bin/sh", ["-c", "echo 'Not logged in' >&2; exit 1"]) == .signedOut)
   #expect(await check("/nonexistent/claude") == .unknown)
 }
 

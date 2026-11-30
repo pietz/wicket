@@ -36,7 +36,7 @@ final class ConfigurationStore {
   var checkSignIn: (AgentConfiguration.Agent) async -> AgentCLI.SignIn = { await AgentCLI.signIn($0) }
   private var signInCheck: Task<Void, Never>?
   private(set) var discovery: Task<Void, Never>?
-  var onAgentOptionsChange: () -> Void = {}
+  var onAgentOptionsChange: (_ connectionChanged: Bool) -> Void = { _ in }
   /// After each load, with `configuration`: what was read, or when the file could not be read the
   /// stand-in (see `load`), so a broken file at launch still registers the launcher hotkey.
   var onChange: (Configuration) -> Void = { _ in }
@@ -48,11 +48,14 @@ final class ConfigurationStore {
     self.agentInstalled = agentInstalled
     agentIsInstalled = agentInstalled(AgentConfiguration().agent)
   }
-  @discardableResult func refreshAgentInstallation() -> Bool {
+  func refreshAgentInstallation() {
     let installed = agentInstalled(configuration.agent.agent)
-    guard installed != agentIsInstalled else { return false }
-    agentIsInstalled = installed
-    return true
+    if installed != agentIsInstalled { changeAgentOptions { agentIsInstalled = installed } }
+  }
+  private func changeAgentOptions(_ update: () -> Void) {
+    let wasConnected = agentConnected
+    update()
+    onAgentOptionsChange(wasConnected != agentConnected)
   }
   /// On first use, prefer Claude unless only Codex is installed.
   static func initialAgent(installed: (AgentConfiguration.Agent) -> Bool = AgentCLI.installed)
@@ -75,7 +78,7 @@ final class ConfigurationStore {
         AgentDiscovery.url($0, in: url.deletingLastPathComponent()).path
       }, latency: 0.15, filesOnly: true
     ) { [weak self] _ in
-      if let self, loadOptions() { onAgentOptionsChange() }
+      if let self, loadOptions() { onAgentOptionsChange(false) }
     }
     loadOptions()
   }
@@ -107,8 +110,8 @@ final class ConfigurationStore {
       defer { signInCheck = nil }
       let requests = AgentConfiguration.Agent.allCases.map { agent in
         Task {
-          signIn[agent] = await checkSignIn(agent)
-          onAgentOptionsChange()
+          let status = await checkSignIn(agent)
+          if signIn[agent] != status { changeAgentOptions { signIn[agent] = status } }
         }
       }
       for request in requests { await request.value }
@@ -117,9 +120,9 @@ final class ConfigurationStore {
 
   private func discoverOptions(_ agent: AgentConfiguration.Agent) async {
     if catalogs[agent]?.isFresh == true { return }
-    defer { onAgentOptionsChange() }
+    defer { onAgentOptionsChange(false) }
     discoveryStatus[agent.rawValue] = "Loading settings…"
-    onAgentOptionsChange()
+    onAgentOptionsChange(false)
     do {
       try AgentDiscovery.save(try await discover(agent), agent: agent, in: url.deletingLastPathComponent())
       loadOptions()
@@ -183,9 +186,10 @@ final class ConfigurationStore {
     do {
       let data = try Data(contentsOf: url)
       let updated = try JSONDecoder().decode(Configuration.self, from: data)
-      let switchedAgent = updated.agent.agent != configuration.agent.agent
+      if updated.agent.agent != configuration.agent.agent {
+        agentIsInstalled = agentInstalled(updated.agent.agent)
+      }
       configuration = updated
-      if switchedAgent { refreshAgentInstallation() }
       fingerprint = Self.fingerprint(data)
       loaded = true
       problem = nil

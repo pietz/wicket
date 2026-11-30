@@ -49,23 +49,22 @@ enum Launch {
       stderr: errors.fileHandleForReading)
   }
 
-  /// Runs a short command to its end: its exit and stdout, or nil if it outlasts `limit`.
+  /// Runs a short command to its end: its exit, stdout and stderr tail, or nil if it outlasts `limit`.
   static func capture(
     _ executable: URL, _ arguments: [String], in folder: URL, limit: Duration, input: Data? = nil
   )
-    async throws -> (exit: Exit, output: Data)?
+    async throws -> (exit: Exit, output: Data, diagnostic: Data)?
   {
     let started = try start(executable, arguments, in: folder, environment: environment())
     // Read concurrently, so a full diagnostic pipe cannot deadlock the deadline.
     let output = started.stdout.collect()
-    let diagnostic = Task { for await _ in started.stderr.chunks() {} }
+    let diagnostic = started.stderr.collect(tail: true)
     if let input { started.tree.write(input) }
     started.tree.closeInput()
     let exit = await started.tree.exit.value(within: limit)
     _ = await started.tree.stop(after: .zero, grace: .milliseconds(100)).value
-    _ = await diagnostic.value
-    let data = await output.value.data
-    return exit.map { ($0, data) }
+    let (data, stderr) = await (output.value.data, diagnostic.value.data)
+    return exit.map { ($0, data, stderr) }
   }
 }
 

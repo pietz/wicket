@@ -73,7 +73,7 @@ final class LauncherModel {
     }
     // Tests and headless runs react with the services alone; the app reacts in its own order, these
     // first (`AppDelegate`).
-    store.onAgentOptionsChange = { [weak navigator] in navigator?.commandDataChanged() }
+    store.onAgentOptionsChange = { [weak navigator] in navigator?.commandDataChanged(connectionChanged: $0) }
     store.onChange = { [weak self] configuration in self?.apply(configuration) }
   }
   /// A configuration was loaded (`ConfigurationStore.onChange`): the extensions' settings, the clipboard
