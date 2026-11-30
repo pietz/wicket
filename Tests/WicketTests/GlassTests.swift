@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import WicketApp
@@ -14,20 +15,15 @@ import Testing
   #expect(Configuration.Appearance.system.nsAppearance == nil)
 }
 
-@MainActor @Test func glassIsUntintedRegularGlassThatIgnoresClicks() {
-  let glass = GlassSlabView()
-  #expect(glass.style == .regular && glass.tintColor == nil)
-  #expect(glass.hitTest(.zero) == nil)
-}
-
 @Test func increaseContrastRimFadesInAsOpacityCoversTheGlassRim() {
-  #expect(GlassSurface.contrastRim(opacity: 0, drawsGlass: true) == 0)
-  #expect(GlassSurface.contrastRim(opacity: 0.9, drawsGlass: true) == 0.9)
-  #expect(GlassSurface.contrastRim(opacity: 1, drawsGlass: true) == 1)
-  #expect(GlassSurface.contrastRim(opacity: 0, drawsGlass: false) == 1)
+  typealias Surface = GlassSurface<EmptyView>
+  #expect(Surface.contrastRim(opacity: 0, drawsGlass: true) == 0)
+  #expect(Surface.contrastRim(opacity: 0.9, drawsGlass: true) == 0.9)
+  #expect(Surface.contrastRim(opacity: 1, drawsGlass: true) == 1)
+  #expect(Surface.contrastRim(opacity: 0, drawsGlass: false) == 1)
 }
 
-@MainActor @Test func pillAndCardKeepTheirGlassAtEveryOpacity() async throws {
+@MainActor @Test func pillAndCardHostInteractiveContentInTheirGlassAtEveryOpacity() async throws {
   _ = NSApplication.shared
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
@@ -40,25 +36,48 @@ import Testing
   controller.show(orderFront: false, listen: false) { navigator.go(address) }
   let root = try #require(panel.contentView)
 
-  func glassViews(in view: NSView) -> [GlassSlabView] {
-    view.subviews.flatMap { ($0 as? GlassSlabView).map { [$0] } ?? glassViews(in: $0) }
+  func glassViews(in view: NSView) -> [NSGlassEffectView] {
+    view.subviews.flatMap { ($0 as? NSGlassEffectView).map { [$0] } ?? glassViews(in: $0) }
   }
-  func expectGlass() async {
+  func expectGlass() throws {
+    let surfaces = glassViews(in: root)
+    try #require(surfaces.count == 2)
+    let pill = try #require(surfaces.first { $0.cornerRadius == PaletteLayout.searchRadius })
+    let card = try #require(surfaces.first { $0.cornerRadius == PaletteLayout.cardRadius })
+    for surface in surfaces {
+      #expect(surface.style == .regular && surface.tintColor == nil)
+      #expect(surface.frame.width == PaletteLayout.pageWidth)
+    }
+    #expect(pill.frame.height == PaletteLayout.search)
     #expect(
-      await eventually {
-        root.layoutSubtreeIfNeeded()
-        return glassViews(in: root).count == 2
-      }, "The pill and the card should both be glass")
+      card.frame.height
+        == PaletteLayout.cardHeight(
+          controller.presentation, answer: controller.renderer.height, cap: controller.renderer.cap))
+    #expect(
+      pill.convert(pill.bounds, to: nil).minY - card.convert(card.bounds, to: nil).maxY == PaletteLayout.gap)
+
+    let search = try #require(panel.field)
+    let pillContent = try #require(pill.contentView)
+    #expect(search.isDescendant(of: pillContent) && search.window === panel)
+    #expect(search.focusRingType == .none && !search.drawsBackground)
+    let searchCenter = NSPoint(x: search.bounds.midX, y: search.bounds.midY)
+    #expect(root.hitTest(search.convert(searchCenter, to: root.superview))?.isDescendant(of: search) == true)
+
+    let cardContent = try #require(card.contentView)
+    let cardCenter = NSPoint(x: card.bounds.midX, y: card.bounds.midY)
+    #expect(
+      root.hitTest(card.convert(cardCenter, to: root.superview))?.isDescendant(of: cardContent) == true)
   }
 
-  await expectGlass()
+  try expectGlass()
   // The glass stays at 100% Opacity, so its shadow and rim don't jump between 90% and 100%.
   let turn = navigator.pageTurn
   navigator.changeField(.init(name: "opacity", value: "1", phase: .preview), turn: turn)
   #expect(controller.presentation.surfaceStyle?.opacity == 1)
-  await expectGlass()
+  try expectGlass()
   navigator.changeField(.init(name: "opacity", value: "0", phase: .commit), turn: turn)
   #expect(model.configuration.opacity == 0)
-  await expectGlass()
+  try expectGlass()
   #expect(!panel.isVisible)
+  await controller.finish()
 }

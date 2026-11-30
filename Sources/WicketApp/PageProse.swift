@@ -133,7 +133,7 @@ final class ProseTextView: NSTextView {
         image: NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: "Copy code")!, target: self,
         action: #selector(copyCode(_:)))
       button.isBordered = false
-      button.contentTintColor = Ink.secondaryColor
+      button.contentTintColor = .secondaryLabelColor
       button.toolTip = "Copy code"
       button.identifier = NSUserInterfaceItemIdentifier(block.id)
       addSubview(button)
@@ -287,8 +287,9 @@ private final class RoundedBlock: NSTextBlock {
     self.width = width ?? context.width - 40
   }
 
-  private let ink = Ink.primaryColor
-  private let muted = Ink.secondaryColor
+  // TextKit foreground attributes take AppKit colors, so use the system label color for muted prose.
+  private let ink = NSColor.textColor
+  private let muted = NSColor.secondaryLabelColor
   private let line = NSColor.separatorColor
   private func font(_ points: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
     .systemFont(ofSize: context.size(points), weight: weight)

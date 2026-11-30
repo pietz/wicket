@@ -15,7 +15,7 @@ struct NativeTimeline: View {
       let height = max(1, geometry.size.height - top - context.size(10))
       let placements = timeline.placements(height: height, minimum: context.size(14))
       ZStack(alignment: .topLeading) {
-        Rectangle().fill(Ink.tertiary.opacity(0.15)).frame(width: width, height: 1)
+        Rectangle().fill(Ink.primary.opacity(0.075)).frame(width: width, height: 1)
           .offset(x: gutter, y: header)
         ForEach(timeline.lanes.indices, id: \.self) { index in
           Text(timeline.lanes[index]).font(context.small.weight(.semibold)).lineLimit(1)
@@ -24,17 +24,17 @@ struct NativeTimeline: View {
             .offset(x: gutter + CGFloat(index) * laneWidth)
         }
         ForEach(0...timeline.lanes.count, id: \.self) { index in
-          Rectangle().fill(Ink.tertiary.opacity(0.15))
+          Rectangle().fill(Ink.primary.opacity(0.075))
             .frame(width: 1, height: height + top - header)
             .offset(x: gutter + CGFloat(index) * laneWidth, y: header)
         }
         ForEach(timeline.ticks.indices, id: \.self) { index in
           let tick = timeline.ticks[index]
           let y = top + timeline.fraction(tick) * height
-          Rectangle().fill(Ink.tertiary.opacity(0.25)).frame(width: width, height: 1)
+          Rectangle().fill(Ink.primary.opacity(0.125)).frame(width: width, height: 1)
             .offset(x: gutter, y: y)
           Text(timeline.label(tick))
-            .font(.system(size: context.size(10))).monospacedDigit().foregroundStyle(Ink.secondary)
+            .font(.system(size: context.size(10))).monospacedDigit().foregroundStyle(.secondary)
             .lineLimit(1).frame(width: gutter - 7, height: 14, alignment: .trailing)
             .offset(y: y - 7)
         }
@@ -89,7 +89,7 @@ private struct TimelineItem: View {
           .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.85)
       }
       if let subtitle = item.subtitle, height >= context.size(36), width >= 54 {
-        Text(subtitle).font(.system(size: context.size(10))).foregroundStyle(Ink.secondary).lineLimit(1)
+        Text(subtitle).font(.system(size: context.size(10))).foregroundStyle(.secondary).lineLimit(1)
       }
     }
     .lineHeight(.multiple(factor: 1))

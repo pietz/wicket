@@ -91,7 +91,6 @@ struct PageBody: View {
     }
     .font(context.body)
     .lineHeight(PageMetrics.lineHeight(PageMetrics.body))
-    .foregroundStyle(Ink.primary)
     .padding(.horizontal, PageMetrics.pageInset)
     .padding(.top, context.size(12))
     .padding(.bottom, context.size(16))
@@ -199,14 +198,14 @@ private struct PageBlockView: View {
                 .baselineOffset(context.size(PageMetrics.bodySize) * PageMetrics.discRise)
               }
             }
-            .foregroundStyle(Ink.secondary)
+            .foregroundStyle(.secondary)
             .frame(width: context.size(PageMetrics.indent - 7), alignment: .trailing)
             PageBlocks(blocks: items[index], tight: true)
           }
         }
       }
     case .quote(let blocks):
-      PageBlocks(blocks: blocks, boxed: true).foregroundStyle(Ink.secondary)
+      PageBlocks(blocks: blocks, boxed: true).foregroundStyle(.secondary)
         .padding(.leading, context.size(12))
         .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 2) }
     case .heading, .paragraph, .rule, .table, .code:
@@ -274,7 +273,7 @@ private struct PageBadge: View {
       Text(item.label ?? "")
     }
     .font(.system(size: context.size(PageMetrics.smallSize), weight: .medium))
-    .foregroundStyle(tone != nil && item.tone != "warning" ? Ink.primary : Ink.secondary)
+    .foregroundStyle(tone != nil && item.tone != "warning" ? .primary : .secondary)
     .padding(.horizontal, 8).padding(.vertical, 2)
     .background(
       (item.tone == "warning" ? nil : tone)?.opacity(0.16) ?? Color.primary.opacity(0.08), in: .capsule)
@@ -308,7 +307,7 @@ struct PageIcon: View {
       } else if let file = item.file {
         Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable()
       } else if let icon = item.icon {
-        Image(systemName: icon).font(.system(size: size * 20 / 26)).foregroundStyle(Ink.secondary)
+        Image(systemName: icon).font(.system(size: size * 20 / 26)).foregroundStyle(.secondary)
       }
     }
     .frame(width: size, height: size)
@@ -339,7 +338,7 @@ private struct PageRow: View {
 
   private var selected: Bool { item.target != nil && item.target == selection }
   private var subtitle: some View {
-    Text(item.subtitle ?? "").foregroundStyle(Ink.secondary)
+    Text(item.subtitle ?? "").foregroundStyle(.secondary)
       .font(grouped ? context.small : nil).lineLimit(grouped ? 2 : 1)
   }
 
@@ -347,7 +346,7 @@ private struct PageRow: View {
     HStack(spacing: 10) {
       if showsIcon && item.label == nil { PageIcon(item: item) }
       if let label = item.label {
-        Text(label).foregroundStyle(Ink.secondary).lineLimit(1)
+        Text(label).foregroundStyle(.secondary).lineLimit(1)
           .frame(minWidth: context.size(PageMetrics.bodySize) * 3.4, alignment: .leading)
       }
       VStack(alignment: .leading, spacing: 2) {
@@ -360,10 +359,10 @@ private struct PageRow: View {
       .layoutPriority(1)
       if !grouped, item.subtitle != nil { subtitle }
       Spacer(minLength: 8)
-      if let value = item.value { Text(value).foregroundStyle(Ink.secondary).lineLimit(1) }
+      if let value = item.value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
       if grouped, item.disclosure {
         Image(systemName: "chevron.right").font(.system(size: context.size(10), weight: .semibold))
-          .foregroundStyle(Ink.secondary).accessibilityHidden(true)
+          .foregroundStyle(.secondary).accessibilityHidden(true)
       }
     }
     .font(.system(size: context.size(14)))
@@ -391,7 +390,7 @@ private struct PageProperties: View {
     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: context.size(12)) {
       ForEach(items.indices, id: \.self) { index in
         GridRow {
-          Text(items[index].label ?? "").foregroundStyle(Ink.secondary)
+          Text(items[index].label ?? "").foregroundStyle(.secondary)
           Text(items[index].value ?? items[index].subtitle ?? "").textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -429,7 +428,7 @@ private struct PageTile: View {
     VStack(alignment: .leading, spacing: context.size(4)) {
       if let label = item.label {
         Text(label).font(.system(size: context.size(PageMetrics.smallSize), weight: .medium)).foregroundStyle(
-          Ink.secondary
+          .secondary
         )
         .padding(.trailing, item.icon == nil ? 0 : 28)
       }
@@ -440,14 +439,14 @@ private struct PageTile: View {
             .padding(.trailing, item.icon != nil && item.label == nil ? 28 : 0)
         }
         Spacer(minLength: 0)
-        if let value = item.value { Text(value).foregroundStyle(Ink.secondary) }
+        if let value = item.value { Text(value).foregroundStyle(.secondary) }
       }
-      if let subtitle = item.subtitle { Text(subtitle).foregroundStyle(Ink.secondary) }
+      if let subtitle = item.subtitle { Text(subtitle).foregroundStyle(.secondary) }
     }
     .padding(.vertical, context.size(12)).padding(.horizontal, context.size(14))
     .overlay(alignment: .topTrailing) {
       if let icon = item.icon {
-        Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(Ink.secondary)
+        Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(.secondary)
           .padding(.top, context.size(12)).padding(.trailing, context.size(14))
       }
     }
@@ -457,12 +456,12 @@ private struct PageTile: View {
     VStack(spacing: context.size(4)) {
       if let label = item.label {
         Text(label).font(.system(size: context.size(PageMetrics.smallSize), weight: .medium)).foregroundStyle(
-          Ink.secondary)
+          .secondary)
       }
       if item.icon != nil { PageIcon(item: item, size: context.size(26)) }
       if let title = item.title { Text(title).fontWeight(.semibold) }
-      if let subtitle = item.subtitle { Text(subtitle).font(context.small).foregroundStyle(Ink.secondary) }
-      if let value = item.value { Text(value).font(context.small).foregroundStyle(Ink.secondary) }
+      if let subtitle = item.subtitle { Text(subtitle).font(context.small).foregroundStyle(.secondary) }
+      if let value = item.value { Text(value).font(context.small).foregroundStyle(.secondary) }
     }
     .lineLimit(1)
     .multilineTextAlignment(.center)
@@ -487,7 +486,7 @@ private struct PageProgresses: View {
           HStack {
             Text(item.label ?? "").lineLimit(1)
             Spacer(minLength: 8)
-            if let value = item.value { Text(value).foregroundStyle(Ink.secondary) }
+            if let value = item.value { Text(value).foregroundStyle(.secondary) }
           }
           // A program's percent can be computed from an empty total, so `nan` must not reach `Int`.
           let percent = item.percent.flatMap { $0.isFinite ? min(100, max(0, $0)) : nil } ?? 0
@@ -517,7 +516,7 @@ private struct PageCard: View {
       .modifier(PageBox(selected: false))
       .overlay(alignment: .topTrailing) {
         if let icon {
-          Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(Ink.secondary)
+          Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(.secondary)
             .padding(.top, context.size(12)).padding(.trailing, context.size(14))
         }
       }
@@ -568,13 +567,13 @@ private struct PageGroup: View {
                 PageIcon(item: PageItem(icon: icon), size: context.size(20)).accessibilityHidden(true)
                 Text(control.label).lineLimit(1).layoutPriority(1)
                 if let description = control.definition.description {
-                  Text(description).font(context.small).foregroundStyle(Ink.secondary).lineLimit(1)
+                  Text(description).font(context.small).foregroundStyle(.secondary).lineLimit(1)
                 }
               } else {
                 VStack(alignment: .leading, spacing: 2) {
                   Text(control.label)
                   if let description = control.definition.description, description != control.label {
-                    Text(description).font(context.small).foregroundStyle(Ink.secondary)
+                    Text(description).font(context.small).foregroundStyle(.secondary)
                   }
                 }
               }
@@ -675,7 +674,7 @@ private struct PageControl: View {
         }
         if control.definition.showsSliderValue {
           Text(control.sliderLabel(dragged.map(Field.wire) ?? control.value))
-            .monospacedDigit().foregroundStyle(Ink.secondary).lineLimit(1)
+            .monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             .frame(minWidth: context.size(34), alignment: .trailing)
             .accessibilityHidden(true)
         }
