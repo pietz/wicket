@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
@@ -19,7 +20,7 @@ indirect enum PageBlock: Equatable, Sendable {
   case badges([PageItem])
   case card(icon: String?, [PageBlock])
   case columns([PageBlock], maximum: Int = .max)
-  case welcome(Shortcut, icon: URL?, shortcutStatus: String?)
+  case welcome(Shortcut, icon: NSImage, shortcutStatus: String?)
   case fields([String])
   case chart(Chart, pending: Bool)
   case timeline(Timeline)
@@ -83,10 +84,13 @@ struct PageItem: Equatable, Sendable {
   var percent: Double?
   var tone: String?
   var icon: String?
+  var iconImage: NSImage?
   /// A file's own icon, when the target opens or reveals it.
   var file: URL?
   /// A host page can place a toggle field inside the tile's own target.
   var toggle: String?
+  /// A choice tile keeps its chosen state separate from keyboard focus.
+  var chosen: Bool?
 }
 
 /// Text with inline styles and the badges written in it.

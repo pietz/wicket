@@ -1134,8 +1134,21 @@ private func reportedExtensions() throws -> URL {
       at: officialExtensions, includingPropertiesForKeys: nil)
     try writeCatalog(entries, to: index)
     model.settingsCommand.catalog = try Catalog(folder: config, index: index)
-    model.onboarding.appIcon = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/AppIcon.icns")
+    let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
+    let app = folder.appending(path: "Wicket.app")
+    let files = FileManager.default
+    try files.createDirectory(
+      at: app.appending(path: "Contents/Resources"), withIntermediateDirectories: true)
+    try files.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+    try files.copyItem(
+      at: resources.appending(path: "Info.plist"), to: app.appending(path: "Contents/Info.plist"))
+    try files.copyItem(
+      at: resources.appending(path: "AppIcon.icns"),
+      to: app.appending(path: "Contents/Resources/AppIcon.icns"))
+    try files.createSymbolicLink(
+      atPath: app.appending(path: "Contents/MacOS/Wicket").path, withDestinationPath: "/usr/bin/true")
+    model.onboarding.appIcon = NSWorkspace.shared.icon(forFile: app.path)
     let panel = CapturePanel()
     panel.appearance = appearance
     let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
@@ -1151,6 +1164,7 @@ private func reportedExtensions() throws -> URL {
       nav.runRow(try #require(nav.results.first { $0.row.title == "Codex" }))
       let command = try #require(nav.results.first { $0.row.id == "#row:agent-command" })
       #expect(command.row.actions == [.copy("brew install --cask codex", title: "Copy Command")])
+      nav.select(try #require(nav.results.first { $0.row.id == "#row:claude" }).id)
     }
     if state == "onboarding-extensions" { nav.run() }
     return scenario
@@ -1587,7 +1601,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   switch state {
   case _ where onboardingText[state] != nil:
     #expect(model.navigator.presentation.hidesSearch)
-    #expect(model.navigator.selectedTarget == nil)
+    #expect(model.navigator.selectedTarget == (state == "onboarding-welcome-not-ready" ? "#row:claude" : nil))
     #expect(model.navigator.viewTitle == (state == "onboarding-extensions" ? "Extensions" : nil))
     if state == "onboarding-extensions" {
       #expect(

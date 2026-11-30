@@ -287,18 +287,24 @@ private struct PageBadge: View {
 /// one selection reads the same on every part of the panel; its edge stays, so the box keeps its shape.
 struct PageBox: ViewModifier {
   let selected: Bool
+  var borderTint: Color? = nil
   @Environment(\.page) private var context
 
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: context.size(PageMetrics.cornerRadius), style: .continuous)
     content
       .background(selected ? Ink.selection : Ink.surface, in: shape)
-      .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
+      .overlay {
+        if let borderTint {
+          shape.strokeBorder(borderTint, lineWidth: 1.5)
+        } else {
+          shape.strokeBorder(.separator, lineWidth: 0.5)
+        }
+      }
   }
 }
 
-/// An item's icon in the native row's 26-point frame: an extension's image, a file's own icon, or a
-/// symbol in grey.
+/// A template image, an extension's image, a file's own icon, or a symbol in grey.
 struct PageIcon: View {
   let item: PageItem
   var size: CGFloat = 26
@@ -306,7 +312,11 @@ struct PageIcon: View {
 
   var body: some View {
     Group {
-      if let image = item.target.flatMap({ context.icons[$0] }) {
+      if let image = item.iconImage {
+        Image(nsImage: image).resizable().renderingMode(.template).scaledToFit()
+          .foregroundStyle(Ink.secondary)
+          .accessibilityHidden(true)
+      } else if let image = item.target.flatMap({ context.icons[$0] }) {
         RowImage(version: image, fallback: item.icon ?? "app", symbolSize: size * 20 / 26)
       } else if let file = item.file {
         Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable()
@@ -414,11 +424,14 @@ private struct PageTile: View {
   @Environment(\.pageSelection) private var selection
 
   var body: some View {
-    let selected = item.target != nil && item.target == selection
+    let focused = item.target != nil && item.target == selection
     let control = item.toggle.flatMap { context.fields[$0] }
+    let isOn = control.map { $0.value == "true" } ?? item.chosen ?? false
+    let onTint: Color? = isOn ? .accentColor : nil
+    let selected = item.chosen ?? focused
     Group {
       if let control {
-        switchTile(control)
+        switchTile(control, onTint: onTint)
       } else {
         ViewThatFits(in: .horizontal) {
           wide.frame(
@@ -427,7 +440,7 @@ private struct PageTile: View {
         }
       }
     }
-    .modifier(PageBox(selected: selected))
+    .modifier(PageBox(selected: focused, borderTint: control == nil ? onTint : nil))
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
     .accessibilityElement(children: .combine)
@@ -436,17 +449,15 @@ private struct PageTile: View {
     .id(item.target)
   }
 
-  private func switchTile(_ control: Page.Control) -> some View {
-    let isOn = control.value == "true"
+  private func switchTile(_ control: Page.Control, onTint: Color?) -> some View {
     // The tile runs the action. Keep its switch legible even on an inactive launcher panel.
-    let track = isOn ? Color.accentColor : Ink.primary.opacity(0.12)
-    return VStack(alignment: .leading, spacing: context.size(2)) {
+    VStack(alignment: .leading, spacing: context.size(2)) {
       HStack(spacing: context.size(8)) {
         PageIcon(item: item, size: context.size(20))
         Text(control.label).fontWeight(.semibold).lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
-        Capsule().fill(track).frame(width: 54, height: 24)
-          .overlay(alignment: isOn ? .trailing : .leading) {
+        Capsule().fill(onTint ?? Ink.primary.opacity(0.12)).frame(width: 54, height: 24)
+          .overlay(alignment: onTint == nil ? .leading : .trailing) {
             Capsule().fill(.white).frame(width: 32, height: 20).padding(2)
           }
           .opacity(control.busy ? 0.5 : 1)
@@ -482,10 +493,14 @@ private struct PageTile: View {
     }
     .padding(.vertical, context.size(12)).padding(.horizontal, context.size(14))
     .overlay(alignment: .topTrailing) {
-      if let icon = item.icon {
-        Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(Ink.secondary)
-          .padding(.top, context.size(12)).padding(.trailing, context.size(14))
+      Group {
+        if item.iconImage != nil {
+          PageIcon(item: item, size: context.size(22))
+        } else if let icon = item.icon {
+          Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(Ink.secondary)
+        }
       }
+      .padding(.top, context.size(12)).padding(.trailing, context.size(14))
     }
   }
 

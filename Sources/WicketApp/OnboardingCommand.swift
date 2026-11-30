@@ -15,11 +15,15 @@ import SwiftUI
   private let settings: SettingsCommand
   private var store: ConfigurationStore { settings.store }
   var online = true
-  var appIcon: URL? = (Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
-    .flatMap { Bundle.main.url(forResource: $0, withExtension: "icns") }
+  lazy var appIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
   private var writing = false
   private static let defaults = Set(Catalog.setupDefaults)
   private var choices = defaults
+  private static let agentIcons = Dictionary(
+    uniqueKeysWithValues: AgentConfiguration.Agent.allCases.compactMap { agent in
+      Bundle.wicket.url(forResource: agent.rawValue + "-mark", withExtension: "svg")
+        .flatMap(NSImage.init(contentsOf:)).map { (agent, $0) }
+    })
 
   private enum Step: Int {
     case welcome = 1
@@ -110,9 +114,9 @@ import SwiftUI
         var address = step.address(action: "choose-agent")
         address.fields?["agent"] = option.rawValue
         return page.tile(
-          option.product, id: option.rawValue,
-          subtitle: status(option) + (option == agent ? " · Selected" : ""),
-          icon: option == .claude ? "asterisk" : "sparkles",
+          option.product, id: option.rawValue, subtitle: status(option),
+          icon: option == .claude ? "asterisk" : "sparkles", image: Self.agentIcons[option],
+          chosen: option == agent,
           action: .run(address, title: "Choose " + option.product))
       }
       page.columns(tiles)
@@ -170,23 +174,15 @@ import SwiftUI
 struct OnboardingWelcome: View {
   nonisolated static let shortcutTarget = "#row:shortcut"
   let shortcut: Shortcut
-  let icon: URL?
+  let icon: NSImage
   let shortcutStatus: String?
   @Environment(\.page) private var context
   @Environment(\.pageSelection) private var selection
 
   var body: some View {
     VStack(spacing: context.size(4)) {
-      Group {
-        if let icon, let image = NSImage(contentsOf: icon) {
-          Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-        } else {
-          Image(systemName: "rectangle.topthird.inset.filled").resizable().aspectRatio(contentMode: .fit)
-            .padding(9).foregroundStyle(.white)
-            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12))
-        }
-      }
-      .frame(width: 56, height: 56).padding(.bottom, context.size(6)).accessibilityHidden(true)
+      Image(nsImage: icon).resizable().scaledToFit()
+        .frame(width: 56, height: 56).padding(.bottom, context.size(6)).accessibilityHidden(true)
       Text("Welcome to Wicket").font(.system(size: context.size(25), weight: .semibold))
       Text("Your launcher, with your own agent built in.").foregroundStyle(Ink.secondary)
       Button {

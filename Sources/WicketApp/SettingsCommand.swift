@@ -1184,13 +1184,16 @@ struct CommandPage {
   mutating func heading(_ text: String) { page.blocks.append(.heading(3, PageInline(text))) }
   mutating func columns(_ tiles: [PageBlock]) { page.blocks.append(.columns(tiles, maximum: 2)) }
 
-  mutating func tile(_ title: String, id: String, subtitle: String, icon: String, action: RowAction)
-    -> PageBlock
-  {
+  mutating func tile(
+    _ title: String, id: String, subtitle: String, icon: String, image: NSImage?, chosen: Bool,
+    action: RowAction
+  ) -> PageBlock {
     let target = "#row:" + id
     page.addTarget(
       Row(id: target, title: title, subtitle: subtitle, icon: icon, actions: [action]), owner: owner)
-    return .tile(PageItem(target: target, title: title, subtitle: subtitle, icon: icon))
+    return .tile(
+      PageItem(target: target, title: title, subtitle: subtitle, icon: icon, iconImage: image, chosen: chosen)
+    )
   }
 
   mutating func card(_ rows: PageBlock?...) { card(rows) }
