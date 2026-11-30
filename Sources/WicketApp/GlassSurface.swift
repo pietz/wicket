@@ -28,6 +28,9 @@ struct GlassBlur {
   static let filterType = "glassBackground"
   static let radiusKey = "inputBlurRadius"
   private var lastWrite: (baseline: Double, radius: Double)?
+  /// The filter holding the last write. A rebuilt filter is a new object even when its stock radius
+  /// equals that write, so identity, not the value, tells a fresh AppKit baseline from our own write.
+  private var installed: (filter: NSObject, index: Int)?
 
   private static func radius(in filter: NSObject) -> Double? {
     guard let number = WKValueForKey(filter, radiusKey) as? NSNumber,
@@ -48,8 +51,7 @@ struct GlassBlur {
         let keys = WKValueForKey(filter, "inputKeys") as? [String], keys.contains(Self.radiusKey),
         let stored = Self.radius(in: filter)
       else { continue }
-      // A value different from the last readback is a fresh AppKit baseline.
-      let previous = lastWrite.flatMap { $0.radius == stored ? $0 : nil }
+      let previous = lastWrite.flatMap { installed?.filter === filter && $0.radius == stored ? $0 : nil }
       let baseline = previous?.baseline ?? stored
       let target = baseline * multiplier
       guard target.isFinite else { continue }
@@ -62,6 +64,7 @@ struct GlassBlur {
         let written = Self.radius(in: copy), abs(written - target) < 0.001
       else { continue }
       filters[index] = copy
+      installed = (copy, index)
       lastWrite = (baseline, written)
       return true
     }
@@ -70,7 +73,14 @@ struct GlassBlur {
 
   @MainActor @discardableResult mutating func apply(_ multiplier: Double, in layer: CALayer) -> Bool {
     if var filters = layer.filters, let changed = patch(&filters, multiplier: multiplier) {
-      if changed { layer.filters = filters }
+      if changed, let index = installed?.index {
+        layer.filters = filters
+        // Core Animation stores its own copy of each assigned filter.
+        if let stored = layer.filters, stored.indices.contains(index), let filter = stored[index] as? NSObject
+        {
+          installed?.filter = filter
+        }
+      }
       return true
     }
     return layer.sublayers?.contains { apply(multiplier, in: $0) } ?? false
