@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Synchronization
 import Testing
@@ -155,10 +156,21 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
 @MainActor @Test func aMissingPermissionShowsWicketsRowAndAllowingRunsTheRequest() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, surface) = try await gated(root, ["calendar"])
+  let (model, fake, _) = try await gated(root, ["calendar"])
+  let controller = PaletteController(model: model, drawsGlass: false, panel: CapturePanel())
+  let surface = RecordingSurface(wrapping: controller)
+  model.navigator.surface = surface
+  let requestPermission = model.extensions.permissions.request
+  model.extensions.permissions.request = { [weak controller] permission in
+    controller?.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification))
+    #expect(controller?.isShown == true && controller?.navigator.selected?.row.permission == .calendar)
+    await requestPermission(permission)
+  }
   model.store.update { $0.resultsOnlyWhenTyping = true }
   await model.navigator.settled()
-  model.navigator.go(Address(extensionName: "gated", input: "today"), submitted: true)
+  controller.show(orderFront: false, listen: false) {
+    model.navigator.go(Address(extensionName: "gated", input: "today"), submitted: true)
+  }
   await model.navigator.settled()
   #expect(requests(root).isEmpty && fake.asked.isEmpty)
   let gate = try #require(model.navigator.results.first)
@@ -166,8 +178,10 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
   #expect(surface.presentation.showsCard && surface.presentation.selected?.id == gate.id)
   #expect(gate.row.subtitle == "Gated needs it")
 
-  model.navigator.activate(gate.row.actions[0], from: gate)
+  controller.run()
+  controller.run()
   await model.navigator.settled()
+  #expect(controller.isShown && surface.effects == [.restoreFocus])
   #expect(fake.asked == [.calendar])
   let request = try #require(requests(root).first)
   #expect(requests(root).count == 1 && request.input == "today" && request.submitted)
@@ -179,10 +193,15 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["submit": true])
+  var prepared = 0
+  var opened = 0
+  model.extensions.permissions.prepareAccessibility = { prepared += 1 }
   let controller = PaletteController(
-    model: model, panel: FrontRecordingPanel(),
+    model: model, drawsGlass: false, panel: FrontRecordingPanel(),
     openURL: { url in
+      opened += 1
       #expect(url == Permission.accessibility.pane)
+      #expect(prepared == opened)
       return true
     })
   let navigator = model.navigator
@@ -205,6 +224,7 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
   let request = try #require(requests(root).first)
   #expect(requests(root).count == 1 && request.input == "today" && !request.submitted)
   #expect(request.action == nil && fake.asked.isEmpty)
+  #expect(prepared == 2 && opened == 2)
   await model.finish()
 }
 
@@ -212,12 +232,22 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
 @MainActor @Test func aRefusedCalendarOpensItsPane() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, _, _) = try await gated(root, ["calendar"])
+  let (model, fake, _) = try await gated(root, ["calendar"])
   model.extensions.permissions.status = { _ in .denied }
-  model.navigator.go(Address(extensionName: "gated"), submitted: true)
+  var opened: [URL] = []
+  let controller = PaletteController(
+    model: model, drawsGlass: false, panel: CapturePanel(),
+    openURL: {
+      opened.append($0)
+      return true
+    })
+  controller.show(orderFront: false, listen: false) {
+    model.navigator.go(Address(extensionName: "gated"), submitted: true)
+  }
   await model.navigator.settled()
-  let gate = try #require(model.navigator.results.first)
-  #expect(gate.row.actions.map(\.kind) == [.open(Permission.calendar.pane)] && requests(root).isEmpty)
+  controller.run()
+  #expect(!controller.isShown && opened == [Permission.calendar.pane])
+  #expect(requests(root).isEmpty && fake.asked.isEmpty)
   await model.finish()
 }
 
@@ -312,7 +342,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await model.navigator.settled()
   let gate = try #require(model.navigator.results.first)
   #expect(model.navigator.selected?.id == gate.id)
-  guard case .grant(.calendar, let address?) = gate.row.actions[0].kind else {
+  guard case .grant(.calendar, let address) = gate.row.actions[0].kind else {
     Issue.record("The gate does not ask for Calendar")
     return
   }
@@ -392,7 +422,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   await nav.settled()
   let sent = requests(root)
   #expect(sent.map(\.submitted) == [false, true] && sent.last?.action == "left")
-  #expect(sent.last?.input == "today" && surface.effects == [.hide])
+  #expect(sent.last?.input == "today" && surface.effects == [.restoreFocus, .hide])
   await model.finish()
 }
 

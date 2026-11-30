@@ -13,19 +13,17 @@ Run `--diagnose` on the app binary to see Wicket's configuration and recent fail
   Wicket keeps the old one and shows the conflict. Select an agent that needs setup, copy its command,
   and reopen Wicket after running it in Terminal. Welcome should resume and refresh the sign-in status.
 - Use Next, or Return with no row selected, to reach Extensions. The first tiles are Calculator, Convert,
-  Quicklinks, and Caffeinate. Back and Escape return to Welcome. Turn on Windows and Calendar separately
-  and together. The footer adds a third dot only when a chosen extension still needs permission.
-- On Permissions, check that nothing prompts on entry. With Calendar access undecided, activate its row
-  and allow access in the macOS dialog. The panel should stay open and the row should change to Allowed.
-  Repeat with access undecided and deny it. Activate the row again and check that it opens Privacy &
-  Security › Calendars. Grant access there and reopen Wicket to confirm the row changes to Allowed.
-- Activate Accessibility and verify that Wicket is listed in Privacy & Security › Accessibility and can
-  be enabled there. Check for duplicate prompts. Reopen Wicket with its shortcut and confirm setup resumes
-  on Permissions with refreshed status. Repeat with both grants already enabled and verify that setup
-  finishes from Extensions.
-- Turn on Voice on Permissions. Done should open the launcher. On the next normal hotkey open, the first
-  listen should ask for microphone access if needed. Check that denial leaves typed input usable.
-  The next launch skips setup. Settings › Run Setup Again opens Welcome.
+  Quicklinks, and Caffeinate. Back and Escape return to Welcome and keep your extension choices.
+  Turn on Windows and Calendar. Done opens the launcher, starts the chosen installs, and prompts for
+  no permissions. With a remote catalog and no network, Done appears on Welcome.
+- Open Calendar with access undecided. Activate **Allow Calendar for Wicket** and allow access in the
+  macOS dialog. The panel stays open and shows the agenda. Reset access and deny it. Activate the row
+  again to open Privacy & Security › Calendars, then grant access and return to Wicket to see the agenda.
+- Open Windows without Accessibility. Activate **Allow Accessibility for Wicket** and verify that Wicket
+  is listed in Privacy & Security › Accessibility. Return to Wicket with its shortcut before granting and
+  check that the permission row is still shown. Grant access and return to see the window commands.
+- On the next launch, verify that setup is skipped and automatic dictation is off. Settings › Run Setup
+  Again opens Welcome.
 
 ## 1. Open and close
 

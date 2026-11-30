@@ -353,8 +353,8 @@ struct RowAction: Codable, Sendable, Equatable {
     case decideConfirmation(Bool)
     case clearAgentHistory
     case loginItems
-    /// Host only, never decoded: ask macOS for a permission, with an optional request to replay.
-    case grant(Permission, then: Address?)
+    /// Host only, never decoded: ask macOS for a permission, then replay the gated request.
+    case grant(Permission, then: Address)
     case save(setting: String, values: [String: String])
     case saveSettingsEntry
     case trashExtension(String)

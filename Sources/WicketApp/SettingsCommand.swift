@@ -34,7 +34,7 @@ import ServiceManagement
   private var loginProblem: String?
   private var writing = false
   var catalog: Catalog?
-  private(set) var installing: Set<String> = []
+  private var installing: Set<String> = []
   var catalogInstallFinished: (String?) -> Void = { _ in }
   struct Recording {
     let target: HotkeyTarget?

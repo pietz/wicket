@@ -9,27 +9,21 @@ import SwiftUI
     provider: "onboarding", row: Row(id: "open", title: title, actions: [.run(start)]))
   nonisolated static let descriptor = CommandDescriptor(
     name: title, fields: [], submits: false, hidesSearch: true, resumesAfterDismissal: true,
-    stopsAutomaticDictation: true, resumesAfterExternalAction: true, keepsRunningAnswer: true,
-    asksAbout: false)
+    stopsAutomaticDictation: true, keepsRunningAnswer: true, asksAbout: false)
 
   let id = "onboarding"
   private let settings: SettingsCommand
   private var store: ConfigurationStore { settings.store }
-  private var permissions: Permissions { settings.extensions.permissions }
   var online = true
   var appIcon: URL? = (Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String)
     .flatMap { Bundle.main.url(forResource: $0, withExtension: "icns") }
   private var writing = false
   private static let defaults = Set(Catalog.setupDefaults)
   private var choices = defaults
-  /// Turned on when advancing from Extensions, so going back and switching one off undoes it.
-  private var started: Set<String> = []
-  private var asked: [Permission] = []
-  private var voice: Bool?
 
   private enum Step: Int {
     case welcome = 1
-    case extensions, permissions
+    case extensions
 
     init(_ fields: [String: String]?) {
       self = fields?["step"].flatMap(Int.init).flatMap(Self.init(rawValue:)) ?? .welcome
@@ -48,21 +42,11 @@ import SwiftUI
   func route(_ address: Address, from origin: String?) -> Address {
     guard address.fields?["step"] == nil else { return address }
     choices = Self.defaults
-    asked = []
-    started = []
-    voice = nil
     return Step.welcome.address()
   }
 
   private var entries: [Catalog.Entry] { settings.catalog?.entries ?? [] }
   private var offersExtensions: Bool { !entries.isEmpty && (online || entries.allSatisfy(\.url.isFileURL)) }
-  private var chosen: [Catalog.Entry] { entries.filter { choices.contains($0.id) } }
-  private var pendingPermissions: [Permission] {
-    Permission.allCases.filter { permission in
-      permissions.status(permission) != .granted
-        && chosen.contains { $0.manifest.permissions.contains(permission) }
-    }
-  }
 
   func work(for request: CommandScreenRequest) -> CommandWork {
     let step = Step(request.fields)
@@ -71,7 +55,6 @@ import SwiftUI
     if request.cause == .submission, let action = request.action {
       writing = true
       defer { writing = false }
-      var done = false
       switch action {
       case "choose-agent":
         if let agent = request.fields["agent"].flatMap(AgentConfiguration.Agent.init(rawValue:)),
@@ -79,42 +62,22 @@ import SwiftUI
         {
           store.change { try $0.selectAgent(agent.rawValue) }
         }
-      case "install":
-        if offersExtensions {
-          asked = pendingPermissions
-          for entry in entries where choices.contains(entry.id) || started.contains(entry.id) {
-            settings.toggleCatalogEntry(entry.id, enabled: choices.contains(entry.id))
-          }
-          started = choices
-          if !asked.isEmpty { return .immediate(.navigate(Step.permissions.address())) }
+      case "done":
+        if store.configuration.onboarded == false, !store.change({ try $0.set("onboarded", to: true) }) {
+          return .immediate(.view(page(for: step)))
         }
-        done = true
-      case "done": done = true
-      case "voice": voice = request.fields[action].flatMap(Bool.init)
+        if step == .extensions, offersExtensions {
+          for entry in entries where choices.contains(entry.id) {
+            settings.toggleCatalogEntry(entry.id, enabled: true)
+          }
+        }
+        return .immediate(.navigate(Address(id: "")))
       default:
         if let entry = entries.first(where: { SettingsCommand.settingID($0.id) == action }),
           let enabled = request.fields[action].flatMap(Bool.init)
         {
           if enabled { choices.insert(entry.id) } else { choices.remove(entry.id) }
         }
-      }
-      if done {
-        let fresh = store.configuration.onboarded == false
-        if fresh || voice != nil {
-          guard
-            store.change({ file in
-              try file.edit { object in
-                if fresh { object["onboarded"] = true }
-                if let voice {
-                  var settings = object["voice"] as? [String: Any] ?? [:]
-                  settings["enabled"] = voice
-                  object["voice"] = settings
-                }
-              }
-            })
-          else { return .immediate(.view(page(for: step))) }
-        }
-        return .immediate(.navigate(Address(id: "")))
       }
     }
     return .immediate(.view(page(for: step)))
@@ -123,13 +86,7 @@ import SwiftUI
   func view(for request: ProviderRequest) -> ProviderView { page(for: Step(request.fields)) }
 
   private func page(for step: Step) -> ProviderView {
-    let title =
-      switch step {
-      case .welcome: ""
-      case .extensions: "Extensions"
-      case .permissions: "Permissions"
-      }
-    var page = CommandPage(title: title, owner: id)
+    var page = CommandPage(title: step == .welcome ? "" : "Extensions", owner: id)
     let next: Address
     switch step {
     case .welcome:
@@ -169,39 +126,12 @@ import SwiftUI
       } else {
         page.paragraph(Self.extensionsLater)
       }
-      next = step.address(action: "install")
-    case .permissions:
-      let rows = asked.map { permission in
-        let status = permissions.status(permission)
-        let names = chosen.filter { $0.manifest.permissions.contains(permission) }.map(\.manifest.name)
-          .joined(separator: ", ")
-        let request = permission.requestRow(status, neededBy: names)
-        let action = request?.actions.first
-        let value =
-          switch action?.kind {
-          case .grant: "Allow…"
-          case .open: "Open Settings…"
-          default: "Allowed"
-          }
-        return page.row(
-          permission.title, id: permission.rawValue, subtitle: request.map { _ in "\(names) needs this." },
-          value: value, icon: request?.icon ?? "checkmark.circle", action: action)
-      }
-      page.card(rows)
-      page.card(
-        page.field(
-          settings.toggle(
-            "voice", "Voice: listen when Wicket opens", voice ?? store.configuration.voice.listenOnOpen,
-            description: "Wicket asks for microphone access the first time it listens.")))
       next = step.address(action: "done")
     }
 
     var view = page.view
     view.keepsTurnOnRefresh = true
-    let steps =
-      if step == .permissions || offersExtensions && !pendingPermissions.isEmpty {
-        3
-      } else if offersExtensions || step == .extensions { 2 } else { 1 }
+    let steps = offersExtensions || step == .extensions ? 2 : 1
     view.footerSteps = FooterSteps(
       current: step.rawValue, total: steps, next: .run(next, title: step.rawValue == steps ? "Done" : "Next"))
     if let previous = Step(rawValue: step.rawValue - 1) { view.back = previous.address().fields }

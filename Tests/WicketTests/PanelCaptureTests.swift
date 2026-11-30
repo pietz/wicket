@@ -42,10 +42,6 @@ private let onboardingText = [
   "onboarding-extensions": [
     "Extensions", "Calculator", "Quicklinks", "Window manager", "Your calendar at a glance", "Back", "Done",
   ],
-  "onboarding-permissions": [
-    "Permissions", "Accessibility", "Windows needs this", "Calendar", "Open Settings", "Allow", "Voice",
-    "Back", "Done",
-  ],
 ]
 
 private let settingsPanelText = [
@@ -1138,8 +1134,6 @@ private func reportedExtensions() throws -> URL {
       at: officialExtensions, includingPropertiesForKeys: nil)
     try writeCatalog(entries, to: index)
     model.settingsCommand.catalog = try Catalog(folder: config, index: index)
-    model.extensions.permissions = Permissions(
-      status: { $0 == .calendar ? .askable : .denied }, request: { _ in })
     model.onboarding.appIcon = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources/AppIcon.icns")
     let panel = CapturePanel()
@@ -1158,15 +1152,7 @@ private func reportedExtensions() throws -> URL {
       let command = try #require(nav.results.first { $0.row.id == "#row:agent-command" })
       #expect(command.row.actions == [.copy("brew install --cask codex", title: "Copy Command")])
     }
-    if ["onboarding-extensions", "onboarding-permissions"].contains(state) {
-      nav.run()
-      if state == "onboarding-permissions" {
-        nav.runRow(try #require(nav.results.first { $0.row.title == "Windows" }))
-        nav.runRow(try #require(nav.results.first { $0.row.title == "Calendar" }))
-        nav.run(try #require(surface.presentation.footerSteps?.next), fromView: true)
-        #expect(await eventually(within: .seconds(5)) { Catalog.installs(in: config).count == 6 })
-      }
-    }
+    if state == "onboarding-extensions" { nav.run() }
     return scenario
   }
 
@@ -1602,11 +1588,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case _ where onboardingText[state] != nil:
     #expect(model.navigator.presentation.hidesSearch)
     #expect(model.navigator.selectedTarget == nil)
-    #expect(
-      model.navigator.viewTitle
-        == [
-          "onboarding-extensions": "Extensions", "onboarding-permissions": "Permissions",
-        ][state])
+    #expect(model.navigator.viewTitle == (state == "onboarding-extensions" ? "Extensions" : nil))
     if state == "onboarding-extensions" {
       #expect(
         Array(model.navigator.results.prefix(4).map(\.row.title))

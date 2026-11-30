@@ -2,7 +2,7 @@
 
 Agreed upcoming work in order; unresolved items sit under **To decide**. Open problems live in [ISSUES.md](ISSUES.md). Delete each step when it ships and update affected comments, README, contract, and agent instructions.
 
-**Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands and the Settings pages in the panel. Onboarding walks through some of those pages.
+**Core model:** the building blocks and how to check new work against them live in [docs/design.md](docs/design.md). The **path** for installs and settings is the catalog service and single `config.json` writer, exposed through headless commands, Settings, and first-run setup.
 
 ## 1. Agent timing diagnostics
 
@@ -14,7 +14,7 @@ Clipboard on by default, Emoji, ⌘K actions, System commands, Snippets, and Pro
 
 ## 3. Extension catalog
 
-Users install only the extensions they choose. The headless catalog exists (`Catalog`): each release build ships the index `extensions.json` inside the signed, notarized app, which is what makes it trustworthy, and the extension zips it pins by SHA-256 are assets of the app's GitHub release. Official extensions are no longer in the app; existing users keep the ones they had on. On launch an unchanged install is replaced when the index has a newer manifest `version`. `Wicket --catalog`, `--install` and `--remove` use the one service that onboarding and Settings will use. Next:
+Users install only the extensions they choose. The headless catalog exists (`Catalog`): each release build ships the index `extensions.json` inside the signed, notarized app, which is what makes it trustworthy, and the extension zips it pins by SHA-256 are assets of the app's GitHub release. Official extensions are no longer in the app; existing users keep the ones they had on. On launch an unchanged install is replaced when the index has a newer manifest `version`. `Wicket --catalog`, `--install` and `--remove` use the same service as first-run setup and Settings. Next:
 
 - `ListMigration` and `releasedCopies` run only during catalog adoption. Remove them in a later release once direct upgrades from the bundled releases no longer need support.
 - Run each newly installed binary once, off the typing path, to absorb macOS's first-run check. `examples/` move to catalog entries.

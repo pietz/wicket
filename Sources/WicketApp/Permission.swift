@@ -19,8 +19,8 @@ enum Permission: String, Codable, Sendable, CaseIterable {
   }
   var title: String { self == .accessibility ? "Accessibility" : "Calendar" }
 
-  /// Ask inline when macOS allows it. An extension gate also replays the request the program did not get.
-  func requestRow(_ status: Status, neededBy name: String, rerun: Address? = nil) -> Row? {
+  /// Ask inline when macOS allows it, replaying the request the program did not get.
+  func requestRow(_ status: Status, neededBy name: String, rerun: Address) -> Row? {
     let open = RowAction.open(pane, title: "Open Privacy & Security")
     let (subtitle, action): (String, RowAction)
     switch (self, status) {

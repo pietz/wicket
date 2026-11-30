@@ -2,7 +2,7 @@
 
 ## 1. Summary
 
-Calendar is an official read-only EventKit extension for accounts already configured on the Mac. It shows a seven-day agenda with **Join** for the next meeting, the current week, and a headless agenda read for the agent. Permissions and onboarding follow the [shared permission model](README.md#decisions-every-spec-follows).
+Calendar is an official read-only EventKit extension for accounts already configured on the Mac. It shows a seven-day agenda with **Join** for the next meeting, the current week, and a headless agenda read for the agent. Calendar follows the [shared permission model](README.md#decisions-every-spec-follows).
 
 ## 2. User experience
 
@@ -53,7 +53,7 @@ Wicket already carries `com.apple.security.personal-information.calendars` (`Res
    - **Agent sandbox:** Run `Wicket --extension calendar --submitted --action read-agenda` from Wicket-launched Claude Code and Codex in each permission mode.
    - **Calendar:** Check 13 in [manual checks §7](../manual-checks.md#7-extensions).
 1. **Agenda and Join:** Built (section 4).
-2. **Later:** Calendar chooser (shared work 9) and onboarding permission flow ([ROADMAP step 4](../../ROADMAP.md#4-onboarding)).
+2. **Later:** Calendar chooser (shared work 9).
 
 ## 7. Open question
 
