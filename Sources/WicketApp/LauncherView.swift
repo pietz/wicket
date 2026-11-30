@@ -174,6 +174,9 @@ struct SearchField: NSViewRepresentable {
 /// Says when it takes the keys, whether by a click or by the model.
 final class FocusReportingField: NSTextField {
   var onFocus: () -> Void = {}
+  /// Inside the glass AppKit composites the field with plus-lighter, which bleeds its text into the
+  /// backdrop and makes it look bold and smeared; SwiftUI text beside it stays crisp.
+  override var allowsVibrancy: Bool { false }
   /// Clips at the trailing edge only, with this much room on the other sides (`SearchField.bleed`).
   /// `clipsToBounds` has no insets, so a mask layer does it.
   var bleed: CGFloat = 0 {

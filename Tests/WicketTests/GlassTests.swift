@@ -59,7 +59,7 @@ import Testing
     let search = try #require(panel.field)
     let pillContent = try #require(pill.contentView)
     #expect(search.isDescendant(of: pillContent) && search.window === panel)
-    #expect(search.focusRingType == .none && !search.drawsBackground)
+    #expect(search.focusRingType == .none && !search.drawsBackground && !search.allowsVibrancy)
     let searchCenter = NSPoint(x: search.bounds.midX, y: search.bounds.midY)
     #expect(root.hitTest(search.convert(searchCenter, to: root.superview))?.isDescendant(of: search) == true)
 
