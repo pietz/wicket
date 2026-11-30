@@ -37,7 +37,7 @@ enum PaletteEffect: Equatable {
 
 /// A command can apply its preview to the surface as part of the same presentation as its controls.
 struct PaletteSurfaceStyle: Equatable, Sendable {
-  let tint: Double
+  let opacity: Double
   let blur: Double
 }
 

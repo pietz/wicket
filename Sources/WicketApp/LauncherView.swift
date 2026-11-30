@@ -300,7 +300,7 @@ struct LauncherView: View {
         if !shown.hidesSearch {
           GlassSurface(
             radius: 28,
-            tint: shown.surfaceStyle?.tint ?? configuration.tint,
+            opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
             blur: shown.surfaceStyle?.blur ?? configuration.blur,
             drawsGlass: drawsGlass
           ).frame(height: PaletteLayout.search)
@@ -308,7 +308,7 @@ struct LauncherView: View {
         if shown.showsCard {
           GlassSurface(
             radius: 22,
-            tint: shown.surfaceStyle?.tint ?? configuration.tint,
+            opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
             blur: shown.surfaceStyle?.blur ?? configuration.blur,
             drawsGlass: drawsGlass
           ).frame(height: cardHeight)

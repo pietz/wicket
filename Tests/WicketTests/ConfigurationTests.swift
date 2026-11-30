@@ -12,11 +12,11 @@ private func config(_ json: String) throws -> Configuration {
   #expect(Shortcut.default == (try Shortcut("option+space")))
   #expect(Shortcut.default.keyCode == 49 && Shortcut.default.modifiers == .option)
   #expect(Shortcut.default.symbols == "⌥Space")
-  let changed = try config(#"{"tint":0.4}"#)
+  let changed = try config(#"{"opacity":0.4}"#)
   #expect(changed.hotkey == .default)
-  #expect(changed.tint == 0.4)
+  #expect(changed.opacity == 0.4)
   var saved = Configuration()
-  saved.tint = 0.7
+  saved.opacity = 0.7
   #expect(try JSONDecoder().decode(Configuration.self, from: JSONEncoder().encode(saved)) == saved)
 }
 
@@ -50,8 +50,8 @@ private func config(_ json: String) throws -> Configuration {
 
 @Test(arguments: [
   #"{"hotkey":"space"}"#, #"{"hotkey":"shift+a"}"#, #"{"hotkey":"hyper+space"}"#,
-  #"{"tint":-0.1}"#, #"{"tint":0.86}"#,
-  #"{"blur":-1}"#, #"{"blur":3.1}"#, #"{"appearance":"sepia"}"#,
+  #"{"opacity":-0.1}"#, #"{"opacity":1.01}"#,
+  #"{"blur":-1}"#, #"{"blur":2.1}"#, #"{"appearance":"sepia"}"#,
   #"{"agent":{"answerRetentionSeconds":120}}"#,
   #"{"providers":[{"id":"apps","enabled":true},{"id":"apps","enabled":false}]}"#,
   #"{"providers":[{"id":"","enabled":true}]}"#, #"{"providers":false}"#, "{",
