@@ -17,7 +17,6 @@ final class Navigator {
   private let search: RootCommand
   private let store: ConfigurationStore
   private let history: UsageHistory
-  private var agentWasConnected: Bool
   /// Whether dictation is writing the input: a request made meanwhile waits for the transcript to settle,
   /// and what runs or prefills the input stops it first (`PanelInput`).
   @ObservationIgnored weak var speech: (any Speech)?
@@ -36,7 +35,6 @@ final class Navigator {
     search = root
     self.store = store
     self.history = history
-    agentWasConnected = store.agentConnected
     agent.onChange = { [weak self] in self?.agentChanged() }
     directory.extensions.onCatalogChange = { [weak self] in self?.sourcesChanged($0) }
   }
@@ -1136,9 +1134,7 @@ final class Navigator {
   /// What sources answer changed without the user: the installed apps, the extension catalog or which
   /// sources are on. The root composes again. An open command decides whether its view depends on
   /// what changed.
-  func commandDataChanged() {
-    let connectionChanged = agentWasConnected != agentConnected
-    agentWasConnected = agentConnected
+  func commandDataChanged(connectionChanged: Bool = false) {
     if target?.behavior.refreshes(after: nil) == true || connectionChanged && target == nil && !conversing {
       refresh()
     } else if connectionChanged {
@@ -1153,7 +1149,6 @@ final class Navigator {
   /// problem goes, and the panel draws the rest (text size, appearance). Nil when only its file was read.
   func applied(switching switched: Set<String>?) {
     if let switched {
-      agentWasConnected = agentConnected
       actionProblem = nil
       sourcesChanged(switched)
     } else {
@@ -1653,7 +1648,6 @@ final class Navigator {
   /// The panel shows again. A conversation or empty question kept past its time is gone, and the root
   /// starts over.
   func reopen(now: Date, availableUpdate: String?) {
-    let installationChanged = store.refreshAgentInstallation()
     if agent.reopen(now: now, retention: configuration.agent.answerRetention) {
       cancelWork()
       conversation = nil
@@ -1663,7 +1657,8 @@ final class Navigator {
       command = nil
       input = ""
     }
-    if installationChanged { commandDataChanged() }
+    store.refreshAgentInstallation()
+    if store.agentIsInstalled, !agentConnected { store.refreshSignIn() }
     let update = availableUpdate.map {
       Result(
         provider: Self.noticeProvider,

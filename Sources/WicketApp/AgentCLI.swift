@@ -43,13 +43,15 @@ enum AgentCLI {
       cli, arguments: agent == .claude ? ["auth", "status", "--json"] : ["login", "status"])
   }
 
-  /// A logged-out CLI exits nonzero, and Claude also says `"loggedIn": false`.
   static func signIn(_ cli: URL, arguments: [String]) async -> SignIn {
-    let folder = FileManager.default.temporaryDirectory
-    guard let (exit, output) = try? await Launch.capture(cli, arguments, in: folder, limit: .seconds(8))
+    guard
+      let result = try? await Launch.capture(cli, arguments, in: .temporaryDirectory, limit: .seconds(8))
     else { return .unknown }
-    let auth = try? JSONDecoder().decode(JSONValue.self, from: output)
-    return exit.isClean && auth?["loggedIn"] != .bool(false) ? .signedIn : .signedOut
+    let auth = try? JSONDecoder().decode(JSONValue.self, from: result.output)
+    if auth?["loggedIn"] == .bool(false) { return .signedOut }
+    if result.exit.isClean { return .signedIn }
+    let lines = String(decoding: result.diagnostic, as: UTF8.self).split(whereSeparator: \.isNewline)
+    return lines.contains("Not logged in") ? .signedOut : .unknown
   }
 
   /// What the agent is told once per conversation, as system or developer instructions: the bundled

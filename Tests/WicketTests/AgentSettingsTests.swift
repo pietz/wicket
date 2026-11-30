@@ -108,8 +108,7 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   #expect(AgentOptions.choices([], key: "speed", for: settings).first?.available == true)
 }
 
-@MainActor @Test(arguments: [false, true])
-func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(installed: Bool) async throws {
+@MainActor @Test func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let broken = try extensionFolder(folder, name: "broken")
@@ -119,25 +118,16 @@ func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(install
 
   let model = LauncherModel.testing(in: folder)
   let nav = model.navigator
-  let surface = RecordingSurface()
-  nav.surface = surface
-  model.store.agentInstalled = { $0 == .codex || installed }
-  model.store.checkSignIn = { installed && $0 == .claude ? .signedOut : .unknown }
+  model.store.agentInstalled = { _ in false }
   model.store.discover = { _ in [] }
-  let fake = FakeAgent()
   model.agent.connect = { _, _, _ in
     Issue.record("A disconnected agent was started")
-    return fake
+    return FakeAgent()
   }
   await model.extensions.reload()
-  if installed {
-    nav.go(SettingsCommand.address("agent", keepingPrevious: true))
-    await model.store.discovery?.value
-    #expect(nav.escape())
-  }
 
   nav.input = "unmatched question"
-  #expect(!surface.presentation.agentConnected)
+  #expect(!nav.presentation.agentConnected)
   #expect(nav.results.first?.row.id == "fallback")
   #expect(!nav.results.contains { $0.provider == "agent" })
   nav.input = "ships cargo"
@@ -152,10 +142,10 @@ func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(install
 
   nav.go(Address(id: "extension:failing"))
   await nav.settled()
-  #expect(surface.presentation.problem != nil && !surface.presentation.agentConnected)
-  #expect(surface.presentation.commandPlaceholder == "Ask about failing…")
+  #expect(nav.presentation.problem != nil && !nav.presentation.agentConnected)
+  #expect(nav.presentation.commandPlaceholder == "Ask about failing…")
   nav.input = "explain"
-  #expect(!surface.presentation.returnAsksAgent)
+  #expect(!nav.presentation.returnAsksAgent)
   nav.run()
   #expect(nav.command?.id == "extension:failing" && !model.agent.active)
   nav.askAgent()
@@ -175,11 +165,23 @@ func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(install
   await model.finish()
 }
 
-@MainActor @Test func reopeningProbesInstallationAndAgentSettingsRefreshCachedSignIn() async throws {
+@MainActor
+@Test(arguments: [(false, AgentCLI.SignIn.unknown, false), (true, .signedOut, false), (true, .unknown, true)])
+func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, connected: Bool) async {
+  let store = ConfigurationStore(url: .temporaryDirectory, agentInstalled: { _ in installed })
+  store.checkSignIn = { _ in status }
+  store.refreshSignIn()
+  #expect(await eventually { store.signIn[.claude] == status })
+  #expect(store.agentConnected == connected)
+}
+
+@MainActor @Test func reopeningProbesInstallationAndRefreshesCachedLogout() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = LauncherModel.testing(in: folder)
   let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
   var installed = true
   var probes = 0
   model.store.agentInstalled = { _ in
@@ -205,15 +207,10 @@ func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(install
   #expect(!nav.presentation.agentConnected)
   #expect(nav.escape() && nav.results.isEmpty)
 
-  signIn = .unknown
+  signIn = .signedIn
   model.reopen()
-  #expect(!nav.presentation.agentConnected)
-  nav.go(SettingsCommand.address("agent", keepingPrevious: true))
-  #expect(!nav.presentation.agentConnected)
-  await model.store.discovery?.value
-  #expect(model.store.signIn[.claude] == .unknown)
-  #expect(nav.escape() && nav.results.first?.provider == "agent")
-  #expect(nav.presentation.agentConnected)
+  #expect(!surface.presentation.agentConnected)
+  #expect(await eventually { surface.presentation.agentConnected && nav.results.first?.provider == "agent" })
   await model.finish()
 }
 
@@ -266,7 +263,7 @@ func disconnectedAgentRoutesToSettingsAndLeavesExtensionActionsAvailable(install
   store.discover = { _ in discovered }
   store.checkSignIn = { _ in .unknown }
   var changes = 0
-  store.onAgentOptionsChange = { changes += 1 }
+  store.onAgentOptionsChange = { _ in changes += 1 }
   store.discoverOptions()
   await store.discovery?.value
   #expect(store.catalogs[.claude]?.models == discovered && changes > 0)
