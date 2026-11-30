@@ -53,6 +53,8 @@ import Testing
   #expect(model.navigator.fieldSlots.map(\.name) == ["hours", "minutes"] && editing(input))
   let hours = try #require(slot("hours"))
   #expect(hours.accessibilityLabel() == "hours" && slot("minutes") != nil)
+  let placeholder = try #require(hours.placeholderAttributedString)
+  #expect(placeholder.attribute(.font, at: 0, effectiveRange: nil) as? NSFont == hours.font)
 
   // Tab: input, hours, minutes, input; Shift+Tab goes back.
   #expect(panel.route(voiceKey(48, "\t")))
@@ -223,7 +225,9 @@ import Testing
   -> NSTextField?
 {
   func find(_ view: NSView) -> NSTextField? {
-    if let field = view as? NSTextField, field !== input, field.placeholderString == label { return field }
+    if let field = view as? NSTextField, field !== input, field.placeholderAttributedString?.string == label {
+      return field
+    }
     return view.subviews.lazy.compactMap(find).first
   }
   return find(panel.contentView!)

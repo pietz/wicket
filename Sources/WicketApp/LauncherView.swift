@@ -51,8 +51,12 @@ struct SearchField: NSViewRepresentable {
     context.coordinator.edit = edit
     context.coordinator.onBlur = onBlur
     (field as? FocusReportingField)?.onFocus = onFocus
-    if field.font?.pointSize != size { field.font = .systemFont(ofSize: size) }
-    field.placeholderString = placeholder
+    let fontChanged = field.font?.pointSize != size
+    if fontChanged { field.font = .systemFont(ofSize: size) }
+    if fontChanged || field.placeholderAttributedString?.string != placeholder, let font = field.font {
+      field.placeholderAttributedString = NSAttributedString(
+        string: placeholder, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+    }
     field.setAccessibilityLabel(accessibilityName ?? placeholder)
     if !preservesEditing || !focused || field.currentEditor() == nil
       || context.coordinator.replacement != replacement
