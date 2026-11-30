@@ -458,10 +458,13 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
     folder: root)
   await model.extensions.reload()
   let directory = CommandDirectory(
-    extensions: model.extensions, hosts: [model.settingsCommand, clipboard, runs], store: model.store)
+    extensions: model.extensions,
+    hosts: [model.settingsCommand, clipboard, runs, OnboardingCommand(settings: model.settingsCommand)],
+    store: model.store)
   for (target, expected) in [
     (nil, "root"), ("agent", "agent"), ("settings", "settings"), ("history", "history"),
-    ("clipboard", "clipboard"), ("extension:weather", "extension:weather"), ("extension:gone", "none"),
+    ("onboarding", "onboarding"), ("clipboard", "clipboard"), ("extension:weather", "extension:weather"),
+    ("extension:gone", "none"),
   ] as [(String?, String)] {
     let resolved =
       switch directory.destination(target) {
@@ -480,11 +483,12 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
     directory.isAvailable("history", in: configuration)
       && !directory.isAvailable("clipboard", in: configuration))
   #expect(directory.isAvailable("extension:weather", in: configuration))
-  #expect(directory.rootRows(configuration).map(\.provider) == ["settings", "history"])
+  #expect(directory.rootRows(configuration).map(\.provider) == ["settings", "history", "onboarding"])
   configuration.providers = [.init("clipboard"), .init("extension:weather", enabled: false)]
   #expect(directory.isAvailable("clipboard", in: configuration))
   #expect(!directory.isAvailable("extension:weather", in: configuration))
-  #expect(directory.rootRows(configuration).map(\.provider) == ["settings", "history", "clipboard"])
+  #expect(
+    directory.rootRows(configuration).map(\.provider) == ["settings", "history", "clipboard", "onboarding"])
   // Only a submitted Reopen of a run that exists opens a conversation.
   func restores(_ id: String, _ open: String, _ cause: CommandScreen.Cause = .submission) -> String? {
     let request = CommandScreenRequest(input: "", fields: ["id": open], action: "open", cause: cause)

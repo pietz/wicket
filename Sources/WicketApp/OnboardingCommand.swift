@@ -1,216 +1,41 @@
-import AppKit
-import SwiftUI
-
-/// A setup visit keeps its choices until the user advances. The config keeps only completed choices.
+/// Setup is a regular command, with a one-time invitation at the empty root.
 @MainActor final class OnboardingCommand: HostCommand {
   nonisolated static let title = "Setup"
-  nonisolated static let start = Address(id: "onboarding", link: true)
+  nonisolated static let commandID = "onboarding"
+  nonisolated static let start = Address(id: commandID, link: true)
   nonisolated static let row = Result(
-    provider: "onboarding", row: Row(id: "open", title: title, actions: [.run(start)]))
+    provider: commandID, row: Row(id: "open", title: title, icon: "gearshape", actions: [.run(start)]))
   nonisolated static let descriptor = CommandDescriptor(
-    name: title, fields: [], submits: false, hidesSearch: true, resumesAfterDismissal: true,
-    stopsAutomaticDictation: true, keepsRunningAnswer: true, asksAbout: false)
+    name: title, fields: [], submits: false, stopsAutomaticDictation: true,
+    keepsRunningAnswer: true, asksAbout: false)
 
-  let id = "onboarding"
+  let id = commandID
   private let settings: SettingsCommand
-  private var store: ConfigurationStore { settings.store }
-  var online = true
-  lazy var appIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-  private var writing = false
-  private static let defaults = Set(Catalog.setupDefaults)
-  private var choices = defaults
-  private static let agentIcons = Dictionary(
-    uniqueKeysWithValues: AgentConfiguration.Agent.allCases.compactMap { agent in
-      Bundle.wicket.url(forResource: agent.rawValue + "-mark", withExtension: "svg")
-        .flatMap(NSImage.init(contentsOf:)).map { (agent, $0) }
-    })
-
-  private enum Step: Int {
-    case welcome = 1
-    case extensions
-
-    init(_ fields: [String: String]?) {
-      self = fields?["step"].flatMap(Int.init).flatMap(Self.init(rawValue:)) ?? .welcome
-    }
-
-    func address(action: String? = nil) -> Address {
-      Address(
-        id: "onboarding", fields: ["step": String(rawValue)], action: action, link: action == nil)
-    }
-  }
 
   init(settings: SettingsCommand) { self.settings = settings }
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool { true }
-  func refreshesAfterDataChange() -> Bool { !writing }
+
+  static func invitation(shortcut: Shortcut) -> Result {
+    Result(
+      provider: row.provider,
+      row: Row(
+        id: row.row.id, title: "Set up Wicket",
+        subtitle: "Shortcut (\(shortcut.symbols)), appearance, agent, extensions",
+        icon: row.row.icon, actions: row.row.actions))
+  }
 
   func route(_ address: Address, from origin: String?) -> Address {
-    guard address.fields?["step"] == nil else { return address }
-    // A rerun starts from what is on now; only a first run suggests the defaults.
-    choices =
-      store.configuration.onboarded == true
-      ? Set(entries.map(\.id).filter(settings.catalogEntryEnabled)) : Self.defaults
-    return Step.welcome.address()
+    if address.link { settings.store.refreshSignIn() }
+    return address
   }
 
-  private var entries: [Catalog.Entry] { settings.catalog?.entries ?? [] }
-  private var offersExtensions: Bool { !entries.isEmpty && (online || entries.allSatisfy(\.url.isFileURL)) }
+  func refreshesAfterDataChange() -> Bool { settings.refreshesAfterDataChange() }
 
-  func work(for request: CommandScreenRequest) -> CommandWork {
-    let step = Step(request.fields)
-    // The user may have signed in in Terminal while the panel was closed.
-    if step == .welcome, request.cause != .submission { store.refreshSignIn() }
-    if request.cause == .submission, let action = request.action {
-      writing = true
-      defer { writing = false }
-      switch action {
-      case "choose-agent":
-        if let agent = request.fields["agent"].flatMap(AgentConfiguration.Agent.init(rawValue:)),
-          agent != store.configuration.agent.agent
-        {
-          store.change { try $0.selectAgent(agent.rawValue) }
-        }
-      case "done":
-        if store.configuration.onboarded == false, !store.change({ try $0.set("onboarded", to: true) }) {
-          return .immediate(.view(page(for: step)))
-        }
-        if step == .extensions, offersExtensions {
-          for entry in entries where choices.contains(entry.id) != settings.catalogEntryEnabled(entry.id) {
-            settings.toggleCatalogEntry(entry.id, enabled: choices.contains(entry.id))
-          }
-        }
-        return .immediate(.navigate(Address(id: "")))
-      default:
-        if let entry = entries.first(where: { SettingsCommand.settingID($0.id) == action }),
-          let enabled = request.fields[action].flatMap(Bool.init)
-        {
-          if enabled { choices.insert(entry.id) } else { choices.remove(entry.id) }
-        }
-      }
-    }
-    return .immediate(.view(page(for: step)))
+  func view(for request: ProviderRequest) -> ProviderView {
+    settings.setup(for: request)
   }
 
-  func view(for request: ProviderRequest) -> ProviderView { page(for: Step(request.fields)) }
-
-  private func page(for step: Step) -> ProviderView {
-    var page = CommandPage(title: step == .welcome ? "" : "Extensions", owner: id)
-    let next: Address
-    switch step {
-    case .welcome:
-      let recording = settings.recording
-      let shortcutStatus =
-        recording.map { $0.rejected ? "Use ⌘, ⌃, ⌥ or an F-key" : "Press a shortcut" }
-        ?? store.rejection?.problem ?? store.hotkeyProblem
-      page.page.addTarget(
-        Row(
-          id: OnboardingWelcome.shortcutTarget, title: "Change shortcut", subtitle: shortcutStatus,
-          actions: [.init(.hotkey(nil, record: true), title: "Record")]),
-        owner: .command(id))
-      page.page.blocks.append(
-        .welcome(store.configuration.hotkey, icon: appIcon, shortcutStatus: shortcutStatus))
-      next = offersExtensions ? Step.extensions.address() : step.address(action: "done")
-      let agent = store.configuration.agent.agent
-      let tiles = AgentConfiguration.Agent.allCases.map { option in
-        var address = step.address(action: "choose-agent")
-        address.fields?["agent"] = option.rawValue
-        return page.tile(
-          option.product, id: option.rawValue, subtitle: status(option),
-          icon: option == .claude ? "asterisk" : "sparkles", image: Self.agentIcons[option],
-          chosen: option == agent,
-          action: .run(address, title: "Choose " + option.product))
-      }
-      page.columns(tiles)
-      if let command = agentCommand(agent) {
-        page.card(
-          page.row(
-            command, id: "agent-command", value: "Copy", icon: "terminal",
-            action: .copy(command, title: "Copy Command")))
-      }
-      if !offersExtensions { page.paragraph(Self.extensionsLater) }
-    case .extensions:
-      if offersExtensions {
-        settings.catalogTiles(in: &page, choices: choices)
-      } else {
-        page.paragraph(Self.extensionsLater)
-      }
-      next = step.address(action: "done")
-    }
-
-    var view = page.view
-    view.keepsTurnOnRefresh = true
-    let steps = offersExtensions || step == .extensions ? 2 : 1
-    view.footerSteps = FooterSteps(
-      current: step.rawValue, total: steps, next: .run(next, title: step.rawValue == steps ? "Done" : "Next"))
-    if let previous = Step(rawValue: step.rawValue - 1) { view.back = previous.address().fields }
-    return view
-  }
-
-  func back(from view: ProviderView) -> Address? { view.back.map { Step($0).address() } }
-
-  private static let extensionsLater =
-    "You can add extensions later in Settings › Extensions › Get Extensions."
-
-  private func status(_ agent: AgentConfiguration.Agent) -> String {
-    guard settings.agentInstalled(agent) else { return "Not installed" }
-    return switch store.signIn[agent] {
-    case .signedIn: "Signed in"
-    case .signedOut: "Signed out"
-    case .unknown: "Couldn’t check sign-in"
-    case nil: "Checking sign-in…"
-    }
-  }
-
-  private func agentCommand(_ agent: AgentConfiguration.Agent) -> String? {
-    if !settings.agentInstalled(agent) {
-      return "brew install --cask " + (agent == .claude ? "claude-code" : "codex")
-    }
-    switch store.signIn[agent] {
-    case .signedOut, .unknown: return agent.signIn
-    case .signedIn, nil: return nil
-    }
-  }
-}
-
-struct OnboardingWelcome: View {
-  nonisolated static let shortcutTarget = "#row:shortcut"
-  let shortcut: Shortcut
-  let icon: NSImage
-  let shortcutStatus: String?
-  @Environment(\.page) private var context
-  @Environment(\.pageSelection) private var selection
-
-  var body: some View {
-    VStack(spacing: context.size(4)) {
-      Image(nsImage: icon).resizable().scaledToFit()
-        .frame(width: 56, height: 56).padding(.bottom, context.size(6)).accessibilityHidden(true)
-      Text("Welcome to Wicket").font(.system(size: context.size(25), weight: .semibold))
-      Text("Your launcher, with your own agent built in.").foregroundStyle(Ink.secondary)
-      Button {
-        context.click(Self.shortcutTarget)
-      } label: {
-        HStack(spacing: 5) {
-          ForEach(shortcut.keycaps, id: \.self) { key in
-            Text(key).font(.system(size: context.size(16), weight: .medium)).fixedSize()
-              .padding(.horizontal, 8).frame(height: context.size(26))
-              .background(Ink.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
-          }
-          Text(shortcutStatus ?? "Change shortcut").font(context.small).foregroundStyle(Ink.secondary)
-            .lineLimit(1).padding(.leading, 4)
-        }
-        .padding(4)
-        .background(
-          selection == Self.shortcutTarget ? Ink.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Change shortcut")
-      .accessibilityValue(shortcut.keycaps.joined(separator: " "))
-      .accessibilityHint(shortcutStatus ?? "")
-      .help(shortcutStatus ?? "Change shortcut")
-      .id(Self.shortcutTarget)
-      .padding(.top, context.size(4))
-    }
-    .padding(.top, context.size(8)).padding(.bottom, context.size(10))
-    .lineHeight(PageMetrics.lineHeight(PageMetrics.headline))
-    .frame(maxWidth: .infinity)
+  func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView {
+    settings.setup(for: request, preview: settings.appearancePreview(for: change))
   }
 }

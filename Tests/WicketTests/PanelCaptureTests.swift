@@ -32,16 +32,11 @@ private let controlStates = [
   "canvas-text-fields", "canvas-text-invalid", "canvas-form", "canvas-control-details",
 ]
 
-private let onboardingText = [
-  "onboarding-welcome": [
-    "Welcome to Wicket", "Space", "Change shortcut", "Claude Code", "Signed in", "Codex", "Next",
-  ],
-  "onboarding-welcome-not-ready": [
-    "Welcome to Wicket", "Not installed", "brew install --cask codex", "Next",
-  ],
-  "onboarding-extensions": [
-    "Extensions", "Calculator", "Quicklinks", "Window manager", "Your calendar at a glance", "Back", "Done",
-  ],
+private let setupText = [
+  "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
+  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Transparency", "Blur", "Claude Code"],
+  "setup-agent-not-installed": ["Setup", "Agent", "Codex", "isn’t installed", "Terminal"],
+  "setup-extensions": ["Calendar", "Your calendar at a glance", "Turn On"],
 ]
 
 private let settingsPanelText = [
@@ -126,7 +121,7 @@ private let states =
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
-  + onboardingText.keys.sorted()
+  + setupText.keys.sorted()
 
 /// Moments in the middle of a switch, recorded before the screens move to their own owners: each is
 /// drawn at its checkpoint, not once everything settled, so a broken transition cannot pass.
@@ -140,7 +135,7 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
-  if let text = transitionText[name] ?? settingsPanelText[name] ?? onboardingText[name] { return text }
+  if let text = transitionText[name] ?? settingsPanelText[name] ?? setupText[name] { return text }
   if let chart = ChartFixture.all[name] { return chart.text }
   if name == "weather-keyword" { return ["weather", "Ask agent"] }
   if name == "weather-root" { return ["Berlin", "overcast", "Ask agent"] }
@@ -421,8 +416,8 @@ private func reportedExtensions() throws -> URL {
     _ = NSApplication.shared
     let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     let folder = try name.map(captureFolder) ?? scratch()
-    if onboardingText[state] != nil {
-      return try await onboardingPanel(state, folder: folder, appearance: appearance)
+    if setupText[state] != nil {
+      return try await setupPanel(state, folder: folder, appearance: appearance)
     }
     if settingsPanelText[state] != nil, state != "extension-grouped-card",
       state != "settings-window-move-form"
@@ -1124,7 +1119,7 @@ private func reportedExtensions() throws -> URL {
     }
   }
 
-  private static func onboardingPanel(
+  private static func setupPanel(
     _ state: String, folder: URL, appearance: NSAppearance?
   ) async throws -> Scenario {
     let config = folder.appending(path: "config")
@@ -1134,21 +1129,6 @@ private func reportedExtensions() throws -> URL {
       at: officialExtensions, includingPropertiesForKeys: nil)
     try writeCatalog(entries, to: index)
     model.settingsCommand.catalog = try Catalog(folder: config, index: index)
-    let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
-    let app = folder.appending(path: "Wicket.app")
-    let files = FileManager.default
-    try files.createDirectory(
-      at: app.appending(path: "Contents/Resources"), withIntermediateDirectories: true)
-    try files.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
-    try files.copyItem(
-      at: resources.appending(path: "Info.plist"), to: app.appending(path: "Contents/Info.plist"))
-    try files.copyItem(
-      at: resources.appending(path: "AppIcon.icns"),
-      to: app.appending(path: "Contents/Resources/AppIcon.icns"))
-    try files.createSymbolicLink(
-      atPath: app.appending(path: "Contents/MacOS/Wicket").path, withDestinationPath: "/usr/bin/true")
-    model.onboarding.appIcon = NSWorkspace.shared.icon(forFile: app.path)
     let panel = CapturePanel()
     panel.appearance = appearance
     let controller = PaletteController(model: model, drawsGlass: false, panel: panel)
@@ -1158,15 +1138,17 @@ private func reportedExtensions() throws -> URL {
     let scenario = Scenario(
       model: model, controller: controller, view: panel.contentView!, folder: folder)
     scenario.keep.append(surface)
-    controller.show(orderFront: false, listen: false)
-    try #require(await eventually { model.store.signIn[.claude] == .signedIn })
-    if state == "onboarding-welcome-not-ready" {
-      nav.runRow(try #require(nav.results.first { $0.row.title == "Codex" }))
-      let command = try #require(nav.results.first { $0.row.id == "#row:agent-command" })
-      #expect(command.row.actions == [.copy("brew install --cask codex", title: "Copy Command")])
-      nav.select(try #require(nav.results.first { $0.row.id == "#row:claude" }).id)
+    controller.showOnLaunch(nil, orderFront: false)
+    if state != "setup-root" {
+      nav.run()
+      try #require(await eventually { model.store.signIn[.claude] == .signedIn })
     }
-    if state == "onboarding-extensions" { nav.run() }
+    if state == "setup-agent-not-installed" {
+      nav.changeField(.init(name: "agent", value: "codex", phase: .commit), turn: nav.pageTurn)
+    }
+    if state == "setup-extensions" {
+      nav.select(try #require(nav.results.first { $0.row.id == "#field:setting-calendar" }).id)
+    }
     return scenario
   }
 
@@ -1182,8 +1164,8 @@ private func reportedExtensions() throws -> URL {
         interval: nil) : nil
     clipboard?.capture("First saved clip")
     clipboard?.capture("Second saved clip")
-    let catalogGrid = state.hasPrefix("settings-catalog")
-    if !catalogGrid { linkOfficialExtensions(into: folder) }
+    let catalogPage = state.hasPrefix("settings-catalog")
+    if !catalogPage { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
       history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
@@ -1212,13 +1194,13 @@ private func reportedExtensions() throws -> URL {
     var initial = Configuration()
     initial.voice.listenOnOpen = false
     let installGate = state == "settings-catalog-installing" ? DispatchSemaphore(value: 0) : nil
-    if catalogGrid || state == "settings-extensions" {
+    if catalogPage || state == "settings-extensions" {
       let entries = try FileManager.default.contentsOfDirectory(
         at: officialExtensions, includingPropertiesForKeys: nil)
       let index = folder.appending(path: "extensions.json")
       try writeCatalog(entries, to: index)
       var catalog = try Catalog(folder: folder, index: index)
-      if catalogGrid {
+      if catalogPage {
         try await catalog.install("calculator")
         try await catalog.install("weather")
         initial.providers.append(.init("extension:weather", enabled: false))
@@ -1295,7 +1277,7 @@ private func reportedExtensions() throws -> URL {
         "agent"
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
-      case _ where catalogGrid: "extensions"
+      case _ where catalogPage: "extensions"
       case "settings-extension-broken": "extensions/site-status"
       case "settings-extension-weather", "settings-extension-trash": "extensions/weather"
       case "settings-clipboard": "extensions/clipboard"
@@ -1311,7 +1293,7 @@ private func reportedExtensions() throws -> URL {
     }
     if !state.hasPrefix("settings-launcher-") { navigator.go(SettingsCommand.address(section)) }
     switch state {
-    case _ where catalogGrid:
+    case _ where catalogPage:
       navigator.runRow(try #require(navigator.results.first { $0.row.id == "extension-catalog" }))
       if state == "settings-catalog-selected" || installGate != nil {
         let title = installGate == nil ? "Calendar" : "Windows"
@@ -1599,15 +1581,19 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   let scenario = try await Scenario.make(state, dark: false)
   let model = scenario.model
   switch state {
-  case _ where onboardingText[state] != nil:
-    #expect(model.navigator.presentation.hidesSearch)
-    #expect(model.navigator.selectedTarget == (state == "onboarding-welcome-not-ready" ? "#row:claude" : nil))
-    #expect(model.navigator.viewTitle == (state == "onboarding-extensions" ? "Extensions" : nil))
-    if state == "onboarding-extensions" {
-      #expect(
-        Array(model.navigator.results.prefix(4).map(\.row.title))
-          == ["Calculator", "Convert", "Quicklinks", "Caffeinate"])
+  case "setup-root":
+    #expect(!model.navigator.presentation.hidesSearch && model.navigator.visibleCommand == nil)
+    #expect(model.navigator.selected?.row.title == "Set up Wicket")
+  case _ where setupText[state] != nil:
+    let nav = model.navigator
+    #expect(nav.viewTitle == "Setup" && !nav.presentation.hidesSearch)
+    #expect(
+      nav.results.filter { $0.row.id.hasPrefix("#field:setting-") }.prefix(4).map(\.row.title)
+        == ["Calculator", "Convert", "Quicklinks", "Caffeinate"])
+    if state == "setup-agent-not-installed" {
+      #expect(nav.page?.fields["agent"]?.definition.description?.contains("isn’t installed") == true)
     }
+    if state == "setup-extensions" { #expect(nav.selectedTarget == "#field:setting-calendar") }
   case "arrival-root-held":
     #expect(
       model.navigator.command == nil && model.navigator.sizedRows == 8

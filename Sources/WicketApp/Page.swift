@@ -38,7 +38,7 @@ struct Page: Equatable, Sendable {
   }
   var showsCommandHeader: Bool {
     switch blocks.first {
-    case .welcome, .confirmation: false
+    case .confirmation: false
     default: true
     }
   }
@@ -106,12 +106,14 @@ struct Page: Equatable, Sendable {
   }
 
   mutating func addField(
-    _ field: Control, owner: Owner, subtitle: String? = nil, icon: String? = nil, extra: [RowAction] = []
+    _ field: Control, owner: Owner, extra: [RowAction] = []
   ) -> PageBlock {
     fields[field.name] = field
     let actions = field.busy ? [] : [RowAction(.field(field.name), title: field.returnLabel)] + extra
     addTarget(
-      Row(id: field.id, title: field.label, subtitle: subtitle, icon: icon, actions: actions),
+      Row(
+        id: field.id, title: field.label, subtitle: field.icon == nil ? nil : field.definition.description,
+        icon: field.icon, actions: actions),
       owner: owner)
     return .fields([field.name])
   }

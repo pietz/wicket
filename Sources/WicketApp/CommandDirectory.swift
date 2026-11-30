@@ -12,7 +12,6 @@ import Foundation
   func work(for request: CommandScreenRequest) -> CommandWork
   func preview(_ change: Page.Control.Change, in request: ProviderRequest) -> ProviderView
   func route(_ address: Address, from origin: String?) -> Address
-  func back(from view: ProviderView) -> Address?
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String?
   func refreshesAfterDataChange() -> Bool
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match]
@@ -44,7 +43,6 @@ extension HostCommand {
     view(for: request)
   }
   func route(_ address: Address, from origin: String?) -> Address { address }
-  func back(from view: ProviderView) -> Address? { view.back.map { Address(fields: $0) } }
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? { nil }
   func refreshesAfterDataChange() -> Bool { false }
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] { [] }
@@ -69,7 +67,7 @@ extension HostCommand {
   let store: ConfigurationStore
   /// Every host command there is, in the order their rows are offered.
   nonisolated static let registered: [any HostCommand.Type] = [
-    SettingsCommand.self, AgentHistory.self, ClipboardHistory.self,
+    SettingsCommand.self, AgentHistory.self, ClipboardHistory.self, OnboardingCommand.self,
   ]
 
   /// Nil for a target that is no command, such as a removed extension.
@@ -312,7 +310,6 @@ struct HostScreen: CommandScreenBehavior {
     if let problem = directory.unavailability(of: id) { return .unavailable(problem) }
     return host.work(for: request)
   }
-  func back(from view: ProviderView) -> Address? { host.back(from: view) }
   func leaveForm(_ screen: CommandScreen, submitting: Bool) -> String? {
     host.leaveForm(screen, submitting: submitting)
   }

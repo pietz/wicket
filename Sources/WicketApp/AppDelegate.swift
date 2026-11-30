@@ -1,5 +1,4 @@
 import AppKit
-import Network
 
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -17,7 +16,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
   private var status: NSStatusItem!
   private var shortcutItem: NSMenuItem!
   private var updater: Updater?
-  private let network = NWPathMonitor()
   /// URLs AppKit delivered before setup, which can happen on a cold launch; nil once set up.
   private var launchURLs: [URL]? = []
 
@@ -36,7 +34,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
       apps: { _ in apps.index }, files: FilesProvider(), clipboard: clipboard, agentHistory: runs,
       history: history, folder: directory, extensionDataDirectory: Edition.current.extensionDataDirectory(),
       availableUpdate: { updater?.availableUpdate }, checkForUpdates: { updater?.checkForUpdates() },
-      runtime: runtime, offersSetup: true)
+      runtime: runtime)
     do {
       try ExtensionHost.installFiles(in: directory)
     } catch {
@@ -140,15 +138,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         await catalog.update()
       }
     }
-    network.pathUpdateHandler = { [weak model] path in
-      let online = path.status == .satisfied
-      Task { @MainActor in
-        guard let model, model.onboarding.online != online else { return }
-        model.onboarding.online = online
-        model.navigator.commandDataChanged()
-      }
-    }
-    network.start(queue: .global(qos: .utility))
     Task { await apps.start() }
     palette.showOnLaunch(NSAppleEventManager.shared().currentAppleEvent, opening: launchURLs ?? [])
     launchURLs = nil

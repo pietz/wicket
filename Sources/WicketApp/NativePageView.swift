@@ -218,8 +218,8 @@ private struct PageBlockView: View {
     case .badges(let items):
       PageFlow(spacing: 6) { ForEach(items.indices, id: \.self) { PageBadge(item: items[$0]) } }
     case .card(let icon, let blocks): PageCard(icon: icon, blocks: blocks)
-    case .columns(let blocks, let maximum):
-      PageColumns(blocks: blocks, scale: context.scale, tileGrids: context.tileGrids, maximum: maximum) {
+    case .columns(let blocks):
+      PageColumns(blocks: blocks, scale: context.scale, tileGrids: context.tileGrids) {
         ForEach(blocks.indices, id: \.self) {
           PageBlocks(blocks: [blocks[$0]], boxed: true)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -229,8 +229,6 @@ private struct PageBlockView: View {
       PageGroup(entries: names.map(PageGroup.Entry.field)).modifier(PageBox(selected: false))
     case .chart(let chart, let pending): NativeChart(chart: chart, pending: pending)
     case .timeline(let timeline): NativeTimeline(timeline: timeline)
-    case .welcome(let shortcut, let icon, let status):
-      OnboardingWelcome(shortcut: shortcut, icon: icon, shortcutStatus: status)
     case .confirmation(let content):
       ConfirmationView(
         content: content, scale: context.scale,
@@ -287,24 +285,17 @@ private struct PageBadge: View {
 /// one selection reads the same on every part of the panel; its edge stays, so the box keeps its shape.
 struct PageBox: ViewModifier {
   let selected: Bool
-  var borderTint: Color? = nil
   @Environment(\.page) private var context
 
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: context.size(PageMetrics.cornerRadius), style: .continuous)
     content
       .background(selected ? Ink.selection : Ink.surface, in: shape)
-      .overlay {
-        if let borderTint {
-          shape.strokeBorder(borderTint, lineWidth: 1.5)
-        } else {
-          shape.strokeBorder(.separator, lineWidth: 0.5)
-        }
-      }
+      .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
   }
 }
 
-/// A template image, an extension's image, a file's own icon, or a symbol in grey.
+/// An extension's image, a file's own icon, or a symbol in grey.
 struct PageIcon: View {
   let item: PageItem
   var size: CGFloat = 26
@@ -312,11 +303,7 @@ struct PageIcon: View {
 
   var body: some View {
     Group {
-      if let image = item.iconImage {
-        Image(nsImage: image).resizable().renderingMode(.template).scaledToFit()
-          .foregroundStyle(Ink.secondary)
-          .accessibilityHidden(true)
-      } else if let image = item.target.flatMap({ context.icons[$0] }) {
+      if let image = item.target.flatMap({ context.icons[$0] }) {
         RowImage(version: image, fallback: item.icon ?? "app", symbolSize: size * 20 / 26)
       } else if let file = item.file {
         Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable()
@@ -424,52 +411,18 @@ private struct PageTile: View {
   @Environment(\.pageSelection) private var selection
 
   var body: some View {
-    let focused = item.target != nil && item.target == selection
-    let control = item.toggle.flatMap { context.fields[$0] }
-    let isOn = control.map { $0.value == "true" } ?? item.chosen ?? false
-    let onTint: Color? = isOn ? .accentColor : nil
-    let selected = item.chosen ?? focused
-    Group {
-      if let control {
-        switchTile(control, onTint: onTint)
-      } else {
-        ViewThatFits(in: .horizontal) {
-          wide.frame(
-            minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-          narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        }
-      }
+    let selected = item.target != nil && item.target == selection
+    ViewThatFits(in: .horizontal) {
+      wide.frame(
+        minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    .modifier(PageBox(selected: focused, borderTint: control == nil ? onTint : nil))
+    .modifier(PageBox(selected: selected))
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
-    .accessibilityValue(control.map { $0.busy ? "Installing" : $0.value == "true" ? "On" : "Off" } ?? "")
     .id(item.target)
-  }
-
-  private func switchTile(_ control: Page.Control, onTint: Color?) -> some View {
-    // The tile runs the action. Keep its switch legible even on an inactive launcher panel.
-    VStack(alignment: .leading, spacing: context.size(2)) {
-      HStack(spacing: context.size(8)) {
-        PageIcon(item: item, size: context.size(20))
-        Text(control.label).fontWeight(.semibold).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Capsule().fill(onTint ?? Ink.primary.opacity(0.12)).frame(width: 54, height: 24)
-          .overlay(alignment: onTint == nil ? .leading : .trailing) {
-            Capsule().fill(.white).frame(width: 32, height: 20).padding(2)
-          }
-          .opacity(control.busy ? 0.5 : 1)
-          .accessibilityHidden(true)
-      }
-      if let subtitle = item.subtitle {
-        Text(subtitle).font(context.small).foregroundStyle(Ink.secondary).lineLimit(1)
-          .padding(.leading, context.size(28))
-      }
-    }
-    .padding(.vertical, context.size(10)).padding(.horizontal, context.size(12))
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
   private var wide: some View {
@@ -493,14 +446,10 @@ private struct PageTile: View {
     }
     .padding(.vertical, context.size(12)).padding(.horizontal, context.size(14))
     .overlay(alignment: .topTrailing) {
-      Group {
-        if item.iconImage != nil {
-          PageIcon(item: item, size: context.size(22))
-        } else if let icon = item.icon {
-          Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(Ink.secondary)
-        }
+      if let icon = item.icon {
+        Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(Ink.secondary)
+          .padding(.top, context.size(12)).padding(.trailing, context.size(14))
       }
-      .padding(.top, context.size(12)).padding(.trailing, context.size(14))
     }
   }
 
@@ -615,10 +564,18 @@ private struct PageGroup: View {
         case .field(let name):
           if let control = context.fields[name] {
             HStack(spacing: 12) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(control.label)
-                if let description = control.definition.description, description != control.label {
-                  Text(description).font(context.small).foregroundStyle(Ink.secondary)
+              if let icon = control.icon {
+                PageIcon(item: PageItem(icon: icon), size: context.size(20)).accessibilityHidden(true)
+                Text(control.label).lineLimit(1).layoutPriority(1)
+                if let description = control.definition.description {
+                  Text(description).font(context.small).foregroundStyle(Ink.secondary).lineLimit(1)
+                }
+              } else {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(control.label)
+                  if let description = control.definition.description, description != control.label {
+                    Text(description).font(context.small).foregroundStyle(Ink.secondary)
+                  }
                 }
               }
               Spacer(minLength: 12)
@@ -687,7 +644,7 @@ private struct PageControl: View {
       Toggle(
         control.label, isOn: Binding(get: { control.value == "true" }, set: { commit($0 ? "true" : "false") })
       )
-      .toggleStyle(.switch).tint(.accentColor).labelsHidden()
+      .toggleStyle(.switch).tint(.accentColor).labelsHidden().disabled(control.busy)
     case .slider(let min, let max, let step):
       HStack(spacing: 10) {
         Slider(
@@ -873,13 +830,13 @@ struct PageColumns: Layout {
 }
 
 extension PageColumns {
-  init(blocks: [PageBlock], scale: CGFloat, tileGrids: PageTileGrids?, maximum: Int) {
+  init(blocks: [PageBlock], scale: CGFloat, tileGrids: PageTileGrids?) {
     let minimum =
       blocks.map { block -> CGFloat in
-        if case .tile(let item) = block { return item.toggle == nil ? 72 : 170 }
+        if case .tile = block { return 72 }
         return 200
       }.max() ?? 0
-    self.init(minimum: minimum, spacing: 8 * scale, most: maximum)
+    self.init(minimum: minimum, spacing: 8 * scale)
     let targets = blocks.map(\.tileTarget)
     if let tileGrids, targets.contains(where: { $0 != nil }) {
       onPlacement = { tileGrids.record(targets, columns: $0) }
