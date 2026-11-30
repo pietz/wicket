@@ -84,6 +84,18 @@ import Testing
   nav.runRow(try #require(nav.results.first { $0.row.id == "#row:codex" }))
   #expect(model.configuration.agent.agent == .codex)
   #expect(nav.viewTitle == nil && nav.results.contains { $0.row.title == "brew install --cask codex" })
+  let tiles = try #require(
+    nav.page?.blocks.compactMap { block -> [PageBlock]? in
+      if case .columns(let tiles, _) = block { return tiles }
+      return nil
+    }.first)
+  let agents = tiles.compactMap { block -> PageItem? in
+    if case .tile(let item) = block { return item }
+    return nil
+  }
+  #expect(agents.map(\.chosen) == [false, true])
+  #expect(agents.allSatisfy { $0.iconImage?.isValid == true })
+  #expect(agents.last?.subtitle == "Not installed")
   try #require(await eventually { model.store.signIn[.claude] == .signedIn })
   nav.runRow(try #require(nav.results.first { $0.row.id == "#row:claude" }))
   #expect(model.configuration.agent.agent == .claude && nav.viewTitle == nil)
