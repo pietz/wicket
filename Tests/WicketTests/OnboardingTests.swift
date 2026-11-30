@@ -105,8 +105,6 @@ import Testing
   #expect(model.configuration.opacity != 0.4)
   nav.changeField(.init(name: "opacity", value: "0.4", phase: .commit), turn: turn)
   #expect(surface.presentation.surfaceStyle == nil && model.configuration.opacity == 0.4)
-  nav.changeField(.init(name: "blur", value: "1.75", phase: .commit), turn: turn)
-  #expect(model.configuration.blur == 1.75)
 
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Checking sign-in…") == true)
   try #require(await eventually { model.store.signIn[.claude] == .signedOut })

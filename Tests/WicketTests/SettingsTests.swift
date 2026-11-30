@@ -229,25 +229,23 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
 @Test func settingsWritesReadableDecimalsAndPaths() throws {
   try withSettings(#"{"future":"https://example.com/a"}"#) { file in
     try file.set("opacity", to: 0.65)
-    try file.set("blur", to: 1.7)
     try file.set("enabled", to: false, in: "voice")
     let text = try String(contentsOf: file.url, encoding: .utf8)
     #expect(text.contains("0.65") && !text.contains("0.65000000000000002"))
-    #expect(text.contains("1.7") && !text.contains("1.7000000000000002"))
     #expect(text.contains("https://example.com/a"))
   }
 }
 
 @Test func legacyGlassSettingsStayInTheFileWithoutChangingTheNewDefaults() throws {
-  try withSettings(#"{"transparency":0.4,"blurRadius":4}"#) { file in
+  try withSettings(#"{"transparency":0.4,"blurRadius":4,"blur":2}"#) { file in
     let config = try Configuration.load(at: file.url)
-    #expect(config.opacity == 0 && config.blur == 1)
+    #expect(config.opacity == 0)
     try file.set("opacity", to: 1)
-    try file.set("blur", to: 2)
     let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file.url))
-    #expect(json["transparency"] == .number(0.4) && json["blurRadius"] == .number(4))
+    #expect(
+      json["transparency"] == .number(0.4) && json["blurRadius"] == .number(4) && json["blur"] == .number(2))
     let updated = try Configuration.load(at: file.url)
-    #expect(updated.opacity == 1 && updated.blur == 2)
+    #expect(updated.opacity == 1)
   }
 }
 
@@ -549,7 +547,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
 }
 
 @Test func anEditThatChangesNothingLeavesTheFileUntouched() throws {
-  for json in [#"{ "opacity": 0.5 }"#, #"{ "blur": 2 }"#] {
+  for json in [#"{ "opacity": 0.5 }"#, #"{ "textSize": "large" }"#] {
     try withSettings(json) { file in
       try file.bind(nil, to: HotkeyTarget(target: "extension:window", item: "left"))
       #expect(try String(contentsOf: file.url, encoding: .utf8) == json)
@@ -676,7 +674,6 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   model.settingsCommand.loginStatus = { .notRegistered }
   var initial = Configuration()
   initial.opacity = 0.6
-  initial.blur = 1.7
   try initial.save(at: model.store.url)
   model.store.load()
   _ = try extensionFolder(folder, name: "apps", fields: ["name": "Local Apps"])
@@ -698,14 +695,10 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   let before = try Data(contentsOf: file)
   let turn = navigator.pageTurn
   let opacity = try #require(navigator.page?.fields["opacity"])
-  let blur = try #require(navigator.page?.fields["blur"])
   #expect(opacity.control == .slider(min: 0, max: 1, step: 0.1) && opacity.value == "0.6")
   #expect(opacity.sliderLabel("1") == "100%")
-  #expect(blur.control == .slider(min: 0, max: 2, step: 0.25))
-  #expect(blur.value == "1.7" && blur.sliderLabel(blur.value) == "1.7")
   #expect(navigator.stepField(1))
   #expect(surface.presentation.surfaceStyle?.opacity == 0.7)
-  #expect(surface.presentation.surfaceStyle?.blur == 1.7)
   #expect(model.store.configuration.opacity == 0.6)
   #expect(try Data(contentsOf: file) == before)
   #expect(await eventually { model.store.configuration.opacity == 0.7 })
@@ -1028,26 +1021,27 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     #expect(navigator.viewTitle == "Extensions")
     #expect(navigator.escape() && navigator.input == query)
   }
-  navigator.input = "blu"
-  #expect(!navigator.results.contains { $0.provider == "settings" && $0.row.title == "Blur" })
-  navigator.input = "blur"
-  let blur = try #require(navigator.results.first { $0.provider == "settings" && $0.row.title == "Blur" })
-  #expect(navigator.selected == blur && !navigator.awaitsPattern)
+  navigator.input = "opa"
+  #expect(!navigator.results.contains { $0.provider == "settings" && $0.row.title == "Opacity" })
+  navigator.input = "opacity"
+  let opacity = try #require(
+    navigator.results.first { $0.provider == "settings" && $0.row.title == "Opacity" })
+  #expect(navigator.selected == opacity && !navigator.awaitsPattern)
   navigator.run()
-  #expect(navigator.viewTitle == "Appearance" && navigator.selectedTarget == "#field:blur")
+  #expect(navigator.viewTitle == "Appearance" && navigator.selectedTarget == "#field:opacity")
   #expect(navigator.escape() && navigator.command == nil)
-  #expect(navigator.input == "blur" && navigator.selection == blur.id)
+  #expect(navigator.input == "opacity" && navigator.selection == opacity.id)
 
   navigator.input = "model"
   #expect(navigator.selected?.row.title == "Model")
   navigator.run()
   #expect(navigator.viewTitle == "Agent" && navigator.selectedTarget == "#field:model")
   #expect(navigator.escape())
-  navigator.input = "preferences blur"
-  #expect(navigator.selected?.keywordArgument?.text == "blur")
+  navigator.input = "preferences opacity"
+  #expect(navigator.selected?.keywordArgument?.text == "opacity")
   navigator.run()
-  #expect(navigator.input == "blur" && navigator.results.first?.row.title == "Blur")
-  #expect(navigator.escape() && navigator.input == "preferences blur")
+  #expect(navigator.input == "opacity" && navigator.results.first?.row.title == "Opacity")
+  #expect(navigator.escape() && navigator.input == "preferences opacity")
   await model.finish()
 }
 
@@ -1061,7 +1055,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   navigator.go(SettingsCommand.address("general", focus: "row:config-folder"))
   let generalTurn = navigator.pageTurn
   #expect(navigator.selectedTarget == "#row:config-folder")
-  navigator.input = "blur"
+  navigator.input = "opacity"
   #expect(navigator.results.map(\.row.title) == ["Ask agent"])
   navigator.input = "launch at login"
   let login = try #require(navigator.selected)
@@ -1097,14 +1091,14 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   try Configuration().save(at: model.store.url)
   model.store.load()
   let navigator = model.navigator
-  let before = model.store.configuration.blur
-  navigator.input = "blur"
+  let before = model.store.configuration.opacity
+  navigator.input = "opacity"
   navigator.run()
-  #expect(navigator.selectedTarget == "#field:blur")
+  #expect(navigator.selectedTarget == "#field:opacity")
   // Escape lands inside the step's commit delay.
   #expect(navigator.stepField(1))
   #expect(navigator.escape() && navigator.command == nil)
-  #expect(try Configuration.load(at: model.store.url).blur == before + 0.25)
+  #expect(try Configuration.load(at: model.store.url).opacity == before + 0.1)
   await model.finish()
 }
 

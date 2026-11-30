@@ -32,7 +32,7 @@ let looks: [Look] = [
   @Published var appearance = 1  // 0 system, 1 light, 2 dark
   @Published var amount: [Int: Double] = [:]  // ←/→ per look: opacity, scrim, or backing
   @Published var joined: Set<Int> = []  // ⌘J flips one piece per look
-  @Published var radius: Double = 1  // ⇧←/→: Blur slider, 0–2 in steps of 0.25
+  @Published var radius: Double = 1  // ⇧←/→: the lab's own blur under clear-glass looks
   var look: Look {
     var l = looks[selection]
     if let a = amount[l.id] {
@@ -285,7 +285,7 @@ struct LabView: View {
           SamplePage().frame(height: Self.canvasHeight)
           Divider().opacity(0.6)
           HStack {
-            Text(lab.look.blur || lab.look.native == 1
+            Text(lab.look.blur
               ? "↑↓ look · ←→ \(lab.amountLabel) · ⇧←→ blur \(lab.radius.formatted())× · ⌘D \(lab.appearanceName) · ⌘Q"
               : "↑↓ look · ←→ \(lab.amountLabel) · ⌘D \(lab.appearanceName) · ⌘Q")
             Spacer()
@@ -324,7 +324,7 @@ struct LabView: View {
   @ViewBuilder private func surface(radius: CGFloat, clear: Bool, look: Look, card: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     if look.native == 1 {
-      GlassSurface(radius: radius, opacity: look.opacity, blur: lab.radius)
+      GlassSurface(radius: radius, opacity: look.opacity)
     } else if reduceTransparency {
       shape.fill(Color(nsColor: .windowBackgroundColor))
     } else {

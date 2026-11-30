@@ -51,7 +51,7 @@ private func config(_ json: String) throws -> Configuration {
 @Test(arguments: [
   #"{"hotkey":"space"}"#, #"{"hotkey":"shift+a"}"#, #"{"hotkey":"hyper+space"}"#,
   #"{"opacity":-0.1}"#, #"{"opacity":1.01}"#,
-  #"{"blur":-1}"#, #"{"blur":2.1}"#, #"{"appearance":"sepia"}"#,
+  #"{"appearance":"sepia"}"#,
   #"{"agent":{"answerRetentionSeconds":120}}"#,
   #"{"providers":[{"id":"apps","enabled":true},{"id":"apps","enabled":false}]}"#,
   #"{"providers":[{"id":"","enabled":true}]}"#, #"{"providers":false}"#, "{",

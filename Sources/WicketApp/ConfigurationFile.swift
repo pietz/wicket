@@ -92,7 +92,7 @@ struct ConfigurationFile {
 
   private func encode(_ values: [String: Any]) throws -> Data {
     var object = values
-    for key in ["opacity", "blur"] {
+    for key in ["opacity"] {
       if let number = object[key] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
         object[key] = NSDecimalNumber(string: String(number.doubleValue))
       }

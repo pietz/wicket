@@ -5,7 +5,6 @@ let package = Package(
   name: "GlassLab",
   platforms: [.macOS(.v27)],
   targets: [
-    .target(name: "ObjCBoundary"),
-    .executableTarget(name: "GlassLab", dependencies: ["ObjCBoundary"]),
+    .executableTarget(name: "GlassLab"),
   ]
 )

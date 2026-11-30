@@ -34,7 +34,7 @@ private let controlStates = [
 
 private let setupText = [
   "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
-  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Blur", "Claude Code"],
+  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Claude Code"],
   "setup-agent-not-installed": ["Setup", "Agent", "Codex", "isn’t installed", "Terminal"],
   "setup-extensions": ["Calendar", "Your calendar at a glance", "Turn On"],
 ]
@@ -43,8 +43,8 @@ private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
   "settings-root-search": ["opacity", "Appearance"],
   "settings-launcher-extensions": ["Extensions"],
-  "settings-launcher-match": ["Blur", "Settings", "Appearance"],
-  "settings-launcher-landing": ["Appearance", "Blur", "Opacity"],
+  "settings-launcher-match": ["Opacity", "Settings", "Appearance"],
+  "settings-launcher-landing": ["Appearance", "Opacity"],
   "settings-general-filter": ["launch at login", "General", "Launch at Login"],
   "settings-agent-search-landing": ["Agent History", "Saved runs", "Clear History"],
   "settings-agent-filter-back": ["Agent History", "Saved runs", "Clear History"],
@@ -67,7 +67,7 @@ private let settingsPanelText = [
   "settings-agent-confirm": [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
-  "settings-appearance": ["Appearance", "Opacity", "Blur", "Text size", "0%"],
+  "settings-appearance": ["Appearance", "Opacity", "Text size", "0%"],
   "settings-extensions": ["Extensions", "Get Extensions", "Clipboard", "Off", "Calculator"],
   "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Window manager"],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
@@ -1303,7 +1303,7 @@ private func reportedExtensions() throws -> URL {
       navigator.input = "extensions"
       await navigator.settled()
     case "settings-launcher-match", "settings-launcher-landing":
-      navigator.input = "blur"
+      navigator.input = "opacity"
       await navigator.settled()
       if state == "settings-launcher-landing" { navigator.run() }
     case "settings-extension-trash":
@@ -1668,9 +1668,9 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-launcher-extensions":
     #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Extensions")
   case "settings-launcher-match":
-    #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Blur")
+    #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Opacity")
   case "settings-launcher-landing":
-    #expect(model.navigator.selectedTarget == "#field:blur")
+    #expect(model.navigator.selectedTarget == "#field:opacity")
   case "settings-general-filter":
     #expect(model.navigator.results.map(\.row.title) == ["Launch at Login"])
   case "settings-agent-search-landing":

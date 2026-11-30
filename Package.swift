@@ -16,11 +16,8 @@ let package = Package(
         .product(name: "cmark-gfm", package: "swift-cmark"),
         .product(name: "cmark-gfm-extensions", package: "swift-cmark"),
         .product(name: "Sparkle", package: "Sparkle"),
-        "ObjCBoundary",
       ],
       resources: [.process("Resources")]),
-    // Catches the Objective-C exceptions private key-value calls can raise (`GlassBlur`).
-    .target(name: "ObjCBoundary"),
     .executableTarget(name: "Wicket", dependencies: ["WicketApp"]),
     .executableTarget(name: "wicket-js", path: "Sources/WicketJS"),
     // The bundled extensions: one process per request. build-app.sh copies each binary into the app
