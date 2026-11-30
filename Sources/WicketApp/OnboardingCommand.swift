@@ -186,7 +186,7 @@ struct OnboardingWelcome: View {
             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12))
         }
       }
-      .frame(width: 44, height: 44).accessibilityHidden(true)
+      .frame(width: 56, height: 56).padding(.bottom, context.size(6)).accessibilityHidden(true)
       Text("Welcome to Wicket").font(.system(size: context.size(25), weight: .semibold))
       Text("Your launcher, with your own agent built in.").foregroundStyle(Ink.secondary)
       Button {
@@ -211,7 +211,9 @@ struct OnboardingWelcome: View {
       .accessibilityHint(shortcutStatus ?? "")
       .help(shortcutStatus ?? "Change shortcut")
       .id(Self.shortcutTarget)
+      .padding(.top, context.size(4))
     }
+    .padding(.top, context.size(8)).padding(.bottom, context.size(10))
     .lineHeight(PageMetrics.lineHeight(PageMetrics.headline))
     .frame(maxWidth: .infinity)
   }

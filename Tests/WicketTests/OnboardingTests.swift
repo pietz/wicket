@@ -159,8 +159,8 @@ import Testing
       if case .paragraph(let text) = $0 { text.plain.contains("Get Extensions") } else { false }
     } == true)
   nav.runRow(try #require(nav.results.first { $0.row.id == "#row:codex" }))
-  // The four-row Extensions screen is 463 points tall at the default text size.
-  #expect(panel.frame.height <= 463)
+  // The tallest Welcome (offline, with the agent's command) stays a compact panel.
+  #expect(panel.frame.height <= 510, "\(panel.frame.height)")
   nav.run(try #require(controller.presentation.footerSteps?.next), fromView: true)
   #expect(nav.visibleCommand == nil && model.configuration.onboarded == true)
   #expect(Catalog.installs(in: folder).isEmpty)
