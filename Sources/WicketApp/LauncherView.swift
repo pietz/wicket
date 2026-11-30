@@ -15,6 +15,7 @@ struct SearchField: NSViewRepresentable {
   /// the first letter. Zero clips at the frame.
   var bleed: CGFloat = 0
   var focused = false
+  var editable = true
   var onFocus: () -> Void = {}
   var onBlur: (() -> Void)?
   var accessibilityName: String? = nil
@@ -51,6 +52,10 @@ struct SearchField: NSViewRepresentable {
     context.coordinator.edit = edit
     context.coordinator.onBlur = onBlur
     (field as? FocusReportingField)?.onFocus = onFocus
+    if field.isEditable != editable {
+      if !editable { field.abortEditing() }
+      field.isEditable = editable
+    }
     // Inside the glass the field inherits a vibrant appearance, whose secondary colours (placeholder,
     // selection) are opaque greys meant for vibrant blending, which the field opts out of.
     let scheme: NSAppearance.Name = context.environment.colorScheme == .dark ? .darkAqua : .aqua
@@ -416,8 +421,8 @@ struct LauncherView: View {
     if recorder.isRecording {
       Text("Esc Cancel")
     } else if let confirmation = shown.page?.confirmation {
-      let allowSelected = shown.selectedTarget == ConfirmationContent.target(true)
-      if shown.selectedTarget == ConfirmationContent.target(false) {
+      let allowSelected = shown.selectedTarget == ConfirmationContent.target(true) && shown.returnLabel != nil
+      if shown.selectedTarget == ConfirmationContent.target(false), shown.returnLabel != nil {
         Text("↩ / Esc " + confirmation.decline)
       } else {
         if let label = shown.returnLabel {
@@ -479,7 +484,7 @@ struct LauncherView: View {
   /// field itself never sizes itself. The first 200 characters are enough to fill any width.
   private var inputField: some View {
     // The action panel's field is empty and says what the panel is for; typing returns to the input.
-    let text = shown.actionsTitle == nil ? navigator.input : ""
+    let text = shown.actionsTitle == nil && !shown.permissionPending ? navigator.input : ""
     let placeholder =
       shown.actionsTitle.map { "Actions for \($0)" }
       ?? (agent.map {
@@ -495,7 +500,8 @@ struct LauncherView: View {
       .overlay {
         SearchField(
           text: text, edit: { input.edit($0) }, placeholder: placeholder, bleed: 6,
-          focused: navigator.focusedField == nil && shown.focusedPageField == nil,
+          focused: !shown.permissionPending && navigator.focusedField == nil && shown.focusedPageField == nil,
+          editable: !shown.permissionPending,
           onFocus: { if navigator.focusedField != nil { navigator.focusedField = nil } },
           // The native panel, weakly: the controller owns this view, so capturing it would keep both alive.
           register: { [weak native = panel?.panel] in native?.field = $0 })

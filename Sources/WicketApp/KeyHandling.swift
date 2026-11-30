@@ -6,6 +6,7 @@ enum PaletteKeyAction: Equatable, Sendable {
   /// ⌘K: the selected row's actions (`Navigator.toggleActions`).
   case actions
   case permission(Bool)
+  case permissionEdit
   case move(Int)
   case step(Int)
   /// Tab into a root text field or Tab and Shift+Tab between the input and argument slots.
@@ -18,15 +19,15 @@ enum PaletteKeyAction: Equatable, Sendable {
     permissionPending: Bool = false, isARepeat: Bool = false, hasFields: Bool = false
   ) -> Self {
     if permissionPending && isARepeat { return .consume }
-    guard !hasMarkedText else { return .passThrough }
+    guard !hasMarkedText else { return permissionPending ? .permissionEdit : .passThrough }
     if permissionPending {
       if modifiers.isEmpty, keyCode == 53 { return .permission(false) }
       if modifiers == .command, keyCode == 36 || keyCode == 76 { return .permission(true) }
       if !modifiers.isEmpty, keyCode == 36 || keyCode == 76 { return .consume }
     }
-    // Tab is AppKit's wherever there are no argument fields.
-    if keyCode == 48, hasFields, !permissionPending, modifiers.isEmpty || modifiers == .shift {
-      return .focus(modifiers.isEmpty ? 1 : -1)
+    // Tab is AppKit's wherever there are no argument fields to walk.
+    if keyCode == 48, modifiers.isEmpty || modifiers == .shift {
+      return hasFields && !permissionPending ? .focus(modifiers.isEmpty ? 1 : -1) : .passThrough
     }
     if modifiers.isEmpty {
       switch keyCode {
@@ -46,18 +47,22 @@ enum PaletteKeyAction: Equatable, Sendable {
     if modifiers == .command, keyCode == 36 || keyCode == 76 { return .send }
     if modifiers == .command {
       switch characters?.lowercased() {
-      case "x": return .edit(.cut)
+      case "x": return permissionPending ? .permissionEdit : .edit(.cut)
       case "c": return .edit(.copy)
-      case "v": return .edit(.paste)
+      case "v": return permissionPending ? .permissionEdit : .edit(.paste)
       case "a": return .edit(.selectAll)
-      case "z": return .edit(.undo)
+      case "z": return permissionPending ? .permissionEdit : .edit(.undo)
       // A pending permission keeps the keys: its card stays in view.
       case ",": return permissionPending ? .consume : .settings
       case "k": return permissionPending ? .consume : .actions
       default: return .consume
       }
     }
-    if modifiers == [.command, .shift], characters?.lowercased() == "z" { return .edit(.redo) }
-    return modifiers.contains(.command) ? .consume : .passThrough
+    if modifiers == [.command, .shift], characters?.lowercased() == "z" {
+      return permissionPending ? .permissionEdit : .edit(.redo)
+    }
+    if modifiers.contains(.command) { return .consume }
+    if permissionPending, modifiers != .shift || ![123, 124].contains(keyCode) { return .permissionEdit }
+    return .passThrough
   }
 }

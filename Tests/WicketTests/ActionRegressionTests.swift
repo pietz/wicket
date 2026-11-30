@@ -15,7 +15,7 @@ import Testing
   #expect(
     PaletteKeyAction.decide(
       keyCode: 36, characters: nil, modifiers: .command, hasMarkedText: true, permissionPending: true)
-      == .passThrough)
+      == .permissionEdit)
 }
 /// Open and reveal targets are checked only when chosen: a view with a vanished or unsafe file still
 /// shows every row, and choosing that one says why and opens nothing.
