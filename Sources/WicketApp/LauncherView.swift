@@ -23,7 +23,7 @@ struct SearchField: NSViewRepresentable {
   var replacement = 0
   var register: (NSTextField) -> Void = { _ in }
   func makeCoordinator() -> Coordinator { Coordinator(text: text, edit: edit) }
-  func makeNSView(context: Context) -> NSTextField {
+  func makeNSView(context: Context) -> FocusReportingField {
     let field = FocusReportingField(string: "")
     field.isBordered = false
     field.drawsBackground = false
@@ -43,15 +43,15 @@ struct SearchField: NSViewRepresentable {
   /// Exactly the width it is given: the layout sizes fields from their text, never the reverse, and
   /// AppKit's intrinsic width would let long text push the field past the slots. Always its own height:
   /// a text field draws its text at the top, so a taller frame would lift the text above the centre.
-  func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextField, context: Context) -> CGSize? {
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: FocusReportingField, context: Context) -> CGSize? {
     guard let width = proposal.width else { return nil }
     return CGSize(width: width, height: nsView.intrinsicContentSize.height)
   }
-  func updateNSView(_ field: NSTextField, context: Context) {
+  func updateNSView(_ field: FocusReportingField, context: Context) {
     context.coordinator.text = text
     context.coordinator.edit = edit
     context.coordinator.onBlur = onBlur
-    (field as? FocusReportingField)?.onFocus = onFocus
+    field.onFocus = onFocus
     if field.isEditable != editable {
       if !editable { field.abortEditing() }
       field.isEditable = editable
@@ -69,12 +69,7 @@ struct SearchField: NSViewRepresentable {
       context.coordinator.write(text, to: field)
     }
     context.coordinator.replacement = replacement
-    // Only a change takes the keys, so a button that Tab reached keeps them on later updates.
-    if focused, !context.coordinator.focused, field.currentEditor() == nil, let window = field.window {
-      window.makeFirstResponder(field)
-      Self.moveCaretToEnd(of: field)
-    }
-    context.coordinator.focused = focused && field.window != nil
+    field.wantsFocus = focused
   }
   static func updateText(_ text: String, in field: NSTextField) {
     guard field.stringValue != text else { return }
@@ -109,7 +104,6 @@ struct SearchField: NSViewRepresentable {
     var text: String
     var edit: (InputEdit) -> Void
     var onBlur: (() -> Void)?
-    var focused = false
     var replacement = 0
     /// A write that waits for an input method's composition: the field's text without the marked part
     /// and where that part is in it, and what the field was to show.
@@ -183,6 +177,21 @@ struct SearchField: NSViewRepresentable {
 /// Says when it takes the keys, whether by a click or by the model.
 final class FocusReportingField: NSTextField {
   var onFocus: () -> Void = {}
+  var wantsFocus = false {
+    didSet {
+      // Only a change takes the keys, so a button that Tab reached keeps them on later updates.
+      if wantsFocus && !oldValue { takeFocus() }
+    }
+  }
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    // A form can set focus before SwiftUI mounts its fields without updating them again afterward.
+    if wantsFocus { takeFocus() }
+  }
+  private func takeFocus() {
+    guard let window, currentEditor() == nil, window.makeFirstResponder(self) else { return }
+    SearchField.moveCaretToEnd(of: self)
+  }
   /// Inside the glass AppKit composites the field with plus-lighter, which bleeds its text into the
   /// backdrop and makes it look bold and smeared; SwiftUI text beside it stays crisp. `SearchField`
   /// gives it the matching non-vibrant appearance.

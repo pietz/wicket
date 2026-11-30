@@ -1161,6 +1161,32 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   (view as? FocusReportingField).map { [$0] } ?? view.subviews.flatMap(fields)
 }
 
+@MainActor @Test func openingAddBookmarkGivesTheTitleFieldTheKeys() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let model = LauncherModel.testing(in: root, official: true)
+  await model.extensions.reload()
+  let controller = PaletteController(model: model, panel: RoutingPanel())
+  let surface = RecordingSurface(wrapping: controller)
+  let nav = model.navigator
+  nav.surface = surface
+  controller.show(orderFront: false, listen: false)
+  defer { controller.hide() }
+  nav.go(SettingsCommand.listAddress("links-search", "links"))
+  #expect(nav.selected?.row.title == "Add Bookmark")
+  nav.run()
+  #expect(surface.presentation.focusedPageField == "setting-title")
+  try await update(controller)
+  let content = try #require(controller.panel.contentView)
+  let title = try #require(fields(in: content).first { $0.accessibilityLabel() == "Title" })
+  let editor = try #require(title.currentEditor() as? NSTextView)
+  #expect(controller.panel.firstResponder === editor)
+  editor.insertText("Example", replacementRange: editor.selectedRange())
+  #expect(nav.moveFocus(1))
+  #expect(nav.page?.fields["setting-title"]?.value == "Example")
+  await model.finish()
+}
+
 @Test(arguments: [
   ("", ""),
   ("日本語 👋  two spaces", "日本語 👋  two spaces"),
