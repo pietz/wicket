@@ -1157,7 +1157,7 @@ final class Navigator {
     if let state = target {
       if state.visit == calendarPermissionVisit { return publish() }
       var request = state.request(includeDrafts: state.next != .rerun)
-      // Recheck the preview after a System Settings grant, including submit-only commands. The
+      // Recheck the preview after a permission grant, including submit-only commands. The
       // action that led to the gate still requires a fresh user submission.
       if grantedPermission, state.showsPermissionGate {
         request.cause = .address
@@ -1999,9 +1999,17 @@ final class Navigator {
         requestingPermission = false
       }
       calendarPermissionVisit = nil
-      // A different visit to the same command is a different destination, too.
+      // Only the visit that asked can retry its original request.
       guard stillHere() else {
-        if visibleCommand?.visit == visit, surface?.isShown == true { draw() }
+        guard surface?.isShown == true, let state = visibleCommand else { return }
+        if state.visit == visit {
+          draw()
+        } else if arriving == nil, state.showsPermissionGate,
+          state.shown.view.items.contains(where: { $0.permission == .calendar }),
+          extensions.permissions.status(.calendar) == .granted
+        {
+          refresh(grantedPermission: true)
+        }
         return
       }
       retry(self)
