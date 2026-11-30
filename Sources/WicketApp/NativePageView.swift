@@ -708,7 +708,7 @@ private struct PageControl: View {
       }.labelsHidden()
       ViewThatFits(in: .horizontal) {
         if options.count <= 4 {
-          picker.pickerStyle(.segmented).fixedSize()
+          SegmentedChoice(label: control.label, options: options, selection: selection).fixedSize()
         }
         picker.pickerStyle(.menu).frame(maxWidth: context.width * 0.52, alignment: .trailing)
       }
@@ -719,6 +719,59 @@ private struct PageControl: View {
   private func commit(_ value: String) {
     context.change(.init(name: control.name, value: value, phase: .commit))
     context.release()
+  }
+}
+
+// SwiftUI's segmented picker inherits the glass's vibrant drawing colours even though its
+// AppKit control does not use vibrancy. Give the native control the panel's Aqua appearance.
+private struct SegmentedChoice: NSViewRepresentable {
+  let label: String
+  let options: [Field.Option]
+  let selection: Binding<String>
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeNSView(context: Context) -> NSSegmentedControl {
+    let control = NSSegmentedControl()
+    control.role = .valueSelection
+    control.trackingMode = .selectOne
+    control.target = context.coordinator
+    control.action = #selector(Coordinator.choose(_:))
+    return control
+  }
+
+  func updateNSView(_ control: NSSegmentedControl, context: Context) {
+    let appearance: NSAppearance.Name =
+      switch (context.environment.colorScheme, context.environment.colorSchemeContrast) {
+      case (.dark, .increased): .accessibilityHighContrastDarkAqua
+      case (.light, .increased): .accessibilityHighContrastAqua
+      case (.dark, _): .darkAqua
+      default: .aqua
+      }
+    if control.appearance?.name != appearance { control.appearance = NSAppearance(named: appearance) }
+    control.setAccessibilityLabel(label)
+    control.isEnabled = context.environment.isEnabled
+    if control.segmentCount != options.count { control.segmentCount = options.count }
+    for (index, option) in options.enumerated() {
+      if control.label(forSegment: index) != option.label {
+        control.setLabel(option.label, forSegment: index)
+      }
+      if control.isEnabled(forSegment: index) != option.enabled {
+        control.setEnabled(option.enabled, forSegment: index)
+      }
+    }
+    let selected = options.firstIndex { $0.value == selection.wrappedValue } ?? -1
+    if control.selectedSegment != selected { control.selectedSegment = selected }
+    context.coordinator.select = { index in
+      guard options.indices.contains(index), options[index].enabled else { return }
+      let value = options[index].value
+      if selection.wrappedValue != value { selection.wrappedValue = value }
+    }
+  }
+
+  @MainActor final class Coordinator: NSObject {
+    var select: (Int) -> Void = { _ in }
+    @objc func choose(_ sender: NSSegmentedControl) { select(sender.selectedSegment) }
   }
 }
 

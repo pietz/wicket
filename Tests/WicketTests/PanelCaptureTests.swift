@@ -67,7 +67,7 @@ private let settingsPanelText = [
   "settings-agent-confirm": [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
-  "settings-appearance": ["Appearance", "Opacity", "Text size"],
+  "settings-appearance": ["Appearance", "Light", "Dark", "Opacity", "Text size"],
   "settings-extensions": ["Extensions", "Get Extensions", "Calculator", "On", "Weather", "Off"],
   "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Window manager", "Turn On"],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
@@ -1278,6 +1278,9 @@ private func reportedExtensions() throws -> URL {
       initial.agent.effort = "high"
     }
     initial.textSize = state == "settings-general-larger" ? .larger : .medium
+    if state == "settings-appearance" {
+      initial.appearance = appearance?.name == .darkAqua ? .dark : .light
+    }
     initial.hotkeys = [
       .init(keys: try Shortcut("ctrl+option+left"), target: .init(target: "extension:window", item: "left")),
       .init(
@@ -1476,6 +1479,10 @@ private func reportedExtensions() throws -> URL {
       navigator.select(navigator.results.first { $0.row.title == "Launch at Login" }?.id)
     case "settings-appearance":
       navigator.select(navigator.results.first { $0.row.title == "Opacity" }?.id)
+      let turn = navigator.pageTurn
+      navigator.changeField(.init(name: "opacity", value: "0.2", phase: .preview), turn: turn)
+      navigator.changeField(.init(name: "opacity", value: "0.4", phase: .preview), turn: turn)
+      navigator.changeField(.init(name: "opacity", value: "0.4", phase: .commit), turn: turn)
     case "settings-extension-off":
       navigator.select(navigator.results.first { $0.row.title == "Enabled" }?.id)
     case "settings-text-editing", "settings-text-invalid":

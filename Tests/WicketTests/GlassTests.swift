@@ -87,3 +87,55 @@ import Testing
   #expect(!panel.isVisible)
   await controller.finish()
 }
+
+@MainActor @Test(arguments: [Configuration.Appearance.light, .dark])
+func appearancePickerKeepsItsAquaAppearanceThroughOpacityChanges(mode: Configuration.Appearance) async throws
+{
+  _ = NSApplication.shared
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  var settings = Configuration()
+  settings.appearance = mode
+  try settings.save(at: model.store.url)
+  model.store.load()
+  let panel = CapturePanel()
+  panel.appearance = mode.nsAppearance
+  let controller = PaletteController(model: model, panel: panel)
+  let navigator = model.navigator
+  controller.show(orderFront: false, listen: false) { navigator.go(SettingsCommand.address("appearance")) }
+  let root = try #require(panel.contentView)
+  let appearances: [NSAppearance.Name] =
+    mode == .dark
+    ? [.darkAqua, .accessibilityHighContrastDarkAqua] : [.aqua, .accessibilityHighContrastAqua]
+
+  func picker(in view: NSView) -> NSSegmentedControl? {
+    if let control = view as? NSSegmentedControl, control.segmentCount == 3,
+      control.label(forSegment: 0) == "System"
+    {
+      return control
+    }
+    return view.subviews.lazy.compactMap(picker(in:)).first
+  }
+  func expectPicker() throws {
+    root.layoutSubtreeIfNeeded()
+    let control = try #require(picker(in: root))
+    try #require(control.selectedSegment == (mode == .dark ? 2 : 1))
+    #expect(control.label(forSegment: control.selectedSegment) == mode.rawValue.capitalized)
+    #expect(appearances.contains(control.effectiveAppearance.name))
+    #expect(!control.allowsVibrancy)
+  }
+
+  try expectPicker()
+  let turn = navigator.pageTurn
+  for value in ["0.2", "0.5", "0.8"] {
+    navigator.changeField(.init(name: "opacity", value: value, phase: .preview), turn: turn)
+    #expect(controller.presentation.surfaceStyle?.opacity == Double(value))
+    #expect(model.configuration.opacity == 0)
+    try expectPicker()
+  }
+  navigator.changeField(.init(name: "opacity", value: "0.8", phase: .commit), turn: turn)
+  #expect(model.configuration.opacity == 0.8)
+  try expectPicker()
+  await controller.finish()
+}
