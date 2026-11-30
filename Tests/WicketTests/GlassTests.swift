@@ -16,27 +16,11 @@ import Testing
   #expect(Configuration.Appearance.system.nsAppearance == nil)
 }
 
-@MainActor @Test func glassOpacityResolvesTheWindowColorInEachAppearance() throws {
+@MainActor @Test func glassStaysUntintedSoOpacityBlendsIntoTheSolidFill() throws {
   let view = GlassSlabView()
   let glass = try #require(view.subviews.first as? NSGlassEffectView)
+  view.update(radius: 28, blur: 1)
   #expect(glass.style == .regular && glass.tintColor == nil)
-  view.update(radius: 28, opacity: 0.8, blur: 1)
-  var colors: [NSColor] = []
-  for name: NSAppearance.Name in [
-    .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
-  ] {
-    let appearance = try #require(NSAppearance(named: name))
-    view.appearance = appearance
-    let color = try #require(glass.tintColor)
-    appearance.performAsCurrentDrawingAppearance {
-      #expect(color.withAlphaComponent(1) == NSColor.windowBackgroundColor.usingColorSpace(.extendedSRGB))
-    }
-    #expect(abs(color.alphaComponent - 0.8) < 0.000_001)
-    colors.append(color)
-  }
-  #expect(colors[0] != colors[1])
-  view.update(radius: 28, opacity: 0, blur: 1)
-  #expect(glass.tintColor == nil)
 }
 
 private final class FakeFilter: NSObject, NSCopying {

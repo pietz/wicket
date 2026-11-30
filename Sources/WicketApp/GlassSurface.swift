@@ -9,13 +9,16 @@ struct GlassSurface: View {
   var drawsGlass = true
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     if drawsGlass && opacity < 1 {
-      // Regular glass supplies its own Reduce Transparency treatment and Increase Contrast rim.
-      GlassSlab(radius: radius, opacity: opacity, blur: blur)
+      // Regular glass supplies its own Reduce Transparency treatment and Increase Contrast rim. Opacity
+      // is a plain layer over untinted glass: the glass lifts its own tint colour toward white, so 90%
+      // tint read whiter than the 100% fill instead of blending into it.
+      GlassSlab(radius: radius, blur: blur)
+        .overlay { shape.fill(Color(nsColor: .windowBackgroundColor).opacity(opacity)) }
     } else {
       // Cover the backdrop completely at 100%, and approximate the glass when drawing offscreen.
-      RoundedRectangle(cornerRadius: radius, style: .continuous)
-        .fill(Color(nsColor: .windowBackgroundColor).opacity(0.85 + 0.15 * opacity))
+      shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.85 + 0.15 * opacity))
     }
   }
 }
@@ -102,17 +105,15 @@ struct GlassBlur {
 
 private struct GlassSlab: NSViewRepresentable {
   let radius: CGFloat
-  let opacity: Double
   let blur: Double
   func makeNSView(context: Context) -> GlassSlabView { GlassSlabView() }
   func updateNSView(_ view: GlassSlabView, context: Context) {
-    view.update(radius: radius, opacity: opacity, blur: blur)
+    view.update(radius: radius, blur: blur)
   }
 }
 
 final class GlassSlabView: NSView {
   private let glass = NSGlassEffectView()
-  private var opacity = 0.0
   private var blur = 1.0
   private var patch = GlassBlur()
   private var scheduled = false
@@ -127,18 +128,14 @@ final class GlassSlabView: NSView {
       NotificationCenter.default.addObserver(self, selector: #selector(changed), name: name, object: nil)
     }
     NSWorkspace.shared.notificationCenter.addObserver(
-      self, selector: #selector(displayOptionsChanged),
+      self, selector: #selector(changed),
       name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
   }
   required init?(coder: NSCoder) { fatalError() }
 
-  func update(radius: CGFloat, opacity: Double, blur: Double) {
-    guard glass.cornerRadius != radius || self.opacity != opacity || self.blur != blur else { return }
+  func update(radius: CGFloat, blur: Double) {
+    guard glass.cornerRadius != radius || self.blur != blur else { return }
     if glass.cornerRadius != radius { glass.cornerRadius = radius }
-    if self.opacity != opacity {
-      self.opacity = opacity
-      updateColor()
-    }
     self.blur = blur
     scheduleApply()
   }
@@ -151,7 +148,6 @@ final class GlassSlabView: NSView {
   }
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
-    updateColor()
     scheduleApply()
   }
   override func viewDidChangeBackingProperties() {
@@ -174,23 +170,7 @@ final class GlassSlabView: NSView {
   }
   @objc private func changed(_ notification: Notification) { scheduleApply() }
 
-  @objc private func displayOptionsChanged(_ notification: Notification) {
-    updateColor()
-    scheduleApply()
-  }
-
-  private func updateColor() {
-    // The effect can keep the resolved colour, so resolve it again when the view's appearance changes.
-    var color: NSColor?
-    if opacity > 0 {
-      effectiveAppearance.performAsCurrentDrawingAppearance {
-        color = NSColor.windowBackgroundColor.usingColorSpace(.extendedSRGB)?.withAlphaComponent(opacity)
-      }
-    }
-    if glass.tintColor != color { glass.tintColor = color }
-  }
-
-  /// AppKit can rebuild the filter after layout, colour and state changes. Patch on the next turn.
+  /// AppKit can rebuild the filter after layout and state changes. Patch on the next turn.
   private func scheduleApply(retryIfMissing: Bool = true) {
     guard !scheduled else { return }
     scheduled = true
