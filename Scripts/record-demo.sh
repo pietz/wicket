@@ -23,11 +23,7 @@ for theme in light dark; do
 split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle" \
     -loop 0 "$root/site/assets/readme-$theme.gif"
   cwebp -quiet -q 84 still.png -o "$root/site/assets/demo-$theme.webp"
-  # The grid's pictures, cut to the panel: an answer, and the glass at each stop of the page's sliders.
+  # The grid's pictures, cut to the panel: an answer, and the stock glass over the desktop.
   cwebp -quiet -q 80 -crop 340 44 1400 1100 -resize 1000 0 answer.png -o "$root/site/assets/answer-$theme.webp"
-  for still in glass-*.png; do
-    stop=${still#glass-}
-    cwebp -quiet -q 72 -crop 320 20 1440 700 -resize 960 0 "$still" \
-      -o "$root/site/assets/glass-$theme-${stop%.png}.webp"
-  done
+  cwebp -quiet -q 72 -crop 320 20 1440 700 -resize 960 0 glass.png -o "$root/site/assets/glass-$theme.webp"
 done

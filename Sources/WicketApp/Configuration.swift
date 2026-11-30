@@ -92,11 +92,12 @@ struct Configuration: Codable, Equatable, Sendable {
   var extensions: [String: JSONValue] = [:]
   var appearance = Appearance.system
   var resultsOnlyWhenTyping = false
-  /// How much of the backdrop shows through the glass's tint (`GlassBlur.style`).
-  var transparency = 0.3
-  /// The glass's blur radius (`GlassBlur.radius`); 1 is the desktop widgets'.
-  var blurRadius = 1.0
-  static let blurRadiusRange = 0...GlassBlur.maxRadius
+  /// Opacity of the window-background tint over the glass.
+  var tint = 0.0
+  /// Multiplier for the regular glass's system blur.
+  var blur = 1.0
+  static let tintRange = 0.0...0.85
+  static let blurRange = 0.0...3.0
   static let builtins = ["apps", "files", "clipboard"]
   /// A source without an entry is on, except clipboard history, which keeps what the user copies.
   static func enabledByDefault(_ id: String) -> Bool { id != "clipboard" }
@@ -106,7 +107,7 @@ struct Configuration: Codable, Equatable, Sendable {
   var runsExtensions = true
   init() {}
   private enum CodingKeys: String, CodingKey {
-    case hotkey, hotkeys, appearance, transparency, blurRadius, providers, agent, voice, textSize,
+    case hotkey, hotkeys, appearance, tint, blur, providers, agent, voice, textSize,
       extensions, resultsOnlyWhenTyping, onboarded
   }
   init(from decoder: any Decoder) throws {
@@ -123,8 +124,8 @@ struct Configuration: Codable, Equatable, Sendable {
     extensions = try c.decodeIfPresent([String: JSONValue].self, forKey: .extensions) ?? extensions
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? appearance
     resultsOnlyWhenTyping = try c.decodeIfPresent(Bool.self, forKey: .resultsOnlyWhenTyping) ?? false
-    transparency = try c.decodeIfPresent(Double.self, forKey: .transparency) ?? transparency
-    blurRadius = try c.decodeIfPresent(Double.self, forKey: .blurRadius) ?? blurRadius
+    tint = try c.decodeIfPresent(Double.self, forKey: .tint) ?? tint
+    blur = try c.decodeIfPresent(Double.self, forKey: .blur) ?? blur
     providers = try c.decodeIfPresent([ProviderEntry].self, forKey: .providers) ?? providers
     guard hotkey.leavesTypingAlone else {
       throw DecodingError.dataCorruptedError(
@@ -134,13 +135,13 @@ struct Configuration: Codable, Equatable, Sendable {
       throw DecodingError.dataCorruptedError(
         forKey: .hotkeys, in: c, debugDescription: "One hotkey per address")
     }
-    guard (0...1).contains(transparency) else {
+    guard Self.tintRange.contains(tint) else {
       throw DecodingError.dataCorruptedError(
-        forKey: .transparency, in: c, debugDescription: "Transparency must be between 0 and 1")
+        forKey: .tint, in: c, debugDescription: "Tint must be between 0 and 0.85")
     }
-    guard Self.blurRadiusRange.contains(blurRadius) else {
+    guard Self.blurRange.contains(blur) else {
       throw DecodingError.dataCorruptedError(
-        forKey: .blurRadius, in: c, debugDescription: "Blur radius must be between 0 and 5")
+        forKey: .blur, in: c, debugDescription: "Blur must be between 0 and 3")
     }
     guard Set(providers.map(\.id)).count == providers.count,
       providers.allSatisfy({ !$0.id.isEmpty })

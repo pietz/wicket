@@ -37,8 +37,8 @@ enum PaletteEffect: Equatable {
 
 /// A command can apply its preview to the surface as part of the same presentation as its controls.
 struct PaletteSurfaceStyle: Equatable, Sendable {
-  let transparency: Double
-  let blurRadius: Double
+  let tint: Double
+  let blur: Double
 }
 
 /// What the panel shows, as the navigator committed it in one step: the card's content and selection,

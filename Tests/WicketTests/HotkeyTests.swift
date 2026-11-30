@@ -525,12 +525,12 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   #expect(NSApp.sendAction(action, to: item.target, from: item))
   let navigator = model.navigator
   #expect(controller.isShown && navigator.viewTitle == "Settings")
-  navigator.go(SettingsCommand.address("appearance", focus: "field:blurRadius"))
+  navigator.go(SettingsCommand.address("appearance", focus: "field:blur"))
   let turn = navigator.pageTurn
   #expect(panel.route(voiceKey(43, ",", [.command])))
-  #expect(navigator.pageTurn == turn && navigator.selectedTarget == "#field:blurRadius")
+  #expect(navigator.pageTurn == turn && navigator.selectedTarget == "#field:blur")
   #expect(NSApp.sendAction(action, to: item.target, from: item))
-  #expect(navigator.pageTurn == turn && navigator.selectedTarget == "#field:blurRadius")
+  #expect(navigator.pageTurn == turn && navigator.selectedTarget == "#field:blur")
 
   controller.hide()
   controller.show(orderFront: false, listen: false)

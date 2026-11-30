@@ -12,7 +12,6 @@ struct Look: Identifiable {
   var pillClear = false
   var cardClear = false
   var tint = 0.2
-  var transparency = 0.3
   var rim = Rim.none
   var backing = 0.0
   var lightInk = false
@@ -21,39 +20,37 @@ struct Look: Identifiable {
   var blur = false  // a system blur under clear glass
   var scrim = 0.0  // a plain window-color fill under clear glass
   var blurCardOnly = false
-  var native = 0  // 1: AppKit clear glass with its own blur turned up (private), 2: clear rim + centre frost
+  var native = 0  // 1: Wicket’s regular glass, 2: clear rim + centre frost
 }
 
 let looks: [Look] = [
-  Look(id: 0, name: "Glass", note: "Wicket’s tinted glass", pillClear: true, cardClear: true, native: 1),
+  Look(id: 0, name: "Glass", note: "Wicket’s regular glass", tint: 0, native: 1),
 ]
 
 @MainActor final class Lab: ObservableObject {
   @Published var selection = 0
   @Published var appearance = 1  // 0 system, 1 light, 2 dark
-  @Published var amount: [Int: Double] = [:]  // ←/→ per look: transparency, tint, or backing
+  @Published var amount: [Int: Double] = [:]  // ←/→ per look: tint, scrim, or backing
   @Published var joined: Set<Int> = []  // ⌘J flips one piece per look
-  @Published var radius: Double = 1  // ⇧←/→: Blur slider, 0–5 in steps of 0.5
-  @Published var matchBar = true  // ⌘M: scale the bar's blur like the system does (bar default 5.6 vs card 10)
+  @Published var radius: Double = 1  // ⇧←/→: Blur slider, 0–3 in steps of 0.5
   var look: Look {
     var l = looks[selection]
     if let a = amount[l.id] {
-      if l.native == 1 { l.transparency = a }
-      else if l.scrim > 0 { l.scrim = a } else if l.backing > 0 { l.backing = a } else { l.tint = a }
+      if l.scrim > 0 { l.scrim = a } else if l.backing > 0 { l.backing = a } else { l.tint = a }
     }
     if joined.contains(l.id) { l.onePiece.toggle() }
     return l
   }
   var amountLabel: String {
     let l = look
-    if l.native == 1 { return "transparency \(Int((l.transparency * 100).rounded()))%" }
     if l.scrim > 0 { return "scrim \(Int((l.scrim * 100).rounded()))%" }
-    return l.backing > 0 ? "transparency \(Int(((1 - l.backing) * 100).rounded()))%" : "tint \(Int((l.tint * 100).rounded()))%"
+    let (name, amount) = l.backing > 0 ? ("backing", l.backing) : ("tint", l.tint)
+    return "\(name) \(Int((amount * 100).rounded()))%"
   }
   func nudge(_ step: Double) {
     let l = look
     if l.native == 1 {
-      amount[l.id] = min(1, max(0, l.transparency + step))
+      amount[l.id] = min(0.85, max(0, ((l.tint + step) * 20).rounded() / 20))
       return
     }
     let current = l.scrim > 0 ? l.scrim : l.backing > 0 ? l.backing : l.tint
@@ -67,7 +64,7 @@ struct SamplePage: View {
   @Environment(\.colorScheme) private var appearance
 
   private var muted: Color { Color(white: appearance == .dark ? 0.76 : 0.29) }
-  private var box: Color { .white.opacity(appearance == .dark ? 0.08 : 0.65) }
+  private var box: Color { appearance == .dark ? .white.opacity(0.08) : .black.opacity(0.06) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -289,7 +286,7 @@ struct LabView: View {
           Divider().opacity(0.6)
           HStack {
             Text(lab.look.blur || lab.look.native == 1
-              ? "↑↓ look · ←→ \(lab.amountLabel) · ⇧←→ blur \(lab.radius.formatted()) · ⌘M bar \(lab.matchBar ? "matched" : "same") · ⌘D \(lab.appearanceName) · ⌘Q"
+              ? "↑↓ look · ←→ \(lab.amountLabel) · ⇧←→ blur \(lab.radius.formatted())× · ⌘D \(lab.appearanceName) · ⌘Q"
               : "↑↓ look · ←→ \(lab.amountLabel) · ⌘D \(lab.appearanceName) · ⌘Q")
             Spacer()
             Text("\(lab.selection + 1)/\(looks.count)")
@@ -327,9 +324,7 @@ struct LabView: View {
   @ViewBuilder private func surface(radius: CGFloat, clear: Bool, look: Look, card: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     if look.native == 1 {
-      GlassSurface(
-        role: card || !lab.matchBar ? .card : .pill, radius: radius, transparency: look.transparency,
-        blurRadius: lab.radius)
+      GlassSurface(radius: radius, tint: look.tint, blur: lab.radius)
     } else if reduceTransparency {
       shape.fill(Color(nsColor: .windowBackgroundColor))
     } else {
@@ -409,11 +404,10 @@ final class LabWindow: NSWindow {
       case (125, false, _): self.lab.selection = min(looks.count - 1, self.lab.selection + 1); return nil
       case (126, false, _): self.lab.selection = max(0, self.lab.selection - 1); return nil
       case (123, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = max(0, self.lab.radius - 0.5); return nil
-      case (124, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = min(5, self.lab.radius + 0.5); return nil
-      case (123, false, _): self.lab.nudge(self.lab.look.backing > 0 ? 0.05 : -0.05); return nil
-      case (124, false, _): self.lab.nudge(self.lab.look.backing > 0 ? -0.05 : 0.05); return nil
+      case (124, false, _) where event.modifierFlags.contains(.shift): self.lab.radius = min(3, self.lab.radius + 0.5); return nil
+      case (123, false, _): self.lab.nudge(-0.05); return nil
+      case (124, false, _): self.lab.nudge(0.05); return nil
       case (_, true, "d"): self.cycleAppearance(); return nil
-      case (_, true, "m"): self.lab.matchBar.toggle(); return nil
       case (_, true, "j"): self.lab.joined.formSymmetricDifference([self.lab.look.id]); return nil
       case (_, true, "q"): NSApp.terminate(nil); return nil
       default: return event
