@@ -299,17 +299,17 @@ struct LauncherView: View {
       VStack(spacing: PaletteLayout.gap) {
         if !shown.hidesSearch {
           GlassSurface(
-            role: .pill, radius: 28,
-            transparency: shown.surfaceStyle?.transparency ?? configuration.transparency,
-            blurRadius: shown.surfaceStyle?.blurRadius ?? configuration.blurRadius,
+            radius: 28,
+            tint: shown.surfaceStyle?.tint ?? configuration.tint,
+            blur: shown.surfaceStyle?.blur ?? configuration.blur,
             drawsGlass: drawsGlass
           ).frame(height: PaletteLayout.search)
         }
         if shown.showsCard {
           GlassSurface(
-            role: .card, radius: 22,
-            transparency: shown.surfaceStyle?.transparency ?? configuration.transparency,
-            blurRadius: shown.surfaceStyle?.blurRadius ?? configuration.blurRadius,
+            radius: 22,
+            tint: shown.surfaceStyle?.tint ?? configuration.tint,
+            blur: shown.surfaceStyle?.blur ?? configuration.blur,
             drawsGlass: drawsGlass
           ).frame(height: cardHeight)
         }
@@ -892,11 +892,9 @@ enum Ink {
   /// A selected row, on the list and on pages.
   static let selectionColor = adaptive(
     light: .black.withAlphaComponent(0.18), dark: .white.withAlphaComponent(0.25))
-  /// A box on the glass: a page's tile, card and code, and the pill's field slots. Over the
-  /// 70% tint a light box is white, which keeps the wallpaper's colour where black would grey it. With
-  /// Increase Contrast the glass is nearly opaque, so the box is shaded instead.
+  /// Tiles, cards, code and field slots need a little shading to read over regular glass on a white window.
   static let surfaceColor = adaptive(
-    light: .white.withAlphaComponent(0.65), dark: .white.withAlphaComponent(0.08),
+    light: .black.withAlphaComponent(0.06), dark: .white.withAlphaComponent(0.08),
     contrast: (.black.withAlphaComponent(0.08), .white.withAlphaComponent(0.12)))
   static let chartNeutral = Color(
     nsColor: adaptive(

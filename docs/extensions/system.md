@@ -70,4 +70,4 @@ Unit-test effects with `@testable import` and injected closures (like [ShellTest
 
 ## 6. Open question
 
-Should Lock optionally call private `SACLockScreenImmediate` (`login.framework` via `dlsym`, falling back to ⌃⌘Q under [GlassBlur's private-API rules](../../AGENTS.md))? Start with ⌃⌘Q unless the owner approves the private symbol.
+Should Lock optionally call private `SACLockScreenImmediate` (`login.framework` via `dlsym`, falling back to ⌃⌘Q under the [private-API rules](../../AGENTS.md))? Start with ⌃⌘Q unless the owner approves the private symbol.

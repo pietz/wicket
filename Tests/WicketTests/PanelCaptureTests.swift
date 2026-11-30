@@ -34,17 +34,17 @@ private let controlStates = [
 
 private let setupText = [
   "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
-  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Transparency", "Blur", "Claude Code"],
+  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Tint", "Blur", "Claude Code"],
   "setup-agent-not-installed": ["Setup", "Agent", "Codex", "isn’t installed", "Terminal"],
   "setup-extensions": ["Calendar", "Your calendar at a glance", "Turn On"],
 ]
 
 private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
-  "settings-root-search": ["transparency", "Appearance"],
+  "settings-root-search": ["tint", "Appearance"],
   "settings-launcher-extensions": ["Extensions"],
   "settings-launcher-match": ["Blur", "Settings", "Appearance"],
-  "settings-launcher-landing": ["Appearance", "Blur", "Transparency"],
+  "settings-launcher-landing": ["Appearance", "Blur", "Tint"],
   "settings-general-filter": ["launch at login", "General", "Launch at Login"],
   "settings-agent-search-landing": ["Agent History", "Saved runs", "Clear History"],
   "settings-agent-filter-back": ["Agent History", "Saved runs", "Clear History"],
@@ -67,7 +67,7 @@ private let settingsPanelText = [
   "settings-agent-confirm": [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
-  "settings-appearance": ["Appearance", "Transparency", "Blur", "Text size", "30%"],
+  "settings-appearance": ["Appearance", "Tint", "Blur", "Text size", "0%"],
   "settings-extensions": ["Extensions", "Get Extensions", "Clipboard", "Off", "Calculator"],
   "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Window manager"],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
@@ -108,7 +108,7 @@ private let states =
     "empty", "apps", "actions", "math", "ask", "answer", "listening",
     "conversation-multi", "conversation-reopen", "conversation-long", "conversation-long-expanded",
     "working", "working-text", "streaming-long", "canvas-fields", "permission-routine", "permission-high",
-    "answer-opaque", "answer-clear", "answer-small", "answer-large", "answer-larger", "apps-larger",
+    "answer-tinted", "answer-small", "answer-large", "answer-larger", "apps-larger",
     "permission-routine-larger",
     "extension-pattern", "extension-list", "extension-quicklinks-empty", "extension-detail", "extension-both",
     "extension-image-icons", "extension-quicklinks-icons",
@@ -448,8 +448,7 @@ private func reportedExtensions() throws -> URL {
       $0.voice.listenOnOpen = name == "listening" || name == "arrival-dictated"
       $0.textSize = size
       $0.agent.streamAnswers = ["working-text", "chart-pending", "streaming-long"].contains(name)
-      if name == "answer-opaque" { $0.transparency = 0 }
-      if name == "answer-clear" { $0.transparency = 1 }
+      if name == "answer-tinted" { $0.tint = 0.85 }
     }
     let panel = CapturePanel()
     panel.appearance = appearance
@@ -1373,7 +1372,7 @@ private func reportedExtensions() throws -> URL {
       #expect(navigator.selectedTarget == "#field:model")
       #expect(navigator.escape() && navigator.escape())
       #expect(navigator.pageTurn == turn && navigator.selection == clear.id)
-    case "settings-root-search": navigator.input = "transparency"
+    case "settings-root-search": navigator.input = "tint"
     case "settings-extensions-filter": navigator.input = "window"
     case "settings-extensions-back":
       let weather = try #require(navigator.results.first { $0.row.title == "Weather" })
@@ -1395,7 +1394,7 @@ private func reportedExtensions() throws -> URL {
     case "settings-general", "settings-general-larger":
       navigator.select(navigator.results.first { $0.row.title == "Launch at Login" }?.id)
     case "settings-appearance":
-      navigator.select(navigator.results.first { $0.row.title == "Transparency" }?.id)
+      navigator.select(navigator.results.first { $0.row.title == "Tint" }?.id)
     case "settings-extension-off":
       navigator.select(navigator.results.first { $0.row.title == "Enabled" }?.id)
     case "settings-text-editing", "settings-text-invalid":
@@ -1671,7 +1670,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-launcher-match":
     #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "Blur")
   case "settings-launcher-landing":
-    #expect(model.navigator.selectedTarget == "#field:blurRadius")
+    #expect(model.navigator.selectedTarget == "#field:blur")
   case "settings-general-filter":
     #expect(model.navigator.results.map(\.row.title) == ["Launch at Login"])
   case "settings-agent-search-landing":

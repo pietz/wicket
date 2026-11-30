@@ -153,8 +153,8 @@ import ServiceManagement
   func appearancePreview(for change: Page.Control.Change) -> PaletteSurfaceStyle? {
     guard let value = Field.number(change.value) else { return nil }
     return .init(
-      transparency: change.name == "transparency" ? value : config.transparency,
-      blurRadius: change.name == "blurRadius" ? value : config.blurRadius)
+      tint: change.name == "tint" ? value : config.tint,
+      blur: change.name == "blur" ? value : config.blur)
   }
 
   func setup(for request: ProviderRequest, preview: PaletteSurfaceStyle? = nil) -> ProviderView {
@@ -165,7 +165,7 @@ import ServiceManagement
       let section =
         switch action {
         case "agent": "agent"
-        case "appearance", "transparency", "blurRadius": "appearance"
+        case "appearance", "tint", "blur": "appearance"
         default: "extension-catalog"
         }
       apply(action, section: section, fields: request.fields)
@@ -318,7 +318,7 @@ import ServiceManagement
         if let size = Configuration.TextSize(rawValue: value) {
           store.change { try $0.set(action, to: size.rawValue) }
         }
-      case "transparency", "blurRadius":
+      case "tint", "blur":
         if let number = Field.number(value), glassField(action).map({ $0.canonical(value) != nil }) == true {
           store.change { try $0.set(action, to: number) }
         }
@@ -434,8 +434,8 @@ import ServiceManagement
     ("general", "Open Config Folder", "row:config-folder"),
     ("general", "Check for updates automatically", "field:automaticChecks"),
     ("general", "Check for Updates", "row:updates"),
-    ("appearance", "Transparency", "field:transparency"),
-    ("appearance", "Blur", "field:blurRadius"),
+    ("appearance", "Tint", "field:tint"),
+    ("appearance", "Blur", "field:blur"),
     ("appearance", "Text size", "field:textSize"),
     ("voice", "Listen when Wicket opens", "field:listenOnOpen"),
     ("voice", "Microphone Permission", "row:microphone-permission"),
@@ -734,25 +734,26 @@ import ServiceManagement
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
           value: config.appearance.rawValue, action: .named("appearance"))),
-      glassField("transparency", preview: preview?.transparency).flatMap { page.field($0) },
-      glassField("blurRadius", preview: preview?.blurRadius).flatMap { page.field($0) },
+      glassField("tint", preview: preview?.tint).flatMap { page.field($0) },
+      glassField("blur", preview: preview?.blur).flatMap { page.field($0) },
     ]
   }
 
   private func glassField(_ key: String, preview: Double? = nil) -> Field? {
     var field: Field
     switch key {
-    case "transparency":
+    case "tint":
       field = Field(
-        name: key, type: .number, label: "Transparency", min: 0, max: 1,
-        value: Field.wire(preview ?? config.transparency), action: .named(key))
-      field.sliderStep = 0.1
+        name: key, type: .number, label: "Tint", min: Configuration.tintRange.lowerBound,
+        max: Configuration.tintRange.upperBound,
+        value: Field.wire(preview ?? config.tint), action: .named(key))
+      field.sliderStep = 0.05
       field.sliderPercent = true
-    case "blurRadius":
+    case "blur":
       field = Field(
-        name: key, type: .number, label: "Blur", min: Configuration.blurRadiusRange.lowerBound,
-        max: Configuration.blurRadiusRange.upperBound,
-        value: Field.wire(preview ?? config.blurRadius), action: .named(key))
+        name: key, type: .number, label: "Blur", min: Configuration.blurRange.lowerBound,
+        max: Configuration.blurRange.upperBound,
+        value: Field.wire(preview ?? config.blur), action: .named(key))
       field.sliderStep = 0.5
     default: return nil
     }

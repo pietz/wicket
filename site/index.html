@@ -35,10 +35,9 @@
   --wall: #a9b0a4;
   --poster: url("assets/demo-light.webp");
   --answer: url("assets/answer-light.webp");
+  --glass: url("assets/glass-light.webp");
   --stat-a: #2f9bff;
   --stat-b: #0a55d6;
-  --sel: rgba(0, 0, 0, 0.14);
-  --accent: #007aff;
 
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -61,10 +60,9 @@
     --nav: rgba(12, 14, 19, 0.72);
     --poster: url("assets/demo-dark.webp");
     --answer: url("assets/answer-dark.webp");
+    --glass: url("assets/glass-dark.webp");
     --stat-a: #e6f1ff;
     --stat-b: #3b9bff;
-    --sel: rgba(255, 255, 255, 0.2);
-    --accent: #0a84ff;
     color-scheme: dark;
   }
 }
@@ -83,10 +81,9 @@
   --nav: rgba(12, 14, 19, 0.72);
   --poster: url("assets/demo-dark.webp");
   --answer: url("assets/answer-dark.webp");
+  --glass: url("assets/glass-dark.webp");
   --stat-a: #e6f1ff;
   --stat-b: #3b9bff;
-  --sel: rgba(255, 255, 255, 0.2);
-  --accent: #0a84ff;
   color-scheme: dark;
 }
 
@@ -338,16 +335,9 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .c-ui { padding-bottom: 0; }
 .c-ui .shot { flex: 1; min-height: 250px; background-image: var(--answer); border-radius: 14px 14px 0 0; }
 .c-glass { padding-top: 0; }
-.c-glass .shot { position: relative; flex: 1 0 auto; aspect-ratio: 960 / 467; overflow: hidden; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); }
-.c-glass .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-.knobs { display: grid; gap: 2px; }
-.knob { display: grid; grid-template-columns: 6.6em minmax(0, 1fr) 2.8em; align-items: center; gap: 12px; font-size: 13.5px; color: var(--fg); min-height: 30px; }
-.knob output { text-align: right; color: var(--fg-2); font-variant-numeric: tabular-nums; }
-input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--sel) var(--fill, 50%)); }
-input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--fill, 50%), var(--sel) var(--fill, 50%)); }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 18px; margin-top: -6px; border-radius: 9px; background: #fff; border: 0; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28); }
-input[type="range"]::-moz-range-thumb { width: 26px; height: 18px; border-radius: 9px; background: #fff; border: 0; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.28); }
+.c-glass .shot { flex: 1 0 auto; aspect-ratio: 960 / 467; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); background-image: var(--glass); }
+.glass-settings { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; font-size: 13.5px; }
+.glass-settings dd { margin: 0; color: var(--fg-2); }
 
 /* built in */
 .built { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 4px; }
@@ -535,15 +525,15 @@ footer a:hover { color: var(--fg); }
       </article>
 
       <article class="cell big c-glass" style="--a:glass">
-        <div class="shot"><img id="glass" alt="Wicket’s panel over a mountain wallpaper, showing the weather in Berlin" src="assets/glass-light-1-1.webp" width="960" height="467" loading="lazy" decoding="async"></div>
+        <div class="shot" role="img" aria-label="An earlier Wicket panel over a mountain wallpaper, showing the weather in Berlin"></div>
         <div class="txt">
           <h3>Real Liquid Glass.</h3>
-          <p>The system’s own glass on macOS 27, as clear or as frosted as you like. These are pictures of the real panel.</p>
+          <p>Wicket uses the system’s regular glass on macOS 27. Adjust Tint and Blur in Appearance settings. The image shows an earlier version of the panel.</p>
         </div>
-        <div class="knobs">
-          <label class="knob" for="k-t">Transparency<input id="k-t" type="range" min="0" max="4" step="1" value="1"><output for="k-t">30%</output></label>
-          <label class="knob" for="k-b">Blur<input id="k-b" type="range" min="0" max="2" step="1" value="1"><output for="k-b">1.0</output></label>
-        </div>
+        <dl class="glass-settings">
+          <dt>Tint</dt><dd>0% by default · 0–85% in 5% steps</dd>
+          <dt>Blur</dt><dd>1× by default · 0–3× in 0.5× steps</dd>
+        </dl>
       </article>
 
       <article class="cell mid" style="--a:free">
@@ -629,48 +619,6 @@ footer a:hover { color: var(--fg); }
       document.querySelector("b[data-cli]").textContent = pick.dataset.cli;
     });
   }
-
-  // Glass sliders: Wicket's two settings, each stop a picture of the real panel in the page's theme.
-  const glass = document.getElementById("glass");
-  const stops = { t: ["0%", "30%", "50%", "75%", "100%"], b: ["0", "1.0", "3.0"] };
-  const theme = matchMedia("(prefers-color-scheme: dark)");
-  const glassLook = () => document.documentElement.dataset.theme || (theme.matches ? "dark" : "light");
-  const picture = (look, t, b) => `assets/glass-${look}-${t}-${b}.webp`;
-  const fetched = new Set();
-  function showGlass() {
-    const look = glassLook();
-    for (const [id, labels] of [["k-t", stops.t], ["k-b", stops.b]]) {
-      const input = document.getElementById(id);
-      input.style.setProperty("--fill", (input.value / input.max) * 100 + "%");
-      input.nextElementSibling.textContent = labels[input.value];
-    }
-    glass.src = picture(look, document.getElementById("k-t").value, document.getElementById("k-b").value);
-  }
-  // The other stops are fetched once the cell is near, so a drag never waits on the network.
-  function fetchGlass() {
-    const look = glassLook();
-    if (fetched.has(look)) return;
-    fetched.add(look);
-    for (const t of stops.t.keys()) for (const b of stops.b.keys()) new Image().src = picture(look, t, b);
-  }
-  for (const id of ["k-t", "k-b"]) {
-    document.getElementById(id).addEventListener("input", () => {
-      fetchGlass();
-      showGlass();
-    });
-  }
-  new IntersectionObserver(([entry], observer) => {
-    if (!entry.isIntersecting) return;
-    fetchGlass();
-    observer.disconnect();
-  }, { rootMargin: "400px" }).observe(glass);
-  const restyle = () => {
-    if (fetched.size) fetchGlass();
-    showGlass();
-  };
-  theme.addEventListener("change", restyle);
-  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  showGlass();
 
   // Voice bars.
   const bars = document.getElementById("bars");

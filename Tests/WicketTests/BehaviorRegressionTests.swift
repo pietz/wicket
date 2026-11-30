@@ -31,7 +31,7 @@ import Testing
   #expect(await eventually { count > 0 })
   try await Task.sleep(for: .milliseconds(300))
   let baseline = count
-  #expect(store.change { try $0.set("transparency", to: 0.5) })
+  #expect(store.change { try $0.set("tint", to: 0.5) })
   #expect(count == baseline + 1)
   try await Task.sleep(for: .milliseconds(400))
   #expect(count == baseline + 1)
@@ -39,5 +39,5 @@ import Testing
   // Another program's edit still loads.
   let text = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "0.5", with: "0.7")
   try Data(text.utf8).write(to: url)
-  #expect(await eventually { store.configuration.transparency == 0.7 })
+  #expect(await eventually { store.configuration.tint == 0.7 })
 }

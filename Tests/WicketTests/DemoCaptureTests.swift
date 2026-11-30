@@ -119,9 +119,6 @@ private let demoPage = (
   """
 )
 
-/// The stops of the grid's Transparency and Blur sliders, pictured one by one.
-private let demoGlass = (transparency: [0, 0.3, 0.5, 0.75, 1], blur: [0.0, 1, 3])
-
 /// The wallpaper window, and the frames read back from it and the panel.
 @MainActor private final class DemoStage {
   /// The landing page's stage, in points; the pill sits `inset` below its top edge.
@@ -372,7 +369,7 @@ func demoCapture(dark: Bool) async throws {
   try #require(await eventually { model.navigator.page?.blocks.first == .heading(1, "$284.15") })
   try await shot(5.5)
 
-  // Pictures for the grid: an answer drawn as a page, and the glass at each step of the page's sliders.
+  // Pictures for the grid: an answer drawn as a page, and the stock glass over the desktop.
   func still(_ name: String) async throws {
     await model.navigator.settled()
     panel.contentView?.layoutSubtreeIfNeeded()
@@ -385,15 +382,7 @@ func demoCapture(dark: Bool) async throws {
   try await still("answer")
   await leave()
   model.navigator.input = "weather Berlin"
-  for (t, transparency) in demoGlass.transparency.enumerated() {
-    for (b, blur) in demoGlass.blur.enumerated() {
-      model.store.update {
-        $0.transparency = transparency
-        $0.blurRadius = blur
-      }
-      try await still("glass-\(t)-\(b)")
-    }
-  }
+  try await still("glass")
 
   try stage.finish()
   await controller.finish()
