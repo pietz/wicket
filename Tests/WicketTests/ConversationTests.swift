@@ -230,6 +230,55 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   await model.finish()
 }
 
+@MainActor @Test func permissionRowsExposeOnlyTheHighlightedChoiceToAccessibility() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = LauncherModel.testing(in: root)
+  let panel = RoutingPanel()
+  let controller = PaletteController(model: model, panel: panel)
+  controller.show(orderFront: false, listen: false)
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  model.navigator.send("Question")
+  try #require(await eventually { fake.running })
+  fake.ask()
+
+  let choices: Set = ["Don't allow", "Allow once", "Show details"]
+  func rows(in node: AnyObject) -> [String: Bool] {
+    if let label = node.accessibilityLabel?(), choices.contains(label),
+      let selected = node.isAccessibilitySelected?()
+    {
+      return [label: selected]
+    }
+    return (node.accessibilityChildren?() ?? []).reduce(into: [:]) {
+      $0.merge(rows(in: $1 as AnyObject)) { first, _ in first }
+    }
+  }
+  func selection() -> [String: Bool] {
+    guard let content = panel.contentView else { return [:] }
+    content.layoutSubtreeIfNeeded()
+    return rows(in: content)
+  }
+  do {
+    // Ask AppKit to build SwiftUI's accessibility tree while the panel is offscreen.
+    let app = NSApplication.shared
+    let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+    let attribute = "AXEnhancedUserInterface"
+    let prior =
+      app.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: attribute)?
+      .takeUnretainedValue() as? NSNumber
+    _ = app.perform(setter, with: NSNumber(value: true), with: attribute)
+    defer { _ = app.perform(setter, with: prior ?? NSNumber(value: false), with: attribute) }
+
+    #expect(selection() == ["Don't allow": true, "Allow once": false, "Show details": false])
+    #expect(controller.handle(.move(1)))
+    #expect(selection() == ["Don't allow": false, "Allow once": true, "Show details": false])
+    #expect(controller.handle(.move(-1)))
+    #expect(selection() == ["Don't allow": true, "Allow once": false, "Show details": false])
+  }
+  await controller.finish()
+}
+
 @MainActor @Test(arguments: [false, true])
 func editingDuringPermissionReviewBlocksReturnWithoutChangingSelection(_ paste: Bool) async throws {
   let root = try scratch()

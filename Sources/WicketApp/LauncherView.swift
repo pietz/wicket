@@ -656,9 +656,7 @@ struct LauncherView: View {
         }
       }
     }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(
-      result.id == shown.selection ? [.isSelected, .isButton] : .isButton)
+    .accessibilityPaletteItem(selected: result.id == shown.selection)
   }
   private var cardHeight: CGFloat {
     PaletteLayout.cardHeight(shown, answer: renderer.height, cap: renderer.cap)
