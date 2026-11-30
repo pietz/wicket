@@ -54,7 +54,7 @@ private final class ProseLayoutManager: NSLayoutManager {
       {
         // TextKit's background spans the full line, even when the badge sits in a larger heading.
         let glyph = glyphIndex(for: CGPoint(x: rect.midX, y: rect.midY), in: container)
-        let baseline = location(forGlyphAt: glyph).y - ((attributes[.baselineOffset] as? CGFloat) ?? 0)
+        let baseline = location(forGlyphAt: glyph).y
         let height = min(height, rect.height)
         let top = baseline - (font.capHeight + height) / 2
         let y = rect.minY + min(max(0, top), rect.height - height)
