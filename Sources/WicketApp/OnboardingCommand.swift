@@ -41,7 +41,10 @@ import SwiftUI
 
   func route(_ address: Address, from origin: String?) -> Address {
     guard address.fields?["step"] == nil else { return address }
-    choices = Self.defaults
+    // A rerun starts from what is on now; only a first run suggests the defaults.
+    choices =
+      store.configuration.onboarded == true
+      ? Set(entries.map(\.id).filter(settings.catalogEntryEnabled)) : Self.defaults
     return Step.welcome.address()
   }
 
@@ -67,8 +70,8 @@ import SwiftUI
           return .immediate(.view(page(for: step)))
         }
         if step == .extensions, offersExtensions {
-          for entry in entries where choices.contains(entry.id) {
-            settings.toggleCatalogEntry(entry.id, enabled: true)
+          for entry in entries where choices.contains(entry.id) != settings.catalogEntryEnabled(entry.id) {
+            settings.toggleCatalogEntry(entry.id, enabled: choices.contains(entry.id))
           }
         }
         return .immediate(.navigate(Address(id: "")))
