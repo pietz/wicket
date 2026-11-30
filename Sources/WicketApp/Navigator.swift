@@ -446,7 +446,7 @@ final class Navigator {
   private var gateIsCurrent: Bool {
     guard let command, !conversing, command.showsPermissionGate else { return false }
     if agentOwnsCommandInput, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-    guard case .grant(_, let rerun?)? = results.first?.row.actions.first?.kind else { return true }
+    guard case .grant(_, let rerun)? = results.first?.row.actions.first?.kind else { return true }
     let request = command.request()
     return rerun.input == request.input && (rerun.fields ?? [:]) == request.fields
   }
@@ -1935,30 +1935,25 @@ final class Navigator {
       }
     }
   }
-  /// macOS can borrow key focus while asking on the setup page.
+  /// macOS can borrow key focus while asking for Calendar access.
   private(set) var requestingPermission = false
 
-  /// Asks macOS from Wicket itself, then refreshes the page or replays the request the gate held.
-  private func grant(_ permission: Permission, then address: Address?) {
+  /// Asks macOS from Wicket itself, then replays the request the gate held.
+  private func grant(_ permission: Permission, then address: Address) {
     guard !requestingPermission else { return }
-    requestingPermission = address == nil
-    let turn = pageTurn
+    requestingPermission = true
     let id = UUID()
     hiddenRuns[id] = Task { [weak self, extensions] in
       await extensions.permissions.request(permission)
       guard let self else { return }
       requestingPermission = false
       hiddenRuns[id] = nil
-      if let address {
-        if address.hidden {
-          runHidden(address, from: nil, replacingFields: true)
-        } else {
-          open(address, submitted: !address.link, replacingFields: true)
-        }
-      } else if pageTurn == turn {
-        refresh()
-        surface?.perform(.restoreFocus)
+      if address.hidden {
+        runHidden(address, from: nil, replacingFields: true)
+      } else {
+        open(address, submitted: !address.link, replacingFields: true)
       }
+      if surface?.isShown == true { surface?.perform(.restoreFocus) }
     }
   }
   /// Hidden runs and permission requests on their way, which `settled` waits for too.
