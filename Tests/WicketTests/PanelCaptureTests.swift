@@ -146,10 +146,13 @@ private func expectedText(_ name: String) -> [String] {
   if name == "caffeinate-on" { return ["Awake until", "2 h 15 min left", "Turn Off", "Keep Awake"] }
   if name == "caffeinate-started" { return ["Awake until", "2 h left", "Turn Off", "Let your Mac sleep"] }
   if name == "calendar-agenda" {
-    return ["Calendar", "View", "Agenda", "Week", "Today", "Design review", "Focus time", "Tomorrow"]
+    return [
+      "Calendar", "View", "Agenda", "Week", "Today", "Design review", "13:30", "14:30", "Focus time",
+      "Tomorrow",
+    ]
   }
   if name == "calendar-week" {
-    return ["Agenda", "Week", "Mon 30", "Sun 6", "Design review", "Focus time", "Climbing"]
+    return ["Agenda", "Week", "Mon 30", "Sun 6", "Team offsite", "Design review", "Focus time", "Climbing"]
   }
   if name == "calendar-empty-day" {
     return ["View", "Agenda", "Week", "Nothing else today", "Tomorrow", "Team offsite"]

@@ -2,9 +2,9 @@
   "now": "2026-11-30T13:55:00+01:00",
   "timeZone": "Europe/Berlin",
   "calendars": [
-    {"id": "work", "title": "Work"},
-    {"id": "home", "title": "Home"},
-    {"id": "birthdays", "title": "Birthdays"}
+    {"id": "work", "title": "Work", "color": "#6476D9"},
+    {"id": "home", "title": "Home", "color": "#298667"},
+    {"id": "birthdays", "title": "Birthdays", "color": "#C34A87"}
   ],
   "events": [
     {"id": "studio", "title": "Studio", "start": "2026-11-30T09:00:00+01:00",

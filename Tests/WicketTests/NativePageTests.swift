@@ -383,6 +383,25 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   #expect(kinds(document("`<timeline lanes='X'><span lane='X'/></timeline>`").blocks) == ["p"])
 }
 
+@MainActor @Test func timelineKeepsUntimedItemsOutOfItsAxisAndValidatesColors() throws {
+  let page = document(
+    """
+    <timeline lanes="A,B">
+    <span lane="A" title="Untimed" color="#2277bb" copy="untimed"/>
+    <span lane="B" from="11:00" to="12:00" title="Timed" color="red"/>
+    </timeline>
+    """)
+  guard case .timeline(let timeline)? = page.blocks.first else {
+    Issue.record("Expected a timeline")
+    return
+  }
+  #expect(timeline.clock && timeline.range == 480...720)
+  #expect(timeline.untimed.map(\.count) == [1, 0])
+  #expect(timeline.untimed[0].first?.color == 0x2277BB)
+  #expect(timeline.spans.first?.item.color == nil)
+  #expect(page.targets.map(\.title) == ["Untimed"])
+}
+
 @MainActor @Test func timelineKeepsShortSpansReadableWithoutCoveringTheirNeighbors() throws {
   let blocks = document(
     """

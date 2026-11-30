@@ -135,9 +135,9 @@ struct Page: Equatable, Sendable {
 
   /// The slots each tag shows. Rows, tiles, and spans can be targets.
   static let slots: [String: Set<String>] = [
-    "row": ["label", "title", "subtitle", "value", "tone", "disclosure", "highlighted"],
+    "row": ["label", "title", "subtitle", "value", "tone", "disclosure", "highlighted", "color"],
     "tile": ["label", "title", "subtitle", "value"],
-    "span": ["label", "title", "subtitle", "value", "lane", "from", "to"],
+    "span": ["label", "title", "subtitle", "value", "lane", "from", "to", "color"],
     "timeline": ["lanes", "from", "to", "now", "now-lane"],
     "progress": ["label", "value", "percent"], "badge": ["label", "tone"], "columns": [], "card": [],
     "field": ["name"],

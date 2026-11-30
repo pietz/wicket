@@ -52,7 +52,9 @@ indirect enum PageBlock: Equatable, Sendable {
     case .rows(let items), .properties(let items), .progresses(let items), .badges(let items):
       items.contains { $0.target == target }
     case .tile(let item): item.target == target
-    case .timeline(let timeline): timeline.spans.contains { $0.item.target == target }
+    case .timeline(let timeline):
+      timeline.untimed.joined().contains { $0.target == target }
+        || timeline.spans.contains { $0.item.target == target }
     case .card(_, let blocks), .columns(let blocks), .quote(let blocks):
       blocks.contains { $0.holds(target) }
     case .list(_, _, let items): items.contains { $0.contains { $0.holds(target) } }
@@ -80,6 +82,7 @@ struct PageItem: Equatable, Sendable {
   var value: String?
   var percent: Double?
   var tone: String?
+  var color: UInt32?
   var icon: String?
   /// A file's own icon, when the target opens or reveals it.
   var file: URL?
@@ -330,6 +333,9 @@ private struct Builder {
         ?? (name == "row" && row.map(Page.discloses) == true),
       value: value("value")?.singleLineInput, percent: value("percent").flatMap(Double.init),
       tone: name == "row" && tone.flatMap(ActionTone.init) == nil ? nil : tone,
+      color: value("color").flatMap {
+        $0.wholeMatch(of: /#[0-9a-fA-F]{6}/) == nil ? nil : UInt32($0.dropFirst(), radix: 16)
+      },
       icon: name != "span" || spanAction ? row?.icon ?? icon : icon, file: row.flatMap(Page.file))
   }
 

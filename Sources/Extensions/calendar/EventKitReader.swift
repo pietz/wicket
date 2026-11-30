@@ -1,3 +1,4 @@
+import CoreGraphics
 import EventKit
 
 /// The one place that touches EventKit, so everything else runs on fixtures. It never asks for access:
@@ -12,8 +13,18 @@ enum EventKitReader {
     // EventKit expands repeating events into one occurrence each.
     let predicate = store.predicateForEvents(withStart: window.start, end: window.end, calendars: calendars)
     return .loaded(
-      calendars: calendars.map { AgendaCalendar(id: $0.calendarIdentifier, title: $0.title) },
+      calendars: calendars.map {
+        AgendaCalendar(id: $0.calendarIdentifier, title: $0.title, color: color($0.cgColor))
+      },
       events: store.events(matching: predicate).map(AgendaEvent.init))
+  }
+
+  private static func color(_ color: CGColor?) -> String? {
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    guard let rgb = color?.converted(to: space, intent: .defaultIntent, options: nil)?.components
+    else { return nil }
+    let bytes = rgb.prefix(3).map { Int((min(1, max(0, $0)) * 255).rounded()) }
+    return String(format: "#%02X%02X%02X", bytes[0], bytes[1], bytes[2])
   }
 }
 

@@ -4,6 +4,8 @@ struct NativeTimeline: View {
   let timeline: Timeline
   @Environment(\.page) private var context
   @Environment(\.displayScale) private var displayScale
+  private var untimedPitch: CGFloat { context.size(18) }
+  private var untimedHeight: CGFloat { CGFloat(timeline.untimed.map(\.count).max() ?? 0) * untimedPitch }
 
   var body: some View {
     GeometryReader { geometry in
@@ -11,9 +13,10 @@ struct NativeTimeline: View {
       let width = max(0, geometry.size.width - gutter)
       let laneWidth = width / CGFloat(timeline.lanes.count)
       let header = context.size(27)
-      let top = header + context.size(7)
+      let top = header + untimedHeight + context.size(7)
       let height = max(1, geometry.size.height - top - context.size(10))
       let placements = timeline.placements(height: height, minimum: context.size(14))
+      let marker = timeline.marker.map { timeline.fraction($0) * height }
       ZStack(alignment: .topLeading) {
         Rectangle().fill(Ink.primary.opacity(0.075)).frame(width: width, height: 1)
           .offset(x: gutter, y: header)
@@ -38,15 +41,23 @@ struct NativeTimeline: View {
             .lineLimit(1).frame(width: gutter - 7, height: 14, alignment: .trailing)
             .offset(y: y - 7)
         }
-        if let marker = timeline.marker {
+        ForEach(timeline.lanes.indices, id: \.self) { lane in
+          ForEach(timeline.untimed[lane].indices, id: \.self) { index in
+            TimelineItem(
+              item: timeline.untimed[lane][index], lane: timeline.lanes[lane],
+              width: max(1, laneWidth - 3), height: untimedPitch - 2
+            )
+            .offset(x: gutter + CGFloat(lane) * laneWidth + 2, y: header + CGFloat(index) * untimedPitch + 2)
+          }
+        }
+        if let marker {
           let x = gutter + CGFloat(timeline.nowLane ?? 0) * laneWidth
-          let y = top + timeline.fraction(marker) * height
           Rectangle().fill(Color.accentColor)
             .frame(width: timeline.nowLane == nil ? width : laneWidth, height: 1 / displayScale)
             .overlay(alignment: .leading) {
               Circle().fill(Color.accentColor).frame(width: 5, height: 5).offset(x: -2)
             }
-            .offset(x: x, y: y)
+            .offset(x: x, y: top + marker)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -54,9 +65,11 @@ struct NativeTimeline: View {
           let span = timeline.spans[index]
           let placement = placements[index]
           let columnWidth = laneWidth / CGFloat(placement.columns)
+          let marked = timeline.nowLane == nil || timeline.nowLane == span.lane
           TimelineItem(
             item: span.item, lane: timeline.lanes[span.lane],
-            width: max(1, columnWidth - 3), height: placement.height
+            width: max(1, columnWidth - 3), height: placement.height,
+            marker: marked ? marker.map { $0 - placement.top } : nil
           )
           .offset(
             x: gutter + CGFloat(span.lane) * laneWidth + CGFloat(placement.column) * columnWidth + 2,
@@ -66,7 +79,8 @@ struct NativeTimeline: View {
       .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
       .clipped()
     }
-    .frame(height: context.size(306))
+    // Keep the first untimed row inside the standard panel footprint.
+    .frame(height: context.size(306) + max(0, untimedHeight - untimedPitch))
     .modifier(PageBox(selected: false))
   }
 }
@@ -76,12 +90,15 @@ private struct TimelineItem: View {
   let lane: String
   let width: CGFloat
   let height: CGFloat
+  var marker: CGFloat?
   @Environment(\.page) private var context
   @Environment(\.pageSelection) private var selection
+  @Environment(\.displayScale) private var displayScale
 
   var body: some View {
     let selected = item.target != nil && item.target == selection
     let shape = RoundedRectangle(cornerRadius: 4)
+    let accent = item.accent ?? Color.accentColor
     VStack(alignment: .leading, spacing: 1) {
       HStack(spacing: 2) {
         if item.icon != nil, width >= 45 { PageIcon(item: item, size: context.size(11)) }
@@ -97,10 +114,17 @@ private struct TimelineItem: View {
     .padding(.top, context.size(1))
     .frame(width: width, height: height, alignment: .topLeading)
     .background {
-      shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.88))
-      shape.fill(selected ? Ink.selection : Color.accentColor.opacity(0.18))
+      ZStack(alignment: .top) {
+        shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.88))
+        shape.fill(selected ? Ink.selection : accent.opacity(0.18))
+        // Continue the grid's marker over the block fill and behind the text.
+        if let marker, (0..<height).contains(marker) {
+          Rectangle().fill(Color.accentColor.opacity(0.55)).frame(height: 1 / displayScale)
+            .offset(y: marker).allowsHitTesting(false)
+        }
+      }
     }
-    .overlay { shape.strokeBorder(Color.accentColor.opacity(selected ? 0.9 : 0.35), lineWidth: 0.5) }
+    .overlay { shape.strokeBorder(accent.opacity(selected ? 0.9 : 0.35), lineWidth: 0.5) }
     .clipShape(shape)
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }

@@ -1,6 +1,6 @@
 {
   "contract": 2,
-  "version": "1.2.1",
+  "version": "1.3.0",
   "name": "Calendar",
   "description": "Agenda and week from the calendars on this Mac, with Join for the next call.",
   "keyword": "calendar",

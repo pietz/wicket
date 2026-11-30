@@ -197,7 +197,8 @@ def row(event):
     start, end, place = event["start"], event["end"], event.get("place", "")
     value = f"{start:%H:%M}" if timed(start) else "All day"
     span = f"{start:%H:%M}–{end:%H:%M}" if timed(start) and end > start else value.lower()
-    tag = f'<row label="{value}"'
+    label = span if timed(start) and start.date() == end.date() else value
+    tag = f'<row label="{label}"'
     url = event.get("url", "").strip().replace('"', "%22")
     link = f' open="{url}" action="Open {urllib.parse.urlparse(url).hostname}"'
     if not url.startswith(("https://", "http://")) or len(tag.encode() + link.encode()) > TAG_BYTES - 100:
