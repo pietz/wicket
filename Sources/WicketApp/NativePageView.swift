@@ -257,22 +257,34 @@ enum PageMetrics {
   static let discRise: CGFloat = 0.11
 }
 
-/// A capsule, tinted in its tone. Amber is never a fill: a warning is a dot.
+enum PageBadgeStyle {
+  static let fontSize: CGFloat = 13
+  static let height: CGFloat = 19
+
+  @MainActor static func fill(_ tone: String?, dark: Bool) -> NSColor {
+    var fill = dark ? NSColor.black : .white
+    // Blend onto an opaque surface so the label's contrast is independent of the glass.
+    NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+      let base = NSColor.textBackgroundColor
+      let tint = Ink.tone(tone).map { NSColor($0) }
+      fill = base.blended(withFraction: tint == nil ? 0.10 : 0.22, of: tint ?? .textColor) ?? fill
+    }
+    return fill
+  }
+}
+
 private struct PageBadge: View {
   let item: PageItem
   @Environment(\.page) private var context
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    let tone = Ink.tone(item.tone)
-    HStack(spacing: 5) {
-      if item.tone == "warning", let tone { Circle().fill(tone).frame(width: 6, height: 6) }
-      Text(item.label ?? "")
-    }
-    .font(.system(size: context.size(PageMetrics.smallSize), weight: .medium))
-    .foregroundStyle(tone != nil && item.tone != "warning" ? .primary : .secondary)
-    .padding(.horizontal, 8).padding(.vertical, 2)
-    .background(
-      (item.tone == "warning" ? nil : tone)?.opacity(0.16) ?? Color.primary.opacity(0.08), in: .capsule)
+    Text(item.label ?? "")
+      .font(.system(size: context.size(PageBadgeStyle.fontSize), weight: .semibold))
+      .foregroundStyle(Ink.primary)
+      .frame(height: context.size(PageBadgeStyle.height))
+      .padding(.horizontal, context.size(PageBadgeStyle.fontSize / 2))
+      .background(Color(nsColor: PageBadgeStyle.fill(item.tone, dark: scheme == .dark)), in: .capsule)
   }
 }
 

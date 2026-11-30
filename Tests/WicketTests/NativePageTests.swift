@@ -140,7 +140,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 
 @MainActor @Test func oneDragSelectsAcrossHeadingParagraphTableAndCode() {
   let body =
-    "## Plan\nShip it.\n\n| Step | When |\n|---|---|\n| Build | Now |\n\n```sh\nswift build\n```\n\n<row title=\"Open\" open=\"https://apple.com\"/>\nAfter"
+    "## Plan\nShip it. <badge label=\"Queued\" tone=\"warning\"/>\n\n| Step | When |\n|---|---|\n| Build | Now |\n\n```sh\nswift build\n```\n\n<row title=\"Open\" open=\"https://apple.com\"/>\nAfter"
   let blocks = Page(body: body, runs: false).blocks
   // The heading, paragraph, table and code are one run; the row stands apart from the paragraph after it.
   #expect(PageBlocks.segments(blocks) == [0..<4, 4..<5, 5..<6])
@@ -149,7 +149,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   // What ⌘C copies: the pasteboard itself is out of reach headless.
   view.setSelectedRange(NSRange(location: 0, length: view.textStorage!.length))
   let copied = view.attributedString().attributedSubstring(from: view.selectedRange()).string
-  for part in ["Plan", "Ship it.", "Step", "Build", "Now", "swift build", "After"] {
+  for part in ["Plan", "Ship it.", "Queued", "Step", "Build", "Now", "swift build", "After"] {
     #expect(copied.contains(part))
   }
   #expect(!copied.contains("Open"))
