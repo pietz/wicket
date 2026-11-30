@@ -230,6 +230,48 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   await model.finish()
 }
 
+@MainActor @Test(arguments: [false, true])
+func editingDuringPermissionReviewBlocksReturnWithoutChangingSelection(_ paste: Bool) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = LauncherModel.testing(in: root)
+  let nav = model.navigator
+  let panel = RoutingPanel()
+  let controller = PaletteController(model: model, panel: panel)
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  controller.show(orderFront: false, listen: false)
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  nav.editInput("Draft follow-up")
+  panel.contentView?.layoutSubtreeIfNeeded()
+  #expect(panel.field?.isEditable == true)
+  fake.ask()
+  panel.contentView?.layoutSubtreeIfNeeded()
+  #expect(panel.field?.isEditable == false && panel.field?.currentEditor() == nil)
+
+  #expect(panel.route(voiceKey(125, "")))
+  try #require(nav.selectedTarget == "#confirm" && controller.presentation.returnLabel == "Allow once")
+  let edit = paste ? voiceKey(9, "v", .command) : voiceKey(0, "a")
+  #expect(panel.route(edit))
+  #expect(panel.route(voiceKey(36, "\r")))
+  #expect(nav.selectedTarget == "#confirm" && controller.presentation.returnLabel == nil)
+  #expect(controller.presentation.permissionPending && fake.decisions.isEmpty)
+  #expect(nav.input == "Draft follow-up" && fake.prompts.map(\.text) == ["Question"])
+
+  controller.input.edit("A native edit")
+  nav.dictate("A late transcript")
+  #expect(nav.input == "Draft follow-up" && !controller.input.offersVoice)
+  #expect(panel.route(voiceKey(126, "")))
+  #expect(panel.route(voiceKey(125, "")))
+  #expect(controller.presentation.returnLabel == "Allow once")
+  #expect(panel.route(voiceKey(36, "\r")))
+  #expect(fake.decisions.map(\.allow) == [true])
+  panel.contentView?.layoutSubtreeIfNeeded()
+  #expect(panel.field?.isEditable == true && panel.field?.stringValue == "Draft follow-up")
+  await model.finish()
+}
+
 @Test func textSizesRoundTripAndGrowRowsWithoutChangingInput() throws {
   #expect(try JSONDecoder().decode(Configuration.self, from: Data("{}".utf8)).textSize == .medium)
   for size in Configuration.TextSize.allCases {

@@ -156,6 +156,7 @@ final class Navigator {
     let permission = agent.permissions.first
     let reviewing = openDetails.last?.permissionID
     if reviewing != permission?.id {
+      permissionReturnBlocked = false
       if reviewing != nil { screen.closeDetail(over: baseTurn) }
       if let permission {
         let content = ConfirmationContent.agent(permission, name: agent.agentName, folder: agent.folder)
@@ -442,7 +443,8 @@ final class Navigator {
   var selection: String? { current.id }
   func select(_ id: String?) {
     pendingReturn = nil
-    let repicked = id == current.id && !current.picked
+    let repicked = id == current.id && (!current.picked || permissionReturnBlocked)
+    permissionReturnBlocked = false
     current.pick(id)
     // Same row, so the setter draws nothing, but Return may now act on it: the footer shows its hint.
     if repicked { surface?.present(.selection, presentation) }
@@ -896,6 +898,7 @@ final class Navigator {
   }
   /// Used by the native field, including paste and IME edits that arrive without a shortcut.
   func editInput(_ edit: InputEdit) {
+    guard !refusePermissionEdit() else { return }
     actionProblem = nil
     // Typing in the action panel's empty field closes it, and what the field shows is the input: never
     // joined to the earlier input, which would rewrite the field under an input method's marked text.
@@ -916,6 +919,7 @@ final class Navigator {
   func editInput(_ text: String) { editInput(InputEdit(text, from: input)) }
   /// A transcript: like typing, speech during a screen switch switches at once, and it is the whole input.
   func dictate(_ text: String) {
+    guard openDetails.last?.permissionID == nil else { return }
     actionProblem = nil
     let left = arriving != nil && conversing
     showArrival()
@@ -948,6 +952,7 @@ final class Navigator {
   /// ⌘↩ never waits: it asks the agent with what is typed.
   enum ReturnPlan { case run, wait, refuse }
   func returnPlan(replay: Bool = false) -> ReturnPlan {
+    if permissionReturnBlocked, openDetails.last?.permissionID != nil { return .refuse }
     guard !conversing, arriving == nil, overlay == nil else { return .run }
     if let command {
       if command.visit == calendarPermissionVisit { return .refuse }
@@ -1791,6 +1796,17 @@ final class Navigator {
   func toggleQuestion() {
     conversation?.expanded.toggle()
     draw()
+  }
+  private var permissionReturnBlocked = false
+  /// An edit means the next Return was intended for the input. Keep the row visible until the user
+  /// picks again or explicitly answers the review.
+  @discardableResult func refusePermissionEdit() -> Bool {
+    guard openDetails.last?.permissionID != nil else { return false }
+    if !permissionReturnBlocked {
+      permissionReturnBlocked = true
+      surface?.present(.selection, presentation)
+    }
+    return true
   }
   /// Answers the permission the card asks about.
   func decide(_ allow: Bool) {

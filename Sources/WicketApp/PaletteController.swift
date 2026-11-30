@@ -226,6 +226,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     case .settings: showSettings()
     case .actions: navigator.toggleActions()
     case .permission(let allow): navigator.decide(allow)
+    case .permissionEdit: navigator.refusePermissionEdit()
     case .move(let delta): navigator.move(delta)
     case .step(let delta): return navigator.stepField(delta)
     case .focus(let delta): return navigator.moveFocus(delta)
@@ -367,7 +368,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       updateFooter(model.problem, voice: input.status)
     }
     panel.contentView?.layoutSubtreeIfNeeded()
-    if panel.canBecomeKey, !presentation.hidesSearch, navigator.focusedPageField == nil,
+    if panel.canBecomeKey, !presentation.hidesSearch, !presentation.permissionPending,
+      navigator.focusedPageField == nil,
       let input = panel.field
     {
       panel.makeFirstResponder(input)
