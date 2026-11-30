@@ -6,6 +6,22 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.3</title>
+      <pubDate>Mon, 30 Nov 2026 21:42:14 +0000</pubDate>
+      <sparkle:version>70</sparkle:version>
+      <sparkle:shortVersionString>0.12.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Wicket 0.12.3
+
+- **Clearer agent permission prompts.** The request shows what will run once, with details on demand. Choose Allow once or Don't allow with the arrow keys and Return; ⌘↩ and Esc still work. Typing is paused while a request waits.
+- **Line charts show the movement.** The Y axis fits the data instead of always starting at zero, with distinct labels for close values.
+- **Extensions show On or Off** in Settings, so it's clear what Return will do.
+- **Badges are easier to read** in light and dark mode.
+- **The search bar placeholder is readable** in light and dark mode, over any background.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.3</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.3/Wicket-0.12.3.dmg" type="application/octet-stream" sparkle:edSignature="zfNOZ3qHqLCdgyxt3N/u9FQSNty+Q+vjLi4+4ypYNPUi1a4NAzV6ed40cvGmO38YLI4l2iDFH20C2X9sJ35TDA==" length="4777664"/>
+    </item>
+    <item>
       <title>Wicket 0.12.2</title>
       <pubDate>Mon, 30 Nov 2026 21:03:42 +0000</pubDate>
       <sparkle:version>69</sparkle:version>
