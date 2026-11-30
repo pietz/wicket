@@ -93,6 +93,13 @@ private final class KeylessFilter: NSObject, NSCopying {
   rebuilt.inputBlurRadius = NSNumber(value: Float(6))
   #expect(blur.patch(&filters, multiplier: 0.5) == true)
   #expect((filters[1] as? FakeFilter)?.inputBlurRadius as? Double == 3)
+
+  // A rebuilt filter whose stock radius equals the last write is still a fresh baseline.
+  let fresh = FakeFilter()
+  fresh.inputBlurRadius = NSNumber(value: Float(3))
+  filters[1] = fresh
+  #expect(blur.patch(&filters, multiplier: 0.5) == true)
+  #expect((filters[1] as? FakeFilter)?.inputBlurRadius as? Double == 1.5)
 }
 
 @Test func patchLeavesUnknownFiltersAlone() {
@@ -158,4 +165,9 @@ private final class KeylessFilter: NSObject, NSCopying {
   #expect(root.filters == nil)
   let patched = child.filters?.first as? NSObject
   #expect(patched.flatMap { WKValueForKey($0, GlassBlur.radiusKey) } as? Double == 4)
+  // The layer's own copy is recognised as the last write, so a second pass leaves it at 4.
+  let reapplied = blur.apply(0.5, in: root)
+  #expect(reapplied)
+  let again = child.filters?.first as? NSObject
+  #expect(again.flatMap { WKValueForKey($0, GlassBlur.radiusKey) } as? Double == 4)
 }
