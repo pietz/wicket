@@ -395,9 +395,17 @@ private struct PageRow: View {
     }
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
+    .accessibilityPaletteItem(selected: selected, actionable: item.target != nil)
     .id(item.target)
+  }
+}
+
+extension View {
+  func accessibilityPaletteItem(selected: Bool, actionable: Bool = true) -> some View {
+    accessibilityElement(children: .combine)
+      .accessibilityAddTraits(actionable ? selected ? [.isButton, .isSelected] : .isButton : [])
+      // Combining an SF Symbol such as checkmark can give the row a selected trait of its own.
+      .accessibilityRemoveTraits(selected ? [] : .isSelected)
   }
 }
 
@@ -439,8 +447,7 @@ private struct PageTile: View {
     .modifier(PageBox(selected: selected))
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
+    .accessibilityPaletteItem(selected: selected, actionable: item.target != nil)
     .id(item.target)
   }
 
