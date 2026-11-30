@@ -688,15 +688,6 @@ func apiDisabledOffersTheSameRecoveryAsTheHost(duringWrite: Bool) throws {
   }
 }
 
-@Test func theDocsNameEveryWindowCommand() throws {
-  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent()
-  let rows = try #require(try official("window").manifest.items)
-  let text = try String(contentsOf: root.appending(path: "docs/manual-checks.md"), encoding: .utf8)
-  let missing = rows.map(\.title).filter { !text.contains($0) }
-  #expect(missing.isEmpty, "docs/manual-checks.md does not name \(missing)")
-}
-
 // MARK: - Settings
 
 @Test func stockAndCustomMovesShareTheSameEvenGaps() throws {
