@@ -4,6 +4,7 @@ import Foundation
 struct AgendaCalendar: Sendable, Equatable {
   let id: String
   let title: String
+  var color: String?
 }
 
 /// One occurrence: EventKit expands a repeating event into one of these per repeat.
@@ -163,6 +164,7 @@ private let calendarApp = openAction("Open Calendar", "file:///System/Applicatio
 
 private struct Agenda {
   let names: [String: String]
+  let colors: [String: String]
   let query: String
   let showAllDay: Bool
   let now: Date
@@ -185,6 +187,7 @@ private struct Agenda {
     self.layout = layout
     self.window = window
     self.names = names
+    colors = calendars.reduce(into: [:]) { $0[$1.id] = $1.color }
     self.query = query
     self.showAllDay = showAllDay
     self.now = now
@@ -195,7 +198,7 @@ private struct Agenda {
       timeZone: calendar.timeZone)
     let listed = events.filter { event in
       guard !event.cancelled, !event.declined, let name = names[event.calendarID],
-        event.start < window.end, !event.isAllDay || (layout == .agenda && showAllDay)
+        event.start < window.end, !event.isAllDay || showAllDay
       else { return false }
       if layout == .agenda {
         guard event.end > (event.isAllDay ? window.start : now) else { return false }
@@ -240,6 +243,7 @@ private struct Agenda {
     if query.isEmpty, let first = events.first, day(first) != today {
       lines += ["", "### Today", "Nothing else today"]
     }
+    var marksNext = true
     var shownDay: Date?
     for event in events {
       let day = day(event)
@@ -247,7 +251,17 @@ private struct Agenda {
         lines += ["", "### " + heading(day)]
         shownDay = day
       }
-      lines.append(row(event))
+      var status: String?
+      if !event.isAllDay && event.start <= now {
+        status = "Now"
+      } else if marksNext && !event.isAllDay && day == today {
+        marksNext = false
+        let minutes = (event.start.timeIntervalSince(now) / 60).rounded(.up)
+        let wait = Duration.seconds(minutes * 60).formatted(
+          .units(allowed: [.hours, .minutes], width: .narrow).locale(style.locale))
+        status = "in \(wait)"
+      }
+      lines.append(row(event, status: status))
     }
     if total > events.count { lines += ["", "Showing the first \(events.count) of \(total) events."] }
     let count = total == 1 ? "1 event" : "\(total) events"
@@ -285,28 +299,26 @@ private struct Agenda {
     }
     let last = days[6].start.formatted(style.month(.abbreviated).day().year())
     let period = window.start.formatted(style.month(.abbreviated).day()) + " – " + last
-    var lines: [String] = []
-    var spans: [(event: AgendaEvent, lane: String, from: Int, to: Int)] = []
-    for (day, lane) in zip(days, labels) {
-      for event in events(during: day) {
-        let from = minute(max(day.start, event.start), in: day)
-        let to = minute(min(day.end, event.end), in: day)
-        spans.append((event, lane, from, max(from + 1, to)))
-      }
+    let entries = days.indices.flatMap { index in
+      events(during: days[index]).map { (event: $0, index: index) }
     }
     let marker =
       days.firstIndex { $0.start == today }.map { index in
         #" now="\#(clock(minute(now, in: days[index])))" now-lane="\#(labels[index])""#
       } ?? ""
-    let shown = spans.prefix(eventCap)
-    let bounds = shown.isEmpty ? #" from="08:00" to="18:00""# : ""
-    lines.append(#"<timeline lanes="\#(labels.joined(separator: ","))"\#(bounds)\#(marker)>"#)
-    lines += shown.map { span in
-      let slots = #" lane="\#(span.lane)" from="\#(clock(span.from))" to="\#(clock(span.to))""#
-      return row(span.event, span: slots)
+    let shown = entries.prefix(eventCap)
+    let bounds = shown.allSatisfy(\.event.isAllDay) ? #" from="08:00" to="18:00""# : ""
+    var lines = [#"<timeline lanes="\#(labels.joined(separator: ","))"\#(bounds)\#(marker)>"#]
+    lines += shown.map { event, index in
+      let lane = #" lane="\#(labels[index])""#
+      if event.isAllDay { return row(event, span: lane) }
+      let day = days[index]
+      let from = minute(max(day.start, event.start), in: day)
+      let to = minute(min(day.end, event.end), in: day)
+      return row(event, span: lane + #" from="\#(clock(from))" to="\#(clock(max(from + 1, to)))""#)
     }
     lines.append("</timeline>")
-    let limited = shown.count == spans.count ? "" : " · \(shown.count) of \(spans.count) timed entries"
+    let limited = shown.count == entries.count ? "" : " · \(shown.count) of \(entries.count) entries"
     return page(lines, label: period + limited, backToAgenda: backToAgenda)
   }
 
@@ -328,19 +340,19 @@ private struct Agenda {
   }
 
   /// An event’s row with its facts and links in the detail, and Join first in Agenda when it fits.
-  private func row(_ event: AgendaEvent, span: String? = nil) -> String {
+  private func row(_ event: AgendaEvent, span: String? = nil, status: String? = nil) -> String {
     let links = meetingLinks(in: event)
     let kind = span == nil ? "row" : "span"
-    let timeLabel = layout == .agenda ? label(event) : time(event.start)
+    let timeLabel = layout == .agenda || event.isAllDay ? label(event) : time(event.start)
     var tag = #"<\#(kind) label="\#(timeLabel)" title="\#(attribute(title(event)))"\#(span ?? "")"#
     let location = place(event)
     let service = links.first?.service
     let subtitle = layout == .week && location.isEmpty ? service ?? "" : location
     if !subtitle.isEmpty { tag += #" subtitle="\#(attribute(subtitle))""# }
+    if let color = colors[event.calendarID] { tag += #" color="\#(color)""# }
     var primary: MeetingLink?
     if layout == .agenda {
-      let live = !event.isAllDay && event.start <= now
-      let value = [live ? "Now" : nil, service == "Microsoft Teams" ? "Teams" : service]
+      let value = [status, service == "Microsoft Teams" ? "Teams" : service]
         .compactMap { $0 }.joined(separator: " · ")
       if !value.isEmpty { tag += #" value="\#(value)""# }
       if let link = links.first {
@@ -523,11 +535,11 @@ private struct Agenda {
     return endsSameDay(event) ? "\(start)–\(end)" : "\(start) – \(shortDay(event.end)) \(end)"
   }
 
-  /// A row's time: all day, its start, or its end when it began before the day it is listed under.
+  /// A row's time: all day, its interval, or its end when it began before the day it is listed under.
   private func label(_ event: AgendaEvent) -> String {
     let day = day(event)
     if event.isAllDay { return "All day" }
-    guard event.start < day else { return time(event.start) }
+    guard event.start < day else { return endsSameDay(event) ? span(event) : time(event.start) }
     let sameDay = event.end <= calendar.date(byAdding: .day, value: 1, to: day)!
     return "Until " + (sameDay ? time(event.end) : shortDay(event.end))
   }

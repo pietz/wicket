@@ -93,7 +93,7 @@ Content between opening and closing tags becomes the item's detail screen, using
   <rule value="200" label="SLA" tone="warning"/>
   </chart>
   ```
-- **`timeline`**: duration items in named lanes, with numbers or `HH:MM` on the axis. Use `<timeline lanes="Mon,Tue">` with ordinary items like `<span lane="Mon" from="09:00" to="10:00" title="Workshop"/>`, then `</timeline>`. Spans can have actions and detail Markdown.
+- **`timeline`**: duration items in named lanes, with numbers or `HH:MM` on the axis. Use `<timeline lanes="Mon,Tue">` with ordinary items like `<span lane="Mon" from="09:00" to="10:00" title="Workshop"/>`, then `</timeline>`. Omit both times on a span to show it above the axis. Spans can have actions and detail Markdown.
 - **`columns`**: side-by-side equal cells for tiles, cards, or charts.
 - **`card`**: inset box for one object (record, status, confirmation draft, changed setting). Use a heading when it needs one. Consecutive rows share a platter with separators and subtitles beneath their titles. Rows that open a detail or command have a disclosure chevron. A card can have a corner `icon`. Keep long lists as rows and avoid nesting boxes.
 

@@ -294,6 +294,14 @@ struct PageBox: ViewModifier {
   }
 }
 
+extension PageItem {
+  var accent: Color? {
+    color.map {
+      Color(red: Double($0 >> 16) / 255, green: Double(($0 >> 8) & 255) / 255, blue: Double($0 & 255) / 255)
+    }
+  }
+}
+
 /// An extension's image, a file's own icon, or a symbol in grey.
 struct PageIcon: View {
   let item: PageItem
@@ -344,6 +352,9 @@ private struct PageRow: View {
 
   var body: some View {
     HStack(spacing: 10) {
+      if let accent = item.accent {
+        Circle().fill(accent).frame(width: 6, height: 6).accessibilityHidden(true)
+      }
       if showsIcon && item.label == nil { PageIcon(item: item) }
       if let label = item.label {
         Text(label).foregroundStyle(.secondary).lineLimit(1)

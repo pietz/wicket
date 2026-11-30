@@ -16,6 +16,7 @@ struct CalendarWeek: Decodable {
   struct Source: Decodable {
     let id: String
     let title: String
+    let color: String?
   }
   struct Event: Decodable {
     let id: String
@@ -39,7 +40,7 @@ struct CalendarWeek: Decodable {
 
   var snapshot: Snapshot {
     .loaded(
-      calendars: calendars.map { AgendaCalendar(id: $0.id, title: $0.title) },
+      calendars: calendars.map { AgendaCalendar(id: $0.id, title: $0.title, color: $0.color) },
       events: events.map { event in
         AgendaEvent(
           id: event.id, title: event.title, start: event.start, end: event.end,
@@ -118,11 +119,15 @@ private func detailOf(_ row: Row?) -> String? {
   for heading in ["### Today", "### Tomorrow", "### Wednesday 2 December", "### Friday 4 December"] {
     #expect(body.contains(heading))
   }
-  #expect(body.contains(#"<row label="13:30" title="Design review" value="Now · Zoom" open="#))
+  #expect(
+    body.contains(
+      ##"<row label="13:30–14:30" title="Design review" color="#6476D9" value="Now · Zoom" open="##))
+  #expect(body.contains(##"title="Focus time" color="#6476D9" value="in 1h 5m""##))
   #expect(targets[0].actions.map(\.label) == ["Join", "Show details"])
   #expect(opened(targets[0].actions.first)?.absoluteString == zoom)
   #expect(targets[1].actions.map(\.label) == ["Show details"])
-  #expect(body.contains(#"<row label="All day" title="Team offsite" subtitle="Spreewald">"#))
+  #expect(
+    body.contains(##"<row label="All day" title="Team offsite" subtitle="Spreewald" color="#6476D9">"##))
   // Elapsed, cancelled, declined and next week's events stay out.
   for gone in ["Morning standup", "Old plan", "Vendor pitch", "Next week"] { #expect(!body.contains(gone)) }
 }
@@ -157,7 +162,7 @@ private func detailOf(_ row: Row?) -> String? {
   let targets = try page(view).targets
   #expect(targets.prefix(2).map(\.title) == ["Design review", "Vendor sync"])
   #expect(targets[1].subtitle == nil)
-  #expect(view.body?.contains(#"title="Vendor sync" value="Teams""#) == true)
+  #expect(view.body?.contains(##"title="Vendor sync" color="#6476D9" value="in 5m · Teams""##) == true)
   #expect(view.actions.first?.title == "Join Design review")
 }
 
@@ -556,14 +561,47 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(week.back == nil)
   #expect(body.contains(#"lanes="Mon 30,Tue 1,Wed 2,Thu 3,Fri 4,Sat 5,Sun 6" now="13:55" now-lane="Mon 30""#))
   #expect(body.contains(#"lane="Mon 30" from="09:00" to="12:30""#))
+  let document = try page(week)
+  guard case .timeline(let timeline)? = document.blocks.last else {
+    Issue.record("Expected a timeline")
+    return
+  }
   #expect(
-    !body.contains("Team offsite") && !body.contains("Ada’s birthday") && body.contains("Morning standup"))
+    timeline.untimed.map { $0.compactMap(\.title) } == [
+      [], ["Team offsite"], [], [], ["Ada’s birthday"], [], [],
+    ])
+  let offsite = try #require(timeline.untimed[1].first)
+  let target = try #require(offsite.target)
+  #expect(offsite.label == "All day" && offsite.color == 0x6476D9)
+  #expect(document.blocks.last?.holds(target) == true)
+  #expect(detailOf(document.targets.first { $0.id == target })?.contains("Spreewald") == true)
+  #expect(timeline.spans.contains { $0.item.title == "Morning standup" })
   #expect(!body.contains("Next week"))
   #expect(!body.contains("Vendor pitch") && !body.contains("Old plan"))
   let filtered = try fixture.view(query: "boulderhalle", view: "week")
   #expect(try page(filtered).targets.map(\.title) == ["Climbing"])
   let read = try fixture.view(view: "week", action: "read-agenda")
   #expect(read == (try fixture.view(action: "read-agenda")))
+}
+
+@Test func calendarWeekShowsAllDayEventsOnEveryCoveredDay() throws {
+  let fixture = try CalendarWeek.recorded()
+  let start = try Date("2026-11-29T00:00:00+01:00", strategy: .iso8601)
+  let end = try Date("2026-12-02T00:00:00+01:00", strategy: .iso8601)
+  let event = AgendaEvent(
+    id: "trip", title: "Trip", start: start, end: end, isAllDay: true, calendarID: "work")
+  let snapshot = Snapshot.loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: [event])
+  let trip = try page(fixture.view(query: "Trip", view: "week", snapshot: snapshot))
+  guard case .timeline(let timeline)? = trip.blocks.last else {
+    Issue.record("Expected a timeline with only untimed entries")
+    return
+  }
+  #expect(timeline.untimed.map(\.count) == [1, 1, 0, 0, 0, 0, 0])
+  #expect(timeline.spans.isEmpty && timeline.range == 480...1080)
+  let hidden = try fixture.view(view: "week", settings: ["showAllDay": "false"], snapshot: snapshot)
+  #expect(try page(hidden).targets.isEmpty)
+  let filtered = try fixture.view(query: "birthday", view: "week", settings: ["hiddenCalendars": "birthdays"])
+  #expect(try page(filtered).targets.isEmpty)
 }
 
 @Test func calendarOnlyOffersBackInWeekAfterSwitchingFromAgenda() throws {
@@ -644,7 +682,7 @@ private func detailOf(_ row: Row?) -> String? {
     snapshot: .loaded(calendars: [AgendaCalendar(id: "work", title: "Work")], events: [event]))
   let row = try #require(try page(view).targets.first)
   #expect(row.subtitle == "Room 2" && opened(row.actions.first) == url)
-  #expect(view.body?.contains(#"subtitle="Room 2" value="Google Meet""#) == true)
+  #expect(view.body?.contains(#"subtitle="Room 2" value="in 1h · Google Meet""#) == true)
   guard case .detail(let detail, let action)? = row.actions.last?.kind else {
     Issue.record("Expected event details")
     return

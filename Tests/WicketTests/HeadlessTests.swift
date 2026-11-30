@@ -402,7 +402,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   // Without a calendar it shows sample events, so it works before it is set up.
   let sample = try await cli(root, ["--extension", "agenda"]).1["body"].string ?? ""
   #expect(sample.hasPrefix("# 5 events\n") && sample.contains("sample events"))
-  #expect(sample.contains("\n### Tomorrow\n<row label=\"09:30\" title=\"Standup\" subtitle=\"Zoom\""))
+  #expect(sample.contains("\n### Tomorrow\n<row label=\"09:30–09:45\" title=\"Standup\" subtitle=\"Zoom\""))
   // A floating time is local; the all-day event the day after tomorrow comes first in its day.
   func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: .now)! }
   let tomorrow = day(1)
@@ -477,7 +477,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   #expect(page.contains("### Tomorrow\n<row label=\"08:30\" title=\"Dentist\">"))
   #expect(page.contains("Bring the card") && !page.contains("Reminder"))
   // A weekly event that began last week repeats tomorrow, but not on the excluded day after.
-  #expect(page.contains("<row label=\"10:00\" title=\"Standup\">\n<row label=\"When\" value=\""))
+  #expect(page.contains("<row label=\"10:00–10:15\" title=\"Standup\">\n<row label=\"When\" value=\""))
   #expect(page.components(separatedBy: "title=\"Standup\"").count == 2)
   #expect(page.contains("<row label=\"\(call)\" title=\"Call\">"))
   #expect(page.contains("<row label=\"All day\" title=\"Holiday\">\n"))

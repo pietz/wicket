@@ -28,6 +28,7 @@ struct Timeline: Equatable, Sendable {
   let clock: Bool
   let marker: Double?
   let nowLane: Int?
+  let untimed: [[PageItem]]
   let spans: [Span]
 
   init?(_ values: [(String, String)], spans inputs: [Input]) {
@@ -38,7 +39,7 @@ struct Timeline: Equatable, Sendable {
       inputs.count <= 100
     else { return nil }
 
-    let sample = value("from") ?? value("to") ?? inputs.first?.values.first { $0.0 == "from" }?.1
+    let sample = value("from") ?? value("to") ?? inputs.lazy.flatMap(\.values).first { $0.0 == "from" }?.1
     let clock = sample?.contains(":") == true
     func number(_ text: String?) -> Double? {
       guard let text else { return nil }
@@ -50,11 +51,16 @@ struct Timeline: Equatable, Sendable {
       return Double(hour * 60 + minute)
     }
     var spans: [Span] = []
+    var untimed = Array(repeating: [PageItem](), count: lanes.count)
     for input in inputs {
       func part(_ key: String) -> String? { input.values.first { $0.0 == key }?.1 }
-      guard input.item.title != nil, let lane = part("lane").flatMap({ lanes.firstIndex(of: $0) }),
-        let from = number(part("from")), let to = number(part("to")), to > from
+      guard input.item.title != nil, let lane = part("lane").flatMap({ lanes.firstIndex(of: $0) })
       else { return nil }
+      if part("from") == nil, part("to") == nil {
+        untimed[lane].append(input.item)
+        continue
+      }
+      guard let from = number(part("from")), let to = number(part("to")), to > from else { return nil }
       spans.append(Span(item: input.item, lane: lane, from: from, to: to))
     }
 
@@ -79,6 +85,7 @@ struct Timeline: Equatable, Sendable {
     else { return nil }
 
     self.lanes = lanes
+    self.untimed = untimed
     range = lower...upper
     self.clock = clock
     nowLane = value("now-lane").flatMap { lanes.firstIndex(of: $0) }
