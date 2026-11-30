@@ -55,14 +55,13 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(defaults["hotkey"] == .string(Shortcut.default.description))
   #expect(defaults["voice"]["enabled"] == .bool(true))
   #expect(defaults["opacity"] == .number(0))
-  #expect(defaults["blur"] == .number(1))
   #expect(defaults["extensions"]["status"]["limit"] == .string("5"))
   #expect(!FileManager.default.fileExists(atPath: file.path))
 
   let saved = Data(
     """
     {"agent":{"name":"codex"},"providers":[{"id":"files","enabled":false}],
-    "opacity":0.5,"blur":1.75}
+    "opacity":0.5}
     """.utf8)
   try saved.write(to: file)
   try AgentDiscovery.save([AgentModel(id: "gpt-6.2-terra")], agent: .codex, in: root)
@@ -71,7 +70,6 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(settings["agent"]["model"] == .string("terra"))
   #expect(settings["agent"]["mode"] == .string("agent"))
   #expect(settings["opacity"] == .number(0.5))
-  #expect(settings["blur"] == .number(1.75))
   let sources = settings["providers"].array
   #expect(sources.contains(.object("id", .string("files"), "enabled", .bool(false))))
   #expect(sources.contains(.object("id", .string("extension:status"), "enabled", .bool(true))))
@@ -507,11 +505,11 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
 @Test func headlessQueryReturnsTheSameFocusedSettingsLink() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let (status, output) = try await cli(root, ["--query", "blur"])
+  let (status, output) = try await cli(root, ["--query", "opacity"])
   #expect(status == 0)
   let entry = try #require(output["items"].array.first { $0["provider"].string == "settings" })
   let row = entry["row"]
-  #expect(row["title"].string == "Blur")
+  #expect(row["title"].string == "Opacity")
   let url = try #require(row["actions"].array.first?["url"].string.flatMap(URL.init(string:)))
-  #expect(Address(url: url) == SettingsCommand.address("appearance", focus: "field:blur"))
+  #expect(Address(url: url) == SettingsCommand.address("appearance", focus: "field:opacity"))
 }

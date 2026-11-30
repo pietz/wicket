@@ -151,10 +151,8 @@ import ServiceManagement
   }
 
   func appearancePreview(for change: Page.Control.Change) -> PaletteSurfaceStyle? {
-    guard let value = Field.number(change.value) else { return nil }
-    return .init(
-      opacity: change.name == "opacity" ? value : config.opacity,
-      blur: change.name == "blur" ? value : config.blur)
+    guard change.name == "opacity", let value = Field.number(change.value) else { return nil }
+    return .init(opacity: value)
   }
 
   func setup(for request: ProviderRequest, preview: PaletteSurfaceStyle? = nil) -> ProviderView {
@@ -165,7 +163,7 @@ import ServiceManagement
       let section =
         switch action {
         case "agent": "agent"
-        case "appearance", "opacity", "blur": "appearance"
+        case "appearance", "opacity": "appearance"
         default: "extension-catalog"
         }
       apply(action, section: section, fields: request.fields)
@@ -318,8 +316,8 @@ import ServiceManagement
         if let size = Configuration.TextSize(rawValue: value) {
           store.change { try $0.set(action, to: size.rawValue) }
         }
-      case "opacity", "blur":
-        if let number = Field.number(value), glassField(action).map({ $0.canonical(value) != nil }) == true {
+      case "opacity":
+        if let number = Field.number(value), opacityField().canonical(value) != nil {
           store.change { try $0.set(action, to: number) }
         }
       default: break
@@ -435,7 +433,6 @@ import ServiceManagement
     ("general", "Check for updates automatically", "field:automaticChecks"),
     ("general", "Check for Updates", "row:updates"),
     ("appearance", "Opacity", "field:opacity"),
-    ("appearance", "Blur", "field:blur"),
     ("appearance", "Text size", "field:textSize"),
     ("voice", "Listen when Wicket opens", "field:listenOnOpen"),
     ("voice", "Microphone Permission", "row:microphone-permission"),
@@ -734,29 +731,17 @@ import ServiceManagement
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
           value: config.appearance.rawValue, action: .named("appearance"))),
-      glassField("opacity", preview: preview?.opacity).flatMap { page.field($0) },
-      glassField("blur", preview: preview?.blur).flatMap { page.field($0) },
+      page.field(opacityField(preview: preview?.opacity)),
     ]
   }
 
-  private func glassField(_ key: String, preview: Double? = nil) -> Field? {
-    var field: Field
-    switch key {
-    case "opacity":
-      field = Field(
-        name: key, type: .number, label: "Opacity", min: Configuration.opacityRange.lowerBound,
-        max: Configuration.opacityRange.upperBound,
-        value: Field.wire(preview ?? config.opacity), action: .named(key))
-      field.sliderStep = 0.1
-      field.sliderPercent = true
-    case "blur":
-      field = Field(
-        name: key, type: .number, label: "Blur", min: Configuration.blurRange.lowerBound,
-        max: Configuration.blurRange.upperBound,
-        value: Field.wire(preview ?? config.blur), action: .named(key))
-      field.sliderStep = 0.25
-    default: return nil
-    }
+  private func opacityField(preview: Double? = nil) -> Field {
+    var field = Field(
+      name: "opacity", type: .number, label: "Opacity", min: Configuration.opacityRange.lowerBound,
+      max: Configuration.opacityRange.upperBound,
+      value: Field.wire(preview ?? config.opacity), action: .named("opacity"))
+    field.sliderStep = 0.1
+    field.sliderPercent = true
     field.keyStepCommitDelay = .milliseconds(180)
     return field
   }

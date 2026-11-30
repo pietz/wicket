@@ -94,10 +94,7 @@ struct Configuration: Codable, Equatable, Sendable {
   var resultsOnlyWhenTyping = false
   /// How much the panel’s window color covers the backdrop.
   var opacity = 0.0
-  /// Multiplier for the regular glass's system blur.
-  var blur = 1.0
   static let opacityRange = 0.0...1.0
-  static let blurRange = 0.0...2.0
   static let builtins = ["apps", "files", "clipboard"]
   /// A source without an entry is on, except clipboard history, which keeps what the user copies.
   static func enabledByDefault(_ id: String) -> Bool { id != "clipboard" }
@@ -107,7 +104,7 @@ struct Configuration: Codable, Equatable, Sendable {
   var runsExtensions = true
   init() {}
   private enum CodingKeys: String, CodingKey {
-    case hotkey, hotkeys, appearance, opacity, blur, providers, agent, voice, textSize,
+    case hotkey, hotkeys, appearance, opacity, providers, agent, voice, textSize,
       extensions, resultsOnlyWhenTyping, onboarded
   }
   init(from decoder: any Decoder) throws {
@@ -125,7 +122,6 @@ struct Configuration: Codable, Equatable, Sendable {
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? appearance
     resultsOnlyWhenTyping = try c.decodeIfPresent(Bool.self, forKey: .resultsOnlyWhenTyping) ?? false
     opacity = try c.decodeIfPresent(Double.self, forKey: .opacity) ?? opacity
-    blur = try c.decodeIfPresent(Double.self, forKey: .blur) ?? blur
     providers = try c.decodeIfPresent([ProviderEntry].self, forKey: .providers) ?? providers
     guard hotkey.leavesTypingAlone else {
       throw DecodingError.dataCorruptedError(
@@ -138,10 +134,6 @@ struct Configuration: Codable, Equatable, Sendable {
     guard Self.opacityRange.contains(opacity) else {
       throw DecodingError.dataCorruptedError(
         forKey: .opacity, in: c, debugDescription: "Opacity must be between 0 and 1")
-    }
-    guard Self.blurRange.contains(blur) else {
-      throw DecodingError.dataCorruptedError(
-        forKey: .blur, in: c, debugDescription: "Blur must be between 0 and 2")
     }
     guard Set(providers.map(\.id)).count == providers.count,
       providers.allSatisfy({ !$0.id.isEmpty })

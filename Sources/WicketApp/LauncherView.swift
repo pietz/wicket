@@ -301,7 +301,6 @@ struct LauncherView: View {
           GlassSurface(
             radius: 28,
             opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
-            blur: shown.surfaceStyle?.blur ?? configuration.blur,
             drawsGlass: drawsGlass
           ).frame(height: PaletteLayout.search)
         }
@@ -309,7 +308,6 @@ struct LauncherView: View {
           GlassSurface(
             radius: 22,
             opacity: shown.surfaceStyle?.opacity ?? configuration.opacity,
-            blur: shown.surfaceStyle?.blur ?? configuration.blur,
             drawsGlass: drawsGlass
           ).frame(height: cardHeight)
         }
