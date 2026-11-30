@@ -238,9 +238,13 @@ import ServiceManagement
         guard target.id.hasPrefix("#field:") || target.id.hasPrefix("#row:") else { return nil }
         let focus = String(target.id.dropFirst())
         let alias = Self.settings.first { $0.section == section && $0.focus == focus }?.title
-        return Self.searchRow(
+        var row = Self.searchRow(
           alias ?? target.title, section: section, subtitle: target.subtitle ?? view.title, focus: focus,
           tone: target.tone)
+        if section == "extension-catalog", let field = page.fields[String(focus.dropFirst("field:".count))] {
+          row.sourceEnabled = field.value == "true"
+        }
+        return row
       }
       if let id = Self.source(in: section), let command = extensions.commands[id] {
         candidates =
@@ -565,21 +569,22 @@ import ServiceManagement
       let changed =
         location?.changed == true
         ? location?.install?.version.map { "Based on \($0) · Changed" } ?? "Changed" : nil
-      let status = [
-        !source.enabled ? "Off" : nil,
+      let subtitle = [
         problem != nil ? "Needs repair" : changed,
         problem.map(problemSummary) ?? description(id),
       ].compactMap { $0 }.joined(separator: " · ")
       let icon =
         problem != nil ? "exclamationmark.triangle" : Self.builtins[id]?.1 ?? command?.manifest.icon
       var row = Row(
-        id: id, title: title(id), subtitle: status, icon: icon ?? "puzzlepiece.extension",
+        id: id, title: title(id), subtitle: subtitle.isEmpty ? nil : subtitle,
+        icon: icon ?? "puzzlepiece.extension",
         actions: [
           .run(Self.extensionAddress(id, keepingPrevious: true), title: "Open"),
           .run(
             toggleSource(id, enabled: !source.enabled), title: source.enabled ? "Turn Off" : "Turn On"),
         ], keywords: [Address(id: id).extensionName ?? id])
       if problem == nil { row.iconProvider = command?.id }
+      row.sourceEnabled = source.enabled
       return row
     }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     return catalogRow + rows

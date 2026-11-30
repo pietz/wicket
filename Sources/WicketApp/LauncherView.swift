@@ -593,8 +593,11 @@ struct LauncherView: View {
       } else {
         Text(result.row.title).font(.system(size: 14 * textSize.scale)).lineLimit(1)
           .foregroundStyle(
-            (result.row.tone ?? result.row.actions.first?.tone) == .destructive
-              ? Ink.destructive : Ink.primary
+            result.row.sourceEnabled == false
+              ? AnyShapeStyle(.secondary)
+              : AnyShapeStyle(
+                (result.row.tone ?? result.row.actions.first?.tone) == .destructive
+                  ? Ink.destructive : Ink.primary)
           )
           .layoutPriority(
             1)
@@ -615,6 +618,14 @@ struct LauncherView: View {
       } else if let hotkey = navigator.hotkey(of: result) {
         Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(.tertiary)
           .lineLimit(1)
+      }
+      if let enabled = result.row.sourceEnabled {
+        Text(enabled ? "On" : "Off").font(.system(size: 13 * textSize.scale))
+          .foregroundStyle(.secondary).fixedSize()
+      }
+      if result.provider == "settings", Page.discloses(result.row) {
+        Image(systemName: "chevron.right").font(.system(size: 10 * textSize.scale, weight: .semibold))
+          .foregroundStyle(.secondary).accessibilityHidden(true)
       }
     }
     .padding(.horizontal, 10).frame(
