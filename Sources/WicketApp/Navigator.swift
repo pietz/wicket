@@ -196,6 +196,15 @@ final class Navigator {
   /// the list.
   var results: [Result] {
     if let overlay { return overlay.rows }
+    if let command = visibleCommand, command.visit == calendarPermissionVisit {
+      return [
+        Result(
+          provider: command.id,
+          row: Row(
+            id: "waiting-for-calendar-access", title: "Waiting for Calendar Access", icon: "calendar",
+            actions: []))
+      ]
+    }
     guard let page else {
       if conversing { return [] }
       if command == nil, input.isEmpty {
@@ -445,17 +454,13 @@ final class Navigator {
   /// Whether the input has the first say, so items wait for an arrow key and typing leaves them: in a
   /// conversation Return sends the follow-up, in a submit command it sends the request, and on a page
   /// it runs the view's actions. Wicket's permission gate for what is typed and filled in now is the
-  /// exception: sending that request again would only show the gate again, so Return allows.
+  /// exception: sending that request again would only show the gate again, so Return opens Settings.
   private var itemsWait: Bool {
     overlay == nil && (conversing || agentOwnsCommandInput || submits || page != nil) && !gateIsCurrent
   }
-  /// After an edit Return sends the edited request instead, so a grant then follows that one.
   private var gateIsCurrent: Bool {
     guard let command, !conversing, command.showsPermissionGate else { return false }
-    if agentOwnsCommandInput, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-    guard case .grant(_, let rerun)? = results.first?.row.actions.first?.kind else { return true }
-    let request = command.request()
-    return rerun.input == request.input && (rerun.fields ?? [:]) == request.fields
+    return !agentOwnsCommandInput || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
   /// Shows the held-back results, as ↓ does: recording a shortcut draws its prompt in the selected row.
   func revealRootResults() {
@@ -922,6 +927,7 @@ final class Navigator {
   func returnPlan(replay: Bool = false) -> ReturnPlan {
     guard !conversing, arriving == nil, overlay == nil else { return .run }
     if let command {
+      if command.visit == calendarPermissionVisit { return .refuse }
       guard !inDetail, !submits else { return .run }
       if !replay, returnAsksAgent { return .run }
       if command.awaitsRerun { return .wait }
@@ -1085,7 +1091,7 @@ final class Navigator {
     stopArriving()
     cancelWork()
     arriving = Arrival(command: command, input: input, back: back)
-    refresh()
+    refresh(opening: command != nil && !back)
     guard arriving != nil else { return }
     guard holding else { return passDeadline() }
     deadline = Task { [weak self] in
@@ -1145,10 +1151,11 @@ final class Navigator {
     draw()
   }
   /// `typed`: the input was edited, which a command's context ignores unless an address set it.
-  func refresh(typed: Bool = false, grantedPermission: Bool = false) {
+  func refresh(typed: Bool = false, grantedPermission: Bool = false, opening: Bool = false) {
     guard !conversing || arriving != nil else { return }
     let input = arriving?.input ?? self.input
     if let state = target {
+      if state.visit == calendarPermissionVisit { return publish() }
       var request = state.request(includeDrafts: state.next != .rerun)
       // Recheck the preview after a System Settings grant, including submit-only commands. The
       // action that led to the gate still requires a fresh user submission.
@@ -1161,7 +1168,9 @@ final class Navigator {
         return publish()
       }
       let work = state.behavior.work(for: request)
-      guard case .keepView = work else { return answer(work, for: request, typed: typed) }
+      guard case .keepView = work else {
+        return answer(work, for: request, typed: typed, canPrompt: opening)
+      }
       showArrival()
       publish()
       return
@@ -1176,14 +1185,16 @@ final class Navigator {
       let work = behavior.work(for: request)
       if case .keepView = work { continue }
       if let problem { actionProblem = problem }
-      answer(work, for: request, typed: typed)
+      answer(work, for: request, typed: typed, canPrompt: request.cause == .submission)
       return true
     }
     return false
   }
   /// Answers a command's request as `work` says: what fails or is answered at once shows now, and a
   /// process's answer once it is there, unless another request or visit replaced it meanwhile.
-  private func answer(_ work: CommandWork, for request: CommandScreenRequest, typed: Bool) {
+  private func answer(
+    _ work: CommandWork, for request: CommandScreenRequest, typed: Bool, canPrompt: Bool = false
+  ) {
     let speaking = speech?.speaking == true
     cancelWork(preservingPending: true)
     target?.begin(request)
@@ -1201,6 +1212,13 @@ final class Navigator {
       replayReturn()
     case .immediate(let outcome):
       accept(outcome, for: request, turn: turn, remembered: remembered)
+    case .gate(let gate):
+      if canPrompt, let state = target, shouldRequestCalendarAccess(for: gate, in: state) {
+        requestCalendarAccess { navigator in
+          navigator.answer(state.behavior.work(for: request), for: request, typed: typed)
+        }
+      }
+      accept(.view(gate), for: request, turn: turn, remembered: remembered)
     case .deferred(let answered):
       target?.run(request)
       let version = generation
@@ -1344,7 +1362,7 @@ final class Navigator {
   /// `holding`: the screen being left stays until the new one has its content (`arrive`).
   func go(
     _ address: Address, from origin: String? = nil, submitted: Bool = false, holding: Bool = true,
-    replacingFields: Bool = false, itemHotkey: Bool = false,
+    itemHotkey: Bool = false,
     trigger: RuntimeRecord.Trigger = .command, draftingRun: Bool = false
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
@@ -1361,7 +1379,7 @@ final class Navigator {
     }
     var address = address
     if let host = directory.host(target) { address = host.route(address, from: own) }
-    if !replacingFields, let command = extensions.unopenableLinkTarget(address, from: own) {
+    if let command = extensions.unopenableLinkTarget(address, from: own) {
       return reportActionProblem("\(command.manifest.name) has no command page.")
     }
     guard let destination else {
@@ -1391,8 +1409,7 @@ final class Navigator {
       var state =
         keepsPrevious ? CommandScreen(behavior) : commandState(for: behavior, itemHotkey: itemHotkey)
       if let invalid = state.enter(
-        address, submitted: submitted, replacingFields: replacingFields, trigger: trigger,
-        draftingRun: draftingRun)
+        address, submitted: submitted, trigger: trigger, draftingRun: draftingRun)
       {
         return rejectField(invalid, in: state)
       }
@@ -1423,7 +1440,7 @@ final class Navigator {
       } else {
         resetSelection()
       }
-      refresh()
+      refresh(opening: true)
     }
   }
   /// An address from outside the panel: a hotkey's (`LauncherModel.press`), as Return on its item, or an
@@ -1434,13 +1451,12 @@ final class Navigator {
   /// no request replaced that one since (`generation`), such as one typing sent.
   func open(
     _ address: Address, from origin: String? = nil, submitted: Bool = false,
-    pressed hotkey: HotkeyTarget? = nil, replacingFields: Bool = false
+    pressed hotkey: HotkeyTarget? = nil
   ) {
     guard extensions.scanned else {
       Task { [weak self] in
         await self?.extensions.firstScan()
-        self?.open(
-          address, from: origin, submitted: submitted, pressed: hotkey, replacingFields: replacingFields)
+        self?.open(address, from: origin, submitted: submitted, pressed: hotkey)
       }
       return
     }
@@ -1449,7 +1465,7 @@ final class Navigator {
     actionProblem = nil
     func arrive() {
       go(
-        address, from: origin, submitted: submitted, holding: shown, replacingFields: replacingFields,
+        address, from: origin, submitted: submitted, holding: shown,
         itemHotkey: submitted && hotkey?.item != nil, trigger: hotkey == nil ? .command : .hotkey)
       pressed = hotkey.map { ($0, generation) }
     }
@@ -1544,7 +1560,6 @@ final class Navigator {
     case .hotkey(let target?, record: false):
       store.bind(nil, to: target)
       commandDataChanged()
-    case .grant(let permission, let address): grant(permission, then: address)
     case .checkForUpdates:
       surface?.perform(.hide)
       surface?.perform(.checkForUpdates)
@@ -1871,10 +1886,11 @@ final class Navigator {
       let behavior = directory.behavior(of: id),
       directory.isAvailable(id, in: configuration)
     else {
-      return open(address, from: origin, submitted: true, pressed: hotkey, replacingFields: replacingFields)
+      return open(address, from: origin, submitted: true, pressed: hotkey)
     }
     finishPageText()
-    var state = commandState(for: behavior, itemHotkey: hotkey?.item != nil)
+    if let visibleCommand, visibleCommand.id == id, visibleCommand.visit == calendarPermissionVisit { return }
+    var state = commandState(for: behavior, itemHotkey: hotkey?.item != nil && !replacingFields)
     if let invalid = state.enter(address, submitted: true, replacingFields: replacingFields) {
       return rejectField(invalid, in: state)
     }
@@ -1890,7 +1906,8 @@ final class Navigator {
     case .gate(let gate):
       // Show the gate before hiding: the user is waiting for an effect.
       let present = { [self] in
-        if conversing {
+        let ask = shouldRequestCalendarAccess(for: gate, in: state)
+        if conversing, !ask {
           if arriving != nil {
             stopArriving()
             cancelWork()
@@ -1898,7 +1915,20 @@ final class Navigator {
           let rows = gate.items.map { Result(provider: "actions", row: $0) }
           showActions(ActionPresentation(title: program.manifest.name, rows: rows, source: nil))
         } else {
-          adopt(program, request: request, outcome: .view(gate))
+          stopArriving()
+          cancelWork()
+          arriving = Arrival(command: state, input: nil)
+          let submitted = state.request()
+          target?.begin(submitted)
+          if ask {
+            let retry = Address(
+              id: id, input: request.input, fields: request.fields, action: request.action, hidden: true)
+            requestCalendarAccess { navigator in
+              navigator.runHidden(
+                retry, from: nil, pressed: hotkey, replacingFields: true, fromItem: fromItem)
+            }
+          }
+          accept(.view(gate), for: submitted, turn: UUID().uuidString, remembered: true)
         }
       }
       if let surface, !surface.isShown { surface.show(arriving: present) } else { present() }
@@ -1943,26 +1973,39 @@ final class Navigator {
   }
   /// macOS can borrow key focus while asking for Calendar access.
   private(set) var requestingPermission = false
+  private var calendarPermissionVisit: UUID?
 
-  /// Asks macOS from Wicket itself, then replays the request the gate held.
-  private func grant(_ permission: Permission, then address: Address) {
-    guard !requestingPermission else { return }
-    requestingPermission = true
-    let asking = visibleCommand?.id
-    let id = UUID()
-    hiddenRuns[id] = Task { [weak self, extensions] in
-      await extensions.permissions.request(permission)
+  private func shouldRequestCalendarAccess(for gate: ProviderView, in state: CommandScreen) -> Bool {
+    surface?.isShown == true && calendarPermissionVisit == nil && !state.requestedCalendarAccess
+      && gate.items.contains { $0.permission == .calendar }
+      && extensions.permissions.status(.calendar) == .askable
+  }
+
+  /// Run after the gate's visit is presented and any synchronous panel arrival has ordered it front.
+  private func requestCalendarAccess(then retry: @escaping (Navigator) -> Void) {
+    guard let visit = target?.visit else { return }
+    target?.requestedCalendarAccess = true
+    calendarPermissionVisit = visit
+    hiddenRuns[visit] = Task { [weak self] in
       guard let self else { return }
-      requestingPermission = false
-      hiddenRuns[id] = nil
-      if address.hidden {
-        runHidden(address, from: nil, replacingFields: true)
-      } else {
-        // The user may have hidden the panel or moved on while macOS asked; don't pull them back.
-        guard surface?.isShown ?? true, visibleCommand?.id == asking else { return }
-        open(address, submitted: !address.link, replacingFields: true)
+      @MainActor func stillHere() -> Bool {
+        surface?.isShown == true && arriving == nil && visibleCommand?.visit == visit
       }
-      if surface?.isShown == true { surface?.perform(.restoreFocus) }
+      defer { hiddenRuns[visit] = nil }
+      let asks = stillHere() && extensions.permissions.status(.calendar) == .askable
+      if asks {
+        requestingPermission = true
+        await extensions.permissions.request(.calendar)
+        requestingPermission = false
+      }
+      calendarPermissionVisit = nil
+      // A different visit to the same command is a different destination, too.
+      guard stillHere() else {
+        if visibleCommand?.visit == visit, surface?.isShown == true { draw() }
+        return
+      }
+      retry(self)
+      if asks, surface?.isShown == true { surface?.perform(.restoreFocus) }
     }
   }
   /// Hidden runs and permission requests on their way, which `settled` waits for too.

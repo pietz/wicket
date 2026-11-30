@@ -7,6 +7,7 @@ Calendar is an official read-only EventKit extension for accounts already config
 ## 2. User experience
 
 - Open **Calendar** by name or hotkey. Agenda groups the next seven local days under Today, Tomorrow, and date headings. Rows show time (All day, or Until and the end time for an event that began on an earlier day), title, and physical location. The trailing value shows the call service and marks running events with Now. Today stays listed with “Nothing else today” once its events are over. Search filters title, location, and calendar in the selected view.
+- On first open, macOS asks for Calendar access as the panel shows **Waiting for Calendar Access**. Allow loads the agenda if that visit is still open. If access is denied, **Allow Calendar for Wicket** opens Calendar privacy settings.
 - Switch between **Agenda** and **Week** on the page. Calendar remembers the last choice and starts in Agenda on first use. Escape from Week returns to Agenda for the current visit.
 - **Week** starts on the locale’s first weekday. It shows timed events in seven lanes, with overlapping events side by side and a line marking the current time. On clock-change days the axis uses elapsed time from the day’s start. Event details show local times and include the UTC offsets when an event spans a clock change. Agenda lists all-day events.
 - In unfiltered Agenda, a live call or one starting within ten minutes makes **Join** the default Return action when no row is selected. Return or click on a joinable Agenda row opens its first meeting link, and ⌘K offers **Show details**. Other rows open details on Return. Long meeting links are available in the event’s details.
@@ -37,8 +38,8 @@ Wicket already carries `com.apple.security.personal-information.calendars` (`Res
 ## 4. What exists today
 
 - The extension lives in [`Sources/Extensions/calendar`](../../Sources/Extensions/calendar): `EventKitReader.swift` is the only EventKit code; `Agenda.swift` renders the views, details, state rows, and `read-agenda` from a snapshot; `MeetingLink.swift` validates join links.
-- [CalendarTests.swift](../../Tests/WicketTests/CalendarTests.swift) exercises Agenda and Week on a [recorded week](../../Tests/WicketTests/Fixtures/calendar-week.json) with no EventKit access. It also checks the single root entry, canvas submissions, and saved view. `panelCapture` draws `calendar-agenda`, `calendar-week`, `calendar-empty-day`, `calendar-detail`, and `calendar-denied`.
-- Wicket gates `calendar` before launch, requests consent in-process, replays on Allow, and returns structured refusals headlessly ([Permission.swift](../../Sources/WicketApp/Permission.swift), [Headless.swift](../../Sources/WicketApp/Headless.swift)).
+- [CalendarTests.swift](../../Tests/WicketTests/CalendarTests.swift) exercises Agenda and Week on a [recorded week](../../Tests/WicketTests/Fixtures/calendar-week.json) with no EventKit access. It also checks the single root entry, canvas submissions, and saved view. `panelCapture` draws `calendar-agenda`, `calendar-week`, `calendar-empty-day`, `calendar-detail`, `calendar-waiting`, and `calendar-denied`.
+- Headless reads return a structured refusal when Calendar access is missing ([Headless.swift](../../Sources/WicketApp/Headless.swift)).
 
 ## 5. Gaps
 

@@ -677,9 +677,7 @@ func apiDisabledOffersTheSameRecoveryAsTheHost(duringWrite: Bool) throws {
     ax.focusError = .apiDisabled
   }
   let command = try official("window")
-  let hostRow = try #require(
-    Permission.accessibility.requestRow(
-      .denied, neededBy: command.manifest.name, rerun: Address(extensionName: "window")))
+  let hostRow = Permission.accessibility.settingsRow(neededBy: command.manifest.name)
   let row = try #require(try ax.move(.left, in: folder, commandName: command.manifest.name))
   #expect(row.title == hostRow.title && row.subtitle == hostRow.subtitle)
   #expect(row.actions == hostRow.actions)

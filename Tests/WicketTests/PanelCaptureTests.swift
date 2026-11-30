@@ -116,7 +116,7 @@ private let states =
     "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on",
     "caffeinate-started",
     "calendar-agenda", "calendar-week", "calendar-empty-day", "calendar-detail",
-    "calendar-denied",
+    "calendar-waiting", "calendar-denied",
     "extension-targets", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
@@ -157,6 +157,7 @@ private func expectedText(_ name: String) -> [String] {
   if name == "calendar-detail" {
     return ["Design review", "When", "Mon 30 Nov", "Calendar", "Work", "Join", "Onboarding flow"]
   }
+  if name == "calendar-waiting" { return ["Waiting for Calendar Access"] }
   if name == "calendar-denied" { return ["Allow Calendar for Wicket", "Turn on Wicket under Calendars"] }
   if name == "weather-page" || name == "weather-default" {
     return ["Overcast", "Berlin, Germany", "Next hours", "Next days", "Wind"]
@@ -721,7 +722,9 @@ private func reportedExtensions() throws -> URL {
         model.navigator.go(Address(id: "extension:links-search", link: true))
       }
     case _ where name.hasPrefix("extension-"): try await configureExtension(name, model)
-    case _ where name.hasPrefix("calendar-"): try await configureCalendar(name, model)
+    case _ where name.hasPrefix("calendar-"):
+      try await configureCalendar(name, scenario)
+      if name == "calendar-waiting" { return scenario }
     case "asking": model.navigator.askAgent()
     case "asking-extension":
       try await configureExtension("extension-detail", model)
@@ -1041,8 +1044,9 @@ private func reportedExtensions() throws -> URL {
 
   /// The official Calendar's manifest, in place of the linked extension, printing what its program prints
   /// for the recorded week (`CalendarWeek`): during a call, after the day's last event, an event's detail,
-  /// and without access.
-  private static func configureCalendar(_ state: String, _ model: LauncherModel) async throws {
+  /// while macOS asks, and without access.
+  private static func configureCalendar(_ state: String, _ scenario: Scenario) async throws {
+    let model = scenario.model
     let view = try CalendarWeek.recorded().view(
       minutes: state == "calendar-empty-day" ? 4 * 60 : 0,
       view: state == "calendar-week" ? "week" : nil)
@@ -1057,11 +1061,24 @@ private func reportedExtensions() throws -> URL {
     try JSONEncoder().encode(view).write(to: folder.appending(path: "view.json"))
     try Data("import json,sys; json.load(sys.stdin); sys.stdout.write(open('view.json').read())".utf8)
       .write(to: folder.appending(path: "main.py"))
+    let address = Address(id: "extension:calendar", link: true)
+    if state == "calendar-waiting" {
+      let (dialog, answer) = AsyncStream<Void>.makeStream()
+      model.extensions.permissions = Permissions(
+        status: { _ in .askable }, request: { _ in for await _ in dialog {} })
+      scenario.finishWork = {
+        answer.finish()
+        await model.navigator.settled()
+      }
+      await model.extensions.reload()
+      scenario.controller?.show(orderFront: false, listen: false) { model.navigator.go(address) }
+      return
+    }
     let granted = state != "calendar-denied"
     model.extensions.permissions = Permissions(
       status: { _ in granted ? .granted : .denied }, request: { _ in })
     await model.extensions.reload()
-    model.navigator.go(Address(id: "extension:calendar", link: true))
+    model.navigator.go(address)
     await model.navigator.settled()
   }
 
@@ -1756,6 +1773,9 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.page?.blocks.contains(where: \.isTimeline) == true)
     #expect(model.navigator.viewActions.isEmpty)
   case "calendar-detail": #expect(model.navigator.inDetail)
+  case "calendar-waiting":
+    #expect(model.navigator.command?.id == "extension:calendar")
+    #expect(model.navigator.results.first?.row.title == "Waiting for Calendar Access")
   case "calendar-denied": #expect(model.navigator.command?.showsPermissionGate == true)
   case "history": #expect(model.navigator.command?.id == "history" && model.navigator.results.count == 2)
   case "clipboard":

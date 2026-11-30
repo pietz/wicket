@@ -68,6 +68,7 @@ enum CommandWork {
   case unavailable(String)
   /// Answered at once, without a process: an extension's static items or a host command's list.
   case immediate(CommandOutcome)
+  case gate(ProviderView)
   /// A process answers.
   case deferred(@MainActor () async -> CommandOutcome)
 }
@@ -89,6 +90,7 @@ enum CommandOutcome {
   let behavior: any CommandScreenBehavior
   /// This visit: an answer counts only for the visit that asked (`Navigator.answer`).
   let visit = UUID()
+  var requestedCalendarAccess = false
   var id: String { behavior.id }
   var descriptor: CommandDescriptor? { behavior.descriptor }
   var submits: Bool { promptedRun != nil || descriptor?.submits == true }
@@ -183,7 +185,6 @@ enum CommandOutcome {
     let submitting = submitted && !address.link
     let inputName = self.inputName
     let prompts = submitting && address.hidden && address.promptIfEmpty && inputName != nil
-    let preservesPrompt = replacingFields && address.link
     let replacingFields = replacingFields || address.link
     let overrides = address.fields ?? [:]
     if submitting, !replacingFields, let invalid = invalidDraft(overriddenBy: overrides) { return invalid }
@@ -211,7 +212,7 @@ enum CommandOutcome {
     // Tab into a root item keeps its action for Return, even if the user already typed its argument.
     if draftingRun || (prompts && query.allSatisfy(\.isWhitespace)) {
       promptedRun = address
-    } else if !preservesPrompt {
+    } else {
       promptedRun = nil
     }
     return nil
@@ -346,6 +347,10 @@ enum CommandOutcome {
   }
   /// A process answers it.
   mutating func run(_ request: CommandScreenRequest) {
+    if requestedCalendarAccess, showsPermissionGate {
+      shown = Shown()
+      screen.rows = []
+    }
     problem = nil
     runningCause = request.cause
     runningAction = request.action != nil
@@ -397,10 +402,12 @@ enum CommandOutcome {
       let item = String(focus.dropFirst("item:".count))
       return page != nil && item.hasPrefix("#") ? "#" + item : item
     }
-    pendingFocus = nil
+    if !showsPermissionGate || !requestedCalendarAccess { pendingFocus = nil }
     if showsPermissionGate {
       screen.startSelectionOver()
-    } else if let focusedID, let row = (page?.targets ?? view.items).first(where: { $0.id == focusedID }) {
+      return false
+    }
+    if let focusedID, let row = (page?.targets ?? view.items).first(where: { $0.id == focusedID }) {
       screen.select(
         Selection(id: Result(provider: id, row: row).id, touched: true, reset: false), over: turn)
       return true
