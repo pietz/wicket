@@ -82,6 +82,8 @@ struct Field: Codable, Sendable, Equatable {
   var sliderLabels: [String: String]?
   var sliderStep: Double?
   var sliderPercent = false
+  /// Off where the value would read as noise beside the slider; VoiceOver still reads it.
+  var showsSliderValue = true
   var usesNumberText = false
   var keyStepCommitDelay: Duration?
 
