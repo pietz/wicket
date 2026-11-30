@@ -51,12 +51,12 @@ struct SearchField: NSViewRepresentable {
     context.coordinator.edit = edit
     context.coordinator.onBlur = onBlur
     (field as? FocusReportingField)?.onFocus = onFocus
-    let fontChanged = field.font?.pointSize != size
-    if fontChanged { field.font = .systemFont(ofSize: size) }
-    if fontChanged || field.placeholderAttributedString?.string != placeholder, let font = field.font {
-      field.placeholderAttributedString = NSAttributedString(
-        string: placeholder, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
-    }
+    // Inside the glass the field inherits a vibrant appearance, whose secondary colours (placeholder,
+    // selection) are opaque greys meant for vibrant blending, which the field opts out of.
+    let scheme: NSAppearance.Name = context.environment.colorScheme == .dark ? .darkAqua : .aqua
+    if field.appearance?.name != scheme { field.appearance = NSAppearance(named: scheme) }
+    if field.font?.pointSize != size { field.font = .systemFont(ofSize: size) }
+    field.placeholderString = placeholder
     field.setAccessibilityLabel(accessibilityName ?? placeholder)
     if !preservesEditing || !focused || field.currentEditor() == nil
       || context.coordinator.replacement != replacement
@@ -179,7 +179,8 @@ struct SearchField: NSViewRepresentable {
 final class FocusReportingField: NSTextField {
   var onFocus: () -> Void = {}
   /// Inside the glass AppKit composites the field with plus-lighter, which bleeds its text into the
-  /// backdrop and makes it look bold and smeared; SwiftUI text beside it stays crisp.
+  /// backdrop and makes it look bold and smeared; SwiftUI text beside it stays crisp. `SearchField`
+  /// gives it the matching non-vibrant appearance.
   override var allowsVibrancy: Bool { false }
   /// Clips at the trailing edge only, with this much room on the other sides (`SearchField.bleed`).
   /// `clipsToBounds` has no insets, so a mask layer does it.

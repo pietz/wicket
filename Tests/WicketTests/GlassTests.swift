@@ -60,6 +60,12 @@ import Testing
     let pillContent = try #require(pill.contentView)
     #expect(search.isDescendant(of: pillContent) && search.window === panel)
     #expect(search.focusRingType == .none && !search.drawsBackground && !search.allowsVibrancy)
+    // Not the glass's vibrant appearance, whose opaque placeholder grey is unreadable without vibrancy.
+    var placeholderAlpha: CGFloat = 1
+    search.effectiveAppearance.performAsCurrentDrawingAppearance {
+      placeholderAlpha = NSColor.placeholderTextColor.usingColorSpace(.sRGB)?.alphaComponent ?? 1
+    }
+    #expect(placeholderAlpha < 1)
     let searchCenter = NSPoint(x: search.bounds.midX, y: search.bounds.midY)
     #expect(root.hitTest(search.convert(searchCenter, to: root.superview))?.isDescendant(of: search) == true)
 
