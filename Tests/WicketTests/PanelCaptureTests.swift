@@ -1349,7 +1349,7 @@ private func reportedExtensions() throws -> URL {
       model.store.load()
     }
     var controller: PaletteController?
-    if draw || state == "settings-voice-returned" {
+    if draw || state == "settings-voice-returned" || state == "settings-general-recording" {
       let panel = CapturePanel()
       panel.appearance = appearance
       let drawing = PaletteController(
@@ -1496,12 +1496,9 @@ private func reportedExtensions() throws -> URL {
       #expect(navigator.viewTitle == "Extensions › Weather" && navigator.escape())
       #expect(navigator.pageTurn == turn && navigator.selection == weather.id)
     case "settings-general-recording":
-      if let controller {
-        controller.recorder.record(nil, in: controller.panel, store: model.store, pausing: { _ in })
-      } else {
-        model.settingsCommand.recording = .init(target: nil, rejected: false)
-        navigator.commandDataChanged()
-      }
+      let row = try #require(navigator.results.first { $0.row.title == "Open Wicket" })
+      navigator.runRow(row)
+      #expect(controller?.recorder.isRecording == true)
     case "settings-general", "settings-general-larger":
       navigator.select(navigator.results.first { $0.row.title == "Launch at Login" }?.id)
     case "settings-appearance":
