@@ -218,7 +218,9 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
       throw DecodingError.dataCorruptedError(forKey: .items, in: c, debugDescription: Row.invalidIDs)
     }
     if let pattern {
-      guard pattern.utf8.count <= 512, let regex = try? NSRegularExpression(pattern: pattern) else {
+      guard pattern.utf8.count <= NSRegularExpression.manifestLimit,
+        let regex = try? NSRegularExpression(pattern: pattern)
+      else {
         throw DecodingError.dataCorruptedError(
           forKey: .match, in: c, debugDescription: "Invalid match regular expression (maximum 512 bytes)")
       }
@@ -228,13 +230,21 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     }
   }
 
-  func matches(_ input: String) -> Bool {
-    guard input.utf8.count <= 4096, let regex = match?.regex else { return false }
+  func matches(_ input: String) -> Bool { match?.regex.matchesWithinLimits(input) == true }
+}
+
+extension NSRegularExpression {
+  /// The longest pattern a manifest can declare, in UTF-8 bytes.
+  static let manifestLimit = 512
+
+  /// A manifest's pattern runs on the main actor against what the user types or saves, so a slow pattern or
+  /// a long value must not stall it: input over 4,096 bytes and a search past 5 ms count as no match.
+  func matchesWithinLimits(_ input: String) -> Bool {
+    guard input.utf8.count <= 4096 else { return false }
     var found = false
     let deadline = ContinuousClock.now + .milliseconds(5)
-    regex.enumerateMatches(
-      in: input, options: .reportProgress, range: NSRange(input.startIndex..., in: input)
-    ) { result, _, stop in
+    enumerateMatches(in: input, options: .reportProgress, range: NSRange(input.startIndex..., in: input)) {
+      result, _, stop in
       if result != nil {
         found = true
         stop.pointee = true

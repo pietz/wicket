@@ -15,9 +15,12 @@ struct Field: Codable, Sendable, Equatable {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       pattern = try c.decode(String.self, forKey: .pattern)
       message = try c.decode(String.self, forKey: .message)
-      guard !pattern.isEmpty, let regex = try? NSRegularExpression(pattern: "\\A(?:\(pattern))\\z") else {
+      guard !pattern.isEmpty, pattern.utf8.count <= NSRegularExpression.manifestLimit,
+        let regex = try? NSRegularExpression(pattern: "\\A(?:\(pattern))\\z")
+      else {
         throw DecodingError.dataCorruptedError(
-          forKey: .pattern, in: c, debugDescription: "Expected a nonempty ICU regular expression")
+          forKey: .pattern, in: c,
+          debugDescription: "Expected a nonempty ICU regular expression (maximum 512 bytes)")
       }
       guard !message.allSatisfy(\.isWhitespace) else {
         throw DecodingError.dataCorruptedError(
@@ -26,9 +29,7 @@ struct Field: Codable, Sendable, Equatable {
       self.regex = regex
     }
 
-    func matches(_ text: String) -> Bool {
-      regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-    }
+    func matches(_ text: String) -> Bool { regex.matchesWithinLimits(text) }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
       lhs.pattern == rhs.pattern && lhs.message == rhs.message
