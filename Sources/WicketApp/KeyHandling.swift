@@ -16,7 +16,7 @@ enum PaletteKeyAction: Equatable, Sendable {
 
   static func decide(
     keyCode: Int, characters: String?, modifiers: Shortcut.Modifiers, hasMarkedText: Bool,
-    permissionPending: Bool = false, isARepeat: Bool = false, hasFields: Bool = false
+    permissionPending: Bool = false, isARepeat: Bool = false, hasFields: Bool = false, editing: Bool = false
   ) -> Self {
     if permissionPending && isARepeat { return .consume }
     guard !hasMarkedText else { return permissionPending ? .permissionEdit : .passThrough }
@@ -43,6 +43,11 @@ enum PaletteKeyAction: Equatable, Sendable {
     if modifiers == .control {
       if characters == "n" { return .move(1) }
       if characters == "p" { return .move(-1) }
+    }
+    if editing, !permissionPending, keyCode == 123 || keyCode == 124,
+      modifiers == .command || modifiers == [.command, .shift]
+    {
+      return .passThrough
     }
     if modifiers == .command, keyCode == 36 || keyCode == 76 { return isARepeat ? .consume : .send }
     if modifiers == .command {

@@ -64,7 +64,9 @@ class PalettePanel: NSPanel {
       modifiers: Shortcut.Modifiers(event.modifierFlags),
       hasMarkedText: (firstResponder as? NSTextView)?.hasMarkedText() == true,
       permissionPending: permissionPending, isARepeat: event.isARepeat,
-      hasFields: target?.hasFields == true)
+      hasFields: target?.hasFields == true,
+      editing: (firstResponder as? NSTextView)?.isEditable == true
+        || (firstResponder as? NSTextField)?.isEditable == true)
     if target?.handle(action) == true { return true }
     switch action {
     case .passThrough, .focus, .step: return false
