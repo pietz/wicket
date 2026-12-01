@@ -9,7 +9,7 @@ A small, fast, native macOS launcher with your own AI agent built in, and extens
 - `Sources/WicketJS`: the bundled `wicket-js` JavaScriptCore runner executable (`Contents/MacOS/wicket-js`).
 - `Sources/Extensions`: the official Swift extensions (`calculator`, `units`, `weather`, `links-search` (Quicklinks), `window`, `shell`, `caffeinate`, `calendar`), one executable target each with shared code in `Shared/`. They are not in the app: `build-app.sh` zips each signed binary with its manifest and source for the catalog, pinned by the index `Contents/Resources/extensions.json`. On the first launch after the update that unbundled them, `Catalog.adoptBundled` installs the ones an existing user had on.
 - `Tests/WicketTests`: headless tests with hardware-edge fakes (voice, agent, hotkey, Spotlight) and recorded streams in `Fixtures/`. Drive conversations through `Navigator` (never the session directly) and use `RecordingSurface`.
-- `site`: the static landing page (`index.html` with inline CSS and JS, media in `assets/`); no build step. `Scripts/record-demo.sh` records its hero video and stills from the real panel; `.github/workflows/pages.yml` publishes the folder to GitHub Pages on pushes to `main`.
+- `site`: the static landing page and extension catalog (`index.html`, `extensions/index.html`, shared `site.css` and `site.js`, media in `assets/`); no build step. `Scripts/record-demo.sh` records its hero video and stills from the real panel; `.github/workflows/pages.yml` publishes the folder to GitHub Pages on pushes to `main`.
 - `Resources`: `Info.plist`, entitlements, icons. `Scripts`: `check.sh`, `build-app.sh`, `release.sh`, `land.sh`, `hooks/`. `appcast.xml` and `Casks/wicket.rb` are updated by `release.sh`.
 
 ## Rules

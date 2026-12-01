@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Extensions for Wicket</title>
+<meta name="description" content="Browse the official extensions for Wicket, the native Mac launcher.">
+<meta property="og:title" content="Extensions for Wicket">
+<meta property="og:description" content="Browse official Wicket extensions, from Calculator to Caffeinate.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<style>
+.catalog .install-note { margin-top: 20px; font-size: 14px; color: var(--fg-2); text-wrap: pretty; }
+.install-note a { color: var(--fg); text-underline-offset: 3px; }
+.extension-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+  max-width: 894px; margin: clamp(32px, 5vw, 56px) auto clamp(64px, 8vw, 108px);
+}
+.extension-grid .cell { gap: 12px; scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
+.extension-grid .cell:target { box-shadow: inset 0 0 0 1.5px var(--glow), inset 0 1px 0 var(--rim), var(--lift); }
+.extension-title { display: flex; align-items: center; gap: 12px; }
+.extension-icon {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px;
+  background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 23px; color: var(--glow);
+}
+.extension-grid .mini-pill { height: 38px; width: fit-content; max-width: 100%; gap: 9px; padding-inline: 12px; font-size: 13px; color: var(--fg-2); }
+.extension-grid .mini-pill code { font-size: 13px; color: var(--fg); }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.badges li { border-radius: 999px; padding: 3px 9px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); font-size: 12px; }
+.extension-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: auto; padding-top: 3px; }
+.open-hint { font-size: 13px; color: var(--fg-2); text-wrap: pretty; }
+.open-hint a { color: var(--fg); text-underline-offset: 3px; }
+@media (max-width: 639px) {
+  .extension-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.200 18.500h9.800a4 4 0 0 0 .7-7.940 5.600 5.600 0 0 0-10.700-1.100A4.550 4.550 0 0 0 7.200 18.500Z"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7.500 16.500 16.500 7.500M9 7.500h7.500V15"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.200A8.300 8.300 0 0 1 9.800 4a8.300 8.300 0 1 0 10.200 10.200Z"/></symbol>
+  <symbol id="b-calc" viewBox="0 0 24 24"><rect x="5.500" y="3" width="13" height="18" rx="2.800"/><path d="M8.800 7.200h6.400M8.800 11.500h.01M12 11.500h.01M15.200 11.500h.01M8.800 14.500h.01M12 14.500h.01M15.200 14.500h.01M8.800 17.500h.01M12 17.500h.01M15.200 17.500h.01"/></symbol>
+  <symbol id="b-convert" viewBox="0 0 24 24"><path d="M4.500 8.500H19M15.500 5 19 8.500 15.500 12M19.500 15.500H5M8.500 12 5 15.500 8.500 19"/></symbol>
+  <symbol id="b-cal" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="15.500" rx="3.200"/><path d="M3.500 10h17M8 3v3.500M16 3v3.500"/></symbol>
+  <symbol id="b-win" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="M12 4.500v15"/></symbol>
+  <symbol id="b-link" viewBox="0 0 24 24"><path d="M10.200 13.800a4 4 0 0 0 5.660 0l3.300-3.300a4 4 0 0 0-5.660-5.660l-1.200 1.200"/><path d="M13.800 10.200a4 4 0 0 0-5.660 0l-3.300 3.300a4 4 0 0 0 5.660 5.660l1.200-1.200"/></symbol>
+  <symbol id="b-shell" viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="3.200"/><path d="m7.200 9.500 3 2.500-3 2.500M12.800 15h4"/></symbol>
+  <symbol id="b-cup" viewBox="0 0 24 24"><path d="M5 9.500h11.500v5a5.500 5.500 0 0 1-5.500 5.500h-.500A5.500 5.500 0 0 1 5 14.500v-5Z"/><path d="M16.500 11h1a2.600 2.600 0 0 1 0 5.200h-1.200M8.500 3.500v2.500M12 3.500v2.500"/></symbol>
+</svg>
+
+<header class="nav">
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="../index.html" aria-label="Wicket"><img src="../assets/icon.webp" alt="" width="26" height="26"><span>Wicket</span></a>
+    <button class="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode" hidden><span class="knob"><svg class="ic i-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="ic fill i-moon" aria-hidden="true"><use href="#i-moon"/></svg></span></button>
+    <a class="link" href="../index.html#features">Features</a>
+    <a class="link extensions-link" href="index.html" aria-current="page">Extensions</a>
+    <a class="link" href="https://github.com/pietz/wicket">GitHub</a>
+    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg">Download</a>
+  </nav>
+</header>
+
+<div class="glow-bg" aria-hidden="true"></div>
+<main class="catalog">
+  <div class="hero wrap">
+    <h1><b>Extensions</b></h1>
+    <p class="lede">Extensions add commands to Wicket, from quick calculations to window moves. Apps, Files and Clipboard are built in. Your agent can write extensions for you, too.</p>
+    <p class="install-note"><a data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg">Download Wicket</a> first. Install opens the extension in Wicket, and Return there adds it.</p>
+  </div>
+
+  <div class="wrap">
+    <div class="extension-grid">
+      <article class="cell" id="calculator">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-calc"/></svg></span>
+          <h2>Calculator</h2>
+        </div>
+        <p>Get the answer as you type. Start with = for functions such as square roots, rounding and percentages. Return copies the result in your own number format.</p>
+        <div class="mini-pill"><span>Type</span> <code>12 * 4.5</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Offline</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-calculator" aria-label="Install Calculator in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/calculator" aria-label="Calculator source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="units">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-convert"/></svg></span>
+          <h2>Convert</h2>
+        </div>
+        <p>Convert lengths, weights, volumes, speeds and temperatures as you type, all offline. Currencies use reference rates from Frankfurter, refreshed every six hours, with your home currency as the default target.</p>
+        <div class="mini-pill"><span>Type</span> <code>10 km in mi</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Units offline</li><li>Online rates · Frankfurter</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-units" aria-label="Install Convert in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/units" aria-label="Convert source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="weather">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg></span>
+          <h2>Weather</h2>
+        </div>
+        <p>See current conditions and today’s high and low right in the results. Press Return for the next 12 hours and five days ahead. Set a default city to see it the moment you open Weather.</p>
+        <div class="mini-pill"><span>Type</span> <code>weather Berlin</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Online · Open-Meteo</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-weather" aria-label="Install Weather in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/weather" aria-label="Weather source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="calendar">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-cal"/></svg></span>
+          <h2>Calendar</h2>
+        </div>
+        <p>Your next seven days from the calendars already on your Mac, as an agenda or a week. When a call is live or about to start, Return joins it. Read-only, and your agent can answer what’s on tomorrow.</p>
+        <div class="mini-pill"><span>Type</span> <code>calendar</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Calendar access</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-calendar" aria-label="Install Calendar in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/calendar" aria-label="Calendar source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="window">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-win"/></svg></span>
+          <h2>Windows</h2>
+        </div>
+        <p>Halves, maximize, center and next display, each ready for its own hotkey. Save your own positions with the gap you like, and Restore puts a window back where it was.</p>
+        <div class="mini-pill"><span>Type</span> <code>window</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Accessibility access</li><li>Offline</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-window" aria-label="Install Windows in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/window" aria-label="Windows source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="links-search">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-link"/></svg></span>
+          <h2>Quicklinks</h2>
+        </div>
+        <p>Save bookmarks and site searches, then type a keyword to open a link or search a site in one go. Give any of them a hotkey.</p>
+        <div class="mini-pill"><span>Type</span> <code>links</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Fetches site icons</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-links-search" aria-label="Install Quicklinks in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/links-search" aria-label="Quicklinks source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="shell">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-shell"/></svg></span>
+          <h2>Shell</h2>
+        </div>
+        <p>Type &gt; and a command to run it in Terminal, iTerm2 or Ghostty, starting in your home folder. Pick your terminal in Settings.</p>
+        <div class="mini-pill"><span>Type</span> <code>&gt; ls</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Local terminal</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-shell" aria-label="Install Shell in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/shell" aria-label="Shell source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+      <article class="cell" id="caffeinate">
+        <div class="extension-title">
+          <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-cup"/></svg></span>
+          <h2>Caffeinate</h2>
+        </div>
+        <p>Keep your Mac and its display awake for two hours, or until you turn it off. The timer keeps running even if Wicket quits, and Return turns it off.</p>
+        <div class="mini-pill"><span>Type</span> <code>caff 2</code></div>
+        <ul class="badges" aria-label="Requirements and network use"><li>Offline</li></ul>
+        <div class="extension-actions">
+          <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-caffeinate" aria-label="Install Caffeinate in Wicket">Install</a>
+          <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/caffeinate" aria-label="Caffeinate source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+        </div>
+      </article>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <nav aria-label="Project">
+      <a href="https://github.com/pietz/wicket">GitHub</a>
+      <a href="https://github.com/pietz/wicket#readme">Guide</a>
+      <a href="https://github.com/pietz/wicket/releases">Releases</a>
+      <a href="https://github.com/pietz/wicket/issues">Issues</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="../site.js"></script>
+<script>
+// A browser can't tell whether a wicket:// link opened anything, but leaving for Wicket blurs the page.
+// If the page keeps focus, the app is probably missing; the hint stays harmless if it isn't.
+(() => {
+  const hint = document.createElement("p");
+  hint.className = "open-hint";
+  for (const link of document.querySelectorAll('a[href^="wicket://"]')) {
+    link.addEventListener("click", () => {
+      hint.remove();
+      // Built per click so it links the release the page fetched meanwhile.
+      hint.innerHTML = 'Nothing happened? <a href="' + document.querySelector("[data-dl]").href +
+        '">Download Wicket</a> first, open it once, then click Install again.';
+      let left = false;
+      const away = () => { left = true; };
+      addEventListener("blur", away, { once: true });
+      document.addEventListener("visibilitychange", away, { once: true });
+      setTimeout(() => {
+        removeEventListener("blur", away);
+        document.removeEventListener("visibilitychange", away);
+        if (!left && document.hasFocus()) link.closest(".cell").append(hint);
+      }, 2000);
+    });
+  }
+})();
+</script>
+</body>
+</html>
