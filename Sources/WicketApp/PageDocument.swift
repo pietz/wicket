@@ -82,6 +82,7 @@ struct PageItem: Equatable, Sendable {
   var tone: String?
   var color: UInt32?
   var icon: String?
+  var decorativeIcon = false
   /// A file's own icon, when the target opens or reveals it.
   var file: URL?
 }

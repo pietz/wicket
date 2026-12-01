@@ -49,7 +49,10 @@ struct Page: Equatable, Sendable {
     func add(_ id: String, _ kind: RowAction.Kind, title: String? = nil, tone: ActionTone? = nil) {
       let action = RowAction(kind, title: title, tone: tone)
       addTarget(Row(id: id, title: action.label, actions: [action], tone: tone), owner: owner)
-      rows.append(PageItem(target: id, title: action.label, tone: tone?.rawValue, icon: action.symbol))
+      // The confirmation labels carry the meaning. The checkmark would also announce selection.
+      rows.append(
+        PageItem(
+          target: id, title: action.label, tone: tone?.rawValue, icon: action.symbol, decorativeIcon: true))
     }
     for allowed in [false, true] {
       let title = allowed ? confirmation.allow : confirmation.decline
