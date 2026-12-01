@@ -1658,6 +1658,11 @@ final class Navigator {
   func dismiss(now: Date = Date(), keepingCommand: Bool = false) {
     finishFieldStep()
     finishPageText()
+    if !keepingCommand, formAction != nil, let command {
+      // Hiding has no way to present a validation problem or ask the user to discard an edit.
+      _ = command.behavior.leaveForm(command, submitting: false)
+      actionProblem = nil
+    }
     overlay = nil
     revealedRootList = false
     if !keepingCommand {
