@@ -277,6 +277,39 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   #expect(Catalog.installs(in: folder)["echo"] == adopted)
 }
 
+@MainActor @Test func catalogMaintenanceRetriesMissedAdoptionAndUpdatesOnceAnHour() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let previous = try twoExtensionCatalog(in: root)
+  try await previous.install("alpha")
+  try Configuration().save(at: previous.folder.appending(path: "config.json"))
+  let index = root.appending(path: "new.json")
+  let sources = try ["alpha", "bravo"].map {
+    try extensionFolder(root, name: $0, fields: ["version": "2.0.0"])
+  }
+  try writeCatalog(sources, to: index)
+  let catalog = try Catalog(folder: previous.folder, index: index)
+  let maintenance = Catalog.Maintenance(catalog: catalog, existing: true)
+  let downloads = root.appending(path: "new.zips")
+  let offline = root.appending(path: "offline")
+  try FileManager.default.moveItem(at: downloads, to: offline)
+
+  let start = ContinuousClock.now
+  let launch = try #require(maintenance.request(now: start))
+  #expect(maintenance.request(now: start + .seconds(3600)) == nil)
+  await launch.value
+  #expect(try Catalog.lock(in: catalog.folder).unbundled == nil)
+  #expect(Catalog.installs(in: catalog.folder)["alpha"]?.version == "1.0.0")
+  #expect(Catalog.installs(in: catalog.folder)["bravo"] == nil)
+
+  try FileManager.default.moveItem(at: offline, to: downloads)
+  #expect(maintenance.request(now: start + .seconds(3599)) == nil)
+  let shown = try #require(maintenance.request(now: start + .seconds(3600)))
+  await shown.value
+  #expect(try Catalog.lock(in: catalog.folder).unbundled == true)
+  #expect(Catalog.installs(in: catalog.folder).mapValues(\.version) == ["alpha": "2.0.0", "bravo": "2.0.0"])
+}
+
 @MainActor @Test func catalogUpdateReplacesUnmodifiedInstallsAndKeepsChangedOnes() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }

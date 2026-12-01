@@ -10,7 +10,7 @@ These checks cover macOS and release behavior beyond the headless tests. Use Wic
 5. **Voice:** the first listen asks for the microphone, speech fills the field, typing takes over.
 6. **Calendar:** open with access undecided, including by hotkey on a hidden panel. The macOS dialog names Wicket and Calendar shows its waiting row. Allow opens the agenda. Don't Allow leaves a row that opens Calendar privacy settings.
 7. **Windows:** first use shows Allow; Wicket is listed in Accessibility; after switching it on, Left Half works.
-8. **Upgrade from 0.11:** first launch the upgraded app offline. Reconnect and relaunch, then verify that the formerly bundled extensions you had enabled install and a retained hotkey still works.
+8. **Upgrade from 0.11:** first launch the upgraded app offline. Reconnect and open the panel after the hourly retry is due, then verify that the formerly bundled extensions you had enabled install and a retained hotkey still works.
 9. **Update:** an older release offers the update, Sparkle installs it, Calendar and Accessibility still work.
 10. **Extensions page:** on the live site, Install opens Get Extensions with that extension’s switch selected, both with Wicket running and after quitting it. Without Wicket installed, the “Nothing happened?” hint appears.
 

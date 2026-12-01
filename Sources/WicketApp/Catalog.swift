@@ -23,6 +23,33 @@ struct Catalog: Sendable {
     let files: [String: String]
   }
 
+  /// Launch and panel shows share one retry window. Downloads and file work stay off the main actor.
+  @MainActor final class Maintenance {
+    let catalog: Catalog
+    let existing: Bool
+    private var nextAttempt: ContinuousClock.Instant?
+    private var running = false
+
+    init(catalog: Catalog, existing: Bool) {
+      self.catalog = catalog
+      self.existing = existing
+    }
+
+    @discardableResult
+    func request(now: ContinuousClock.Instant = .now) -> Task<Void, Never>? {
+      guard !catalog.entries.isEmpty, !running, nextAttempt.map({ now >= $0 }) ?? true else { return nil }
+      nextAttempt = now + .seconds(3600)
+      running = true
+      return Task {
+        await Task.detached(priority: .utility) { [catalog, existing] in
+          await catalog.adoptBundled(existing: existing)
+          await catalog.update()
+        }.value
+        running = false
+      }
+    }
+  }
+
   let folder: URL
   let entries: [Entry]
   private var extensions: URL { folder.appending(path: "extensions") }
@@ -75,8 +102,8 @@ struct Catalog: Sendable {
   }
 
   /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one
-  /// an `existing` user had on, preserving personal files and local manifests. Failures retry on the next
-  /// launch. A new user gets none, since Setup offers the choice. The mark keeps removals removed.
+  /// an `existing` user had on, preserving personal files and local manifests. A new user gets none,
+  /// since Setup offers the choice. The mark keeps removals removed.
   func adoptBundled(existing: Bool) async {
     guard !entries.isEmpty, let lock = try? Self.lock(in: folder), lock.unbundled != true else { return }
     if existing {
@@ -111,8 +138,7 @@ struct Catalog: Sendable {
     }
   }
 
-  /// Replaces each unmodified install the index has a newer version of and keeps changed ones. One that
-  /// fails, such as offline, is tried again on the next launch.
+  /// Replaces each unmodified install the index has a newer version of and keeps changed ones.
   func update() async {
     guard let lock = try? Self.lock(in: folder) else { return }
     for (id, install) in lock.installs {
