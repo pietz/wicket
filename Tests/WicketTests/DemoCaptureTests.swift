@@ -398,23 +398,17 @@ func demoCapture(dark: Bool) async throws {
   controller.hide()
   try await shot(0.4, of: [stage.window])
 
-  // Pictures for the grid: an answer drawn as a page, and the stock glass over the desktop.
-  func still(_ name: String) async throws {
-    await model.navigator.settled()
-    panel.contentView?.layoutSubtreeIfNeeded()
-    steadyCaret(in: panel.contentView)
-    try await Task.sleep(for: .milliseconds(400))
-    try stage.write(try await stage.capture([stage.window, panel]), named: name)
-  }
+  // The grid's answer picture is drawn as a page outside the recording, back at the default opacity.
   try ConfigurationFile(url: model.store.url).set("opacity", to: 0)
   try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == 0 })
   controller.show(listen: false)
   await leave()
   try await finishTurn(model, demoPage.question, demoPage.answer)
-  try await still("answer")
-  await leave()
-  model.navigator.input = "weather Berlin"
-  try await still("glass")
+  await model.navigator.settled()
+  panel.contentView?.layoutSubtreeIfNeeded()
+  steadyCaret(in: panel.contentView)
+  try await Task.sleep(for: .milliseconds(400))
+  try stage.write(try await stage.capture([stage.window, panel]), named: "answer")
 
   try stage.finish(openingWithWallpaperFor: 0.65)
   await controller.finish()
