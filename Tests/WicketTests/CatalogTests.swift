@@ -209,7 +209,7 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   defer { resume.signal() }
   #expect(await eventually(within: .seconds(5)) { waiting.wait(timeout: .now()) == .success })
   await migration.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: folder).unbundled == true)
+  #expect(try Catalog.lock(in: folder).unbundled == true)
   let adopted = try #require(Catalog.installs(in: folder)["echo"])
   resume.signal()
   try await install.value
@@ -352,12 +352,12 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   // Offline: nothing is installed and the next launch tries again.
   try FileManager.default.moveItem(at: zips, to: offline)
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: folder).unbundled == nil)
+  #expect(try Catalog.lock(in: folder).unbundled == nil)
   #expect(!exists(folder.appending(path: "extensions/on")))
 
   try FileManager.default.moveItem(at: offline, to: zips)
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: folder).unbundled == true)
+  #expect(try Catalog.lock(in: folder).unbundled == true)
   #expect(Catalog.installs(in: folder).keys.sorted() == ["on"])
   #expect(!exists(folder.appending(path: "extensions/off")))
   #expect(try String(contentsOf: mine.appending(path: "main.sh"), encoding: .utf8) == "echo mine")
@@ -380,7 +380,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   // From the second launch on, config.json exists, but the first launch's mark holds.
   try Configuration().save(at: folder.appending(path: "config.json"))
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: folder).unbundled == true)
+  #expect(try Catalog.lock(in: folder).unbundled == true)
   #expect(!exists(folder.appending(path: "extensions/on")))
 }
 
@@ -407,14 +407,14 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   let catalog = try Catalog(folder: home, index: index)
 
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: home).unbundled == nil)
+  #expect(try Catalog.lock(in: home).unbundled == nil)
   #expect(Catalog.installs(in: home).isEmpty)
   #expect(!exists(folder.appending(path: "wicket.json")))
   #expect(try String(contentsOf: collision, encoding: .utf8) == "mine")
 
   try files.moveItem(at: collision, to: folder.appending(path: "personal.sh"))
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: home).unbundled == true)
+  #expect(try Catalog.lock(in: home).unbundled == true)
   #expect(Catalog.installs(in: home)["links-search"] != nil)
   #expect(exists(folder.appending(path: "wicket.json")) && exists(collision))
   #expect(try Data(contentsOf: user) == personal)
@@ -444,7 +444,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   ).write(to: file)
 
   await (try Catalog(folder: root, index: index)).adoptBundled(existing: true)
-  #expect(Catalog.lock(in: root).unbundled == true)
+  #expect(try Catalog.lock(in: root).unbundled == true)
   #expect(Catalog.installs(in: root)["window"] != nil)
   #expect(
     try Configuration.load(at: file).hotkeys.map(\.target.description) == ["wicket://window?item=restore"])
@@ -469,7 +469,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   try Configuration().save(at: root.appending(path: "config.json"))
 
   await (try Catalog(folder: root, index: index)).adoptBundled(existing: true)
-  #expect(Catalog.lock(in: root).unbundled == true)
+  #expect(try Catalog.lock(in: root).unbundled == true)
   #expect(try Data(contentsOf: units.appending(path: "notes.txt")) == notes)
   if edited {
     #expect(Catalog.installs(in: root).isEmpty)
@@ -513,12 +513,12 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
 
   let catalog = try Catalog(folder: root, index: index)
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: root).unbundled == nil)
+  #expect(try Catalog.lock(in: root).unbundled == nil)
   #expect(Catalog.installs(in: root)["window"] != nil)
 
   try items.write(to: user)
   await catalog.adoptBundled(existing: true)
-  #expect(Catalog.lock(in: root).unbundled == true)
+  #expect(try Catalog.lock(in: root).unbundled == true)
   #expect((Catalog.installs(in: root)["links-search"] != nil) == quicklinksOn)
   let configuration = try Configuration.load(at: file.url)
   #expect(configuration.hotkeys.map(\.target) == [target])
@@ -605,4 +605,51 @@ let testCatalog: Void = {
   try await catalog.install("alpha")
   #expect(exists(installed.appending(path: "main.sh")))
   #expect(exists(installed.appending(path: "user.json")))
+}
+
+private func twoExtensionCatalog(in root: URL) throws -> Catalog {
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog(
+    try ["alpha", "bravo"].map {
+      try extensionFolder(root, name: $0, fields: ["version": "1.0.0"])
+    }, to: index)
+  return try Catalog(folder: root.appending(path: "config"), index: index)
+}
+
+@Test func catalogInstallKeepsARecordWhileItsManifestIsMissing() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let catalog = try twoExtensionCatalog(in: root)
+  try await catalog.install("alpha")
+  let manifest = catalog.folder.appending(path: "extensions/alpha/wicket.json")
+  let backup = root.appending(path: "saved.json")
+  try FileManager.default.moveItem(at: manifest, to: backup)
+  try await catalog.install("bravo")
+  #expect(Catalog.installs(in: catalog.folder).keys.sorted() == ["bravo"])
+  try FileManager.default.moveItem(at: backup, to: manifest)
+  #expect(Catalog.installs(in: catalog.folder)["alpha"]?.version == "1.0.0")
+  try await catalog.install("alpha")
+  try catalog.remove("alpha")
+  #expect(Catalog.installs(in: catalog.folder).keys.sorted() == ["bravo"])
+}
+
+@Test func catalogMutationsPreserveAnUndecodableLock() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let catalog = try twoExtensionCatalog(in: root)
+  try await catalog.install("alpha")
+  let lock = catalog.folder.appending(path: "extensions-lock.json")
+  let saved = try Data(contentsOf: lock)
+  let truncated = Data("{".utf8)
+  try truncated.write(to: lock)
+  let failure = await #expect(throws: ExtensionFailure.self) { try await catalog.install("bravo") }
+  #expect(failure?.localizedDescription.contains("extensions-lock.json") == true)
+  await #expect(throws: ExtensionFailure.self) { try await catalog.install("alpha") }
+  #expect(throws: ExtensionFailure.self) { try catalog.remove("alpha") }
+  #expect(try Data(contentsOf: lock) == truncated)
+  #expect(!exists(catalog.folder.appending(path: "extensions/bravo")))
+  #expect(exists(catalog.folder.appending(path: "extensions/alpha/wicket.json")))
+  try saved.write(to: lock)
+  try catalog.remove("alpha")
+  try await catalog.install("alpha")
 }
