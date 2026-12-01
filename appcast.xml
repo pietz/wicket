@@ -6,6 +6,20 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.5</title>
+      <pubDate>Tue, 01 Dec 2026 09:24:32 +0000</pubDate>
+      <sparkle:version>72</sparkle:version>
+      <sparkle:shortVersionString>0.12.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Wicket 0.12.5
+
+- **Simpler agent permissions.** Settings › Agent › Permissions now offers the same four levels for Claude and ChatGPT: Ask, Edits, Auto and Full, with one line explaining the level you picked. Your current setting carries over unchanged.
+- **Answers read well in dark mode.** The line under an answer's headline, along with quotes, list markers and table headers, no longer fades into bright wallpapers.
+- **Wicket is open source under GPL-3.0.** The extension guide and examples are MIT, so extensions you or your agent write are yours to license as you like.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.5</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg" type="application/octet-stream" sparkle:edSignature="orWe0NSA5sGaGVxnPNnfyaLqoTdXBAj7ksMPyyaYrhfEo6FXP5OOUy24Do49uusYCPd6moFrGoktDXXoUbY2AA==" length="4802239"/>
+    </item>
+    <item>
       <title>Wicket 0.12.4</title>
       <pubDate>Tue, 01 Dec 2026 00:48:17 +0000</pubDate>
       <sparkle:version>71</sparkle:version>
