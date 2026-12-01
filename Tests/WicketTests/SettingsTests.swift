@@ -368,8 +368,8 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     FileManager.default.fileExists(atPath: root.appending(path: "examples/canvas-controls/main.py").path))
   #expect(
     try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "examples").path).sorted()
-      == ["LICENSE-MIT.txt", "agenda", "canvas-controls"])
-  let license = root.appending(path: "examples/LICENSE-MIT.txt")
+      == ["agenda", "canvas-controls"])
+  let license = root.appending(path: "LICENSE-MIT.txt")
   let bundledLicense = try #require(Bundle.wicket.url(forResource: "LICENSE-MIT", withExtension: "txt"))
   #expect(try Data(contentsOf: license) == Data(contentsOf: bundledLicense))
   try Data().write(to: license)
@@ -419,6 +419,7 @@ func linkedExamplesDirectoryIsLeftUntouched(destination: String) throws {
   #expect(try files.contentsOfDirectory(atPath: target.path) == ["agenda"])
   #expect(try files.contentsOfDirectory(atPath: agenda.path) == ["keep.txt"])
   #expect(try Data(contentsOf: extra) == contents)
+  #expect(files.fileExists(atPath: working.appending(path: "LICENSE-MIT.txt").path))
 }
 
 @MainActor @Test(arguments: ["", "/custom"])

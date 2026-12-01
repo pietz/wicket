@@ -90,4 +90,4 @@ Wicket Dev runs beside an installed Wicket using ⌃⌥Space, `~/.config/wicket-
 
 ## License
 
-Wicket and its official extensions are licensed under [GPL-3.0-only](LICENSE). The extension contract and examples use the [MIT License](Sources/WicketApp/Resources/examples/LICENSE-MIT.txt), so you can choose the license for extensions you or your agent write. The Wicket name and icon are excluded from these licenses, so forks should use their own.
+Wicket and its official extensions are licensed under [GPL-3.0-only](LICENSE). The extension contract and examples use the [MIT License](Sources/WicketApp/Resources/LICENSE-MIT.txt), so you can choose the license for extensions you or your agent write. The Wicket name and icon are excluded from these licenses, so forks should use their own.
