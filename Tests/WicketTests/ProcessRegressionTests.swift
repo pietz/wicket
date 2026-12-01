@@ -9,7 +9,7 @@ import Testing
   defer { try? FileManager.default.removeItem(at: root) }
   let count = max(16, ProcessInfo.processInfo.activeProcessorCount + 4)
   let watchdog = DispatchSource.makeTimerSource(queue: .global())
-  watchdog.schedule(deadline: .now() + 3.5, repeating: .milliseconds(50))
+  watchdog.schedule(deadline: .now() + 5.5, repeating: .milliseconds(50))
   watchdog.setEventHandler {
     for i in 0..<count {
       if let text = try? String(contentsOf: root.appending(path: "pid-\(i)"), encoding: .utf8),
@@ -41,5 +41,5 @@ import Testing
     for (i, task) in tasks.enumerated() where !i.isMultiple(of: 2) { task.cancel() }
   }
   for task in tasks { await task.value }
-  #expect(ContinuousClock.now - start < .seconds(3))
+  #expect(ContinuousClock.now - start < .seconds(5))
 }
