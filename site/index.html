@@ -29,6 +29,10 @@
   --btn-hover: #2f333d;
   --glow: #0a7aff;
   --rim: rgba(255, 255, 255, 0.55);
+  /* The page glow: light mode reads it easily; dark mode needs more of it to look the same. */
+  --glow-size: 1;
+  --glow-core: 42%;
+  --glow-haze: 14%;
   --lift: 0 1px 2px rgba(0, 0, 0, 0.04), 0 18px 40px -24px rgba(10, 40, 90, 0.35);
   --nav: rgba(251, 251, 253, 0.78);
 
@@ -59,6 +63,9 @@
     --btn-hover: #ffffff;
     --glow: #3b9bff;
     --rim: rgba(255, 255, 255, 0.12);
+    --glow-size: 1.25;
+    --glow-core: 55%;
+    --glow-haze: 20%;
     --lift: 0 24px 50px -28px rgba(0, 0, 0, 0.8);
     --nav: rgba(12, 14, 19, 0.72);
     --poster: url("assets/demo-dark.webp");
@@ -82,6 +89,9 @@
   --btn-hover: #ffffff;
   --glow: #3b9bff;
   --rim: rgba(255, 255, 255, 0.12);
+  --glow-size: 1.25;
+  --glow-core: 55%;
+  --glow-haze: 20%;
   --lift: 0 24px 50px -28px rgba(0, 0, 0, 0.8);
   --nav: rgba(12, 14, 19, 0.72);
   --poster: url("assets/demo-dark.webp");
@@ -291,10 +301,10 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .glow-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
 .glow-bg::before, .glow-bg::after { content: ""; position: absolute; left: 50%; translate: -50% 0; border-radius: 50%; filter: blur(60px); }
 .glow-bg::before {
-  bottom: -40vh; width: 135vw; height: 88vh;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 42%, transparent), color-mix(in srgb, var(--glow) 14%, transparent) 60%, transparent);
+  bottom: calc(-38vh * var(--glow-size)); width: calc(120vw * var(--glow-size)); height: calc(75vh * var(--glow-size));
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) var(--glow-core), transparent), color-mix(in srgb, var(--glow) var(--glow-haze), transparent) 60%, transparent);
 }
-.glow-bg::after { bottom: -13vh; width: 52vw; height: 35vh; background: radial-gradient(closest-side, color-mix(in srgb, #7cc4ff 42%, transparent), transparent); }
+.glow-bg::after { bottom: calc(-12vh * var(--glow-size)); width: calc(46vw * var(--glow-size)); height: calc(30vh * var(--glow-size)); background: radial-gradient(closest-side, color-mix(in srgb, #7cc4ff var(--glow-core), transparent), transparent); }
 main, footer { position: relative; z-index: 1; }
 .cell .txt { display: grid; gap: 7px; }
 .cell h3 { font-size: clamp(18px, 1.6vw, 20px); line-height: 1.14; letter-spacing: -0.022em; font-weight: 650; text-wrap: balance; }
