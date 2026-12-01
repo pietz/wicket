@@ -126,7 +126,7 @@ func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   await model.extensions.reload()
 
   nav.input = "unmatched question"
-  #expect(!nav.presentation.agentConnected)
+  #expect(!nav.presentation.agentConnected && nav.presentation.searchPlaceholder == "Search…")
   #expect(nav.results.first?.row.id == "fallback")
   #expect(!nav.results.contains { $0.provider == "agent" })
   nav.input = "ships cargo"
@@ -201,6 +201,7 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   model.reopen()
   #expect(probes == probesAfterReopen + 1)
   #expect(nav.presentation.agentConnected && nav.results.first?.provider == "agent")
+  #expect(nav.presentation.searchPlaceholder == "Search or ask anything…")
   nav.go(SettingsCommand.address("agent", keepingPrevious: true))
   await model.store.discovery?.value
   #expect(!nav.presentation.agentConnected)
@@ -419,4 +420,37 @@ func realCLIModelListingWithoutPrompt() async throws {
   #expect(session.problem == "Answer reached the 1 MB limit" && session.answer.utf8.count == 600_000)
   #expect(session.waiting)
   await session.shutdown()
+}
+
+@MainActor
+@Test(arguments: [(false, AgentCLI.SignIn.unknown), (true, .signedOut), (true, .unknown), (true, .signedIn)])
+func anUnreadyAgentShowsItsSignInCommandFirst(installed: Bool, status: AgentCLI.SignIn) async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.update { $0.agent.agent = .codex }
+  model.store.agentInstalled = { _ in installed }
+  model.store.checkSignIn = { _ in status }
+  model.store.discover = { _ in [] }
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  nav.go(SettingsCommand.address("agent"))
+  await model.store.discovery?.value
+
+  let page = try #require(nav.page)
+  let row = try #require(page.blocks.flatMap(\.rows).first { $0.target == "#row:cli-sign-in" })
+  #expect(row.title?.hasPrefix("ChatGPT uses the Codex CLI") == true)
+  if installed, status == .signedIn {
+    #expect(nav.results.first?.row.id == "#field:agent" && row.target != nav.selectedTarget)
+    #expect(nav.results.first { $0.row.id == row.target }?.row.actions.isEmpty == true)
+  } else {
+    #expect(nav.results.first?.row.id == row.target)
+    nav.move(1)
+    #expect(nav.presentation.returnLabel == "Copy Sign-in Command")
+    let picked = nav.selected
+    nav.run()
+    #expect(surface.effects.contains(.run(.copy("codex login", title: "Copy Sign-in Command"), from: picked)))
+  }
+  await model.finish()
 }

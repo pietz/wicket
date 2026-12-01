@@ -4,8 +4,13 @@ extension AgentConfiguration.Agent {
   /// The CLI behind the name in the interface.
   var product: String { self == .claude ? "Claude Code" : "Codex" }
   var signIn: String { rawValue + (self == .claude ? " auth login" : " login") }
+  var usesCLI: String { "\(title) uses \(self == .codex ? "the Codex CLI" : product)" }
+  var notInstalled: String { "\(usesCLI), which isn’t installed" }
+  var notSignedIn: String { "\(usesCLI), which isn’t signed in" }
+  var installHint: String { "Install it, then run \(signIn) in Terminal." }
+  var signInHint: String { "Run \(signIn) in Terminal." }
   /// What a turn that failed because the CLI is signed out says.
-  var signedOut: String { "Sign in first: \(signIn)" }
+  var signedOut: String { "\(notSignedIn). \(signInHint)" }
 }
 
 /// Finding an installed CLI, checking its login and starting it. Wicket bundles nothing and keeps
@@ -15,8 +20,7 @@ enum AgentCLI {
     _ agent: AgentConfiguration.Agent, in environment: [String: String] = Launch.environment()
   ) throws -> URL {
     guard let cli = Launch.which(agent.rawValue, in: environment) else {
-      throw AgentFailure(
-        "\(agent.product) isn't installed. Install it, then run \(agent.signIn) in Terminal.")
+      throw AgentFailure("\(agent.notInstalled). \(agent.installHint)")
     }
     return cli
   }

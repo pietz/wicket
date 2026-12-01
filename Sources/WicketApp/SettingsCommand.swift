@@ -783,6 +783,15 @@ import ServiceManagement
   private func agent() -> ProviderView {
     var page = CommandPage(title: "Agent")
     let settings = config.agent
+    let ready = store.agentIsInstalled && store.signIn[settings.agent] == .signedIn
+    let (status, hint, icon) = agentStatus()
+    func signInCard(in page: inout CommandPage) {
+      page.card(
+        page.row(
+          status, id: "cli-sign-in", subtitle: hint, icon: icon,
+          action: ready ? nil : .copy(settings.agent.signIn, title: "Copy Sign-in Command")))
+    }
+    if !ready { signInCard(in: &page) }
     page.card(
       page.field(agentField()),
       page.field(agentOption("Model", key: "model")),
@@ -795,8 +804,7 @@ import ServiceManagement
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
     if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
     page.card(page.field(answerRetention(settings.answerRetention)))
-    let (status, hint, icon) = agentStatus()
-    page.card(page.row(status, id: "cli-sign-in", subtitle: hint, icon: icon))
+    if ready { signInCard(in: &page) }
     if let runs {
       page.heading(AgentHistory.title)
       page.paragraph(
@@ -827,21 +835,14 @@ import ServiceManagement
   private func agentStatus() -> (String, String?, String) {
     let agent = config.agent.agent
     guard store.agentIsInstalled else {
-      return (
-        "\(agent.product) isn’t installed", "Install it, then run \(agent.signIn) in Terminal.",
-        "exclamationmark.triangle"
-      )
+      return (agent.notInstalled, agent.installHint, "exclamationmark.triangle")
     }
     return switch store.signIn[agent] {
-    case .signedIn: ("\(agent.product) is installed and signed in", nil, "checkmark.circle")
-    case .signedOut:
-      ("\(agent.product) isn’t signed in", "Run \(agent.signIn) in Terminal.", "exclamationmark.triangle")
+    case .signedIn: ("\(agent.usesCLI), which is installed and signed in", nil, "checkmark.circle")
+    case .signedOut: (agent.notSignedIn, agent.signInHint, "exclamationmark.triangle")
     case .unknown:
-      (
-        "\(agent.product) is installed", "Couldn’t check sign-in. Run \(agent.rawValue) in Terminal.",
-        "exclamationmark.triangle"
-      )
-    case nil: ("\(agent.product) is installed", "Checking sign-in…", "checkmark.circle")
+      (agent.usesCLI, "Couldn’t check sign-in. \(agent.signInHint)", "exclamationmark.triangle")
+    case nil: (agent.usesCLI, "Checking sign-in…", "checkmark.circle")
     }
   }
 

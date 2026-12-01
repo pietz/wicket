@@ -63,7 +63,7 @@ Apps and Files work out of the box, Clipboard history is opt-in, and setup offer
 | --- | --- |
 | ⌥Space | Open or close Wicket |
 | Return | Run the selected result |
-| ⌘Return | Ask the agent what you typed or about what is on screen. Opens Settings › Agent if the selected CLI is missing or known to be signed out. |
+| ⌘Return | Ask the agent what you typed or about what is on screen. Opens Settings › Agent if the CLI for that question is missing or known to be signed out. |
 | ⌘, | Open Settings in the launcher |
 | ⌘K | All actions on the selected row |
 | Tab | Move into a command's fields |
