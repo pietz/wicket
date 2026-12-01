@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Small launcher. Wide open.</strong><br>
-  A native macOS launcher with your own coding agent built in.<br>
+  A native macOS launcher with your own AI agent built in.<br>
   It answers in native UI instead of text, and writes new extensions when you ask for them.
 </p>
 
