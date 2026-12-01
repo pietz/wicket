@@ -39,7 +39,7 @@ public enum Headless {
         try printJSON(await effectiveSettings(in: folder))
         return 0
       } catch {
-        try? printJSON(["error": "Config: \(error.localizedDescription)"])
+        try? printJSON(["error": "Config: " + decodingMessage(error)])
         return 1
       }
     }
@@ -120,9 +120,13 @@ public enum Headless {
         guard let command = host.commands[id] else {
           throw ExtensionFailure(host.problems[id]?.detail ?? "No extension found: \(id)")
         }
-        let fields =
+        let fields: [String: String] =
           try value("--fields").map {
-            try JSONDecoder().decode([String: String].self, from: Data($0.utf8))
+            do {
+              return try JSONDecoder().decode([String: String].self, from: Data($0.utf8))
+            } catch {
+              throw ExtensionFailure("--fields: " + decodingMessage(error))
+            }
           } ?? [:]
         let action = value("--action")
         let submitted = value("--submitted") != nil

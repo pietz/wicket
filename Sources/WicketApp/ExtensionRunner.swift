@@ -83,8 +83,7 @@ struct ExtensionRunner: Sendable {
       do { return try JSONDecoder().decode(ProviderView.self, from: out.data) } catch is ProviderView.Empty {
         throw failure(ExtensionFailure.noView, nothingShown: true)
       } catch {
-        // DecodingError's description includes the coding path and missing/incorrect field.
-        throw failure(Self.decodingMessage(error))
+        throw failure("Invalid extension view at " + decodingMessage(error))
       }
     } onCancel: {
       stop()
@@ -113,24 +112,6 @@ struct ExtensionRunner: Sendable {
       throw POSIXError(.init(rawValue: errno) ?? .EIO)
     }
   }
-
-  private static func decodingMessage(_ error: any Error) -> String {
-    let context: DecodingError.Context
-    let reason: String
-    switch error {
-    case DecodingError.keyNotFound(let key, let c):
-      context = c
-      reason = "Missing required field '" + key.stringValue + "'"
-    case DecodingError.typeMismatch(_, let c), DecodingError.valueNotFound(_, let c),
-      DecodingError.dataCorrupted(let c):
-      context = c
-      reason = c.debugDescription
-    default: return "Invalid extension view: " + error.localizedDescription
-    }
-    let path = (["$"] + context.codingPath.map(\.stringValue)).joined(separator: ".")
-    return "Invalid extension view at " + path + ": " + reason
-  }
-
 }
 
 struct ExtensionFailure: LocalizedError, Sendable {
