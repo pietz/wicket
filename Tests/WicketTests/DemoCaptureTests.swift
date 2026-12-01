@@ -38,8 +38,7 @@ private let demoTurns: [(question: String, answer: String)] = [
     <share label="Photos" value="286"/>
     <share label="Movies" value="164"/>
     <share label="Apps" value="121"/>
-    <share label="Documents" value="97"/>
-    <share label="System" value="120"/>
+    <share label="Other" value="217"/>
     <share label="Free" value="212"/>
     </chart>
     ### Largest folders
@@ -315,7 +314,7 @@ func demoCapture(dark: Bool) async throws {
   }
   /// A question typed and sent, the light while the agent works, then its answer.
   func ask(
-    _ turn: (question: String, answer: String), reading seconds: Double,
+    _ turn: (question: String, answer: String), workingSteps: Int, reading seconds: Double,
     working: () async throws -> Void = {}
   ) async throws {
     try await type(turn.question)
@@ -324,11 +323,15 @@ func demoCapture(dark: Bool) async throws {
     model.agent.connect = { _, _, _ in agent }
     // Stepping takes longer than the half minute a silent agent is given to start.
     model.agent.startupLimit = .seconds(600)
-    model.navigator.send(turn.question)
+    if model.navigator.agentScreen == nil {
+      model.navigator.askAgent()
+    } else {
+      try #require(model.activateReturn())
+    }
     #expect(await eventually { agent.running })
     // The light is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
     // about twenty uneven frames a second, which stutters.
-    for step in 0..<96 {
+    for step in 0..<workingSteps {
       controller.frozenLightElapsed = Double(step) / 60
       steadyCaret(in: panel.contentView)
       try await Task.sleep(for: .milliseconds(50))
@@ -343,6 +346,10 @@ func demoCapture(dark: Bool) async throws {
     try await Task.sleep(for: .milliseconds(400))
     try await shot(seconds)
   }
+  func setOpacity(_ opacity: Double) async throws {
+    try ConfigurationFile(url: model.store.url).set("opacity", to: opacity)
+    try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == opacity })
+  }
 
   try await shot(0.65)
 
@@ -350,7 +357,7 @@ func demoCapture(dark: Bool) async throws {
   try await shot(1.6)
   try await home()
 
-  try await ask(demoTurns[0], reading: 3.8)
+  try await ask(demoTurns[0], workingSteps: 120, reading: 3.8)
   stage.keepAsStill()
   try await home()
 
@@ -360,7 +367,7 @@ func demoCapture(dark: Bool) async throws {
   try await shot(2.3)
   try await home()
 
-  try await ask(demoTurns[1], reading: 2.1) {
+  try await ask(demoTurns[1], workingSteps: 180, reading: 2.1) {
     try installDemoStocks(in: folder)
     await model.extensions.reload()
   }
@@ -391,16 +398,20 @@ func demoCapture(dark: Bool) async throws {
   try await home()
 
   try #require(model.configuration.opacity == 0)
-  try await ask(("Make the panel more solid", "I set the panel opacity to 40%."), reading: 2.2) {
-    try ConfigurationFile(url: model.store.url).set("opacity", to: 0.4)
-    try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == 0.4 })
+  try await ask(
+    ("Make the panel more solid", "I set the panel opacity to 40%."), workingSteps: 120, reading: 2.2
+  ) {
+    try await setOpacity(0.4)
   }
+  try await ask(("A bit more", "I set the panel opacity to 60%."), workingSteps: 60, reading: 2) {
+    try await setOpacity(0.6)
+  }
+  try #require(model.agent.previous.last?.question == "Make the panel more solid")
   controller.hide()
   try await shot(0.4, of: [stage.window])
 
   // The grid's answer picture is drawn as a page outside the recording, back at the default opacity.
-  try ConfigurationFile(url: model.store.url).set("opacity", to: 0)
-  try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == 0 })
+  try await setOpacity(0)
   controller.show(listen: false)
   await leave()
   try await finishTurn(model, demoPage.question, demoPage.answer)
