@@ -1,0 +1,24 @@
+{
+  "name": "Work Orders",
+  "icon": "shippingbox",
+  "settings": [
+    {
+      "name": "orders",
+      "type": "list",
+      "description": "Work Orders",
+      "fields": [
+        {
+          "name": "code",
+          "type": "text",
+          "description": "Order code",
+          "validation": {"pattern":"[A-Z]{2}-[0-9]{4}","message":"Use an order code like AB-1234."}
+        }
+      ],
+      "item": {
+        "title": "{code}",
+        "icon": "data:orders/{id}.png",
+        "actions": [{"type":"copy","text":"{code}"}]
+      }
+    }
+  ]
+}

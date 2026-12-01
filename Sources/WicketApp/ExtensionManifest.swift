@@ -178,7 +178,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
       Set(names).count == names.count,
       fields.allSatisfy({
         $0.validInManifest && $0.default == nil && $0.optional == nil
-          && $0.hidden == nil
+          && $0.hidden == nil && $0.validation == nil
       })
     else {
       throw DecodingError.dataCorruptedError(

@@ -991,7 +991,7 @@ import ServiceManagement
   }
 
   private func entries(in list: SettingList, folder: String) -> [[String: String]] {
-    config.extensions[folder].map { list.read($0[list.name]).entries } ?? []
+    config.extensions[folder].map { list.read($0[list.name], keepingRuleFailures: true).entries } ?? []
   }
 
   private static func entryID(_ list: SettingList, _ entry: String) -> String {
@@ -1037,7 +1037,8 @@ import ServiceManagement
           then: .run(remove)))
       return page.row(
         name, id: Self.entryID(list, entry),
-        subtitle: problem ?? list.urlProblem(values)?.message, value: value,
+        subtitle: list.ruleProblem(values)?.message ?? problem ?? list.urlProblem(values)?.message,
+        value: value,
         action: .run(Self.entryAddress(folder, list, values: values, entry: entry), title: "Edit"),
         extra: extra)
     }
@@ -1066,6 +1067,7 @@ import ServiceManagement
         field.name = Self.settingID(field.name)
         let value = fields[field.name] ?? fields["original-" + field.name]
         field.default = nil
+        field.validation = nil
         field.usesNumberText = true
         if field.type == .bool, field.optional == true {
           field = Field(

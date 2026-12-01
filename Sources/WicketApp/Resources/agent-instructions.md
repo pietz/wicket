@@ -68,7 +68,7 @@ Each item takes at most one action (run on Return, labelled by `action`):
 
 - `open`: `http`, `https`, `mailto`, `wicket://`, `x-apple.systempreferences:`, or an absolute/`~` path (apps, folders, documents; scripts/installers refused). A `wicket://` link opens a view unsubmitted.
   Settings takes `input=general`, `appearance`, `voice`, `agent`, `extensions`, `extension-catalog`, `extensions/<folder>`, or `<folder>/<list>`.
-  To focus a setting or saved entry, use `wicket://settings?input=appearance&focus=field:opacity` or `wicket://settings?input=links-search/links&focus=item:docs`.
+  To focus a setting or saved entry, use `wicket://settings?input=appearance&focus=field:opacity` or `wicket://settings?input=<folder>/<list>&focus=item:<id>`.
 - `copy`: text to copy.
 - `copy-body`: copy the draft inside `<row title="Copy draft" copy-body="true">…</row>`.
 - `ask`: draft text placed in the follow-up field without sending. Each run of line breaks becomes one space in the draft. Name the row for the exact action (`Create event`, never `Yes`) and act only once sent.
