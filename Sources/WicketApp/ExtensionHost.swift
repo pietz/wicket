@@ -508,6 +508,9 @@ final class ExtensionHost {
     // Refresh Wicket's authoring references together so agents use examples for the current contract.
     try Data(contentsOf: Bundle.wicket.url(forResource: "extension-contract", withExtension: "md")!)
       .write(to: folder.appending(path: "extension-contract.md"), options: .atomic)
+    // Beside the contract, not in examples/, which a symlinked layout leaves alone.
+    try Data(contentsOf: Bundle.wicket.url(forResource: "LICENSE-MIT", withExtension: "txt")!)
+      .write(to: folder.appending(path: "LICENSE-MIT.txt"), options: .atomic)
     let working = folder.resolvingSymlinksInPath()
     let examples = working.appending(path: "examples")
     guard (try? files.destinationOfSymbolicLink(atPath: examples.path)) == nil,
@@ -535,7 +538,5 @@ final class ExtensionHost {
         try files.copyItem(at: url, to: target.appending(path: destination))
       }
     }
-    try Data(contentsOf: Bundle.wicket.url(forResource: "LICENSE-MIT", withExtension: "txt")!)
-      .write(to: examples.appending(path: "LICENSE-MIT.txt"), options: .atomic)
   }
 }
