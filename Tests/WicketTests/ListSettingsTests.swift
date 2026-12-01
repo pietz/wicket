@@ -68,6 +68,61 @@ private let linksID = "extension:links-search"
   }
 }
 
+@MainActor @Test func savedTextRulesApplyToFormsWritesAndReads() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let message = "Use two capital letters, a hyphen and four digits."
+  _ = try extensionFolder(
+    root, name: "work-orders",
+    fields: [
+      "settings": [
+        [
+          "name": "orders", "type": "list", "description": "Work Orders",
+          "fields": [
+            [
+              "name": "code", "type": "text", "description": "Order code",
+              "validation": ["pattern": "[A-Z]{2}-[0-9]{4}", "message": message],
+            ]
+          ],
+          "item": ["title": "{code}", "actions": [["type": "copy", "text": "{code}"]]],
+        ]
+      ]
+    ])
+  let model = LauncherModel.testing(in: root)
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  model.store.start(watching: false)
+  await model.extensions.reload()
+  let command = try #require(model.extensions.commands["extension:work-orders"])
+  let list = try #require(command.manifest.settings.first?.list)
+  let writer = ConfigurationFile(url: model.store.url)
+  let code = "xAB-1234"
+  #expect(throws: FormProblem.self) {
+    try writer.changeEntry(
+      in: list, folder: "work-orders", id: "first", values: ["code": code], inserting: true)
+  }
+  try writer.set("work-orders", to: ["orders": [["id": "first", "code": code]]], in: "extensions")
+  model.store.load()
+  let configured = try #require(model.extensions.commands["extension:work-orders"])
+  #expect(configured.items.isEmpty && configured.entryProblem?.contains(message) == true)
+  #expect(configured.settings(model.configuration.extensions["work-orders"])["orders"]?.array.isEmpty == true)
+
+  nav.go(SettingsCommand.listAddress("work-orders", "orders"))
+  nav.runRow(try #require(nav.results.first { $0.row.title == code }))
+  let turn = nav.pageTurn
+  nav.focusPageText("setting-code", turn: turn)
+  nav.editPageText("setting-code", to: "AB-1234x", turn: turn)
+  nav.run()
+  #expect(model.problem == message && surface.presentation.focusedPageField == "setting-code")
+  #expect(nav.pageTurn == turn && nav.page?.fields["setting-code"]?.value == "AB-1234x")
+  nav.editPageText("setting-code", to: "AB-1234", turn: turn)
+  nav.run()
+  #expect(model.configuration.extensions["work-orders"]?["orders"].array.first?["code"] == .string("AB-1234"))
+  #expect(model.extensions.commands["extension:work-orders"]?.items.first?.title == "AB-1234")
+  await model.finish()
+}
+
 @MainActor @Test func listSettingsIsolateMalformedDataAndPublishValidEntriesWithoutRunningAProgram()
   async throws
 {

@@ -190,10 +190,10 @@ struct ConfigurationFile {
           entry[field.name] = values[field.name]
         }
         let merged = entry.compactMapValues { $0 as? String }
-        guard !id.allSatisfy(\.isWhitespace), list.accepts(merged) else {
+        guard !id.allSatisfy(\.isWhitespace), list.acceptsTypes(merged) else {
           throw ExtensionFailure("Complete the required fields with valid values.")
         }
-        if let problem = list.urlProblem(merged) { throw problem }
+        if let problem = list.ruleProblem(merged) ?? list.urlProblem(merged) { throw problem }
         if folder == "links-search", list.name == "searches", let template = merged["url"],
           SearchURL(template)?.needsQuery != true
         {

@@ -23,7 +23,7 @@ enum ExtensionSetting: Decodable, Sendable, Equatable {
   var valid: Bool {
     switch self {
     case .field(let field):
-      field.validInManifest && field.optional == nil && field.hidden == nil
+      field.validInManifest && field.optional == nil && field.hidden == nil && field.validation == nil
     case .entries(let list): list.valid
     }
   }
@@ -58,7 +58,7 @@ struct SettingList: Decodable, Sendable, Equatable {
     return fields.filter { field in
       guard field.hidden == true, field.optional != true else { return false }
       guard let value = values[field.name], !value.allSatisfy(\.isWhitespace) else { return true }
-      return field.canonical(value) == nil
+      return field.canonical(value) == nil || field.validation?.matches(value) == false
     }.map(\.name)
   }
 
@@ -74,6 +74,10 @@ struct SettingList: Decodable, Sendable, Equatable {
   }
 
   func accepts(_ values: [String: String]) -> Bool {
+    acceptsTypes(values) && ruleProblem(values) == nil
+  }
+
+  func acceptsTypes(_ values: [String: String]) -> Bool {
     fields.allSatisfy { field in
       guard let value = values[field.name], !value.isEmpty else {
         return field.optional == true
@@ -82,7 +86,9 @@ struct SettingList: Decodable, Sendable, Equatable {
     }
   }
 
-  func read(_ saved: JSONValue) -> (entries: [[String: String]], problems: [String]) {
+  func read(_ saved: JSONValue, keepingRuleFailures: Bool = false)
+    -> (entries: [[String: String]], problems: [String])
+  {
     guard case .array(let entries) = saved else { return ([], ["\(name) must be an array of entries"]) }
     var ids: Set<String> = []
     var valid: [[String: String]] = []
@@ -94,10 +100,14 @@ struct SettingList: Decodable, Sendable, Equatable {
       }
       let values = object.compactMapValues(\.string)
       guard let id = values["id"], !id.allSatisfy(\.isWhitespace),
-        values.count == object.count, accepts(values), ids.insert(id).inserted
+        values.count == object.count, acceptsTypes(values), ids.insert(id).inserted
       else {
         problems.append("\(name) entry \(index + 1) needs a unique id and valid field values")
         continue
+      }
+      if let problem = ruleProblem(values) {
+        problems.append("\(name) entry \(index + 1): \(problem.message)")
+        if !keepingRuleFailures { continue }
       }
       valid.append(values)
     }
@@ -108,6 +118,15 @@ struct SettingList: Decodable, Sendable, Equatable {
     item?["title"].string.map { substitute($0, values) }
       ?? editableFields.first(where: { $0.type == .text }).flatMap { values[$0.name] }
       ?? values["id"] ?? name
+  }
+
+  func ruleProblem(_ values: [String: String]) -> FormProblem? {
+    for field in fields {
+      if let rule = field.validation, let value = values[field.name], !value.isEmpty, !rule.matches(value) {
+        return FormProblem(message: rule.message, field: field.hidden == true ? nil : field.name)
+      }
+    }
+    return nil
   }
 
   func urlProblem(_ values: [String: String]) -> FormProblem? {
@@ -132,7 +151,7 @@ struct SettingList: Decodable, Sendable, Equatable {
   }
 
   func row(_ values: [String: String]) -> Row? {
-    guard urlProblem(values) == nil else { return nil }
+    guard ruleProblem(values) == nil, urlProblem(values) == nil else { return nil }
     return makeRow(values)
   }
 

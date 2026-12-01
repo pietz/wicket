@@ -4,6 +4,37 @@ import Foundation
 struct Field: Codable, Sendable, Equatable {
   enum Kind: String, Codable, Sendable { case text, number, bool, choice }
 
+  struct Validation: Codable, Sendable, Equatable {
+    let pattern: String
+    let message: String
+    private let regex: NSRegularExpression
+
+    private enum CodingKeys: String, CodingKey { case pattern, message }
+
+    init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      pattern = try c.decode(String.self, forKey: .pattern)
+      message = try c.decode(String.self, forKey: .message)
+      guard !pattern.isEmpty, let regex = try? NSRegularExpression(pattern: "\\A(?:\(pattern))\\z") else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .pattern, in: c, debugDescription: "Expected a nonempty ICU regular expression")
+      }
+      guard !message.allSatisfy(\.isWhitespace) else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .message, in: c, debugDescription: "Expected a validation message")
+      }
+      self.regex = regex
+    }
+
+    func matches(_ text: String) -> Bool {
+      regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.pattern == rhs.pattern && lhs.message == rhs.message
+    }
+  }
+
   struct Option: Codable, Sendable, Equatable {
     let value: String
     let label: String
@@ -77,6 +108,7 @@ struct Field: Codable, Sendable, Equatable {
   var step: Double?
   var value: String?
   var action: Action?
+  var validation: Validation?
   /// Presentation-only overrides used by host views. The slider increment need not constrain stored values.
   var unsetLabel = "Unset"
   var sliderLabels: [String: String]?
@@ -96,7 +128,7 @@ struct Field: Codable, Sendable, Equatable {
 
   private enum CodingKeys: String, CodingKey {
     case name, type, label, description, placeholder, options, suggestions, `default`, optional, hidden,
-      min, max, step, value, action
+      min, max, step, value, action, validation
   }
 
   init(
@@ -132,6 +164,7 @@ struct Field: Codable, Sendable, Equatable {
     max = try c.decodeIfPresent(Double.self, forKey: .max)
     step = try c.decodeIfPresent(Double.self, forKey: .step)
     action = try c.decodeIfPresent(Action.self, forKey: .action)
+    validation = try c.decodeIfPresent(Validation.self, forKey: .validation)
     self.default = try Self.readValue(.default, type: type, from: c)
     value = try Self.readValue(.value, type: type, from: c)
   }
@@ -155,7 +188,7 @@ struct Field: Codable, Sendable, Equatable {
   }
 
   var valid: Bool {
-    guard !name.allSatisfy(\.isWhitespace) else { return false }
+    guard !name.allSatisfy(\.isWhitespace), validation == nil || type == .text else { return false }
     if type == .choice {
       guard let options, !options.isEmpty, Set(options.map(\.value)).count == options.count,
         options.allSatisfy({ !$0.value.isEmpty && !$0.label.isEmpty })
@@ -177,7 +210,9 @@ struct Field: Codable, Sendable, Equatable {
         Set(suggestions.compactMap { canonical($0.value) }).count == suggestions.count
       else { return false }
     }
-    return [self.default, value].compactMap { $0 }.allSatisfy { canonical($0) != nil }
+    return [self.default, value].compactMap { $0 }.allSatisfy {
+      canonical($0) != nil && validation?.matches($0) != false
+    }
   }
 
   /// A numeric setting may have been stored as a JSON number before it became a picker.
