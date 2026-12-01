@@ -1,6 +1,6 @@
 # Releasing Wicket
 
-Wicket ships as a notarized DMG on GitHub Releases, updates via Sparkle, and installs via Homebrew from `pietz/homebrew-wicket`. `Scripts/release.sh` prepares everything locally and prints the publishing commands; nothing goes out until you run them.
+Wicket ships as a notarized DMG on GitHub Releases, updates via Sparkle, and installs via Homebrew from `pietz/homebrew-wicket`. `Scripts/release.sh` prepares the artifacts and prints the commands to publish them.
 
 ## Editions
 
@@ -28,9 +28,7 @@ Wicket ships as a notarized DMG on GitHub Releases, updates via Sparkle, and ins
 
 ## Cutting a release
 
-Fetch tags with `git fetch --tags` so the script has the published extension tags.
-
-Run `Scripts/check.sh` on a clean working tree (`release.sh` refuses tracked or untracked changes). Signing and notarization require an unlocked macOS login session and login keychain—do not start a release while the session is locked or from an unattended run; unlock and retry if Keychain access stalls. If the Sparkle key was imported (`-f`) rather than generated locally, the first `sign_update` prompts in the UI—click **Always Allow** once, or the release stops after notarization. To sign without the keychain (e.g. headless Mac), export to a private file outside the checkout, run `SPARKLE_KEY_FILE=<file> Scripts/release.sh <version> <notes.md>` (uses `sign_update --ed-key-file`), and delete the file afterward. `WICKET_SIGN_IDENTITY` overrides the identity for `build-app.sh`; `release.sh` always signs the DMG with the team's Developer ID.
+Run `Scripts/check.sh` on a clean working tree (`release.sh` refuses tracked or untracked changes). Keep the macOS session and login keychain unlocked for signing and notarization. If `sign_update` prompts for access to an imported Sparkle key, click **Always Allow**. To supply the Sparkle key from a file, export it to a private file outside the checkout, run `SPARKLE_KEY_FILE=<file> Scripts/release.sh <version> <notes.md>`, and delete the file afterward. `WICKET_SIGN_IDENTITY` overrides the app and catalog binary signing identity. The DMG uses the team's Developer ID.
 
 ```sh
 Scripts/release.sh <version> build/notes.md
@@ -38,14 +36,15 @@ Scripts/release.sh <version> build/notes.md
 
 Write the release notes first, in Markdown, outside the tracked tree (`build/` is ignored): what changed for users, in plain words.
 
-The script:
+The release script runs these steps.
+
 1. Sets `CFBundleShortVersionString` to `<version>` and increments `CFBundleVersion` past the newest build in `appcast.xml` in `Resources/Info.plist`.
-2. Runs `Scripts/build-app.sh --release` and verifies the bundle starts headlessly with `.build` unreadable.
+2. Runs `Scripts/build-app.sh --release`, verifies a headless query with `.build` unreadable, and checks that the bundle lists catalog entries.
 3. Creates and signs `build/Wicket-<version>.dmg` (app + `/Applications` symlink).
 4. Notarizes (`notarytool` profile `wicket-notary`), staples, and assesses with `spctl`.
 5. Signs for Sparkle (`wicket` key) and prepends the item to `appcast.xml`, with the notes as its Markdown `<description>` (what Sparkle's update window shows).
 6. Updates version and SHA-256 in `Casks/wicket.rb`.
-7. Prints commands to commit, tag and push the app version, create the GitHub release with the DMG, the catalog zips and the notes, push `main` so the appcast goes live after the DMG, and publish the cask from `../homebrew-wicket`.
+7. Prints commands to commit the version, push the tag, publish the GitHub prerelease with the DMG, catalog zips and notes, push `main` to publish the appcast, and publish the cask from `../homebrew-wicket`.
 
 If notarization fails, `appcast.xml` and `Casks/wicket.rb` stay untouched; revert `Resources/Info.plist` with `git checkout Resources/Info.plist`. Sparkle shows the notes embedded in `appcast.xml`; editing the GitHub release later does not change them.
 
@@ -54,22 +53,28 @@ If notarization fails, `appcast.xml` and `Casks/wicket.rb` stay untouched; rever
 The cask sets `auto_updates true`, so Homebrew hands updates to Sparkle; push `Casks/wicket.rb` to the tap for new installs. Verify on an existing install and a fresh macOS account:
 
 1. **Check for Updates…** installs the update and relaunches with settings, microphone grant, and login item intact.
-2. `brew install --cask pietz/wicket/wicket` installs cleanly and opens the panel on first launch.
+2. Install with `brew install --cask pietz/wicket/wicket` and open Wicket. In Setup, turn on an extension and verify that it installs from the published catalog.
 3. Under hardened runtime: agent answers render, voice listens, Sparkle's update window opens, and Launch at login survives logout/login.
 
 ## What a build contains
 
-`build-app.sh` copies:
+`build-app.sh` packages these files in the app bundle.
+
 - `Contents/MacOS/Wicket` and `Contents/MacOS/wicket-js`
-- `Contents/Resources/Wicket_WicketApp.bundle` (instructions, contract, examples; resolved by `Bundle.wicket` with `Bundle.module` fallback for `swift run`/tests)
-- `Contents/Resources/Extensions/<name>/` (`wicket.json`, `main`, Swift sources)
+- `Contents/Resources/Wicket_WicketApp.bundle` (instructions, contract and examples)
+- `Contents/Resources/extensions.json` and the edition's `Contents/Resources/AppIcon.icns`
 - `Contents/Frameworks/Sparkle.framework`
+- `Contents/Info.plist` (microphone and Calendar usage strings, edition URL scheme, and Sparkle keys in the release edition)
 
-It strips absolute `.build` `LC_RPATH` entries from `Wicket` and adds `@executable_path/../Frameworks`. Signing runs inside out (never `--deep`): extension `main` binaries, `wicket-js`, Sparkle's `Installer.xpc`, `Downloader.xpc` (`--preserve-metadata=entitlements`), `Autoupdate`, `Updater.app`, `Sparkle.framework`, then the app with `Resources/Wicket.entitlements` (audio input + calendars). `Info.plist` carries microphone/calendar usage strings, URL scheme (`wicket://` vs `wicket-dev://`), and Sparkle keys (`SUFeedURL`, `SUPublicEDKey`, `SUEnableAutomaticChecks`—dropped in Dev).
+Each catalog zip contains the extension's signed `main`, `wicket.json` and Swift source files. The app's signed `extensions.json` records each zip's URL, SHA-256 and manifest. Release zips are written to `build/catalog/` and their URLs point to the version's GitHub release. Dev uses local zips in `build/catalog-dev/`.
 
-Non-launching bundle checks:
+The build replaces absolute `LC_RPATH` entries in `Wicket` with `@executable_path/../Frameworks`. It signs `wicket-js`, then Sparkle's `Installer.xpc`, `Downloader.xpc` (preserving entitlements), `Autoupdate`, `Updater.app` and framework. It signs the app last with `Resources/Wicket.entitlements` (audio input and calendars).
+
+### Headless bundle checks
+
 - `codesign --verify --deep --strict --verbose=2 build/Wicket.app`
 - `otool -l build/Wicket.app/Contents/MacOS/Wicket` (no absolute `LC_RPATH`)
 - `WICKET_CONFIG_DIR=$(mktemp -d) build/Wicket.app/Contents/MacOS/Wicket --query '1+1'`
+- `WICKET_CONFIG_DIR=$(mktemp -d) build/Wicket.app/Contents/MacOS/Wicket --catalog` (lists catalog entries)
 
 Never change the bundle ID, team ID, feed URL, or Sparkle key—existing installs back to 0.0.x rely on them to update.
