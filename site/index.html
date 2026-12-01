@@ -333,7 +333,7 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 /* Pictures of the real panel: an answer, and the glass. */
 .shot { border-radius: 14px; background: var(--wall) center top / cover no-repeat; box-shadow: 0 0 0 1px var(--line), 0 14px 34px -22px rgba(0, 0, 0, 0.5); }
 .c-ui { padding-bottom: 0; }
-.c-ui .shot { flex: 1; min-height: 250px; background-image: var(--answer); border-radius: 14px 14px 0 0; }
+.c-ui .shot { flex: 1 0 auto; aspect-ratio: 1000 / 836; background-image: var(--answer); border-radius: 14px 14px 0 0; }
 .c-glass { padding-top: 0; }
 .c-glass .shot { flex: 1 0 auto; aspect-ratio: 960 / 467; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); background-image: var(--glass); }
 .glass-settings { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; font-size: 13.5px; }
