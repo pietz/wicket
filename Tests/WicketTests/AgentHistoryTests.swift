@@ -28,6 +28,9 @@ private func run(
     model = LauncherModel(
       agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")),
       folder: folder)
+    model.store.agentInstalled = { _ in true }
+    model.store.checkSignIn = { _ in .unknown }
+    model.store.discover = { _ in [] }
     model.store.start(watching: false)
     model.agent.connect = { [unowned self] settings, _, resume in
       starts.append((settings.agent, resume))
@@ -383,5 +386,32 @@ func aReopenedRunOfTheOtherAgentIsReadOnly(
   #expect(await eventually { bench.fakes.first?.running == true })
   #expect(bench.starts.first?.agent == kept && bench.modes == [expected])
   #expect(bench.model.agent.notice == nil)
+  await bench.finish()
+}
+
+@MainActor @Test(arguments: [false, true], [false, true])
+func aFollowUpChecksTheReopenedAgentBeforeStarting(codexReady: Bool, commandReturn: Bool) async throws {
+  let bench = try Bench()
+  let model = bench.model
+  model.store.checkSignIn = { ($0 == .codex) == codexReady ? .signedIn : .signedOut }
+  model.store.refreshSignIn()
+  try #require(await eventually { model.store.signIn.count == 2 })
+  bench.runs.save(run("saved", [("First question", "Earlier reply")], agent: .codex))
+  try await bench.reopen("First question")
+  try #require(model.agent.reopened == .codex)
+  #expect(model.store.agentConnected != codexReady)
+
+  let nav = model.navigator
+  nav.editInput("Follow up")
+  if commandReturn { nav.askAgent() } else { nav.run() }
+  await nav.settled()
+
+  if codexReady {
+    #expect(await eventually { bench.fakes.first?.running == true })
+    #expect(bench.starts.map(\.agent) == [.codex])
+  } else {
+    #expect(nav.viewTitle == "Agent")
+    #expect(bench.starts.isEmpty && !model.agent.busy)
+  }
   await bench.finish()
 }
