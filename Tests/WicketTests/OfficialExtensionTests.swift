@@ -18,25 +18,62 @@ let testProducts: URL = {
   preconditionFailure("No Wicket executable beside the test products. Run Scripts/check.sh to build it.")
 }()
 
+private let repository = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+  .deletingLastPathComponent()
+private let officialSources: [URL] = {
+  let directories = try! FileManager.default.contentsOfDirectory(
+    at: repository.appending(path: "Sources/Extensions"), includingPropertiesForKeys: nil)
+  return directories.filter { directory in
+    let manifest = directory.appending(path: "wicket.json").resolvingSymlinksInPath()
+    return (try? manifest.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+  }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+}()
+
+@Test func packageExtensionTargetsMatchTheOfficialFolders() async throws {
+  struct Package: Decodable {
+    struct Target: Decodable, Equatable {
+      let name: String
+      let path: String?
+      let type: String
+    }
+    let targets: [Target]
+  }
+
+  let scratchPath = try scratch()
+  defer { try? FileManager.default.removeItem(at: scratchPath) }
+  let swift = try #require(Launch.which("swift"))
+  let result = try #require(
+    try await Launch.capture(
+      swift, ["package", "--scratch-path", scratchPath.path, "dump-package"],
+      in: repository, limit: .seconds(15)))
+  try #require(result.exit.isClean, Comment(rawValue: String(decoding: result.diagnostic, as: UTF8.self)))
+  let package = try JSONDecoder().decode(Package.self, from: result.output)
+  let targets = package.targets.filter { $0.path?.hasPrefix("Sources/Extensions/") == true }
+    .sorted { $0.name < $1.name }
+  let expected = officialSources.map { directory in
+    let name = directory.lastPathComponent
+    return Package.Target(name: name, path: "Sources/Extensions/" + name, type: "executable")
+  }
+  #expect(targets == expected)
+}
+
 /// The official extensions as the catalog ships them (`Scripts/build-app.sh`): each folder's manifest and
 /// sources and README with the binary SwiftPM built, assembled once beside the Wicket executable.
 let officialExtensions: URL = {
-  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-    .deletingLastPathComponent()
   let fm = FileManager.default
   let folder = testProducts.appending(path: "OfficialExtensions")
-  let names = ["calculator", "units", "weather", "window", "shell", "links-search", "caffeinate", "calendar"]
+  let names = officialSources.map(\.lastPathComponent)
   precondition(
     names.allSatisfy { fm.isExecutableFile(atPath: testProducts.appending(path: $0).path) },
     "Missing official extension executables beside Wicket. Run Scripts/check.sh to build them.")
   for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !names.contains(name) {
     try! fm.removeItem(at: folder.appending(path: name))
   }
-  for name in names {
+  for directory in officialSources {
+    let name = directory.lastPathComponent
     let target = folder.appending(path: name)
     try! fm.createDirectory(at: target, withIntermediateDirectories: true)
     // Only what changed: macOS checks a new binary on its first run, which takes 70 ms and more.
-    let directory = root.appending(path: "Sources/Extensions/" + name)
     let sources = try! fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).filter {
       $0.pathExtension == "swift" || $0.lastPathComponent == "wicket.json"
     }
@@ -51,7 +88,7 @@ let officialExtensions: URL = {
       sources.map { ($0.resolvingSymlinksInPath(), $0.lastPathComponent) }
       + [
         (testProducts.appending(path: name), "main"),
-        (root.appending(path: "docs/extensions/\(doc).md"), "README.md"),
+        (repository.appending(path: "docs/extensions/\(doc).md"), "README.md"),
       ]
     for (source, file) in files
     where !fm.contentsEqual(atPath: source.path, andPath: target.appending(path: file).path) {

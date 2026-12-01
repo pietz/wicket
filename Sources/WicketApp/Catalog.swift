@@ -8,7 +8,7 @@ import Foundation
 /// recorded in `extensions-lock.json` in the working folder, beside the folders it describes, so a copied
 /// or synced working folder keeps both together.
 struct Catalog: Sendable {
-  static let setupDefaults = ["calculator", "units", "links-search", "caffeinate"]
+  static let catalogOrder = ["calculator", "units", "links-search", "caffeinate"]
 
   struct Entry: Decodable, Sendable {
     let id: String
@@ -16,20 +16,6 @@ struct Catalog: Sendable {
     let sha256: String
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
-
-    var subtitle: String? {
-      switch id {
-      case "calculator": "Math as you type"
-      case "units": "Units and currencies"
-      case "links-search": "Bookmarks and site searches"
-      case "caffeinate": "Keep your Mac awake"
-      case "weather": "Conditions and forecasts"
-      case "shell": "Run Terminal commands"
-      case "window": "Window manager"
-      case "calendar": "Your calendar at a glance"
-      default: manifest.description
-      }
-    }
   }
   /// What an install wrote, so an update can tell an untouched copy from a changed one.
   struct Install: Codable, Sendable, Equatable {

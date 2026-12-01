@@ -36,7 +36,7 @@ private let setupText = [
   "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
   "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Claude Code"],
   "setup-agent-not-installed": ["Setup", "Agent", "ChatGPT uses the Codex CLI", "installed", "Terminal"],
-  "setup-extensions": ["Calendar", "Your calendar at a glance", "Turn On"],
+  "setup-extensions": ["Calendar", "Agenda and week view with meeting links", "Turn On"],
 ]
 
 private let settingsPanelText = [
@@ -77,11 +77,15 @@ private let settingsPanelText = [
   ],
   "settings-appearance": ["Appearance", "Light", "Dark", "Opacity", "Text size"],
   "settings-extensions": ["Extensions", "Get Extensions", "Calculator", "On", "Weather", "Off"],
-  "settings-catalog": ["Get Extensions", "Calculator", "Quicklinks", "Weather", "Window manager", "Turn On"],
+  "settings-catalog": [
+    "Get Extensions", "Calculator", "Quicklinks", "Weather", "Move and resize the focused window", "Turn On",
+  ],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
-  "settings-catalog-selected": ["Get Extensions", "Calendar", "Your calendar at a glance", "Turn On"],
+  "settings-catalog-selected": [
+    "Get Extensions", "Calendar", "Agenda and week view with meeting links", "Turn On",
+  ],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
-  "settings-extensions-filter": ["window", "Windows", "Moves the frontmost window"],
+  "settings-extensions-filter": ["window", "Windows", "Move and resize the focused window"],
   "settings-extension-window": [
     "Windows", "Enabled", "Gap", "Saved Moves", "Coding", "Add Window Move",
     "Add a position and assign a hotkey",

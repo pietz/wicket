@@ -1,8 +1,8 @@
 {
   "contract": 2,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Weather",
-  "description": "Current conditions and forecasts for a city, from Open-Meteo.",
+  "description": "Current weather and five-day forecasts",
   "keyword": "weather",
   "icon": "cloud.sun",
   "command": ["./main"],

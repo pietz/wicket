@@ -610,8 +610,8 @@ import ServiceManagement
   private func catalogRows(in page: inout CommandPage) {
     let entries =
       catalog?.entries.sorted {
-        let first = Catalog.setupDefaults.firstIndex(of: $0.id) ?? Catalog.setupDefaults.count
-        let second = Catalog.setupDefaults.firstIndex(of: $1.id) ?? Catalog.setupDefaults.count
+        let first = Catalog.catalogOrder.firstIndex(of: $0.id) ?? Catalog.catalogOrder.count
+        let second = Catalog.catalogOrder.firstIndex(of: $1.id) ?? Catalog.catalogOrder.count
         if first != second { return first < second }
         return $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
       } ?? []
@@ -622,7 +622,7 @@ import ServiceManagement
       let field = toggle(
         Self.settingID(entry.id), entry.manifest.name,
         installed && !busy && config.isEnabled(id, extensions: extensions.ids),
-        description: busy ? "Installing…" : entry.subtitle?.singleLineInput)
+        description: busy ? "Installing…" : entry.manifest.description?.singleLineInput)
       return page.field(
         field, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: busy,
         extra: installed ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
