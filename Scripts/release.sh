@@ -36,19 +36,21 @@ if grep -q REPLACE_WITH_SPARKLE_PUBLIC_KEY Resources/Info.plist; then
   echo "SUPublicEDKey in Resources/Info.plist is still the placeholder (docs/release.md)" >&2; exit 1
 fi
 
-# Compare the actual contents copied into each zip, including shared sources behind symlinks.
+# Compare the actual contents copied into each zip: manifest, README, and sources, shared ones included.
 (
   previous=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
   [[ -n $previous ]] && git cat-file -e "$previous:Sources/Extensions" 2>/dev/null || exit 0
   baseline=$(mktemp -d)
   trap 'rm -rf "$baseline"' EXIT
-  git archive "$previous" Sources/Extensions | tar -xf - -C "$baseline"
+  git archive "$previous" Sources/Extensions docs/extensions | tar -xf - -C "$baseline"
 
   for manifest in Sources/Extensions/*/wicket.json; do
     [[ -f $baseline/$manifest ]] || continue
     dir=${manifest:h}
-    shipped=$(cd "$baseline/$dir" && shasum -a 256 wicket.json *.swift(N))
-    current=$(cd "$dir" && shasum -a 256 wicket.json *.swift(N))
+    files=($dir/wicket.json $dir/*.swift(N) docs/extensions/${dir:t}.md)
+    # A file the last release lacked counts as changed.
+    shipped=$(cd "$baseline" && shasum -a 256 $files 2>/dev/null || true)
+    current=$(shasum -a 256 $files)
     [[ $shipped != $current ]] || continue
     old=$(plutil -extract version raw -expect string -o - "$baseline/$manifest")
     new=$(plutil -extract version raw -expect string -o - "$manifest")

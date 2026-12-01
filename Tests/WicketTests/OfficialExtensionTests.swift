@@ -77,18 +77,11 @@ let officialExtensions: URL = {
     let sources = try! fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).filter {
       $0.pathExtension == "swift" || $0.lastPathComponent == "wicket.json"
     }
-    let doc =
-      switch name {
-      case "units": "convert"
-      case "links-search": "quicklinks"
-      case "window": "window-manager"
-      default: name
-      }
     let files =
       sources.map { ($0.resolvingSymlinksInPath(), $0.lastPathComponent) }
       + [
         (testProducts.appending(path: name), "main"),
-        (repository.appending(path: "docs/extensions/\(doc).md"), "README.md"),
+        (repository.appending(path: "docs/extensions/\(name).md"), "README.md"),
       ]
     for (source, file) in files
     where !fm.contentsEqual(atPath: source.path, andPath: target.appending(path: file).path) {

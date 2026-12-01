@@ -4,12 +4,10 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 
 ## In the catalog
 
-Setup offers the catalog with each extension off until installed. Every folder with a `wicket.json` under [Sources/Extensions](../../Sources/Extensions) ships in the catalog and has a matching SwiftPM executable target. Its manifest supplies the display name and one-line description. The doc here matches the folder name except for [Convert](convert.md) (`units`), [Quicklinks](quicklinks.md) (`links-search`), and [Windows](window-manager.md) (`window`).
+Setup offers the catalog with each extension off until installed. Every folder with a `wicket.json` under [Sources/Extensions](../../Sources/Extensions) ships in the catalog and has a matching SwiftPM executable target. Its manifest supplies the display name and one-line description. Its doc here carries the folder’s name, so [Convert](units.md) is `units`, [Quicklinks](links-search.md) is `links-search`, and [Windows](window.md) is `window`, and ships in the zip as `README.md`.
 
 **Parked:** System ([system.md](system.md))—waiting on Automation and per-action permission design.
 **Tier 2 (not yet specified):** Snippets, Capture, Processes & Ports, Monitor. Clipboard stays in core because it polls the pasteboard continuously.
-
-To customize an installed Swift extension, read its sources, run `swiftc -O *.swift -o main` in its folder, and verify it with `Wicket --extension <id>`. Add extra root results alongside an official extension with a separate `match` extension.
 
 ## Decisions every spec follows
 
