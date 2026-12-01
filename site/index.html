@@ -282,8 +282,9 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
   border-radius: 24px;
   /* Frosted over the page's glow: translucent, blurred, lit along the top edge. */
   background: color-mix(in srgb, var(--tile) 55%, transparent);
-  -webkit-backdrop-filter: blur(28px) saturate(1.5);
-  backdrop-filter: blur(28px) saturate(1.5);
+  /* The navigation bar's frost, so the page has one glass. */
+  -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  backdrop-filter: saturate(1.6) blur(20px);
   box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim), var(--lift);
 }
 /* The icon's blue glow, fixed low on the screen so the cards pass over it. */
@@ -291,9 +292,9 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .glow-bg::before, .glow-bg::after { content: ""; position: absolute; left: 50%; translate: -50% 0; border-radius: 50%; filter: blur(60px); }
 .glow-bg::before {
   bottom: -38vh; width: 120vw; height: 75vh;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 18%, transparent) 60%, transparent);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 42%, transparent), color-mix(in srgb, var(--glow) 14%, transparent) 60%, transparent);
 }
-.glow-bg::after { bottom: -12vh; width: 46vw; height: 30vh; background: radial-gradient(closest-side, color-mix(in srgb, #7cc4ff 55%, transparent), transparent); }
+.glow-bg::after { bottom: -12vh; width: 46vw; height: 30vh; background: radial-gradient(closest-side, color-mix(in srgb, #7cc4ff 42%, transparent), transparent); }
 main, footer { position: relative; z-index: 1; }
 .cell .txt { display: grid; gap: 7px; }
 .cell h3 { font-size: clamp(18px, 1.6vw, 20px); line-height: 1.14; letter-spacing: -0.022em; font-weight: 650; text-wrap: balance; }
