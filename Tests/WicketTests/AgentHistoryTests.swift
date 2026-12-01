@@ -410,7 +410,10 @@ func aFollowUpChecksTheReopenedAgentBeforeStarting(codexReady: Bool, commandRetu
     #expect(await eventually { bench.fakes.first?.running == true })
     #expect(bench.starts.map(\.agent) == [.codex])
   } else {
-    #expect(nav.viewTitle == "Agent")
+    // Settings would show Claude, which is ready: the run says what its own agent needs instead.
+    #expect(
+      nav.actionProblem == "ChatGPT uses the Codex CLI, which isn’t signed in. Run codex login in Terminal.")
+    #expect(nav.viewTitle != "Agent" && nav.input == "Follow up")
     #expect(bench.starts.isEmpty && !model.agent.busy)
   }
   await bench.finish()
