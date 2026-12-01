@@ -36,7 +36,9 @@ Scripts/release.sh <version> build/notes.md
 
 Write the release notes first, in Markdown, outside the tracked tree (`build/` is ignored): what changed for users, in plain words.
 
-The release script runs these steps.
+Before building, the release script checks each extension’s shipped manifest and Swift sources against the latest release tag. Changes to these files, including shared Swift sources, require a newer extension version.
+
+The release script then runs these steps.
 
 1. Sets `CFBundleShortVersionString` to `<version>` and increments `CFBundleVersion` past the newest build in `appcast.xml` in `Resources/Info.plist`.
 2. Runs `Scripts/build-app.sh --release`, verifies a headless query with `.build` unreadable, and checks that the bundle lists catalog entries.

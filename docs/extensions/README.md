@@ -20,7 +20,7 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 ## Decisions every spec follows
 
 - **User data & settings:** Follow the contract’s compatibility rules for saved data and program state. API keys live in Keychain. [Extension contract](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
-- **Versions.** Bump `version` in `wicket.json` whenever the extension changes, including changes to a shared source it ships. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
+- **Versions.** Bump `version` in `wicket.json` whenever the extension changes, including changes to a shared source it ships. The release script enforces the bump. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
 - **Builds.** Calculator and Shell avoid Foundation. Quicklinks and Windows use AppKit. Calendar uses EventKit.
 - **Quicklinks icons.** Quicklinks stores PNGs in `WICKET_DATA_DIR` keyed by the SHA-256 of the normalized site root URL. [QuicklinkSite.swift](../../Sources/Extensions/Shared/QuicklinkSite.swift)
 - **Existing mechanisms first:** Prefer static items, `run` (`hidden:true` where appropriate), fields, and pages. Add a core mechanism only when two real users need it.
