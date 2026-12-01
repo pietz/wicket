@@ -11,14 +11,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/pietz/wicket/releases/latest"><img src="https://img.shields.io/github/v/release/pietz/wicket?include_prereleases&label=release&color=2f6fed" alt="Latest release"></a>
+  <a href="https://github.com/pietz/wicket/releases"><img src="https://img.shields.io/github/v/release/pietz/wicket?include_prereleases&label=release&color=2f6fed" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-27-1f2a44" alt="macOS 27">
   <img src="https://img.shields.io/badge/Apple%20silicon-native-1f2a44" alt="Apple silicon">
 </p>
 
 <p align="center">
   <a href="https://pietz.github.io/wicket/">Website</a> ·
-  <a href="https://github.com/pietz/wicket/releases/latest">Download</a>
+  <a href="https://github.com/pietz/wicket/releases">Download</a>
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 </p>
 
 > [!NOTE]
-> **Alpha.** Wicket is at 0.x: expect rough edges and settings that change between versions. Bug reports are welcome as [issues](https://github.com/pietz/wicket/issues).
+> **Beta.** Wicket is at 0.x: expect rough edges and settings that change between versions. Bug reports are welcome as [issues](https://github.com/pietz/wicket/issues).
 
 ## Install
 
@@ -37,7 +37,7 @@
 brew install --cask pietz/wicket/wicket
 ```
 
-Or download the DMG from the [latest release](https://github.com/pietz/wicket/releases/latest) and drag Wicket to Applications. It updates itself through Sparkle.
+Or download the DMG from the [releases page](https://github.com/pietz/wicket/releases) and drag Wicket to Applications. It updates itself through Sparkle.
 
 You need an Apple silicon Mac with macOS 27. For the agent, install and sign in to [Claude Code](https://claude.com/claude-code) or [Codex](https://github.com/openai/codex).
 
@@ -55,7 +55,7 @@ Bring your own agent (BYOA): Wicket runs the Claude Code or Codex you already us
 
 About 5 MB of native Swift, no Electron, light on memory. Typing never starts a model, so search keeps up with you.
 
-Built in from day one: Apps, Files, Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and an opt-in Clipboard history.
+Apps and Files work out of the box, Clipboard history is opt-in, and setup offers eight official extensions: Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell and Caffeinate.
 
 ## Keys
 

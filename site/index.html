@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wicket: a small, native Mac launcher with your own agent</title>
-<meta name="description" content="Wicket is a 5 MB native launcher for macOS 27. It runs the Claude Code or Codex you already use, answers in native UI, and writes its own extensions. Free and open source.">
+<meta name="description" content="A 5 MB native launcher for macOS 27. Runs the Claude Code or Codex you already use, answers in native UI, and writes its own extensions. Free and open source.">
 <meta property="og:title" content="Wicket">
 <meta property="og:description" content="A small, native Mac launcher with your own agent built in. Free and open source.">
 <meta property="og:type" content="website">
@@ -336,8 +336,6 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .c-ui .shot { flex: 1 0 auto; aspect-ratio: 1000 / 836; background-image: var(--answer); border-radius: 14px 14px 0 0; }
 .c-glass { padding-top: 0; }
 .c-glass .shot { flex: 1 0 auto; aspect-ratio: 960 / 467; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); background-image: var(--glass); }
-.glass-settings { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0; font-size: 13.5px; }
-.glass-settings dd { margin: 0; color: var(--fg-2); }
 
 /* built in */
 .built { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 4px; }
@@ -404,7 +402,7 @@ footer a:hover { color: var(--fg); }
     <a class="brand" href="#top"><img src="assets/icon.webp" alt="" width="26" height="26">Wicket</a>
     <a class="link" href="#features">Features</a>
     <a class="link" href="https://github.com/pietz/wicket">GitHub</a>
-    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.1/Wicket-0.10.1.dmg">Download</a>
+    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg">Download</a>
   </div>
 </header>
 
@@ -412,18 +410,18 @@ footer a:hover { color: var(--fg); }
 <section class="hero">
   <div class="wrap">
     <h1>Small launcher. <b>Wide open.</b></h1>
-    <p class="lede"><strong>A 5&nbsp;MB native launcher for macOS&nbsp;27 with your own coding agent built in.</strong> It answers in native UI instead of text, and writes new extensions when you ask for them.</p>
+    <p class="lede"><strong>A 5&nbsp;MB native Mac launcher with your own coding agent built in.</strong> It answers in native UI, not chat, and writes new extensions when you ask.</p>
     <div class="get">
       <div class="get-row">
-        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.1/Wicket-0.10.1.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
+        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
         <span class="brew"><code>brew install --cask pietz/wicket/wicket</code><button class="copy" type="button" data-copy="brew install --cask pietz/wicket/wicket" aria-label="Copy the Homebrew command"><svg class="ic idle" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic done" aria-hidden="true"><use href="#i-check"/></svg></button></span>
       </div>
-      <p class="meta"><span>Free and open source</span><span data-version>0.10 alpha</span><span data-size>5.3 MB</span><span>macOS 27, Apple silicon</span></p>
+      <p class="meta"><span>Free and open source</span><span data-version>0.12.4 beta</span><span data-size>4.8 MB</span><span>macOS 27, Apple silicon</span></p>
     </div>
 
     <div class="stage">
       <figure class="desk">
-        <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="A recording of Wicket over a mountain wallpaper. It converts 100 US dollars to euros as they are typed, asks an agent what is taking up space on the Mac and gets back a storage bar and the largest folders, shows the weather in Berlin and opens the full forecast, then asks the agent to make an extension for stock prices, opens it and looks up Apple."></video>
+        <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="Wicket converting 100 USD to EUR as you type, showing what is taking up disk space as a bar and folder list, opening the Berlin weather forecast, and writing a stock-price extension to look up Apple."></video>
         <video class="reel" data-look="dark" muted loop playsinline preload="none" aria-hidden="true"></video>
       </figure>
       <div class="looks" role="group" aria-label="Appearance of the recording" hidden>
@@ -439,14 +437,14 @@ footer a:hover { color: var(--fg); }
   <div class="wrap">
     <div class="head">
       <h2>Small on purpose.</h2>
-      <p>The launcher stays small. Your own agent and a folder of extensions you can read, change or replace do the rest.</p>
+      <p>The launcher stays small. The rest is your own agent and a folder of extensions you can read, edit or replace.</p>
     </div>
 
     <div class="bento">
       <article class="cell big" style="--a:agent">
         <div class="txt">
           <h3>Your own agent, built in.</h3>
-          <p>Bring your own agent (BYOA): Wicket runs the Claude Code or Codex CLI that is already on your Mac, with your subscription, your settings and your MCP servers. No new account, no second bill.</p>
+          <p>Wicket runs the Claude Code or Codex CLI already on your Mac, with your subscription, settings and MCP servers. No new account, no second bill.</p>
         </div>
         <div class="fig low agent-fig">
           <div class="pick" role="group" aria-label="Agent">
@@ -455,7 +453,7 @@ footer a:hover { color: var(--fg); }
             <div class="soon"><b>More</b><span>coming soon</span></div>
           </div>
           <div class="mini-pill"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg><span data-ask>Ask Claude…</span><kbd>⌘↩</kbd></div>
-          <p class="agent-note">runs <b data-cli>claude</b> on your Mac, one process per question</p>
+          <p class="agent-note">runs <b data-cli>claude</b> on your Mac, only while it answers</p>
         </div>
       </article>
 
@@ -465,7 +463,7 @@ footer a:hover { color: var(--fg); }
       </article>
 
       <article class="cell mid" style="--a:mem">
-        <div class="stat"><small class="pre">&lt;</small>40<small>MB</small></div>
+        <div class="stat"><small class="pre">&lt;</small>30<small>MB</small></div>
         <h3>Of memory. No Electron.</h3>
       </article>
 
@@ -473,9 +471,9 @@ footer a:hover { color: var(--fg); }
         <div class="glyph" aria-hidden="true"><svg class="ic"><use href="#i-lock"/></svg></div>
         <div class="txt"><h3>Your agent’s rules apply.</h3></div>
         <ul class="fig low points">
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>It keeps its own permission modes</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Uses your agent’s permission modes</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>You decide when it asks first</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Wicket stores no keys</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Wicket stores no API keys</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>No model runs until you ask</li>
         </ul>
       </article>
@@ -491,12 +489,12 @@ footer a:hover { color: var(--fg); }
       <article class="cell big" style="--a:ask">
         <div class="txt">
           <h3>Ask for it. It’s done.</h3>
-          <p>Settings, hotkeys and extensions are plain files, so your agent can change any of them. An extension it builds answers on its own afterwards, without the model.</p>
+          <p>Settings, hotkeys and extensions are plain files, so your agent can change them. Once built, an extension runs on its own, without the model.</p>
         </div>
         <ul class="fig low asks">
           <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Make an extension for my open pull requests</span><span class="a">a new extension, live at once</span></li>
           <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Put Left Half on ⌃⌥←</span><span class="a">a new hotkey</span></li>
-          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Show wind speed in Weather</span><span class="a">a built-in, changed to suit you</span></li>
+          <li><span class="q"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg>Show wind speed in the Weather result</span><span class="a">an extension, changed to suit you</span></li>
         </ul>
       </article>
 
@@ -528,11 +526,8 @@ footer a:hover { color: var(--fg); }
         <div class="shot" role="img" aria-label="Wicket’s translucent search bar and Berlin weather result over a mountain wallpaper"></div>
         <div class="txt">
           <h3>Real Liquid Glass.</h3>
-          <p>Wicket uses the system’s regular glass on macOS 27. Adjust Opacity in Appearance settings.</p>
+          <p>Native macOS 27 glass that adapts to your wallpaper and accessibility settings, with adjustable opacity when you want more contrast.</p>
         </div>
-        <dl class="glass-settings">
-          <dt>Opacity</dt><dd>0% by default · 0–100% in 10% steps</dd>
-        </dl>
       </article>
 
       <article class="cell mid" style="--a:free">
@@ -548,13 +543,13 @@ footer a:hover { color: var(--fg); }
   <div class="wrap">
     <div class="mark"><img src="assets/icon.webp" alt="The Wicket icon: a small open door with blue light behind it" width="128" height="128"></div>
     <h2>The door is open.</h2>
-    <p>Wicket is free, open source and in alpha. Expect rough edges and frequent updates.</p>
+    <p>Wicket is free, open source and in beta. Expect rough edges and frequent updates.</p>
     <div class="get">
       <div class="get-row">
-        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.10.1/Wicket-0.10.1.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
+        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
         <span class="brew"><code>brew install --cask pietz/wicket/wicket</code><button class="copy" type="button" data-copy="brew install --cask pietz/wicket/wicket" aria-label="Copy the Homebrew command"><svg class="ic idle" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic done" aria-hidden="true"><use href="#i-check"/></svg></button></span>
       </div>
-      <p class="meta"><span data-version>0.10 alpha</span><span data-size>5.3 MB</span><span>macOS 27, Apple silicon</span></p>
+      <p class="meta"><span data-version>0.12.4 beta</span><span data-size>4.8 MB</span><span>macOS 27, Apple silicon</span></p>
     </div>
   </div>
 </section>
@@ -602,7 +597,7 @@ footer a:hover { color: var(--fg); }
       const dmg = release?.assets?.find((asset) => asset.name.endsWith(".dmg"));
       if (!dmg) return;
       for (const link of document.querySelectorAll("[data-dl]")) link.href = dmg.browser_download_url;
-      const version = release.tag_name.replace(/^v/, "") + (release.prerelease ? " alpha" : "");
+      const version = release.tag_name.replace(/^v/, "") + (release.prerelease ? " beta" : "");
       for (const node of document.querySelectorAll("[data-version]")) node.textContent = version;
       const size = (dmg.size / 1e6).toFixed(1) + " MB";
       for (const node of document.querySelectorAll("[data-size]")) node.textContent = size;
