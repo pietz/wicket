@@ -631,15 +631,18 @@ import ServiceManagement
       } ?? []
     let rows = entries.map { entry in
       let id = "extension:" + entry.id
-      let installed = extensions.locations[id]?.install != nil
+      let location = extensions.locations[id]
       let progress = catalogProgress[entry.id]
+      let description =
+        location?.source == .local ? "Local copy" : entry.manifest.description?.singleLineInput
       let field = toggle(
         Self.settingID(entry.id), entry.manifest.name,
-        installed && progress == nil && config.isEnabled(id, extensions: extensions.ids),
-        description: progress ?? entry.manifest.description?.singleLineInput)
+        location != nil && progress == nil && config.isEnabled(id, extensions: extensions.ids),
+        description: progress ?? description)
       return page.field(
         field, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: progress != nil,
-        extra: installed ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
+        extra: location != nil
+          ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
     }
     page.card(rows)
   }
@@ -648,7 +651,7 @@ import ServiceManagement
     guard let catalog else { return }
     let id = "extension:" + name
     guard catalogProgress[name] == nil else { return }
-    if extensions.locations[id]?.install != nil {
+    if extensions.locations[id] != nil {
       store.change { try $0.setProvider(id, enabled: enabled) }
     } else if enabled {
       changeCatalog(name, in: "extension-catalog", progress: "Installing…") {

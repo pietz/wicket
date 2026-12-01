@@ -80,7 +80,9 @@ struct Catalog: Sendable {
   func install(_ id: String) async throws {
     let entry = try entry(id)
     let lock = try Self.lock(in: folder)
-    if try lock.installs[id] == nil || !Self.hasManifest(in: extensions.appending(path: id)) {
+    let target = extensions.appending(path: id)
+    if try lock.installs[id] == nil || !Self.hasManifest(in: target) {
+      _ = try Self.installPaths(id, at: target, adopting: false)
       try await place(entry, as: .install())
     }
     let config = ConfigurationFile(url: folder.appending(path: "config.json"))
@@ -209,11 +211,7 @@ struct Catalog: Sendable {
       case .install(let adopting):
         guard !adopting || lock.unbundled != true else { return }
         if lock.installs[entry.id] != nil, try Self.hasManifest(in: target) { return }
-        guard let paths = try Self.filesToReplace(at: target, adopting: adopting) else {
-          throw ExtensionFailure(
-            "extensions/\(entry.id) already has a manifest: move it away to install the catalog copy")
-        }
-        replacing = paths
+        replacing = try Self.installPaths(entry.id, at: target, adopting: adopting)
       }
       if try Self.kind(at: target) == nil {
         try files.moveItem(at: unpacked, to: target)
@@ -227,6 +225,14 @@ struct Catalog: Sendable {
       }
       lock.installs[entry.id] = install
     }
+  }
+
+  private static func installPaths(_ id: String, at target: URL, adopting: Bool) throws -> [String] {
+    guard let paths = try filesToReplace(at: target, adopting: adopting) else {
+      throw ExtensionFailure(
+        "extensions/\(id) already has a manifest: move it away to install the catalog copy")
+    }
+    return paths
   }
 
   private static func filesToReplace(at target: URL, adopting: Bool) throws -> [String]? {
