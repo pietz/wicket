@@ -18,6 +18,7 @@ Users install only the extensions they choose. The headless catalog exists (`Cat
 
 - `ListMigration` and `releasedCopies` run only during catalog adoption. Remove them in a later release once direct upgrades from the bundled releases no longer need support.
 - Run each newly installed binary once, off the typing path, to absorb macOS's first-run check. `examples/` move to catalog entries.
+- Port the Agenda and Canvas Controls examples from Python to `wicket-js`.
 - Any executable following the contract works; manifest `requires` (e.g. `python3`) names prerequisites. Official entries must run on a clean Mac without extra installs.
 - Own and third-party extensions install from local folders (marked unreviewed; local folders left untouched). URL installs wait for a real need.
 - Any newly enabled extension (via UI, agent, or file copy into `extensions/`) shows one notice at the root.

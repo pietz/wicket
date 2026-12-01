@@ -357,7 +357,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   await model.finish()
 }
 
-@MainActor @Test func examplesInstallWithoutChangingExistingExtensions() throws {
+@MainActor @Test func examplesRefreshWithoutChangingExistingExtensions() throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   try ExtensionHost.installFiles(in: root)
@@ -374,9 +374,16 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     ExtensionManifest.self, from: Data(contentsOf: agenda.appending(path: "wicket.json")))
   #expect(manifest.icon == "agenda.svg")
   #expect(FileManager.default.fileExists(atPath: agenda.appending(path: "agenda.svg").path))
+  let program = agenda.appending(path: "main.py")
+  let originalProgram = try Data(contentsOf: program)
+  try Data("edited example".utf8).write(to: program)
+  let obsolete = agenda.appending(path: "obsolete.txt")
+  try Data().write(to: obsolete)
   let names = ["currency", "quicklinks", "web-search"]
   let installed = try names.map { try extensionFolder(root, name: $0, script: "echo keep") }
   try ExtensionHost.installFiles(in: root)
+  #expect(try Data(contentsOf: program) == originalProgram)
+  #expect(!FileManager.default.fileExists(atPath: obsolete.path))
   for folder in installed {
     #expect(try String(contentsOf: folder.appending(path: "main.sh"), encoding: .utf8) == "echo keep")
   }

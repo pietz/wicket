@@ -84,6 +84,20 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(notDirectory == 1 && workingFolderProblem["error"].string?.hasPrefix("Config: ") == true)
 }
 
+@MainActor @Test func invalidConfigNamesTheFieldAndReason() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let file = root.appending(path: "config.json")
+  try Data(#"{"voice":{"enabled":"yes"}}"#.utf8).write(to: file)
+  for arguments in [["--settings"], ["--query", "test"]] {
+    let (status, reply) = try await cli(root, arguments, official: false)
+    let message = try #require(reply["error"].string)
+    #expect(status == 1)
+    #expect(message.hasPrefix("Config: $.voice.enabled: "))
+    #expect(message.contains("Bool"))
+  }
+}
+
 /// Built-ins and official extensions the list omits are switched off here, so a test names exactly what
 /// runs and the real disk (file search) never decides a result unless asked.
 func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {

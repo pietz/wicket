@@ -174,7 +174,7 @@ final class ConfigurationStore {
     }
   }
   private func failed(_ error: any Error) {
-    problem = "Config: \(error.localizedDescription)"
+    problem = "Config: " + decodingMessage(error)
     onChange(configuration)
   }
   /// The watcher also reports the store's own writes, which `change` has loaded already. Loading the same

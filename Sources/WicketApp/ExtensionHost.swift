@@ -504,13 +504,17 @@ final class ExtensionHost {
   static func installFiles(in folder: URL) throws {
     try FileManager.default.createDirectory(
       at: folder.appending(path: "extensions"), withIntermediateDirectories: true)
-    // The contract is Wicket's reference, not the user's: rewritten each launch so agents read this version.
+    // Refresh Wicket's authoring references together so agents use examples for the current contract.
     try Data(contentsOf: Bundle.wicket.url(forResource: "extension-contract", withExtension: "md")!)
       .write(to: folder.appending(path: "extension-contract.md"), options: .atomic)
     // Each example is a manifest, program, and any assets beside them.
     for name in ["agenda", "canvas-controls"] {
       let target = folder.appending(path: "examples/" + name)
-      guard !FileManager.default.fileExists(atPath: target.path) else { continue }
+      do { try FileManager.default.removeItem(at: target) } catch let error as CocoaError
+        where error.code == .fileNoSuchFile
+      {
+        // First launch has no previous example.
+      }
       try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
       let files =
         [(name + ".json", "wicket.json"), (name + ".py", "main.py")]

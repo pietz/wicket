@@ -76,3 +76,20 @@ struct AgentFailure: LocalizedError, Sendable {
   let errorDescription: String?
   init(_ text: String) { errorDescription = text }
 }
+
+func decodingMessage(_ error: any Error) -> String {
+  let context: DecodingError.Context
+  let reason: String
+  switch error {
+  case DecodingError.keyNotFound(let key, let c):
+    context = c
+    reason = "Missing required field '" + key.stringValue + "'"
+  case DecodingError.typeMismatch(_, let c), DecodingError.valueNotFound(_, let c),
+    DecodingError.dataCorrupted(let c):
+    context = c
+    reason = c.debugDescription
+  default: return error.localizedDescription
+  }
+  let path = (["$"] + context.codingPath.map(\.stringValue)).joined(separator: ".")
+  return path + ": " + reason
+}

@@ -20,7 +20,9 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 ## Decisions every spec follows
 
 - **User data & settings:** Follow the contract’s compatibility rules for saved data and program state. API keys live in Keychain. [Extension contract](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
-- **Versions:** Bump `version` in `wicket.json` whenever the extension changes, including changes in a shared source it ships: a newer version is what updates catalog installs. [Official extensions](../../Sources/WicketApp/Resources/extension-contract.md#official-extensions)
+- **Versions.** Bump `version` in `wicket.json` whenever the extension changes, including changes to a shared source it ships. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
+- **Builds.** Calculator and Shell avoid Foundation. Quicklinks and Windows use AppKit. Calendar uses EventKit.
+- **Quicklinks icons.** Quicklinks stores PNGs in `WICKET_DATA_DIR` keyed by the SHA-256 of the normalized site root URL. [QuicklinkSite.swift](../../Sources/Extensions/Shared/QuicklinkSite.swift)
 - **Existing mechanisms first:** Prefer static items, `run` (`hidden:true` where appropriate), fields, and pages. Add a core mechanism only when two real users need it.
 - **Inline answers and hotkeys.** Give an extension a keyword and command page when the page adds to the inline answer. Offer hotkeys for openable commands and items with a distinct action.
 - **Compatibility:** Follow the contract’s evolution rules for permanent names, widening accepted values, and keeping existing list entries visible. [Contract evolution policy](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
@@ -28,7 +30,7 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 - **Permissions: Wicket holds them, extensions declare them, nobody asks twice:**
   - Extensions declare `permissions` and never prompt themselves or build helper apps.
   - Child processes inherit Wicket's Developer ID–signed grant, so updates never re-prompt (unlike ad-hoc helper apps whose cdhash changes on rebuild).
-  - Wicket asks for missing grants when a command first needs them.
+  - Wicket asks for missing grants when a command first needs them. When Calendar permission resolves, Wicket retries the original request if its visit is still open. Another visible visit waiting on a newly granted Calendar permission refreshes unsubmitted.
   - Three real-Mac checks confirm "nobody asks twice" before Calendar ships in a release: (1) Developer ID update across two releases, (2) agent-written working-folder extension, (3) headless read from inside the agent's sandbox.
 - **JavaScript by default for user extensions:** Wicket bundles [`wicket-js`](../wicket-js.md) so the agent can write extensions without Apple developer tools. Official extensions needing macOS APIs stay compiled Swift.
 
