@@ -6,6 +6,42 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.6</title>
+      <pubDate>Tue, 01 Dec 2026 14:58:27 +0000</pubDate>
+      <sparkle:version>73</sparkle:version>
+      <sparkle:shortVersionString>0.12.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Extensions**
+
+- Edited an official extension and want it back? **Restore Original…** on its Settings page brings back the catalog's files and keeps your settings and personal files.
+- Get Extensions now shows extension folders you restored from the Trash or copied in yourself as **Local copy**, and turns them on or off without downloading.
+- A missed extension update is retried when you open Wicket, at most once an hour, instead of waiting for the next launch.
+- A failed download now says why, instead of reporting a mismatch.
+- Each official extension now ships with its own README.
+- Quicklinks keeps its saved links and site icons in its own data, and icons refresh right after an extension runs.
+- Extension settings can check what you type before saving.
+
+**Search and Settings**
+
+- Results weigh app matches and the files you open often more sensibly.
+- Edits to a Settings entry are saved when the panel closes.
+- ⌘← and ⌘→ move to the start and end of the line in text fields.
+
+**Agent**
+
+- When the agent needs you to sign in, Wicket shows the command to run.
+- Reopening an earlier conversation checks the agent before sending a follow-up, and says what it needs instead of opening Settings.
+- Return and clicks stay on the answer you picked while a reply is arriving.
+
+**Windows**
+
+- Left and Right Half now finish the move for windows that are already at their narrowest.
+
+The download is also smaller.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.6</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.6/Wicket-0.12.6.dmg" type="application/octet-stream" sparkle:edSignature="+zDcCkVUyifKE+mVL/lrYzEhD/2AfhnGXK2psGc9Gag+V7Rsn/vXwanAkQCqqqY6IebtOWpFAdkKZNKEEeeDDg==" length="3370176"/>
+    </item>
+    <item>
       <title>Wicket 0.12.5</title>
       <pubDate>Tue, 01 Dec 2026 09:24:32 +0000</pubDate>
       <sparkle:version>72</sparkle:version>
