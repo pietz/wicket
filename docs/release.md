@@ -69,7 +69,7 @@ The cask sets `auto_updates true`, so Homebrew hands updates to Sparkle; push `C
 - `Contents/Frameworks/Sparkle.framework`
 - `Contents/Info.plist` (microphone and Calendar usage strings, edition URL scheme, and Sparkle keys in the release edition)
 
-Each catalog zip contains the extension's signed `main`, `wicket.json` and Swift source files. The app's signed `extensions.json` records each zip's URL, SHA-256 and manifest. Release zips are written to `build/catalog/` and their URLs point to the version's GitHub release. Dev uses local zips in `build/catalog-dev/`.
+Each catalog zip contains the extension's signed `main`, `wicket.json`, Swift source files and its extension doc as `README.md`. The app's signed `extensions.json` records each zip's URL, SHA-256 and manifest. Release zips are written to `build/catalog/` and their URLs point to the version's GitHub release. Dev uses local zips in `build/catalog-dev/`.
 
 The build replaces absolute `LC_RPATH` entries in `Wicket` with `@executable_path/../Frameworks`. It signs `wicket-js`, then Sparkle's `Installer.xpc`, `Downloader.xpc` (preserving entitlements), `Autoupdate`, `Updater.app` and framework. It signs the app last with `Resources/Wicket.entitlements` (audio input and calendars).
 

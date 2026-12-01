@@ -19,7 +19,7 @@ let testProducts: URL = {
 }()
 
 /// The official extensions as the catalog ships them (`Scripts/build-app.sh`): each folder's manifest and
-/// source with the binary SwiftPM built, assembled once beside the Wicket executable.
+/// sources and README with the binary SwiftPM built, assembled once beside the Wicket executable.
 let officialExtensions: URL = {
   let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent()
@@ -40,9 +40,19 @@ let officialExtensions: URL = {
     let sources = try! fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).filter {
       $0.pathExtension == "swift" || $0.lastPathComponent == "wicket.json"
     }
+    let doc =
+      switch name {
+      case "units": "convert"
+      case "links-search": "quicklinks"
+      case "window": "window-manager"
+      default: name
+      }
     let files =
       sources.map { ($0.resolvingSymlinksInPath(), $0.lastPathComponent) }
-      + [(testProducts.appending(path: name), "main")]
+      + [
+        (testProducts.appending(path: name), "main"),
+        (root.appending(path: "docs/extensions/\(doc).md"), "README.md"),
+      ]
     for (source, file) in files
     where !fm.contentsEqual(atPath: source.path, andPath: target.appending(path: file).path) {
       try? fm.removeItem(at: target.appending(path: file))
