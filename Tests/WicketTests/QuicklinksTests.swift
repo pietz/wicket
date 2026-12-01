@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ImageIO
 import Testing
@@ -5,6 +6,11 @@ import Testing
 @testable import WicketApp
 
 private let links = "extension:links-search"
+
+private func siteCache(for base: String, in directory: URL) -> URL {
+  let sha = SHA256.hash(data: Data((base + "/").utf8)).map { String(format: "%02x", $0) }.joined()
+  return directory.appending(path: "favicon-\(sha).png")
+}
 
 @MainActor
 @Test(arguments: [
@@ -200,7 +206,8 @@ private func fields(_ values: [String: String]) throws -> String {
     #"""
     {"extensions":{"links-search":{
       "links":[{"id":"mdn","title":"MDN Web Docs","keyword":"mdn","url":"https://developer.mozilla.org/"}],
-      "searches":[{"id":"youtube","title":"Search YouTube","keyword":"yt","url":"https://www.youtube.com/results?search_query={query}"}]}}}
+      "searches":[{"id":"youtube","title":"Search YouTube","keyword":"yt","url":"https://www.youtube.com/results?search_query={query}"},
+                  {"id":"old","title":"Search Old Site","keyword":"old","url":"https://example.com:99999/?q={query}"}]}}}
     """#.utf8
   ).write(to: root.appending(path: "config.json"))
   let items = try JSONSerialization.jsonObject(
@@ -289,6 +296,15 @@ private func fields(_ values: [String: String]) throws -> String {
   await navigator.settled()
   #expect(try takeOpenedURL(in: folder) == "https://example.com/search?q=fixed%20value")
 
+  await type("old modern swift")
+  navigator.run()
+  await navigator.settled()
+  #expect(navigator.command?.id == links && !didOpenURL(in: folder))
+  #expect(
+    navigator.results.first?.row.title
+      == "Use an HTTP or HTTPS URL with {query} in a path segment or query value.")
+  navigator.dismiss()
+
   await type("archive keep this query")
   navigator.run()
   await navigator.settled()
@@ -352,6 +368,7 @@ private func fields(_ values: [String: String]) throws -> String {
     at: fixtureURL("image-icons/favicon.png"), to: root.appending(path: "favicon.png"))
   let (server, base) = try await serveHTTPFixture(in: root, source: faviconServer)
   defer { server.terminate() }
+  let legacySite = base.replacingOccurrences(of: "127.0.0.1", with: "localhost")
 
   let model = LauncherModel.testing(in: root, official: true)
   let navigator = model.navigator
@@ -360,13 +377,18 @@ private func fields(_ values: [String: String]) throws -> String {
   model.store.update {
     $0.extensions["links-search"] = .object([
       "links": .array([
-        .object(["id": .string("home"), "title": .string("Team Home"), "url": .string(base + "/news")])
+        .object(["id": .string("home"), "title": .string("Team Home"), "url": .string(base + "/news")]),
+        .object(["id": .string("old"), "title": .string("Archive"), "url": .string(legacySite + "/archive")]),
       ]),
       "searches": .array([
         .object([
           "id": .string("find"), "title": .string("Find team posts"), "keyword": .string("find"),
           "url": .string(base + "/search?q={query}"),
-        ])
+        ]),
+        .object([
+          "id": .string("old"), "title": .string("Search archive"), "keyword": .string("archive"),
+          "url": .string(legacySite + "/search?q={query}"),
+        ]),
       ]),
     ])
   }
@@ -375,16 +397,24 @@ private func fields(_ values: [String: String]) throws -> String {
   #expect(Edition.sameFolder(command.folder, folder))
   let scope = model.extensions.iconScope(for: command)
   let revision = model.extensions.iconRevision
-  let site = try #require(URL(string: base).flatMap(QuicklinkSite.init))
-  let cache = site.favicon(in: scope.data)
-  #expect(command.items.map(\.icon) == [cache.path, cache.path])
+  let cache = siteCache(for: base, in: scope.data)
+  let legacyCache = siteCache(for: legacySite, in: scope.data)
+  try FileManager.default.createDirectory(at: scope.data, withIntermediateDirectories: true)
+  try FileManager.default.copyItem(at: fixtureURL("image-icons/favicon.png"), to: legacyCache)
+  #expect(
+    command.items.map(\.icon) == [
+      "data:links/home.png", "data:links/old.png", "data:searches/find.png", "data:searches/old.png",
+    ])
   #expect(command.manifest.icon == "globe")
 
   try "declared".write(to: mode, atomically: true, encoding: .utf8)
   navigator.input = "team home"
   await navigator.settled()
   let bookmark = try #require(navigator.results.first)
-  #expect(bookmark.row.icon == cache.path)
+  let choices = ExtensionIcons.choices(bookmark.row.icon, manifest: scope.manifest)
+  let icon = ExtensionIcons.Request(paths: choices.paths, scope: scope)
+  #expect(choices.symbol == "globe")
+  #expect(await ExtensionIcons.load(icon.version).image == nil)
   #expect(!FileManager.default.fileExists(atPath: requests.path))
   let hotkey = HotkeyTarget(target: links, item: "home", entryList: "links")
   surface.effectSucceeds = false
@@ -403,6 +433,11 @@ private func fields(_ values: [String: String]) throws -> String {
   try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
   #expect(try String(contentsOf: requests, encoding: .utf8) == "/\n/assets/icon.png\n")
   #expect(await eventually { model.extensions.iconRevision > revision })
+  #expect(await ExtensionIcons.load(icon.version).image != nil)
+  let oldPNG = try Data(contentsOf: legacyCache)
+  for path in ["links/old.png", "searches/old.png"] {
+    #expect(try Data(contentsOf: scope.data.appending(path: path)) == oldPNG)
+  }
 
   // Query and path differences share the bookmark's site cache.
   navigator.input = "find team notes"
@@ -417,7 +452,9 @@ private func fields(_ values: [String: String]) throws -> String {
   try "touch".write(to: mode, atomically: true, encoding: .utf8)
   model.press(hotkey)
   #expect(surface.effects.last == .run(bookmark.row.actions[0], from: nil))
-  try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
+  let priorRevision = model.extensions.iconRevision
+  try #require(await eventually(within: .seconds(5)) { model.extensions.iconRevision > priorRevision })
+  #expect(FileManager.default.fileExists(atPath: cache.path))
   #expect(try String(contentsOf: requests, encoding: .utf8).hasSuffix("/\n/same-site\n/touch.png\n"))
 
   try FileManager.default.removeItem(at: cache)
@@ -498,7 +535,7 @@ func savingAnInvalidQuicklinkKeepsTheFormOpenAndFocusesItsURL(
 }
 
 @MainActor @Test(arguments: [true, false])
-func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bool) async throws {
+func savedSiteSearchesFetchOnlyWhenSubmittedWhileEnabled(on: Bool) async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let folder = try await installLinkProbe(in: root, fetchFavicons: true)
@@ -511,8 +548,8 @@ func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bo
   model.store.start(watching: false)
   await model.extensions.reload()
   let command = try #require(model.extensions.commands[links])
-  let site = try #require(URL(string: base).flatMap(QuicklinkSite.init))
-  let cache = site.favicon(in: model.extensions.iconScope(for: command).data)
+  let scope = model.extensions.iconScope(for: command)
+  let cache = siteCache(for: base, in: scope.data)
   if !on { #expect(model.store.change { try $0.setProvider(links, enabled: false) }) }
 
   let nav = model.navigator
@@ -530,13 +567,26 @@ func savingASiteSearchInSettingsCachesItsIconBeforeItsFirstUseOnlyWhileOn(on: Bo
   #expect(
     nav.actionProblem == nil && model.configuration.extensions["links-search"]?["searches"].array.count == 1)
   #expect(nav.viewTitle == "Extensions › Quicklinks" && nav.selected?.row.title == "Add Site Search")
+  try await Task.sleep(for: .milliseconds(500))
+  let requests = root.appending(path: "requests")
+  #expect(!FileManager.default.fileExists(atPath: requests.path) && !didOpenURL(in: folder))
+  #expect(!FileManager.default.fileExists(atPath: cache.path))
+  let id = try #require(model.configuration.extensions["links-search"]?["searches"].array.first?["id"].string)
+  model.press(HotkeyTarget(target: links, item: id, entryList: "searches"))
+  await nav.settled()
   if on {
-    try #require(await eventually(within: .seconds(5)) { FileManager.default.fileExists(atPath: cache.path) })
+    #expect(nav.results.first?.row.title == "Enter a search query.")
+    #expect(!FileManager.default.fileExists(atPath: requests.path))
+    nav.input = "team notes"
+    await nav.settled()
+    nav.run()
+    await nav.settled()
+    #expect(try takeOpenedURL(in: folder) == base + "/search?q=team%20notes")
+    let alias = scope.data.appending(path: "searches/" + id + ".png")
+    #expect(FileManager.default.fileExists(atPath: alias.path))
   } else {
-    try await Task.sleep(for: .milliseconds(500))
-    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "requests").path))
+    #expect(!FileManager.default.fileExists(atPath: requests.path) && !didOpenURL(in: folder))
   }
-  #expect(!didOpenURL(in: folder))
   await model.finish()
 }
 

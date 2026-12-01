@@ -2,11 +2,39 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-func cacheFavicon(for url: URL) async {
-  guard let site = QuicklinkSite(url),
-    let dataPath = ProcessInfo.processInfo.environment["WICKET_DATA_DIR"], !dataPath.isEmpty
-  else { return }
-  let file = site.favicon(in: URL(filePath: dataPath, directoryHint: .isDirectory))
+func reuseCachedFavicons(for entries: [[String: String]], list: String, in directory: URL) {
+  guard !entries.isEmpty else { return }
+  let files = FileManager.default
+  let folder = directory.appending(path: list)
+  try? files.createDirectory(at: folder, withIntermediateDirectories: false)
+  var info = stat()
+  guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return }
+
+  let allowed = CharacterSet(
+    charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+  for entry in entries {
+    guard let id = entry["id"]?.addingPercentEncoding(withAllowedCharacters: allowed) else { continue }
+    let alias = folder.appending(path: id + ".png")
+    let cached = entry["url"].flatMap(URL.init(string:)).flatMap(QuicklinkSite.init)?
+      .favicon(in: directory)
+    guard let cached else {
+      _ = unlink(alias.path)
+      continue
+    }
+    let target = "../" + cached.lastPathComponent
+    let existing = try? files.destinationOfSymbolicLink(atPath: alias.path)
+    guard existing != target, existing != nil || files.fileExists(atPath: cached.path) else { continue }
+    // Replace the link atomically so concurrent opens share the same site file.
+    let staging = folder.appending(path: UUID().uuidString)
+    if symlink(target, staging.path) == 0, rename(staging.path, alias.path) != 0 {
+      _ = unlink(staging.path)
+    }
+  }
+}
+
+func cacheFavicon(for url: URL, in directory: URL) async {
+  guard let site = QuicklinkSite(url) else { return }
+  let file = site.favicon(in: directory)
   guard !FileManager.default.fileExists(atPath: file.path) else { return }
   let config = URLSessionConfiguration.ephemeral
   config.httpShouldSetCookies = false

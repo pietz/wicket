@@ -1523,9 +1523,10 @@ final class Navigator {
   }
   private func performOnSurface(_ action: RowAction, from result: Result?, recording: Bool) {
     if surface?.perform(.run(action, from: recording ? result : nil)) == true,
-      case .open(let url) = action.kind
+      let result, case .open(let url) = action.kind,
+      result.row.iconRefreshAction != nil, directory.isAvailable(result.provider, in: configuration)
     {
-      extensions.cacheBookmarkIcon(url, from: result)
+      extensions.refreshIcon(afterOpening: url, from: result)
     }
   }
   /// What the user runs, whoever asked: Return, a button, a menu item or a link. Moving between screens,

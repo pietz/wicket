@@ -157,12 +157,22 @@ struct SettingList: Decodable, Sendable, Equatable {
 
   private func makeRow(_ values: [String: String]) -> Row? {
     guard case .object(var object)? = item, let id = values["id"] else { return nil }
+    let icon = object["icon"]
+    var refreshOnOpen: String?
+    if case .object? = icon {
+      guard let path = icon?["path"].string, path.hasPrefix("data:"),
+        let action = icon?["refreshOnOpen"].string, !action.allSatisfy(\.isWhitespace)
+      else { return nil }
+      refreshOnOpen = action
+      object["icon"] = .string(path)
+    }
+    let iconPath = object["icon"]?.string
     object = object.mapValues { substitute($0, values) }
-    if let icon = item?["icon"].string, icon.hasPrefix("data:") {
+    if let iconPath, iconPath.hasPrefix("data:") {
       let allowed = CharacterSet(
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
       let filenames = values.compactMapValues { $0.addingPercentEncoding(withAllowedCharacters: allowed) }
-      object["icon"] = .string(substitute(icon, filenames))
+      object["icon"] = .string(substitute(iconPath, filenames))
     }
     object["id"] = .string(id)
     if case .array(let keywords)? = object["keywords"] {
@@ -172,6 +182,15 @@ struct SettingList: Decodable, Sendable, Equatable {
       var row = try? JSONDecoder().decode(Row.self, from: data)
     else { return nil }
     row.entryList = name
+    if let refreshOnOpen {
+      if case .open(let url) = row.actions.first?.kind,
+        let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https"
+      {
+        row.iconRefreshAction = refreshOnOpen
+      } else {
+        row.icon = nil
+      }
+    }
     return row
   }
 

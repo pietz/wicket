@@ -6,7 +6,7 @@ import Testing
 
 /// Writes a catalog index for extension folders as `Scripts/build-app.sh` does for Wicket Dev: each folder
 /// zipped beside the index, with a file URL and its SHA-256 (or `sha256` instead, for a bad download).
-func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil) throws {
+func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil, featured: [String] = []) throws {
   let zips = index.deletingPathExtension().appendingPathExtension("zips")
   try? FileManager.default.removeItem(at: zips)
   try FileManager.default.createDirectory(at: zips, withIntermediateDirectories: true)
@@ -23,7 +23,9 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil) thr
       try sha256 ?? SHA256.hash(data: Data(contentsOf: zip)).map { String(format: "%02x", $0) }.joined()
     let manifest = try JSONSerialization.jsonObject(
       with: Data(contentsOf: folder.appending(path: "wicket.json")))
-    entries.append(["id": id, "url": zip.absoluteString, "sha256": hash, "manifest": manifest])
+    var entry = ["id": id, "url": zip.absoluteString, "sha256": hash, "manifest": manifest]
+    entry["order"] = featured.firstIndex(of: id)
+    entries.append(entry)
   }
   try JSONSerialization.data(withJSONObject: entries).write(to: index, options: .atomic)
 }

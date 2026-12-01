@@ -69,7 +69,11 @@ A scalar `choice` option can declare an app bundle ID as `requiresApp`, for exam
 
 In a `data:` icon template, Wicket percent-encodes each placeholder value as UTF-8, leaving ASCII letters, digits, hyphens, periods, underscores and tildes as-is. The extension writes the file with that literal name. For example, `data:bookmarks/{id}.png` with ID `docs/internal` reads `bookmarks/docs%2Finternal.png` in the data directory. Use a short ID so the name fits on disk.
 
+For a saved web link that opens directly, use `"icon":{"path":"data:bookmarks/{id}.png","refreshOnOpen":"refresh-icon"}`. If the first action successfully opens an HTTP or HTTPS URL, Wicket sends the enabled extension's program a hidden submitted run with that action name and the `url`, `list`, and `id` fields. Write the image and return no view. The object form uses the normal icon choices for other actions and URL schemes, including native icons for local files.
+
 A list's text field can declare `"validation":{"pattern":"[A-Z]{2}-[0-9]{4}","message":"Use an order code like AB-1234."}`. The ICU regular expression must match the entire value. An optional field can still be left blank. A rejected value prevents saving and shows the message on the field. If a direct edit to `config.json` supplies a value that fails the rule, Settings shows the entry for repair and Wicket leaves it out of indexed items and requests.
+
+See `examples/saved-items/wicket.json` for a standalone list that uses both a text rule and a data icon.
 
 The extension’s Settings page shows each list as a section with its entries and an **Add** row. Wicket draws and saves the native entry form in the launcher. Return saves it. Escape or hiding the launcher also saves valid changes. Hiding discards invalid edits, and leaving an unchanged form saves nothing, including one a `save` action filled in. `editable` defaults to true. With `editable:false`, the **Add** row is hidden. A program’s `save` action can open the add form. Settings can still edit or delete existing entries. The config value is an array of string maps, each with a stable, nonempty `id` unique within the list. Settings generates IDs. When editing the file, choose a slug and keep the remaining entries and settings. Every request includes valid entries under `settings.<name>` (an empty array when none are valid or saved). Malformed data shows a repair row for its extension.
 
@@ -104,7 +108,7 @@ Programs can render their own command views. Wicket adds indexed list entries to
 
 ## Contract evolution
 
-Changes within a contract version are additive and backward compatible with extensions already using that version. New optional request or response fields, actions, and tags can ship without a bump. Manifest validation rejects unknown top-level keys, so an older Wicket rejects an extension that uses one. Use the same contract version for optional list field validation and data-relative icons. Older hosts may ignore the rule or use the fallback icon.
+Changes within a contract version are additive and backward compatible with extensions already using that version. New optional request or response fields, actions, and tags can ship without a bump. Manifest validation rejects unknown top-level keys, so an older Wicket rejects an extension that uses one. Use the same contract version for optional list field validation and data-relative icons. Older hosts may ignore the rule or use the fallback icon, and reject the icon object form.
 
 A breaking change bumps `contract`. Incompatible programs get a repair row.
 
@@ -387,6 +391,8 @@ function main({ submitted, input }) {
 ```
 
 For a custom fallback, use the standalone search above and add `"fallback":true` to its manifest.
+
+For a saved search with a user-editable URL, use a list text field's `validation` rule to require an HTTP or HTTPS template containing `{query}`. Check the parsed destination and placeholder placement when the user runs the search.
 
 ### A JavaScript command
 

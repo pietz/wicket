@@ -90,6 +90,7 @@ mkdir -p "$catalog"
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 entries=()
+typeset -A catalog_order=(calculator 0 units 1 links-search 2 caffeinate 3)
 for manifest in Sources/Extensions/*/wicket.json(N); do
   [[ -f $manifest ]] || continue
   source=${manifest:h}
@@ -102,7 +103,7 @@ for manifest in Sources/Extensions/*/wicket.json(N); do
   sign "$folder/main"
   ditto -c -k --norsrc --noextattr --noacl "$folder" "$catalog/$name.zip"
   sha=$(shasum -a 256 "$catalog/$name.zip" | cut -d' ' -f1)
-  entries+=("{\"id\":\"$name\",\"url\":\"$base/$name.zip\",\"sha256\":\"$sha\",\"manifest\":$(<"$folder/wicket.json")}")
+  entries+=("{\"id\":\"$name\",\"url\":\"$base/$name.zip\",\"sha256\":\"$sha\",\"order\":${catalog_order[$name]:-null},\"manifest\":$(<"$folder/wicket.json")}")
 done
 print -r -- "[${(j:,:)entries}]" > "$app/Contents/Resources/extensions.json"
 # Inside out, never --deep: Sparkle's helpers (as Sparkle's docs list them), the framework, then the

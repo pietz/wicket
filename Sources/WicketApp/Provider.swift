@@ -167,6 +167,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var picture: URL? = nil
   /// Host only, never decoded: the list owning this indexed entry.
   var entryList: String? = nil
+  /// The list template's submitted icon refresh after a successful web open.
+  var iconRefreshAction: String? = nil
   /// Host only, never decoded: the original ID of an item displayed by the index.
   var indexedItemID: String? = nil
   /// The extension whose assets a host list row can use.
