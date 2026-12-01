@@ -146,7 +146,13 @@ struct NativeChart: View {
     PageFlow(spacing: context.size(16)) {
       ForEach(entries.indices, id: \.self) { index in
         HStack(spacing: 5) {
-          Circle().fill(entries[index].color).frame(width: 7, height: 7).accessibilityHidden(true)
+          // A SwiftUI shape blends with the glass. Draw the swatch like the plot marks to keep its colour.
+          Canvas { graphics, size in
+            graphics.fill(
+              Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .color(entries[index].color))
+          }
+          .frame(width: 7, height: 7)
+          .accessibilityHidden(true)
           Text(entries[index].name)
           if let values { Text(values[index]).foregroundStyle(.secondary) }
         }
