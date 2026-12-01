@@ -33,8 +33,8 @@ import ServiceManagement
   private var loginProblem: String?
   private var writing = false
   var catalog: Catalog?
-  private var installing: Set<String> = []
-  var catalogInstallFinished: (String?) -> Void = { _ in }
+  private var catalogProgress: [String: String] = [:]
+  var catalogChangeFinished: (String, String?) -> Void = { _, _ in }
   struct Recording {
     let target: HotkeyTarget?
     let rejected: Bool
@@ -137,6 +137,20 @@ import ServiceManagement
     guard store.problem == nil else { return nil }
     try extensions.trash(id)
     return Self.address("extensions", focus: "item:" + id)
+  }
+
+  func restoreOriginal(_ id: String) {
+    guard store.problem == nil, let catalog, let name = restoreCandidate(id) else { return }
+    changeCatalog(name, in: Self.extensionSection(id), progress: "Restoring…") {
+      try await catalog.restoreOriginal(name)
+    }
+  }
+
+  private func restoreCandidate(_ id: String) -> String? {
+    guard extensions.locations[id]?.changed == true, let name = Address(id: id).extensionName,
+      catalog?.entries.contains(where: { $0.id == name }) == true
+    else { return nil }
+    return name
   }
 
   func rootActions(for result: Result) -> [RowAction] {
@@ -618,13 +632,13 @@ import ServiceManagement
     let rows = entries.map { entry in
       let id = "extension:" + entry.id
       let installed = extensions.locations[id]?.install != nil
-      let busy = installing.contains(entry.id)
+      let progress = catalogProgress[entry.id]
       let field = toggle(
         Self.settingID(entry.id), entry.manifest.name,
-        installed && !busy && config.isEnabled(id, extensions: extensions.ids),
-        description: busy ? "Installing…" : entry.manifest.description?.singleLineInput)
+        installed && progress == nil && config.isEnabled(id, extensions: extensions.ids),
+        description: progress ?? entry.manifest.description?.singleLineInput)
       return page.field(
-        field, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: busy,
+        field, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: progress != nil,
         extra: installed ? [.run(Self.extensionAddress(id, keepingPrevious: true), title: "Settings…")] : [])
     }
     page.card(rows)
@@ -633,23 +647,33 @@ import ServiceManagement
   private func toggleCatalogEntry(_ name: String, enabled: Bool) {
     guard let catalog else { return }
     let id = "extension:" + name
-    guard !installing.contains(name) else { return }
+    guard catalogProgress[name] == nil else { return }
     if extensions.locations[id]?.install != nil {
       store.change { try $0.setProvider(id, enabled: enabled) }
     } else if enabled {
-      installing.insert(name)
-      Task { [weak self] in
-        let result = await Task.detached(priority: .utility) { try await catalog.install(name) }.result
-        guard let self else { return }
-        if case .success = result {
-          store.load()
-          await extensions.reload()
-        }
-        installing.remove(name)
-        switch result {
-        case .success: catalogInstallFinished(nil)
-        case .failure(let error): catalogInstallFinished(error.localizedDescription)
-        }
+      changeCatalog(name, in: "extension-catalog", progress: "Installing…") {
+        try await catalog.install(name)
+      }
+    }
+  }
+
+  private func changeCatalog(
+    _ name: String, in section: String, progress: String,
+    _ operation: @escaping @Sendable () async throws -> Void
+  ) {
+    guard catalogProgress[name] == nil else { return }
+    catalogProgress[name] = progress
+    Task { [weak self] in
+      let result = await Task.detached(priority: .utility, operation: operation).result
+      guard let self else { return }
+      if case .success = result {
+        store.load()
+        await extensions.reload()
+      }
+      catalogProgress[name] = nil
+      switch result {
+      case .success: catalogChangeFinished(section, nil)
+      case .failure(let error): catalogChangeFinished(section, error.localizedDescription)
       }
     }
   }
@@ -967,7 +991,20 @@ import ServiceManagement
       page.card(rows)
     }
     if let folder = extensions.locations[id]?.folder {
+      let restore: PageBlock? =
+        if let name = restoreCandidate(id) {
+          catalogProgress[name] != nil
+            ? page.row("Restoring Original…", icon: "arrow.counterclockwise")
+            : page.row(
+              "Restore Original…", id: "restore-original", icon: "arrow.counterclockwise",
+              action: destructive(
+                "Restore Original…", question: "Restore the original “\(title(id))”?",
+                message:
+                  "Replaces edited catalog files with the current catalog version. Your personal files and settings stay.",
+                allow: "Restore Original", then: .init(.restoreExtension(id))))
+        } else { nil }
       page.card([
+        restore,
         page.row(
           "Move to Trash", id: "trash", icon: "trash",
           action: destructive(

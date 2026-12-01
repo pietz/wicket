@@ -864,6 +864,7 @@ extension RowAction {
     case .save: "Save…"
     case .saveSettingsEntry: "Save"
     case .trashExtension: "Move to Trash"
+    case .restoreExtension: "Restore Original"
     }
   }
   /// The SF Symbol of its kind: its row in the action panel, and a page's target row without an icon.
@@ -889,6 +890,7 @@ extension RowAction {
     case .save: "square.and.arrow.down"
     case .saveSettingsEntry: "checkmark"
     case .trashExtension: "trash"
+    case .restoreExtension: "arrow.counterclockwise"
     }
   }
 }

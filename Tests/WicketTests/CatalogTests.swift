@@ -310,6 +310,52 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   #expect(Catalog.installs(in: catalog.folder).mapValues(\.version) == ["alpha": "2.0.0", "bravo": "2.0.0"])
 }
 
+@MainActor @Test(arguments: [false, true])
+func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let previous = try twoExtensionCatalog(in: root)
+  let folder = previous.folder
+  try await previous.install("alpha")
+  let target = folder.appending(path: "extensions/alpha")
+  let script = target.appending(path: "main.sh")
+  let personal = target.appending(path: "personal.json")
+  try Data("edited".utf8).write(to: script)
+  try Data("personal".utf8).write(to: personal)
+  let index = root.appending(path: "new.json")
+  let source = try extensionFolder(
+    root, name: "alpha", script: "echo current", fields: ["version": "2.0.0"])
+  try writeCatalog([source], to: index)
+  try saveProviders([.init("extension:alpha", enabled: false)], in: folder)
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
+  model.store.load()
+  let config = try Data(contentsOf: model.store.url)
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.extensionAddress("extension:alpha"))
+
+  let restore = try #require(nav.results.first { $0.row.id == "#row:restore-original" })
+  #expect(restore.row.title == "Restore Original…")
+  nav.runRow(restore)
+  #expect(nav.selectedTarget == ConfirmationContent.target(false))
+  #expect(nav.page?.confirmation?.allow == "Restore Original")
+  #expect(try String(contentsOf: script, encoding: .utf8) == "edited")
+  if confirm { nav.move(1) }
+  nav.run()
+  #expect(!nav.inDetail)
+
+  if confirm {
+    #expect(await eventually { model.extensions.locations["extension:alpha"]?.changed == false })
+    #expect(!nav.results.contains { $0.row.id == "#row:restore-original" })
+  }
+  #expect(try String(contentsOf: script, encoding: .utf8) == (confirm ? "echo current" : "edited"))
+  #expect(Catalog.installs(in: folder)["alpha"]?.version == (confirm ? "2.0.0" : "1.0.0"))
+  #expect(try String(contentsOf: personal, encoding: .utf8) == "personal")
+  #expect(try Data(contentsOf: model.store.url) == config)
+  await model.finish()
+}
+
 @MainActor @Test func catalogUpdateReplacesUnmodifiedInstallsAndKeepsChangedOnes() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -707,6 +753,17 @@ let testCatalog: Void = {
     try Data(contentsOf: readme)
       == Data(contentsOf: officialExtensions.appending(path: "calculator/README.md")))
   #expect(Catalog.installs(in: root)["calculator"]?.files["README.md"] != nil)
+  try Data("edited".utf8).write(to: readme)
+  try saveProviders([.init("extension:calculator", enabled: false)], in: root)
+  let (restoreStatus, restored) = try await cli(root, ["--restore-original", "calculator"], official: false)
+  #expect(restoreStatus == 0)
+  #expect(restored["changed"] == .bool(false))
+  #expect(restored["installed"] == entry["version"])
+  #expect(
+    try Data(contentsOf: readme)
+      == Data(contentsOf: officialExtensions.appending(path: "calculator/README.md")))
+  let restoredConfig = try Configuration.load(at: root.appending(path: "config.json"))
+  #expect(!restoredConfig.isEnabled("extension:calculator", extensions: ["extension:calculator"]))
   let (removed, _) = try await cli(root, ["--remove", "calculator"], official: false)
   #expect(removed == 0)
   #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["user.json"])

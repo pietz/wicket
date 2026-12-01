@@ -61,12 +61,12 @@ final class LauncherModel {
     }
     self.history = history
     navigator.footerProblem = { [weak self] in self?.problem }
-    settingsCommand.catalogInstallFinished = { [weak navigator] problem in
+    settingsCommand.catalogChangeFinished = { [weak navigator] section, problem in
       guard let navigator else { return }
       let command = navigator.visibleCommand
       if let problem, navigator.actionsTitle == nil, !navigator.inDetail,
-        command?.id == OnboardingCommand.commandID
-          || command?.id == "settings" && command?.shown.fields["section"] == "extension-catalog"
+        command?.id == OnboardingCommand.commandID && section == "extension-catalog"
+          || command?.id == "settings" && command?.shown.fields["section"] == section
       {
         navigator.actionProblem = problem
       }

@@ -1557,6 +1557,9 @@ final class Navigator {
       } catch {
         reportActionProblem(error.localizedDescription)
       }
+    case .restoreExtension(let id):
+      (directory.host(visibleCommand?.id) as? SettingsCommand)?.restoreOriginal(id)
+      commandDataChanged()
     case .save(let setting, let values):
       saveEntry(setting, values: values, from: result?.provider)
     case .send(let text): send(text)

@@ -43,7 +43,9 @@ public enum Headless {
         return 1
       }
     }
-    if args == ["--catalog"] || (args.count == 2 && ["--install", "--remove"].contains(args[0])) {
+    if args == ["--catalog"]
+      || (args.count == 2 && ["--install", "--restore-original", "--remove"].contains(args[0]))
+    {
       do {
         try printJSON(try await catalog(args, in: folder))
         return 0
@@ -101,7 +103,7 @@ public enum Headless {
       if value("--help") != nil {
         try printJSON([
           "usage":
-            "Wicket --diagnose [SECTION] | --settings | --catalog | --install ID | --remove ID | --query TEXT | --extension ID [--input TEXT] [--fields JSON_OBJECT] [--submitted] [--action NAME]; WICKET_CONFIG_DIR selects the folder."
+            "Wicket --diagnose [SECTION] | --settings | --catalog | --install ID | --restore-original ID | --remove ID | --query TEXT | --extension ID [--input TEXT] [--fields JSON_OBJECT] [--submitted] [--action NAME]; WICKET_CONFIG_DIR selects the folder."
         ])
         await model.finish()
         return 0
@@ -176,7 +178,7 @@ public enum Headless {
     }
   }
 
-  /// The catalog's entries with their install state, or the one entry an install or removal changed.
+  /// The catalog's entries with their install state, or the one entry an operation changed.
   private static func catalog(_ args: [String], in folder: URL) async throws -> any Encodable {
     struct Listing: Encodable {
       let id: String
@@ -193,6 +195,7 @@ public enum Headless {
     let id = args.count == 2 ? String(args[1].trimmingPrefix("extension:")) : nil
     switch args[0] {
     case "--install": try await catalog.install(id!)
+    case "--restore-original": try await catalog.restoreOriginal(id!)
     case "--remove": try catalog.remove(id!)
     default: break
     }

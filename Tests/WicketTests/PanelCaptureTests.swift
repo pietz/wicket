@@ -95,6 +95,8 @@ private let settingsPanelText = [
   "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
   "settings-extension-weather": ["Extensions", "Weather", "Enabled", "Move to Trash", "Show in Finder"],
   "settings-extension-trash": ["Weather", "to the Trash?", "Move to Trash", "Cancel"],
+  "settings-extension-restore": ["Weather", "Restore Original", "Move to Trash"],
+  "settings-extension-restore-confirm": ["Weather", "edited catalog files", "Restore Original", "Cancel"],
   "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "0 KB", "Clear Clipboard History"],
   "settings-quicklinks": [
     "Quicklinks", "Bookmarks", "Wicket Docs", "Swift", "Add Bookmark", "Site Searches", "YouTube",
@@ -1265,7 +1267,8 @@ private func reportedExtensions() throws -> URL {
     clipboard?.capture("First saved clip")
     clipboard?.capture("Second saved clip")
     let catalogPage = state.hasPrefix("settings-catalog")
-    let extensionLists = catalogPage || state == "settings-extensions"
+    let restoring = state.hasPrefix("settings-extension-restore")
+    let extensionLists = catalogPage || restoring || state == "settings-extensions"
     let selectedAgent: AgentConfiguration.Agent =
       ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
@@ -1297,6 +1300,9 @@ private func reportedExtensions() throws -> URL {
       var catalog = try Catalog(folder: folder, index: index)
       try await catalog.install("calculator")
       try await catalog.install("weather")
+      if restoring {
+        try Data("Edited Weather".utf8).write(to: folder.appending(path: "extensions/weather/README.md"))
+      }
       initial.providers.append(.init("extension:weather", enabled: false))
       if let installGate { catalog.willPlace = { _ = installGate.wait(timeout: .now() + 30) } }
       model.settingsCommand.catalog = catalog
@@ -1378,7 +1384,9 @@ private func reportedExtensions() throws -> URL {
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
       case _ where catalogPage: "extensions"
       case "settings-extension-broken": "extensions/site-status"
-      case "settings-extension-weather", "settings-extension-trash": "extensions/weather"
+      case "settings-extension-weather", "settings-extension-trash",
+        "settings-extension-restore", "settings-extension-restore-confirm":
+        "extensions/weather"
       case "settings-clipboard": "extensions/clipboard"
       case _ where state.hasPrefix("settings-quicklinks"): "extensions/links-search"
       case "settings-window-add", "settings-window-invalid": "window/moves"
@@ -1413,6 +1421,10 @@ private func reportedExtensions() throws -> URL {
       let trash = try #require(navigator.results.first { $0.row.id == "#row:trash" })
       navigator.select(trash.id)
       navigator.run()
+    case "settings-extension-restore", "settings-extension-restore-confirm":
+      let restore = try #require(navigator.results.first { $0.row.id == "#row:restore-original" })
+      navigator.select(restore.id)
+      if state == "settings-extension-restore-confirm" { navigator.run() }
     case "settings-quicklinks-add", "settings-quicklinks-search", "settings-quicklinks-bookmark-invalid",
       "settings-quicklinks-search-invalid", "settings-window-add",
       "settings-window-invalid":
@@ -1855,6 +1867,11 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.selectedTarget == "#row:clear-history")
   case "settings-extension-weather":
     #expect(model.navigator.viewTitle == "Extensions › Weather")
+  case "settings-extension-restore":
+    #expect(model.navigator.selectedTarget == "#row:restore-original")
+  case "settings-extension-restore-confirm":
+    #expect(model.navigator.page?.confirmation?.destructive == true)
+    #expect(model.navigator.selectedTarget == ConfirmationContent.target(false))
   case "settings-extensions":
     let nav = model.navigator
     let calculator = try #require(nav.results.first { $0.row.id == "extension:calculator" })

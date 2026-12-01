@@ -88,6 +88,15 @@ struct Catalog: Sendable {
     if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: true) }
   }
 
+  /// Restores the recorded files to the current catalog version while keeping the extension's settings.
+  func restoreOriginal(_ id: String) async throws {
+    let entry = try entry(id)
+    let target = extensions.appending(path: id)
+    guard let install = try Self.lock(in: folder).installs[id], try Self.isExtensionDirectory(at: target)
+    else { throw ExtensionFailure("“\(id)” is not installed from the catalog") }
+    try await place(entry, as: .replace(install, restoring: true))
+  }
+
   /// Deletes the recorded files and prunes their empty directories.
   func remove(_ id: String) throws {
     try Self.mutate(in: folder) { lock in
@@ -146,16 +155,16 @@ struct Catalog: Sendable {
         install.version.flatMap(ExtensionManifest.Version.init)?.precedes(new) ?? true,
         !Self.changed(extensions.appending(path: id), from: install)
       else { continue }
-      try? await place(entry, as: .update(install))
+      try? await place(entry, as: .replace(install))
     }
   }
 
   private enum Placement {
     case install(adopting: Bool = false)
-    case update(Install)
+    case replace(Install, restoring: Bool = false)
   }
 
-  /// Checks the destination again after the download so edits made meanwhile survive.
+  /// Checks the destination again after the download so automatic updates keep edits made meanwhile.
   private func place(_ entry: Entry, as placement: Placement) async throws {
     let name = entry.manifest.name
     let (data, response): (Data, URLResponse)
@@ -190,8 +199,10 @@ struct Catalog: Sendable {
     try Self.mutate(in: folder) { lock in
       let replacing: [String]
       switch placement {
-      case .update(let old):
-        guard lock.installs[entry.id] == old, !Self.changed(target, from: old) else {
+      case .replace(let old, let restoring):
+        guard lock.installs[entry.id] == old,
+          try restoring ? Self.isExtensionDirectory(at: target) : !Self.changed(target, from: old)
+        else {
           throw ExtensionFailure("\(name) changed while downloading, so it was kept")
         }
         replacing = Array(old.files.keys)
@@ -311,6 +322,10 @@ struct Catalog: Sendable {
 
   private static func hasManifest(in extensionFolder: URL) throws -> Bool {
     try kind(at: extensionFolder.appending(path: "wicket.json")) != nil
+  }
+
+  private static func isExtensionDirectory(at target: URL) throws -> Bool {
+    try kind(at: target) == S_IFDIR && hasManifest(in: target)
   }
 
   /// A hand-deleted extension is absent from listings even while its record is still on disk.
