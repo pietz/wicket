@@ -1,8 +1,8 @@
 import Charts
 import SwiftUI
 
-/// A `<chart>` in Swift Charts, from the values `Chart` parsed and checked: bars, a share of a whole, or
-/// series (lines, areas, columns) with rules. Falls back to its data table.
+/// A native `<chart>` from the values `Chart` parsed and checked: bars, shares, or series with rules.
+/// Falls back to its data table.
 struct NativeChart: View {
   let chart: Chart
   let pending: Bool
@@ -51,13 +51,14 @@ struct NativeChart: View {
 
   private var fillsHeight: Bool { pending || !chart.invalid && chart.plot }
 
-  /// The accent and four system colours, skipping its own family to distinguish adjacent series.
+  /// The accent and system colours, skipping its own family to distinguish adjacent series.
   private var palette: [Color] {
     let family = Ink.accentFamily()
     let skipped: Color? = ["3": .green, "5": .purple, "1": .orange, "6": .pink, "0": .pink][family]
     let rest: [Color] =
       [Color.green, .purple, .orange, .pink].filter { $0 != skipped } + (skipped == nil ? [] : [.blue])
-    return [.accentColor] + rest
+    let extra: [Color] = [.teal, .indigo, family == "2" ? .blue : .yellow, .mint, .brown]
+    return [.accentColor] + rest + extra
   }
   private func color(_ index: Int) -> Color { palette[index % palette.count] }
   private var lineWidth: CGFloat { scheme == .light ? 2.5 : 2 }
@@ -102,22 +103,38 @@ struct NativeChart: View {
   }
 
   private var shares: some View {
-    let parts = chart.marks.indices.map(String.init)
+    let marks = chart.marks.filter { !$0.isRest } + chart.marks.filter(\.isRest)
+    let entries = marks.enumerated().map { index, mark in
+      (color: mark.isRest ? Color.gray : color(index), name: mark.label)
+    }
+    let values = marks.map { $0.value ?? 0 }
+    let visible = values.indices.filter { values[$0] > 0 }
+    let largest = values.max() ?? 1
+    // Scale before summing so even the largest finite values fit.
+    let weights = visible.map { CGFloat(values[$0] / largest) }
+    let total = weights.reduce(0, +)
     return VStack(alignment: .leading, spacing: context.size(10)) {
-      Charts.Chart {
-        ForEach(chart.marks.indices, id: \.self) { index in
-          BarMark(x: .value("Share", max(0, chart.marks[index].value ?? 0)), stacking: .normalized)
-            .foregroundStyle(by: .value("Part", parts[index]))
-            .clipShape(.rect(cornerRadius: 3))
+      Canvas { graphics, size in
+        let count = CGFloat(visible.count)
+        let gap = min(1, size.width / (2 * count))
+        let width = size.width - (count - 1) * gap
+        let minimum = min(2, width / count)
+        // Make small positive shares visible by borrowing from larger shares' width above the minimum.
+        let excess = weights.map { max(0, width * ($0 / total) - minimum) }
+        let totalExcess = excess.reduce(0, +)
+        let remaining = max(0, width - minimum * count)
+        var x: CGFloat = 0
+        for (index, part) in visible.enumerated() {
+          let segment = minimum + (totalExcess > 0 ? remaining * (excess[index] / totalExcess) : 0)
+          let rect = CGRect(x: x, y: 0, width: segment, height: size.height)
+          graphics.fill(Path(rect), with: .color(entries[part].color))
+          x += segment + gap
         }
       }
-      .chartForegroundStyleScale(domain: parts, range: parts.indices.map(color))
-      .chartXAxis(.hidden).chartYAxis(.hidden).chartLegend(.hidden)
       .frame(height: 18)
+      .clipShape(.rect(cornerRadius: 3))
       .accessibilityHidden(true)
-      legend(
-        chart.marks.enumerated().map { ($0.offset, $0.element.label) },
-        values: chart.marks.map { chart.withUnit(Chart.compact($0.value ?? 0)) })
+      legend(entries, values: values.map { chart.withUnit(Chart.compact($0)) })
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(description("Share chart showing \(chart.marks.count) parts of a whole"))
@@ -125,11 +142,11 @@ struct NativeChart: View {
 
   /// The series' names under the plot, or the shares' with their values: a dot in each one's colour and
   /// the name in ink.
-  private func legend(_ entries: [(color: Int, name: String)], values: [String]? = nil) -> some View {
+  private func legend(_ entries: [(color: Color, name: String)], values: [String]? = nil) -> some View {
     PageFlow(spacing: context.size(16)) {
       ForEach(entries.indices, id: \.self) { index in
         HStack(spacing: 5) {
-          Circle().fill(color(entries[index].color)).frame(width: 7, height: 7).accessibilityHidden(true)
+          Circle().fill(entries[index].color).frame(width: 7, height: 7).accessibilityHidden(true)
           Text(entries[index].name)
           if let values { Text(values[index]).foregroundStyle(.secondary) }
         }
@@ -140,8 +157,10 @@ struct NativeChart: View {
   }
 
   /// Named series keep their plot colours in the legend; an unnamed one is simply left out.
-  private var namedSeries: [(color: Int, name: String)] {
-    chart.series.enumerated().filter { !$0.element.label.isEmpty }.map { ($0.offset, $0.element.label) }
+  private var namedSeries: [(color: Color, name: String)] {
+    chart.series.enumerated().filter { !$0.element.label.isEmpty }.map {
+      (color($0.offset), $0.element.label)
+    }
   }
 
   /// A gap in a series starts a new segment, so a line never bridges it.

@@ -39,7 +39,7 @@ private let demoTurns: [(question: String, answer: String)] = [
     <share label="Movies" value="164"/>
     <share label="Apps" value="121"/>
     <share label="Other" value="217"/>
-    <share label="Free" value="212"/>
+    <share label="Free" value="212" rest="true"/>
     </chart>
     ### Largest folders
     <row icon="photo.on.rectangle" title="Photos Library" subtitle="Pictures" value="286 GB"/>

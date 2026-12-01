@@ -79,7 +79,7 @@ Content between opening and closing tags becomes the item's detail screen, using
   `<badge label="Overdue" tone="negative"/>`
 - **`chart`**: a plot of the numbers you give it; shown only, never selectable. On the chart: `title`, `unit`, and `highlight="max"` or `"min"` to accent one bar, or one column of a single series. Inside, one of:
   - series: `labels` on the chart, then `line`, `area` or `column` tags with matching comma-separated `values`, up to 200 points (leave a slot empty for a missing point). Name each with `name` when there are several. Columns sharing a `stack` key stack; `<line style="dashed"/>` suits a target.
-  - `<bar label="…" value="…"/>` per thing, or `<share label="…" value="…"/>` per part.
+  - `<bar label="…" value="…"/>` per thing, or `<share label="…" value="…"/>` per part. On one share, `rest="true"` shows a grey remainder last.
 
   A series chart can add `<rule value="200" label="SLA" tone="warning"/>` for a threshold or `<rule at="14:00" label="Deploy"/>` for an event.
   ```
