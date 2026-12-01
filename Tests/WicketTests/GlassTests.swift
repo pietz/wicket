@@ -140,10 +140,8 @@ func appearancePickerKeepsItsAquaAppearanceThroughOpacityChanges(mode: Configura
   let panel = CapturePanel()
   let controller = PaletteController(model: model, panel: panel)
   let navigator = model.navigator
-  // Mirror the appearance and model updates in AppDelegate's configuration callback.
   model.store.onChange = { [weak model] config in
-    app.appearance = config.appearance.nsAppearance
-    model?.apply(config)
+    if let model { AppDelegate.applyConfiguration(config, to: model) }
   }
   do {
     let originalAppearance = app.appearance

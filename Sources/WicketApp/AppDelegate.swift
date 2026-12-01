@@ -117,8 +117,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // redraw, voice), then the hotkey registrations, then the status item.
     configuration.onChange = { [weak self] config in
       guard let self else { return }
-      NSApp.appearance = config.appearance.nsAppearance
-      model.apply(config)
+      Self.applyConfiguration(config, to: model)
       register(config, false)
       // Only what lasts: it is set when a configuration loads, so a recording's rejection would stay.
       status.button?.toolTip =
@@ -141,6 +140,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     Task { await apps.start() }
     palette.showOnLaunch(NSAppleEventManager.shared().currentAppleEvent, opening: launchURLs ?? [])
     launchURLs = nil
+  }
+
+  static func applyConfiguration(_ config: Configuration, to model: LauncherModel) {
+    NSApp.appearance = config.appearance.nsAppearance
+    model.apply(config)
   }
 
   public func applicationDidBecomeActive(_ notification: Notification) {
