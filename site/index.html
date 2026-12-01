@@ -28,6 +28,8 @@
   --btn-fg: #fbfbfd;
   --btn-hover: #2f333d;
   --glow: #0a7aff;
+  --rim: rgba(255, 255, 255, 0.55);
+  --lift: 0 1px 2px rgba(0, 0, 0, 0.04), 0 18px 40px -24px rgba(10, 40, 90, 0.35);
   --nav: rgba(251, 251, 253, 0.78);
 
   /* The desktop behind the panel. */
@@ -56,6 +58,8 @@
     --btn-fg: #14161b;
     --btn-hover: #ffffff;
     --glow: #3b9bff;
+    --rim: rgba(255, 255, 255, 0.12);
+    --lift: 0 24px 50px -28px rgba(0, 0, 0, 0.8);
     --nav: rgba(12, 14, 19, 0.72);
     --poster: url("assets/demo-dark.webp");
     --answer: url("assets/answer-dark.webp");
@@ -77,6 +81,8 @@
   --btn-fg: #14161b;
   --btn-hover: #ffffff;
   --glow: #3b9bff;
+  --rim: rgba(255, 255, 255, 0.12);
+  --lift: 0 24px 50px -28px rgba(0, 0, 0, 0.8);
   --nav: rgba(12, 14, 19, 0.72);
   --poster: url("assets/demo-dark.webp");
   --answer: url("assets/answer-dark.webp");
@@ -274,9 +280,21 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
   display: flex; flex-direction: column; gap: 16px;
   padding: clamp(20px, 2vw, 24px);
   border-radius: 24px;
-  background: var(--tile);
-  box-shadow: inset 0 0 0 1px var(--line);
+  /* Frosted over the page's glow: translucent, blurred, lit along the top edge. */
+  background: color-mix(in srgb, var(--tile) 55%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 var(--rim), var(--lift);
 }
+/* The icon's blue glow, fixed low on the screen so the cards pass over it. */
+.glow-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.glow-bg::before, .glow-bg::after { content: ""; position: absolute; left: 50%; translate: -50% 0; border-radius: 50%; filter: blur(60px); }
+.glow-bg::before {
+  bottom: -38vh; width: 120vw; height: 75vh;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent), color-mix(in srgb, var(--glow) 18%, transparent) 60%, transparent);
+}
+.glow-bg::after { bottom: -12vh; width: 46vw; height: 30vh; background: radial-gradient(closest-side, color-mix(in srgb, #7cc4ff 55%, transparent), transparent); }
+main, footer { position: relative; z-index: 1; }
 .cell .txt { display: grid; gap: 7px; }
 .cell h3 { font-size: clamp(18px, 1.6vw, 20px); line-height: 1.14; letter-spacing: -0.022em; font-weight: 650; text-wrap: balance; }
 .cell p { color: var(--fg-2); font-size: 14px; line-height: 1.42; letter-spacing: -0.003em; text-wrap: pretty; }
@@ -422,6 +440,7 @@ footer a:hover { color: var(--fg); }
   </div>
 </header>
 
+<div class="glow-bg" aria-hidden="true"></div>
 <main id="top">
 <section class="hero">
   <div class="wrap">
