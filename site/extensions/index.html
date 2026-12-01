@@ -19,24 +19,42 @@
 .install-note a { color: var(--fg); text-underline-offset: 3px; }
 .extension-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
-  max-width: 894px; margin: clamp(32px, 5vw, 56px) auto clamp(64px, 8vw, 108px);
+  margin: clamp(32px, 5vw, 56px) auto clamp(64px, 8vw, 108px);
 }
-.extension-grid .cell { gap: 12px; scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
+.extension-grid .cell { gap: 14px; scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
 .extension-grid .cell:target { box-shadow: inset 0 0 0 1.5px var(--glow), inset 0 1px 0 var(--rim), var(--lift); }
-.extension-title { display: flex; align-items: center; gap: 12px; }
+/* Each row spans the card: the name with its example at the right edge, the actions with the requirements.
+   A row that runs out of room wraps its right-hand part to a line of its own, back at the left edge. */
+.extension-head, .extension-foot { display: flex; flex-wrap: wrap; align-items: center; }
+.extension-head { gap: 10px 12px; }
+.extension-head h2 { margin-right: auto; }
 .extension-icon {
   flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px;
   background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font-size: 23px; color: var(--glow);
 }
-.extension-grid .mini-pill { height: 38px; width: fit-content; max-width: 100%; gap: 9px; padding-inline: 12px; font-size: 13px; color: var(--fg-2); }
-.extension-grid .mini-pill code { font-size: 13px; color: var(--fg); }
-.badges { display: flex; flex-wrap: wrap; gap: 6px; }
-.badges li { border-radius: 999px; padding: 3px 9px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); font-size: 12px; }
-.extension-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: auto; padding-top: 3px; }
+.extension-grid .mini-pill { height: 36px; width: fit-content; max-width: 100%; gap: 8px; padding-inline: 12px; font-size: 13px; color: var(--fg-2); }
+.extension-grid .mini-pill code { display: flex; align-items: center; gap: 3px; font-size: 13px; color: var(--fg); }
+/* The panel's blue caret, as if the example had just been typed. */
+.extension-grid .mini-pill code::after { content: ""; width: 1.5px; height: 16px; border-radius: 1px; background: var(--glow); }
+.extension-foot { gap: 10px 14px; margin-top: auto; }
+.extension-foot .more { margin-right: auto; }
+/* The hidden overflow clips the divider of a badge that wraps to the start of a line. */
+.badges { display: flex; flex-wrap: wrap; gap: 2px 17px; overflow: hidden; color: var(--fg-2); font-size: 12px; line-height: 1.3; }
+.badges li { position: relative; }
+.badges li + li::before { content: ""; position: absolute; left: -9px; top: 2px; bottom: 2px; width: 1px; background: var(--fg-3); opacity: 0.45; }
 .open-hint { font-size: 13px; color: var(--fg-2); text-wrap: pretty; }
 .open-hint a { color: var(--fg); text-underline-offset: 3px; }
-@media (max-width: 639px) {
-  .extension-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* Two columns only while every row fits on one line. */
+@media (max-width: 959px) {
+  .extension-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 600px; }
+}
+@media (max-width: 479px) {
+  .extension-grid .cell { padding: 18px; }
+  .extension-head { column-gap: 10px; }
+}
+/* Too narrow for most examples to sit beside the name, so every card puts its example on a second line. */
+@media (max-width: 389px) {
+  .extension-head h2 { flex: 1 0 70%; }
 }
 </style>
 </head>
@@ -76,107 +94,107 @@
   <div class="wrap">
     <div class="extension-grid">
       <article class="cell" id="calculator">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-calc"/></svg></span>
           <h2>Calculator</h2>
+          <div class="mini-pill"><span>Type</span> <code>12 * 4.5</code></div>
         </div>
         <p>Get the answer as you type. Start with = for functions such as square roots, rounding and percentages. Return copies the result in your own number format.</p>
-        <div class="mini-pill"><span>Type</span> <code>12 * 4.5</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Offline</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-calculator" aria-label="Install Calculator in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/calculator" aria-label="Calculator source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Offline</li></ul>
         </div>
       </article>
       <article class="cell" id="units">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-convert"/></svg></span>
           <h2>Convert</h2>
+          <div class="mini-pill"><span>Type</span> <code>10 km in mi</code></div>
         </div>
         <p>Convert lengths, weights, volumes, speeds and temperatures as you type, all offline. Currencies use reference rates from Frankfurter, cached for six hours, with your home currency as the default target.</p>
-        <div class="mini-pill"><span>Type</span> <code>10 km in mi</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Units offline</li><li>Online rates · Frankfurter</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-units" aria-label="Install Convert in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/units" aria-label="Convert source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Units offline</li><li>Online rates · Frankfurter</li></ul>
         </div>
       </article>
       <article class="cell" id="weather">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg></span>
           <h2>Weather</h2>
+          <div class="mini-pill"><span>Type</span> <code>weather Berlin</code></div>
         </div>
         <p>See current conditions and today’s high and low right in the results. Press Return for the next 12 hours and five days ahead. Set a default city to see it the moment you open Weather.</p>
-        <div class="mini-pill"><span>Type</span> <code>weather Berlin</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Online · Open-Meteo</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-weather" aria-label="Install Weather in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/weather" aria-label="Weather source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Online · Open-Meteo</li></ul>
         </div>
       </article>
       <article class="cell" id="calendar">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-cal"/></svg></span>
           <h2>Calendar</h2>
+          <div class="mini-pill"><span>Type</span> <code>calendar</code></div>
         </div>
         <p>See the next seven days from the calendars already on your Mac as an agenda, or view the current week. When a call is live or about to start, Return joins it. Read-only, and your agent can answer what’s on tomorrow.</p>
-        <div class="mini-pill"><span>Type</span> <code>calendar</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Calendar access</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-calendar" aria-label="Install Calendar in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/calendar" aria-label="Calendar source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Calendar access</li></ul>
         </div>
       </article>
       <article class="cell" id="window">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-win"/></svg></span>
           <h2>Windows</h2>
+          <div class="mini-pill"><span>Type</span> <code>window</code></div>
         </div>
         <p>Halves, maximize, center and next display, each ready for its own hotkey. Save your own positions with the gap you like, and Restore puts a window back where it was.</p>
-        <div class="mini-pill"><span>Type</span> <code>window</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Accessibility access</li><li>Offline</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-window" aria-label="Install Windows in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/window" aria-label="Windows source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Accessibility access</li><li>Offline</li></ul>
         </div>
       </article>
       <article class="cell" id="links-search">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-link"/></svg></span>
           <h2>Quicklinks</h2>
+          <div class="mini-pill"><span>Type</span> <code>links</code></div>
         </div>
         <p>Save bookmarks and site searches, then type a keyword to open a link or search a site in one go. Give any of them a hotkey.</p>
-        <div class="mini-pill"><span>Type</span> <code>links</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Fetches site icons</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-links-search" aria-label="Install Quicklinks in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/links-search" aria-label="Quicklinks source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Fetches site icons</li></ul>
         </div>
       </article>
       <article class="cell" id="shell">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-shell"/></svg></span>
           <h2>Shell</h2>
+          <div class="mini-pill"><span>Type</span> <code>&gt; ls</code></div>
         </div>
         <p>Type &gt; and a command to run it in Terminal, iTerm2 or Ghostty, starting in your home folder. Pick your terminal in Settings.</p>
-        <div class="mini-pill"><span>Type</span> <code>&gt; ls</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Local terminal</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-shell" aria-label="Install Shell in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/shell" aria-label="Shell source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Local terminal</li></ul>
         </div>
       </article>
       <article class="cell" id="caffeinate">
-        <div class="extension-title">
+        <div class="extension-head">
           <span class="extension-icon"><svg class="ic" aria-hidden="true"><use href="#b-cup"/></svg></span>
           <h2>Caffeinate</h2>
+          <div class="mini-pill"><span>Type</span> <code>caff 2</code></div>
         </div>
         <p>Keep your Mac and its display awake for two hours, or until you turn it off. The timer keeps running even if Wicket quits, and Return turns it off.</p>
-        <div class="mini-pill"><span>Type</span> <code>caff 2</code></div>
-        <ul class="badges" aria-label="Requirements and network use"><li>Offline</li></ul>
-        <div class="extension-actions">
+        <div class="extension-foot">
           <a class="btn small" href="wicket://settings?input=extension-catalog&amp;focus=field:setting-caffeinate" aria-label="Install Caffeinate in Wicket">Install</a>
           <a class="more" href="https://github.com/pietz/wicket/tree/main/Sources/Extensions/caffeinate" aria-label="Caffeinate source code">Source<svg class="ic" aria-hidden="true"><use href="#i-out"/></svg></a>
+          <ul class="badges" aria-label="Requirements and network use"><li>Offline</li></ul>
         </div>
       </article>
     </div>
