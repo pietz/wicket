@@ -56,6 +56,39 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   await model.finish()
 }
 
+@MainActor @Test func catalogLocalCopyTogglesWithoutDownloading() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let catalog = try twoExtensionCatalog(in: root)
+  let folder = catalog.folder
+  let local = try extensionFolder(folder, name: "alpha", script: "echo personal")
+  try FileManager.default.removeItem(at: root.appending(path: "extensions.zips/alpha.zip"))
+  let failure = await #expect(throws: ExtensionFailure.self) { try await catalog.install("alpha") }
+  #expect(failure?.localizedDescription.contains("extensions/alpha already has a manifest") == true)
+
+  try saveProviders([.init("extension:alpha", enabled: false)], in: folder)
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.catalog = catalog
+  model.store.load()
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("extension-catalog", focus: "field:setting-alpha"))
+  let row = try #require(nav.selected)
+  #expect(row.row.subtitle == "Local copy")
+  #expect(row.row.actions.contains { $0.label == "Settings…" })
+  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
+
+  nav.run()
+  #expect(nav.page?.fields["setting-alpha"]?.value == "true")
+  #expect(model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
+  nav.run()
+  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
+  #expect(!model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
+  #expect(Catalog.installs(in: folder).isEmpty)
+  #expect(try String(contentsOf: local.appending(path: "main.sh"), encoding: .utf8) == "echo personal")
+  await model.finish()
+}
+
 @MainActor @Test func extensionRowsShowTheirStateAndReturnFollowsTheRow() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }

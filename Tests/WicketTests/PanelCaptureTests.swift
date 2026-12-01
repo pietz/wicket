@@ -82,6 +82,7 @@ private let settingsPanelText = [
     "Get Extensions", "Calculator", "Quicklinks", "Weather", "Move and resize the focused window", "Turn On",
   ],
   "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
+  "settings-catalog-local": ["Get Extensions", "Convert", "Weather", "Local copy", "Turn On"],
   "settings-catalog-selected": [
     "Get Extensions", "Calendar", "Agenda and week view with meeting links", "Turn On",
   ],
@@ -1267,6 +1268,7 @@ private func reportedExtensions() throws -> URL {
     clipboard?.capture("First saved clip")
     clipboard?.capture("Second saved clip")
     let catalogPage = state.hasPrefix("settings-catalog")
+    let localCopies = state == "settings-catalog-local"
     let restoring = state.hasPrefix("settings-extension-restore")
     let extensionLists = catalogPage || restoring || state == "settings-extensions"
     let selectedAgent: AgentConfiguration.Agent =
@@ -1299,7 +1301,14 @@ private func reportedExtensions() throws -> URL {
       try writeCatalog(entries, to: index, featured: featuredExtensions)
       var catalog = try Catalog(folder: folder, index: index)
       try await catalog.install("calculator")
-      try await catalog.install("weather")
+      if localCopies {
+        for id in ["units", "weather"] {
+          try FileManager.default.copyItem(
+            at: officialExtensions.appending(path: id), to: folder.appending(path: "extensions/\(id)"))
+        }
+      } else {
+        try await catalog.install("weather")
+      }
       if restoring {
         try Data("Edited Weather".utf8).write(to: folder.appending(path: "extensions/weather/README.md"))
       }
@@ -1879,13 +1888,20 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(calculator.row.sourceEnabled == true && Page.discloses(calculator.row))
     #expect(weather.row.id == "extension:weather")
     #expect(weather.row.sourceEnabled == false && Page.discloses(weather.row))
-  case "settings-catalog", "settings-catalog-selected", "settings-catalog-installing":
+  case "settings-catalog", "settings-catalog-selected", "settings-catalog-installing",
+    "settings-catalog-local":
     let nav = model.navigator
     #expect(nav.page?.fields["setting-calculator"]?.value == "true")
     #expect(nav.page?.fields["setting-weather"]?.value == "false")
     if state == "settings-catalog" { #expect(nav.selectedTarget == "#field:setting-weather") }
     if state == "settings-catalog-selected" { #expect(nav.selectedTarget == "#field:setting-calendar") }
     if state == "settings-catalog-installing" { #expect(nav.page?.fields["setting-window"]?.busy == true) }
+    if state == "settings-catalog-local" {
+      #expect(nav.selectedTarget == "#field:setting-weather")
+      #expect(nav.selected?.row.subtitle == "Local copy")
+      #expect(nav.results.first { $0.row.id == "#field:setting-units" }?.row.subtitle == "Local copy")
+      #expect(nav.page?.fields["setting-units"]?.value == "true")
+    }
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
   case _ where state.hasPrefix("permission"):

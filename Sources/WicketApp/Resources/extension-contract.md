@@ -304,6 +304,8 @@ Official Swift extensions install from the catalog into `extensions/<id>`, each 
 
 Changed installs offer **Restore Original…** in extension Settings. **Restore Original** and `Wicket --restore-original <id>` replace the recorded files with the current catalog version, preserving personal files, settings and the enabled state.
 
+Get Extensions labels folders with a matching ID and a manifest as **Local copy** when they have no catalog record. Their switches turn the local extension on or off. Move the folder away before using `Wicket --install <id>` to install the catalog copy.
+
 - **Calculator (`calculator`)** evaluates arithmetic inline. See `extensions/calculator/README.md`.
 - **Convert (`units`)** converts units and currencies. See `extensions/units/README.md`.
 - **Weather (`weather`)** shows current conditions and forecasts. See `extensions/weather/README.md`.
