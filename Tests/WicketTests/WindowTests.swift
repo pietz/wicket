@@ -408,6 +408,19 @@ func aClampedSidePresetSucceedsAndContinuesItsCycle(side: Move) throws {
   }
 }
 
+@Test func aWindowAlreadyAtItsMinimumWidthFinishesASideMove() throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let ax = FakeWindowAccessibility()
+  ax.minimumWidth = 800
+  ax.current = CGRect(x: 300, y: 200, width: 800, height: 400)
+  #expect(try ax.move(.left, in: folder) == nil)
+  #expect(ax.current == CGRect(x: 0, y: 33, width: 800, height: 859))
+  // Nothing about the size changes from one edge to the other.
+  #expect(try ax.move(.right, in: folder) == nil)
+  #expect(ax.current == CGRect(x: 712, y: 33, width: 800, height: 859))
+}
+
 @Test func aClampedSidePresetStillReportsAMisplacedWindow() throws {
   let folder = try scratch()
   defer { removeHeadlessScratch(folder) }
@@ -523,20 +536,21 @@ private let wideScreen = CGRect(x: 0, y: 0, width: 1200, height: 800)
   #expect(ax.events == [.readFrame, .size, .readFrame, .position, .size, .readFrame, .position, .readFrame])
 }
 
-@Test func aRefusedResizeThatLeavesAnEdgeFarFromTheTargetIsPartial() throws {
+@Test func aWindowThatWillNotNarrowFinishesAtTheRequestedEdge() throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let ax = FakeWindowAccessibility()
   let original = CGRect(x: 100, y: 33, width: 900, height: 859)
   ax.current = original
   ax.applySize = false
-  #expect(try ax.move(.left, in: folder)?.title == "Test App's window only moved partway")
-  let partial = CGRect(x: 0, y: 33, width: 900, height: 859)
-  #expect(ax.current == partial)
+  // A width the app keeps looks the same from outside whether it is a minimum or a refused resize.
+  #expect(try ax.move(.left, in: folder) == nil)
+  let moved = CGRect(x: 0, y: 33, width: 900, height: 859)
+  #expect(ax.current == moved)
   #expect(try ax.move(.left, in: folder)?.title == "Test App's window can't be moved")
   #expect(
     try moveRecords(in: folder) == [
-      Record(pid: 42, windowID: 1, before: original, after: partial, cycle: .left)
+      Record(pid: 42, windowID: 1, before: original, after: moved, cycle: .left)
     ])
 }
 

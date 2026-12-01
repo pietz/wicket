@@ -472,10 +472,10 @@ func perform<AX: WindowAccessibility>(
   let applied: Bool
   if restore != nil {
     applied = framesMatch(actual, frame)
-  } else if let cycle, actual.width > frame.width, actual.width != current.width,
-    let visible = destination.visible, visible.contains(actual)
+  } else if let cycle, actual.width > frame.width, let visible = destination.visible, visible.contains(actual)
   {
-    // Readback confirmed a resize. A minimum width moves only the unanchored edge.
+    // The app holds a wider minimum, which moves only the unanchored edge. A window already that narrow
+    // keeps its width.
     let x = cycle == .left ? actual.minX : actual.maxX - frame.width
     applied = placementMatches(CGRect(x: x, y: actual.minY, width: frame.width, height: actual.height), frame)
   } else {
