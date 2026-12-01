@@ -2,17 +2,17 @@
 
 ## 1. Summary
 
-Calculator evaluates dimensionless arithmetic inline as you type in Wicket. Return copies the result. It runs locally with no network or macOS permissions. Convert owns any expression with a unit or currency token (including future `10 km + 5 mi` or `100 usd * 3`). See [official extensions](README.md).
+Calculator evaluates dimensionless arithmetic inline as you type in Wicket. Return copies the result. It runs locally with no network or macOS permissions. Use Convert for unit or currency expressions.
 
 ## 2. What exists today (Phase 1)
 
-Shipped in [`Sources/Extensions/calculator/`](../../Sources/Extensions/calculator/main.swift) (Foundation-free Swift 6 + Darwin, contract 2, ID `calculator`, icon `equal`).
+Calculator (`calculator`) uses Swift and Darwin with no Foundation dependency. Its manifest declares contract 2 and the `equal` icon.
 
-- **Root & grammar.** An anchored regex accepts bare symbol arithmetic (requiring a digit and operator) or leading `=` for the full grammar (`sqrt`, `abs`, `sin`, `cos`, `log` base-10, `round`, `mod(a; b)`, `pi`, `e`, scientific notation, `%`, `of`). Input is limited to 512 UTF-8 bytes and depth 64. The parser requires full consumption. Explicit quantity expressions show a hint pointing to Convert. For spoken math, use ⌘Return to ask the agent.
+- **Root & grammar.** An anchored regex accepts bare symbol arithmetic (requiring a digit and operator) or leading `=` for the full grammar (`sqrt`, `abs`, `sin`, `cos`, `log` base-10, `round`, `mod(a; b)`, `pi`, `e`, scientific notation, `%`, `of`). Input is limited to 512 UTF-8 bytes and depth 64. The parser requires full consumption. Explicit quantity expressions show a hint pointing to Convert. For spoken math, use ⌘Return to ask the agent. Headless `Wicket --extension calculator --input TEXT` accepts the full grammar with an optional leading `=`.
 - **Root screening:** Trims whitespace, normalizes Unicode operators (`−`, `×`, `÷`) and non-ASCII decimal digits, and rejects bare phone/date shapes (`555-1234`, `(555) 123-4567`, `+1 555-123-4567`, `2026-11-23`, `11/11/2026`, `11.11.2026`, `11-23-26`), while `555 - 1234` and `=555-1234` subtract. Partial bare inputs stay quiet; domain errors (`1/0`) show a status row; `=` adds input guidance (`Finish the expression`).
-- **Exact decimal evaluator:** Checked `Int128` coefficients (signed scale, ties-to-even rounding) with `Double` fallback marked `≈`. Exact integers display and copy in full (`9007199254740992 + 1` → `9007199254740993`). Handles locale marks, pasted grouping spaces (` `, NBSP, NNBSP), and `inputFormat`/`outputFormat`/`precision` settings.
-- **Precision.** Choose 0–5 in Settings ▸ Extensions ▸ Calculator. The default of 2 shows `1/3` as `≈ 0.33`. Automatic limits decimal places and omits trailing fractional zeros. Fixed always shows the chosen number of decimal places. Scientific counts significant digits, with a minimum of one.
-- **Actions:** Prominent item `result` copies at shown precision with local decimal mark (no grouping or `≈`); ⌘K offers **Copy Machine Number** (when decimal mark ≠ `.`), **Paste Result**, and **Use Result** (`=` + ungrouped result at root).
+- **Exact decimal evaluator:** Checked `Int128` coefficients (signed scale, ties-to-even rounding) with `Double` fallback marked `≈`. Exact integers display and copy in full (`9007199254740992 + 1` → `9007199254740993`). The title uses the request’s decimal mark, grouping mark, and grouping widths. Input accepts the locale marks and pasted grouping spaces (ASCII space, NBSP, NNBSP).
+- **Number settings.** In Settings ▸ Extensions ▸ Calculator, choose the input decimal mark with `inputFormat` (Locale by default, Dot, or Comma), the display style with `outputFormat` (Automatic by default, Fixed, or Scientific), and `precision` from 0 to 5. The default of 2 shows `1/3` as `≈ 0.33`. Automatic limits decimal places and omits trailing fractional zeros. Fixed always shows the chosen number of decimal places. Scientific counts significant digits, with a minimum of one.
+- **Actions:** Prominent item `result` copies at shown precision with local decimal mark (no grouping or `≈`); ⌘K offers **Copy Machine Number** (uses an ASCII dot, offered when the decimal mark is different), **Paste Result**, and **Use Result** (`=` + ungrouped result at root).
 
 ## 3. Planned design (Phases 2–3)
 
@@ -35,8 +35,8 @@ References: [Spotlight](https://support.apple.com/guide/mac-help/get-calculation
 - **Canvas views:** Use `body`, view-level actions, and named `run` actions with `fields.view` for Programmer and History, plus canvas choices for per-visit state.
 - **Temporal math:** Typed ISO dates, 24-hour clocks, timestamps, ISO durations, `today`, and `now`. Gregorian civil math with month-end clamping for days/weeks/months/years; elapsed time for hours/minutes/seconds on timestamps. Use Darwin `timegm`, `mktime`, and `localtime_r`; round-trip local wall times and reject nonexistent/ambiguous DST times with an offset hint. Support `WICKET_CALCULATOR_TEST_CLOCK=<Unix seconds>@<IANA zone>` (setting `TZ` + `tzset()` inside the extension only) for deterministic tests.
 - **Programmer:** `UInt64` masked to 8/16/32/64 bits; binary/octal/decimal/hex I/O; two's-complement signed decimal; `&`, `|`, `xor`, `~`, `<<`, `>>` (arithmetic/logical right shift; shift count < width). Reject out-of-range literals and overflow unless wrapped via `wrap(expression)` (labelled as wrapped).
-- **Constants & History:** User constants would use list settings (shared work 5). History uses `WICKET_DATA_DIR` (shared work 1): only submitted **Save Calculation** writes (versioned file, atomic writes, ≤100 records, 30-day retention). `ans` reads the newest saved scalar.
-- **Fast path:** Keep root arithmetic free of data reads and network access, holding the 30 ms root hold and **≤2 ms warm p95 regression** (`queryLatency` + `RecordingSurface`). A newly installed binary is to run once with an inert input (`0*0`) off the typing path ([ROADMAP](../../ROADMAP.md) step 3).
+- **Constants & History:** User constants would use list settings. History uses `WICKET_DATA_DIR`: only submitted **Save Calculation** writes (versioned file, atomic writes, ≤100 records, 30-day retention). `ans` reads the newest saved scalar.
+- **Fast path:** Keep root arithmetic free of data reads and network access, holding the 30 ms root hold and **≤2 ms warm p95 regression** (`queryLatency` + `RecordingSurface`). A newly installed binary is to run once with an inert input (`0*0`) off the typing path.
 
 ## 4. Remaining phases
 

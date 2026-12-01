@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Builds Wicket as an app bundle from the SwiftPM package, with the SwiftPM resource bundle and the
 # catalog index extensions.json in Contents/Resources and Sparkle in Contents/Frameworks. The official
-# extensions are not in the app: each is zipped (binary, manifest and source) into build/catalog
+# extensions are not in the app: each is zipped (binary, manifest, sources and README) into build/catalog
 # (build/catalog-dev for Wicket Dev), which the index pins.
 #   Scripts/build-app.sh             Wicket Dev, release config: build/Wicket Dev.app
 #   Scripts/build-app.sh debug       Wicket Dev, debug config
@@ -94,6 +94,13 @@ for name in calculator units weather window shell links-search caffeinate calend
   folder="$staging/$name"
   mkdir "$folder"
   cp LICENSE "Sources/Extensions/$name/wicket.json" "Sources/Extensions/$name/"*.swift "$folder/"
+  case "$name" in
+    units) doc=convert ;;
+    links-search) doc=quicklinks ;;
+    window) doc=window-manager ;;
+    *) doc=$name ;;
+  esac
+  cp "docs/extensions/$doc.md" "$folder/README.md"
   cp "$bin/$name" "$folder/main"
   sign "$folder/main"
   ditto -c -k --norsrc --noextattr --noacl "$folder" "$catalog/$name.zip"

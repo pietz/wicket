@@ -257,7 +257,10 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   let sources = root.appending(path: "source")
   func release(_ version: String) throws -> [URL] {
     try ["same", "mine"].map {
-      try extensionFolder(sources, name: $0, script: "echo \(version)", fields: ["version": version])
+      let source = try extensionFolder(
+        sources, name: $0, script: "echo \(version)", fields: ["version": version])
+      try Data("README \(version)".utf8).write(to: source.appending(path: "README.md"))
+      return source
     }
   }
   let folder = root.appending(path: "config")
@@ -269,8 +272,8 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   try Data("old asset".utf8).write(to: obsolete)
   try writeCatalog(original, to: first)
   for id in ["same", "mine"] { try await Catalog(folder: folder, index: first).install(id) }
-  let mine = folder.appending(path: "extensions/mine/main.sh")
-  try Data("echo mine".utf8).write(to: mine)
+  let mine = folder.appending(path: "extensions/mine/README.md")
+  try Data("My notes".utf8).write(to: mine)
   let personal = folder.appending(path: "extensions/same/assets/user.json")
   try Data("saved data".utf8).write(to: personal)
 
@@ -288,7 +291,9 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
     try String(contentsOf: folder.appending(path: "extensions/same/main.sh"), encoding: .utf8) == "echo 1.1.0"
   )
   #expect(installs["mine"]?.version == "1.0.0")
-  #expect(try String(contentsOf: mine, encoding: .utf8) == "echo mine")
+  #expect(try String(contentsOf: mine, encoding: .utf8) == "My notes")
+  let readme = folder.appending(path: "extensions/same/README.md")
+  #expect(try String(contentsOf: readme, encoding: .utf8) == "README 1.1.0")
   let host = ExtensionHost(folder: folder)
   await host.reload()
   #expect(host.locations["extension:same"]?.changed == false)
@@ -638,6 +643,11 @@ let testCatalog: Void = {
   #expect(unknown == 1)
   #expect(error["error"].string?.contains("nope") == true)
 
+  let readme = target.appending(path: "README.md")
+  #expect(
+    try Data(contentsOf: readme)
+      == Data(contentsOf: officialExtensions.appending(path: "calculator/README.md")))
+  #expect(Catalog.installs(in: root)["calculator"]?.files["README.md"] != nil)
   let (removed, _) = try await cli(root, ["--remove", "calculator"], official: false)
   #expect(removed == 0)
   #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["user.json"])

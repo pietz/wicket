@@ -1,6 +1,6 @@
 # Official extensions
 
-Specs, shared decisions, and status for official extensions. Wicket-wide roadmap lives in [ROADMAP.md](../../ROADMAP.md); extension authoring rules live in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md). Official extensions install from the catalog; their specs live here beside their sources.
+Specs, shared decisions, and status for official extensions. Wicket-wide roadmap lives in [ROADMAP.md](../../ROADMAP.md); extension authoring rules live in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md). The individual docs here own official extension behavior and ship as `README.md` in each installed extension folder. The contract owns the extension interface and keeps the recipes agents use to operate installed extensions.
 
 ## In the catalog
 
@@ -15,17 +15,18 @@ Setup offers the catalog with each extension off until installed.
 | Windows | [window-manager.md](window-manager.md) | Phases 1–3 shipped | Stock moves, verified readback, Capture, and saved moves in Settings; multi-window layouts next. |
 | Caffeinate | [caffeinate.md](caffeinate.md) | Shipped | Keeps the Mac awake for a typed duration or until turned off. |
 | Calendar | [calendar.md](calendar.md) | Agenda and Week shipped. Real-Mac permission checks pending. | Read-only calendar with meeting links and headless agenda read. |
-| Shell | | Shipped | Run commands in your chosen terminal. |
+| Shell | [shell.md](shell.md) | Shipped | Run commands in your chosen terminal. |
 
 **Parked:** System ([system.md](system.md))—waiting on Automation and per-action permission design.
 **Tier 2 (not yet specified):** Snippets, Capture, Processes & Ports, Monitor. Clipboard stays in core because it polls the pasteboard continuously.
 
+To customize an installed Swift extension, read its sources, run `swiftc -O *.swift -o main` in its folder, and verify it with `Wicket --extension <id>`. Add extra root results alongside an official extension with a separate `match` extension.
+
 ## Decisions every spec follows
 
 - **User data & settings:** Follow the contract’s compatibility rules for saved data and program state. API keys live in Keychain. [Extension contract](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
-- **Versions.** Bump `version` in `wicket.json` whenever the extension changes, including changes to a shared source it ships. The release script enforces the bump. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
+- **Versions.** Bump `version` in `wicket.json` for changes to shipped content, including the README and any shared sources. The release script checks manifest and Swift source changes. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
 - **Builds.** Calculator and Shell avoid Foundation. Quicklinks and Windows use AppKit. Calendar uses EventKit.
-- **Quicklinks icons.** Quicklinks stores PNGs in `WICKET_DATA_DIR` keyed by the SHA-256 of the normalized site root URL. [QuicklinkSite.swift](../../Sources/Extensions/Shared/QuicklinkSite.swift)
 - **Existing mechanisms first:** Prefer static items, `run` (`hidden:true` where appropriate), fields, and pages. Add a core mechanism only when two real users need it.
 - **Inline answers and hotkeys.** Give an extension a keyword and command page when the page adds to the inline answer. Offer hotkeys for openable commands and items with a distinct action.
 - **Compatibility:** Follow the contract’s evolution rules for permanent names, widening accepted values, and keeping existing list entries visible. [Contract evolution policy](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
@@ -52,4 +53,3 @@ Fixed numbers referenced by the individual specs:
 9. **Saving a page's choices to `config.json`:** Use the shared configuration writer.
 10. **Extension catalog:** Shipped.
 11. **Keyword, space, text:** Shipped. The root keyword and argument fill the first editable text field and rank first while keeping Ask agent when connected. A lone editable text field uses the main bar. Multiple editable fields or an editable number use slots.
-
