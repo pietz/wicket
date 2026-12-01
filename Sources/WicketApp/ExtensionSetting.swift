@@ -139,6 +139,12 @@ struct SettingList: Decodable, Sendable, Equatable {
   private func makeRow(_ values: [String: String]) -> Row? {
     guard case .object(var object)? = item, let id = values["id"] else { return nil }
     object = object.mapValues { substitute($0, values) }
+    if let icon = item?["icon"].string, icon.hasPrefix("data:") {
+      let allowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+      let filenames = values.compactMapValues { $0.addingPercentEncoding(withAllowedCharacters: allowed) }
+      object["icon"] = .string(substitute(icon, filenames))
+    }
     object["id"] = .string(id)
     if case .array(let keywords)? = object["keywords"] {
       object["keywords"] = .array(keywords.filter { $0.string?.allSatisfy(\.isWhitespace) != true })

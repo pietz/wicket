@@ -25,7 +25,7 @@ Wicket discovers new folders and symlinked extensions live, including edits in a
 
 Use `icon` in the manifest or on an item for an SF Symbol name or a local image file. A value ending in `.png` or `.svg` (case-insensitive) is a file path. Every other value is treated as an SF Symbol name. URLs are invalid. Relative paths must resolve inside the extension folder. Absolute paths must resolve inside the extension folder or that extension's `WICKET_DATA_DIR`. Wicket follows symlinks before checking those boundaries and requires a readable PNG or SVG of the named type, at most 256 KiB. While a new image is being decoded, its row shows the fallback symbol. Wicket rechecks visible icon files after a submitted run from the panel completes. A headless run does not refresh an open panel.
 
-An omitted or unusable item icon falls back to the manifest icon. If that is also unavailable, Wicket uses the `app` symbol. Items that open or reveal a local file use its native file icon unless the item specifies an image path. Icons in Markdown body tags use SF Symbol names.
+Use `data:relative/path.png` for a file relative to the extension's `WICKET_DATA_DIR`. The same image limits apply, and the resolved path must stay in that directory. An omitted or unusable item icon falls back to the manifest icon. If that is also unavailable, Wicket uses the `app` symbol. Items that open or reveal a local file use its native file icon unless the item specifies an image path. Icons in Markdown body tags use SF Symbol names.
 
 ### Triggers and ranking
 
@@ -64,8 +64,10 @@ A scalar `choice` option can declare an app bundle ID as `requiresApp`, for exam
  "fields":[{"name":"title","type":"text","description":"Title"},
            {"name":"url","type":"text","placeholder":"URL","description":"Use a complete URL, including its scheme"},
            {"name":"keyword","type":"text","description":"Keyword","optional":true}],
- "item":{"title":"{title}","keywords":["{keyword}"],"actions":[{"type":"open","url":"{url}"}]}}
+ "item":{"title":"{title}","icon":"data:bookmarks/{id}.png","keywords":["{keyword}"],"actions":[{"type":"open","url":"{url}"}]}}
 ```
+
+In a `data:` icon template, Wicket percent-encodes each placeholder value as UTF-8, leaving ASCII letters, digits, hyphens, periods, underscores and tildes as-is. The extension writes the file with that literal name. For example, `data:bookmarks/{id}.png` with ID `docs/internal` reads `bookmarks/docs%2Finternal.png` in the data directory. Use a short ID so the name fits on disk.
 
 The extension’s Settings page shows each list as a section with its entries and an **Add** row. Wicket draws and saves the native entry form in the launcher. Return saves it. Escape or hiding the launcher also saves valid changes. Hiding discards invalid edits, and leaving an unchanged form saves nothing, including one a `save` action filled in. `editable` defaults to true. With `editable:false`, the **Add** row is hidden. A program’s `save` action can open the add form. Settings can still edit or delete existing entries. The config value is an array of string maps, each with a stable, nonempty `id` unique within the list. Settings generates IDs. When editing the file, choose a slug and keep the remaining entries and settings. Every request includes valid entries under `settings.<name>` (an empty array when none are valid or saved). Malformed data shows a repair row for its extension.
 

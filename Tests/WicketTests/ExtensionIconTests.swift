@@ -23,6 +23,7 @@ import Testing
   try files.createSymbolicLink(at: folder.appending(path: "escape.png"), withDestinationURL: foreign)
   try files.createSymbolicLink(at: folder.appending(path: "internal.png"), withDestinationURL: bundled)
   try files.createSymbolicLink(at: folder.appending(path: "cache.png"), withDestinationURL: cached)
+  try files.createSymbolicLink(at: data.appending(path: "bundle.png"), withDestinationURL: bundled)
   try files.createSymbolicLink(at: folder.appending(path: "wrong-type.svg"), withDestinationURL: bundled)
   try Data("broken".utf8).write(to: folder.appending(path: "broken.png"))
   let svg =
@@ -34,12 +35,13 @@ import Testing
     return await ExtensionIcons.load(request.version).image
   }
 
-  for path in ["bundled.PNG", "internal.png", bundled.path, cached.path] {
+  for path in ["bundled.PNG", "internal.png", bundled.path, cached.path, "data:cached.png"] {
     #expect(await image([path]) != nil)
   }
   for path in [
     foreign.path, "../extension-other/foreign.png", "escape.png", "cache.png", "wrong-type.svg",
     "broken.png", "missing.png", cached.absoluteString, "https://example.com/icon.png", "wide.svg.",
+    "data:bundle.png", "data:missing.png", "data:\(cached.path)",
   ] {
     #expect(await image([path]) == nil)
     let choices = ExtensionIcons.choices(path, manifest: scope.manifest)
@@ -51,6 +53,49 @@ import Testing
   #expect(await image([cached.path]) == nil)
   let fallback = ExtensionIcons.choices("missing.png", manifest: "globe")
   #expect(fallback.paths == ["missing.png"] && fallback.symbol == "globe")
+}
+
+@MainActor @Test func indexedSavedItemsUseTheirOwnDataIcons() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root, name: "notes",
+    fields: [
+      "name": "Notes", "command": NSNull(), "icon": "note.text",
+      "settings": [
+        [
+          "name": "notes", "type": "list", "description": "Notes",
+          "fields": [["name": "title", "type": "text", "description": "Title"]],
+          "item": [
+            "title": "{title}", "icon": "data:notes/{id}.png",
+            "actions": [["type": "copy", "text": "{title}"]],
+          ],
+        ]
+      ],
+    ])
+  let host = ExtensionHost(folder: root)
+  _ = host.applySettings([
+    "notes": .object([
+      "notes": .array([
+        .object(["id": .string("work/plan"), "title": .string("Work Plan")])
+      ])
+    ])
+  ])
+  await host.reload()
+  let command = try #require(host.commands["extension:notes"])
+  let row = try #require(command.rootItems(SearchQuery("work plan")).first?.row)
+  #expect(row.icon == "data:notes/work%2Fplan.png")
+  let scope = host.iconScope(for: command)
+  let choices = ExtensionIcons.choices(row.icon, manifest: scope.manifest)
+  #expect(choices.symbol == "note.text")
+  let request = ExtensionIcons.Request(paths: choices.paths, scope: scope)
+  #expect(await ExtensionIcons.load(request.version).image == nil)
+  let folder = scope.data.appending(path: "notes")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  try FileManager.default.copyItem(
+    at: fixtureURL("image-icons/favicon.png"), to: folder.appending(path: "work%2Fplan.png"))
+  #expect(await ExtensionIcons.load(request.version).image != nil)
+  await host.shutdown()
 }
 
 @MainActor @Test func jsonPageItemsUseExtensionImagesAndTagsKeepSymbols() async throws {
