@@ -262,3 +262,11 @@ struct ChartTests {
 func accentHueFamiliesMatchTheSkippedSystemColour(hue: Double, saturation: Double, family: String) {
   #expect(Ink.accentFamily(hue: hue, saturation: saturation) == family)
 }
+
+@Test func tinySharesKeepTheLargerSharesInProportion() {
+  let weights: [CGFloat] = [210] + Array(repeating: 10, count: 9) + Array(repeating: 0.001, count: 14)
+  let widths = NativeChart.shareWidths(weights.map { $0 / 210 }, in: 100, minimum: 2)
+  #expect(widths[10...].allSatisfy { $0 == 2 })
+  #expect(abs(widths[0] / widths[1] - 21) < 0.001)
+  #expect(abs(widths.reduce(0, +) - 100) < 0.001)
+}
