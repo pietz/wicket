@@ -324,6 +324,26 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   #expect(exists(folder.appending(path: "extensions/echo/wicket.json")))
 }
 
+@MainActor @Test func trashingKeepsTheFolderWhileItsRecordCannotBeRead() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let source = try extensionFolder(root.appending(path: "source"), name: "echo", fields: ["version": "1.0.0"])
+  let folder = root.appending(path: "config")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  try await Catalog(folder: folder, index: index).install("echo")
+  let host = ExtensionHost(folder: folder)
+  var moved = false
+  host.moveToTrash = { _ in moved = true }
+  await host.reload()
+  let lock = folder.appending(path: "extensions-lock.json")
+  try Data("{".utf8).write(to: lock)
+
+  #expect(throws: ExtensionFailure.self) { try host.trash("extension:echo") }
+  #expect(!moved)
+  #expect(try Data(contentsOf: lock) == Data("{".utf8))
+}
+
 @MainActor @Test(arguments: [false, true])
 func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) async throws {
   let root = try scratch()
