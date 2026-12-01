@@ -3,7 +3,7 @@ import Testing
 
 @testable import WicketApp
 
-private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
+func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   let message = try recorded(agent.rawValue + "-models")[0]
   return try #require((agent == .claude ? ClaudeTranslator.listing : CodexTranslator.listing).models(message))
 }
@@ -98,13 +98,12 @@ private func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   settings.speed = "on"
   #expect(AgentOptions.offersFast(settings, models: models))
   let modes = AgentOptions.choices(models, key: "mode", for: settings)
-  #expect(modes.map(\.title) == ["Supervised", "Auto-accept edits", "Auto", "Full access"])
+  #expect(modes.map(\.title) == ["Ask", "Edits", "Auto", "Full"])
   #expect(modes.map(\.value) == ["default", "acceptEdits", "auto", "bypassPermissions"])
   settings.agent = .codex
-  #expect(
-    AgentOptions.choices([], key: "mode", for: settings).map(\.value) == [
-      "read-only", "workspace-write", "agent", "agent-full-access",
-    ])
+  let codexModes = AgentOptions.choices([], key: "mode", for: settings)
+  #expect(codexModes.map(\.title) == ["Ask", "Edits", "Auto", "Full"])
+  #expect(codexModes.map(\.value) == ["read-only", "workspace-write", "agent", "agent-full-access"])
   #expect(AgentOptions.choices([], key: "speed", for: settings).first?.available == true)
 }
 

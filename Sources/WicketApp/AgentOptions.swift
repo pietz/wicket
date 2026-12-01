@@ -98,9 +98,19 @@ enum AgentOptions {
   static let tiers: [AgentConfiguration.Agent: [String]] = [
     .claude: ["Fable", "Opus", "Sonnet", "Haiku"], .codex: ["Astra", "Sol", "Terra", "Luna"],
   ]
-  static let modes: [AgentConfiguration.Agent: [String]] = [
-    .claude: ["default", "acceptEdits", "auto", "bypassPermissions"],
-    .codex: ["read-only", "workspace-write", "agent", "agent-full-access"],
+  private static let modes: [AgentConfiguration.Agent: [(value: String, description: String)]] = [
+    .claude: [
+      ("default", "Asks before edits and shell commands."),
+      ("acceptEdits", "Allows edits and common file commands."),
+      ("auto", "Automatically approves or blocks actions."),
+      ("bypassPermissions", "Bypasses Claude’s permission checks."),
+    ],
+    .codex: [
+      ("read-only", "Read-only sandbox. Asks for more access."),
+      ("workspace-write", "Workspace edits. Asks for more access."),
+      ("agent", "Can auto-approve access beyond the sandbox."),
+      ("agent-full-access", "Full Mac access. No sandbox or prompts."),
+    ],
   ]
 
   /// The newest model of a tier. Claude's alias is the tier name; ChatGPT's is the highest
@@ -159,8 +169,8 @@ enum AgentOptions {
         Choice(title: $0, value: $1, available: known.contains($1))
       }
     case "mode":
-      return zip(["Supervised", "Auto-accept edits", "Auto", "Full access"], modes[agent, default: []])
-        .map { Choice(title: $0, value: $1, available: true) }
+      return zip(["Ask", "Edits", "Auto", "Full"], modes[agent, default: []])
+        .map { Choice(title: $0, value: $1.value, available: true) }
     default:
       return [
         Choice(title: "Regular", value: "off", available: true),
@@ -168,6 +178,10 @@ enum AgentOptions {
       ]
     }
   }
+  static func modeDescription(for settings: AgentConfiguration) -> String? {
+    modes[settings.agent]?.first { $0.value == settings.permissionMode }?.description
+  }
+
   /// The value a turn uses for `key`, as saved or by default.
   static func resolved(_ settings: AgentConfiguration, key: String, models: [AgentModel]) -> String {
     switch key {
@@ -179,7 +193,7 @@ enum AgentOptions {
   }
   /// Each agent's most restrictive mode, for a run of the agent not configured now. Settings' labels do
   /// not carry across safely: Codex's workspace write lets scripts change files without asking, and the
-  /// user's Claude allow rules broaden Claude's Supervised. These only read, so a reopened run never gets
+  /// user's Claude allow rules broaden Claude's Ask. These only read, so a reopened run never gets
   /// more than the user chose.
   static let readOnly: [AgentConfiguration.Agent: String] = [.claude: "plan", .codex: "read-only"]
   /// Whether Settings offers Fast: the chosen model has it, or a value is already saved.

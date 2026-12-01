@@ -442,7 +442,7 @@ import ServiceManagement
     ("voice", "Open Microphone Settings", "row:microphone-settings"),
     ("agent", "Model", "field:model"),
     ("agent", "Reasoning effort", "field:effort"),
-    ("agent", "Permission mode", "field:mode"),
+    ("agent", "Permissions", "field:mode"),
     ("agent", "Speed", "field:speed"),
     ("agent", "Stream answers", "field:streamAnswers"),
     ("agent", "Return to search after", "field:answerRetention"),
@@ -787,7 +787,8 @@ import ServiceManagement
       page.field(agentField()),
       page.field(agentOption("Model", key: "model")),
       page.field(agentOption("Reasoning effort", key: "effort")),
-      page.field(agentOption("Permission mode", key: "mode")),
+      page.field(
+        agentOption("Permissions", key: "mode", description: AgentOptions.modeDescription(for: settings))),
       AgentOptions.offersFast(settings, models: store.models)
         ? page.field(agentOption("Speed", key: "speed")) : nil,
       page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)))
@@ -857,7 +858,7 @@ import ServiceManagement
 
   /// Every choice shows what the next turn uses: an unsaved one its default, a model its tier, and a model
   /// the agent pinned (like `opus[1m]`) itself, until a tier is chosen.
-  private func agentOption(_ title: String, key: String) -> Field {
+  private func agentOption(_ title: String, key: String, description: String? = nil) -> Field {
     let settings = config.agent
     var options = AgentOptions.choices(store.models, key: key, for: settings).map { item in
       Field.Option(
@@ -869,7 +870,8 @@ import ServiceManagement
       options.append(.init(value, label: "Saved: " + value.singleLineInput, enabled: false))
     }
     return Field(
-      name: key, type: .choice, label: title, options: options, value: value, action: .named(key))
+      name: key, type: .choice, label: title, description: description, options: options, value: value,
+      action: .named(key))
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {

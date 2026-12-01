@@ -113,7 +113,7 @@ struct CodexTranslator: Translator {
     guard let policy = Self.policies[settings.permissionMode] else {
       return Step(events: [
         .failed(
-          "Unsupported permission mode '\(settings.permissionMode)'. Open Agent settings to see available choices."
+          "Unsupported value '\(settings.permissionMode)' for Permissions. Choose a level in Settings ▸ Agent."
         )
       ])
     }

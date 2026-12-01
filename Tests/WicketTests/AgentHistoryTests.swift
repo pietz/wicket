@@ -378,7 +378,7 @@ func aReopenedRunOfTheOtherAgentIsReadOnly(
   }
   bench.runs.save(run("r1", [("Weather in Berlin?", "Sunny")], agent: kept, session: "thread-1"))
   try await bench.reopen("Weather in Berlin?")
-  #expect(bench.model.agent.notice?.contains("read-only") == true)
+  #expect(bench.model.agent.notice == "Limited access. Switch to \(kept.title) in Settings.")
   bench.model.navigator.send("And Munich?")
   #expect(await eventually { bench.fakes.first?.running == true })
   #expect(bench.starts.first?.agent == kept && bench.modes == [expected])

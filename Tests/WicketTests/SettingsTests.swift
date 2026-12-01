@@ -1002,7 +1002,12 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(try Configuration.load(at: model.store.url).agent.model == "sonnet")
   // Unsaved choices show what a turn uses, never an empty "Default".
   #expect(navigator.page?.fields["mode"]?.value == "auto")
+  #expect(
+    navigator.page?.fields["mode"]?.definition.description == "Automatically approves or blocks actions.")
   set("mode", "acceptEdits")
+  #expect(
+    navigator.page?.fields["mode"]?.definition.description
+      == "Allows edits and common file commands.")
   set("effort", "high")
   set("streamAnswers", "false")
   let retention = try #require(navigator.page?.fields["answerRetention"])
@@ -1020,9 +1025,37 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(saved.effort == nil && saved.speed == nil)
   #expect(!saved.streamAnswers && saved.answerRetention == .fiveMinutes)
   #expect(navigator.page?.fields["speed"] == nil)
+  #expect(navigator.page?.fields["mode"]?.value == "agent")
+  #expect(
+    navigator.page?.fields["mode"]?.definition.description
+      == "Can auto-approve access beyond the sandbox.")
   #expect(
     navigator.page?.blocks.flatMap(\.rows).first { $0.target == "#row:cli-sign-in" }?
       .subtitle?.contains("codex login") == true)
+  await model.finish()
+}
+
+@MainActor @Test(arguments: ["plan", "dontAsk"])
+func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.discover = { _ in [] }
+  model.store.checkSignIn = { _ in .unknown }
+  var initial = Configuration()
+  initial.agent.mode = mode
+  try initial.save(at: model.store.url)
+  model.store.load()
+  await model.extensions.reload()
+
+  let url = try #require(URL(string: "wicket://settings?input=agent&focus=field:mode"))
+  model.navigator.open(try #require(Address(url: url)))
+  await model.navigator.settled()
+  let field = try #require(model.navigator.page?.fields["mode"])
+  #expect(model.navigator.selectedTarget == "#field:mode")
+  #expect(field.label == "Permissions" && field.value == mode && field.definition.description == nil)
+  #expect(field.definition.options?.last == .init(mode, label: "Saved: " + mode, enabled: false))
+  #expect(try Configuration.load(at: model.store.url).agent.mode == mode)
   await model.finish()
 }
 
@@ -1099,6 +1132,11 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(navigator.selected?.row.title == "Model")
   navigator.run()
   #expect(navigator.viewTitle == "Agent" && navigator.selectedTarget == "#field:model")
+  #expect(navigator.escape())
+  navigator.input = "permissions"
+  #expect(navigator.selected?.row.title == "Permissions")
+  navigator.run()
+  #expect(navigator.viewTitle == "Agent" && navigator.selectedTarget == "#field:mode")
   #expect(navigator.escape())
   navigator.input = "preferences opacity"
   #expect(navigator.selected?.keywordArgument?.text == "opacity")
