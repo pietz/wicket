@@ -32,7 +32,7 @@ enum PaletteKeyAction: Equatable, Sendable {
     if modifiers.isEmpty {
       switch keyCode {
       case 53: return .dismiss
-      case 36, 76: return .run
+      case 36, 76: return isARepeat ? .consume : .run
       case 123: return permissionPending ? .passThrough : .step(-1)
       case 124: return permissionPending ? .passThrough : .step(1)
       case 125: return .move(1)
@@ -44,7 +44,7 @@ enum PaletteKeyAction: Equatable, Sendable {
       if characters == "n" { return .move(1) }
       if characters == "p" { return .move(-1) }
     }
-    if modifiers == .command, keyCode == 36 || keyCode == 76 { return .send }
+    if modifiers == .command, keyCode == 36 || keyCode == 76 { return isARepeat ? .consume : .send }
     if modifiers == .command {
       switch characters?.lowercased() {
       case "x": return permissionPending ? .permissionEdit : .edit(.cut)

@@ -12,6 +12,25 @@ func plainKeys(code: Int, action: PaletteKeyAction) {
       == action)
 }
 
+@Test(arguments: [36, 76])
+func returnActsOnlyOnFreshPresses(code: Int) {
+  let cases: [(Shortcut.Modifiers, PaletteKeyAction)] = [([], .run), (.command, .send)]
+  for (modifiers, action) in cases {
+    let actions = [false, true, true, false].map { repeatKey in
+      PaletteKeyAction.decide(
+        keyCode: code, characters: nil, modifiers: modifiers, hasMarkedText: false, isARepeat: repeatKey)
+    }
+    #expect(actions == [action, .consume, .consume, action])
+  }
+  #expect(
+    PaletteKeyAction.decide(
+      keyCode: code, characters: nil, modifiers: [], hasMarkedText: true, isARepeat: true) == .passThrough)
+  #expect(
+    PaletteKeyAction.decide(
+      keyCode: code, characters: nil, modifiers: .shift, hasMarkedText: false, isARepeat: true)
+      == .passThrough)
+}
+
 @Test func inputMethodsKeepEveryCompositionKey() {
   for code in [53, 36, 76, 123, 124, 125, 126, 48, 0] {
     for modifiers: Shortcut.Modifiers in [[], .command, .control, .option] {
