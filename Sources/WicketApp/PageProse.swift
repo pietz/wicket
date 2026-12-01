@@ -14,10 +14,21 @@ struct PageProse: NSViewRepresentable {
   @Environment(\.page) private var context
   @Environment(\.pageSelection) private var selection
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.colorSchemeContrast) private var contrast
 
   func makeNSView(context: Context) -> ProseTextView { ProseTextView() }
 
   func updateNSView(_ view: ProseTextView, context _: Context) {
+    // TextKit draws without vibrant blending. The glass's vibrant appearance supplies opaque grey
+    // secondary labels, so use the matching Aqua appearance for the system label colours.
+    let appearance: NSAppearance.Name =
+      switch (scheme, contrast) {
+      case (.dark, .increased): .accessibilityHighContrastDarkAqua
+      case (.light, .increased): .accessibilityHighContrastAqua
+      case (.dark, _): .darkAqua
+      default: .aqua
+      }
+    if view.appearance?.name != appearance { view.appearance = NSAppearance(named: appearance) }
     view.click = context.click
     view.open = context.open
     view.configure(
@@ -306,7 +317,6 @@ private final class RoundedBlock: NSTextBlock {
     self.width = width ?? context.width - 40
   }
 
-  // TextKit foreground attributes take AppKit colors, so use the system label color for muted prose.
   private let ink = NSColor.textColor
   private let muted = NSColor.secondaryLabelColor
   private let line = NSColor.separatorColor
