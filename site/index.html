@@ -201,7 +201,7 @@ button { font: inherit; color: inherit; }
 @media (max-width: 699px) { .desk { aspect-ratio: 700 / 628; } }
 .reel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s ease; }
 .reel.is-on { opacity: 1; }
-/* The recording exists in both appearances; this switches between them at the same moment. */
+/* Switches the whole page between light and dark; the recording follows at the same moment. */
 .looks {
   position: absolute; top: 12px; right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 999px;
   background: rgba(20, 20, 22, 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
@@ -423,7 +423,7 @@ footer a:hover { color: var(--fg); }
         <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="Wicket converts USD to EUR, charts Mac disk usage, opens the Berlin forecast, builds a Stocks extension and charts AAPL, switches Calendar from Agenda to Week, and sets panel opacity to 40% and then 60% by request."></video>
         <video class="reel" data-look="dark" muted loop playsinline preload="none" aria-hidden="true"></video>
       </figure>
-      <div class="looks" role="group" aria-label="Appearance of the recording" hidden>
+      <div class="looks" role="group" aria-label="Appearance" hidden>
         <button type="button" data-look="light" aria-pressed="false" aria-label="Light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg></button>
         <button type="button" data-look="dark" aria-pressed="false" aria-label="Dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
       </div>
@@ -635,9 +635,8 @@ footer a:hover { color: var(--fg); }
   let wanted = !reduced.matches;
   let visible = false;
   let look = pageLook();
-  let chosen = false;
   function sync() {
-    if (!chosen) look = pageLook();
+    look = pageLook();
     const reel = reels[look];
     const playing = wanted && visible && !document.hidden;
     desk.style.setProperty("--poster", `url("assets/demo-${look}.webp")`);
@@ -679,8 +678,6 @@ footer a:hover { color: var(--fg); }
     if (!next || next === look) return;
     const from = reels[look];
     const to = reels[next];
-    look = next;
-    chosen = true;
     // Carry the moment over, so the switch changes the appearance and nothing else.
     if (from.getAttribute("src")) {
       const at = from.currentTime;
@@ -688,7 +685,11 @@ footer a:hover { color: var(--fg); }
       if (to.readyState >= 1) to.currentTime = at;
       else to.addEventListener("loadedmetadata", () => (to.currentTime = at), { once: true });
     }
-    sync();
+    // For this visit only; the page and the recording follow it through data-theme.
+    document.documentElement.dataset.theme = next;
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+      meta.content = next === "dark" ? "#0c0e13" : "#fbfbfd";
+    }
   });
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
