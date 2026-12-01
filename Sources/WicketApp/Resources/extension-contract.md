@@ -302,6 +302,8 @@ When asked to turn an answer into an extension, emit the same body/tags from loc
 
 Official Swift extensions install from the catalog into `extensions/<id>`, each with `wicket.json`, `main`, `README.md`, and Swift sources (including shared `JSON.swift`). `Wicket --install <id>` downloads one and turns it on. It can install into an existing folder without a manifest if the paths do not collide. `Wicket --remove <id>` deletes the catalog’s files even if edited. Copy wanted edits out first. `Wicket --catalog` lists the `installed` version and reports `changed` if an installed file was edited or is missing. Diagnostics report an install as `installed from catalog`. Wicket updates unchanged installs to newer versions and keeps personal files alongside them.
 
+Changed installs offer **Restore Original…** in extension Settings. **Restore Original** and `Wicket --restore-original <id>` replace the recorded files with the current catalog version, preserving personal files, settings and the enabled state.
+
 - **Calculator (`calculator`)** evaluates arithmetic inline. See `extensions/calculator/README.md`.
 - **Convert (`units`)** converts units and currencies. See `extensions/units/README.md`.
 - **Weather (`weather`)** shows current conditions and forecasts. See `extensions/weather/README.md`.

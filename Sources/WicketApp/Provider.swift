@@ -354,6 +354,7 @@ struct RowAction: Codable, Sendable, Equatable {
     case save(setting: String, values: [String: String])
     case saveSettingsEntry
     case trashExtension(String)
+    case restoreExtension(String)
     // Host notice actions, never decoded.
     case checkForUpdates
     case dismissNotice
@@ -472,6 +473,8 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode("saveSettingsEntry", forKey: .type)
     case .trashExtension:
       try c.encode("trashExtension", forKey: .type)
+    case .restoreExtension:
+      try c.encode("restoreExtension", forKey: .type)
     case .checkForUpdates:
       try c.encode("checkForUpdates", forKey: .type)
     case .dismissNotice:
