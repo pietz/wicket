@@ -36,7 +36,7 @@ Scripts/release.sh <version> build/notes.md
 
 Write the release notes first, in Markdown, outside the tracked tree (`build/` is ignored): what changed for users, in plain words.
 
-Before building, the release script checks each extension’s shipped manifest and Swift sources against the latest release tag. Changes to these files, including shared Swift sources, require a changed extension version.
+Before building, the release script checks each extension’s shipped manifest, README and Swift sources against the latest release tag. Changes to these files, including shared Swift sources, require a changed extension version.
 
 The release script then runs these steps.
 

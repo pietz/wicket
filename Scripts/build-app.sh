@@ -97,13 +97,7 @@ for manifest in Sources/Extensions/*/wicket.json(N); do
   folder="$staging/$name"
   mkdir "$folder"
   cp LICENSE "$manifest" "$source/"*.swift "$folder/"
-  case "$name" in
-    units) doc=convert ;;
-    links-search) doc=quicklinks ;;
-    window) doc=window-manager ;;
-    *) doc=$name ;;
-  esac
-  cp "docs/extensions/$doc.md" "$folder/README.md"
+  cp "docs/extensions/$name.md" "$folder/README.md"
   cp "$bin/$name" "$folder/main"
   sign "$folder/main"
   ditto -c -k --norsrc --noextattr --noacl "$folder" "$catalog/$name.zip"
