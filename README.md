@@ -55,7 +55,7 @@ Bring your own agent (BYOA): Wicket runs the Claude Code or Codex you already us
 
 About 5 MB of native Swift, no Electron, light on memory. Typing never starts a model, so search keeps up with you.
 
-Apps and Files work out of the box, Clipboard history is opt-in, and setup offers eight official extensions: Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell and Caffeinate.
+Apps and Files work out of the box, Clipboard history is opt-in, and setup offers the [official extension catalog](docs/extensions/README.md#in-the-catalog).
 
 ## Keys
 

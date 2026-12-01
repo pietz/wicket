@@ -4,18 +4,7 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 
 ## In the catalog
 
-Setup offers the catalog with each extension off until installed.
-
-| Extension | Spec | Status | Summary |
-| --- | --- | --- | --- |
-| Calculator | [calculator.md](calculator.md) | Phase 1 shipped | Inline arithmetic with `=` for the full grammar. Programmer, date math, and History are planned. |
-| Convert | [convert.md](convert.md) | Phase 1 shipped | Inline unit conversions offline and currency via Frankfurter. Typed arithmetic with units is planned. |
-| Weather | [weather.md](weather.md) | Shipped | Current conditions and a five-day forecast by city. |
-| Quicklinks | [quicklinks.md](quicklinks.md) | Shipped | Personal bookmarks and site searches with optional keywords and hotkeys. |
-| Windows | [window-manager.md](window-manager.md) | Phases 1–3 shipped | Stock moves, verified readback, Capture, and saved moves in Settings; multi-window layouts next. |
-| Caffeinate | [caffeinate.md](caffeinate.md) | Shipped | Keeps the Mac awake for a typed duration or until turned off. |
-| Calendar | [calendar.md](calendar.md) | Agenda and Week shipped. Real-Mac permission checks pending. | Read-only calendar with meeting links and headless agenda read. |
-| Shell | [shell.md](shell.md) | Shipped | Run commands in your chosen terminal. |
+Setup offers the catalog with each extension off until installed. Every folder with a `wicket.json` under [Sources/Extensions](../../Sources/Extensions) ships in the catalog and has a matching SwiftPM executable target. Its manifest supplies the display name and one-line description. The doc here matches the folder name except for [Convert](convert.md) (`units`), [Quicklinks](quicklinks.md) (`links-search`), and [Windows](window-manager.md) (`window`).
 
 **Parked:** System ([system.md](system.md))—waiting on Automation and per-action permission design.
 **Tier 2 (not yet specified):** Snippets, Capture, Processes & Ports, Monitor. Clipboard stays in core because it polls the pasteboard continuously.

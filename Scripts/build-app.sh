@@ -90,10 +90,13 @@ mkdir -p "$catalog"
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 entries=()
-for name in calculator units weather window shell links-search caffeinate calendar; do
+for manifest in Sources/Extensions/*/wicket.json(N); do
+  [[ -f $manifest ]] || continue
+  source=${manifest:h}
+  name=${source:t}
   folder="$staging/$name"
   mkdir "$folder"
-  cp LICENSE "Sources/Extensions/$name/wicket.json" "Sources/Extensions/$name/"*.swift "$folder/"
+  cp LICENSE "$manifest" "$source/"*.swift "$folder/"
   case "$name" in
     units) doc=convert ;;
     links-search) doc=quicklinks ;;

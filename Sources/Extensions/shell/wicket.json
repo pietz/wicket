@@ -1,11 +1,11 @@
 {
   "name": "Shell",
-  "description": "Opens a command typed after > in your chosen terminal, in your home folder.",
+  "description": "Run commands in your chosen terminal",
   "icon": "terminal",
   "command": ["./main"],
   "match": "^>",
   "contract": 2,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "settings": [
     {
       "name": "terminal",

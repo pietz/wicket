@@ -1,8 +1,8 @@
 {
   "contract": 2,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "name": "Caffeinate",
-  "description": "Keeps your Mac and its display awake for a while, or until you turn it off.",
+  "description": "Keep your Mac and display awake",
   "keyword": "caff",
   "icon": "cup.and.saucer",
   "command": ["./main"],
