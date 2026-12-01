@@ -451,11 +451,7 @@ final class ExtensionHost {
     running[id] = task
     defer {
       running[id] = nil
-      if command.id == Self.quicklinksID, request.submitted,
-        request.action == "open-link" || request.action == "cache-icon"
-      {
-        iconRevision += 1
-      }
+      if request.submitted { iconRevision += 1 }
     }
     return try await withTaskCancellationHandler {
       do {

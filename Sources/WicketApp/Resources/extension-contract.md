@@ -23,7 +23,7 @@ Wicket discovers new folders and symlinked extensions live, including edits in a
 
 ### Icons
 
-Use `icon` in the manifest or on an item for an SF Symbol name or a local image file. A value ending in `.png` or `.svg` (case-insensitive) is a file path. Every other value is treated as an SF Symbol name. URLs are invalid. Relative paths must resolve inside the extension folder. Absolute paths must resolve inside the extension folder or that extension's `WICKET_DATA_DIR`. Wicket follows symlinks before checking those boundaries and requires a readable PNG or SVG of the named type, at most 256 KiB. While a new image is being decoded, its row shows the fallback symbol.
+Use `icon` in the manifest or on an item for an SF Symbol name or a local image file. A value ending in `.png` or `.svg` (case-insensitive) is a file path. Every other value is treated as an SF Symbol name. URLs are invalid. Relative paths must resolve inside the extension folder. Absolute paths must resolve inside the extension folder or that extension's `WICKET_DATA_DIR`. Wicket follows symlinks before checking those boundaries and requires a readable PNG or SVG of the named type, at most 256 KiB. While a new image is being decoded, its row shows the fallback symbol. Wicket rechecks visible icon files after a submitted extension run completes.
 
 An omitted or unusable item icon falls back to the manifest icon. If that is also unavailable, Wicket uses the `app` symbol. Items that open or reveal a local file use its native file icon unless the item specifies an image path. Icons in Markdown body tags use SF Symbol names.
 
