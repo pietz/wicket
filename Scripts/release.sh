@@ -36,6 +36,32 @@ if grep -q REPLACE_WITH_SPARKLE_PUBLIC_KEY Resources/Info.plist; then
   echo "SUPublicEDKey in Resources/Info.plist is still the placeholder (docs/release.md)" >&2; exit 1
 fi
 
+# Compare the actual contents copied into each zip, including shared sources behind symlinks.
+(
+  previous=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
+  [[ -n $previous ]] && git cat-file -e "$previous:Sources/Extensions" 2>/dev/null || exit 0
+  baseline=$(mktemp -d)
+  trap 'rm -rf "$baseline"' EXIT
+  git archive "$previous" Sources/Extensions | tar -xf - -C "$baseline"
+
+  for manifest in Sources/Extensions/*/wicket.json; do
+    [[ -f $baseline/$manifest ]] || continue
+    dir=${manifest:h}
+    shipped=$(cd "$baseline/$dir" && shasum -a 256 wicket.json *.swift(N))
+    current=$(cd "$dir" && shasum -a 256 wicket.json *.swift(N))
+    [[ $shipped != $current ]] || continue
+    old=$(plutil -extract version raw -expect string -o - "$baseline/$manifest")
+    new=$(plutil -extract version raw -expect string -o - "$manifest")
+    # Ignore build metadata and sort the prerelease before its stable version.
+    old=${old%%+*}; old=${old/-/~}
+    new=${new%%+*}; new=${new/-/~}
+    if [[ $new == $old || $(printf '%s\n' "$old" "$new" | LC_ALL=C sort -V | tail -1) != $new ]]; then
+      echo "${dir:t} changed since $previous. Bump version in $manifest." >&2
+      exit 1
+    fi
+  done
+)
+
 # The build number Sparkle compares: one past the newest in the appcast, 1 for the first release.
 last=$(grep -o '<sparkle:version>[0-9]*' appcast.xml | grep -o '[0-9]*$' | sort -n | tail -1 || true)
 build=$(( ${last:-0} + 1 ))
