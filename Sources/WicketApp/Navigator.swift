@@ -152,6 +152,7 @@ final class Navigator {
   /// is not: what shows next is drawn once it is there.
   private func agentChanged() {
     guard conversing, agent.active else { return }
+    if !agent.question.isEmpty { conversation?.updateAnswer(agent.page) }
     if !agent.busy, actionProblem == Self.stillAnswering { actionProblem = nil }
     let permission = agent.permissions.first
     let reviewing = openDetails.last?.permissionID
@@ -234,7 +235,7 @@ final class Navigator {
   /// The page shown: an open detail, the conversation's answer, or the open command's body.
   var page: Page? {
     if let detail = openDetails.last { return detail.page }
-    if conversing { return agent.question.isEmpty ? nil : agent.page }
+    if let conversation { return conversation.answerPage }
     return command?.problem == nil ? command?.page : nil
   }
   /// Which page is shown, for the renderer (a new one starts at its top) and its keyed controls.

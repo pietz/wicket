@@ -27,7 +27,7 @@ struct Page: Equatable, Sendable {
   var targets: [Row] { ownedTargets.map(\.row) }
   private(set) var iconRequests: [String: ExtensionIcons.Request] = [:]
   private(set) var fields: [String: Control] = [:]
-  /// Command replies can keep their turn while replacing positional click targets.
+  /// A command or answer can keep its turn while replacing positional click targets.
   var targetRevision: String?
   /// Metadata for following a growing answer, including changes that do not add whole blocks.
   private(set) var streamLength = 0

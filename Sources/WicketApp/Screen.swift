@@ -70,8 +70,8 @@ struct Screen {
   mutating func closeDetail(over base: String) { details = Array(details(over: base).dropLast()) }
   /// What the arrow keys move here: the last detail's selection over the page `base`, else the screen's.
   func selection(over base: String) -> Selection { details(over: base).last?.selection ?? selection }
-  mutating func select(_ new: Selection, over base: String) {
-    if !details(over: base).isEmpty {
+  mutating func select(_ new: Selection, over base: String? = nil) {
+    if let base, !details(over: base).isEmpty {
       details[details.count - 1].selection = new
       return
     }
@@ -116,6 +116,29 @@ struct ActionPresentation {
 struct AgentScreen {
   var screen = Screen()
   let back: Back
+  private(set) var answerPage: Page?
+
+  mutating func updateAnswer(_ page: Page) {
+    var page = page
+    if let previous = answerPage, page.ownedTargets.starts(with: previous.ownedTargets) {
+      page.targetRevision = previous.targetRevision
+    } else {
+      page.targetRevision = UUID().uuidString
+      // Markdown target IDs are positional. A streaming rewrite can reuse the picked ID.
+      if let id = screen.selection.id {
+        let before = answerPage?.ownedTargets.first {
+          Result(provider: $0.owner.provider, row: $0.row).id == id
+        }
+        let after = page.ownedTargets.first {
+          Result(provider: $0.owner.provider, row: $0.row).id == id
+        }
+        if after == nil || after?.row.actions != before?.row.actions {
+          screen.select(Selection(reset: false))
+        }
+      }
+    }
+    answerPage = page
+  }
   /// Whether the question header shows all of a long question.
   var expanded = false
   enum Back {
