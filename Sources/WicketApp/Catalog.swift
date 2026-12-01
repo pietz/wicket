@@ -147,11 +147,14 @@ struct Catalog: Sendable {
   /// Checks the destination again after the download so edits made meanwhile survive.
   private func place(_ entry: Entry, as placement: Placement) async throws {
     let name = entry.manifest.name
-    let data: Data
+    let (data, response): (Data, URLResponse)
     do {
-      data = try await URLSession.shared.data(from: entry.url).0
+      (data, response) = try await URLSession.shared.data(from: entry.url)
     } catch {
       throw ExtensionFailure("Could not download \(name): \(error.localizedDescription)")
+    }
+    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+      throw ExtensionFailure("Could not download \(name): HTTP \(http.statusCode)")
     }
     guard Self.hex(data) == entry.sha256 else {
       throw ExtensionFailure("The download of \(name) does not match the catalog, so nothing was installed")
