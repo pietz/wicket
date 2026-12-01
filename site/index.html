@@ -131,17 +131,37 @@ button { font: inherit; color: inherit; }
   backdrop-filter: saturate(1.6) blur(20px);
   border-bottom: 1px solid var(--line);
 }
-.nav .wrap { display: flex; align-items: center; gap: 28px; height: 52px; }
+.nav .wrap { position: relative; display: flex; align-items: center; gap: 28px; height: 52px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 17px; letter-spacing: -0.02em; text-decoration: none; margin-right: auto; }
 .brand img { width: 26px; height: 26px; border-radius: 23%; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.25); }
 .nav a.link { font-size: 14px; color: var(--fg-2); text-decoration: none; transition: color 0.15s; }
 .nav a.link:hover { color: var(--fg); }
 /* One switch for the page's appearance; the hero recording follows it. */
-.theme { width: 32px; height: 32px; margin-right: -14px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: transparent; color: var(--fg-2); font-size: 17px; transition: background 0.15s, color 0.15s; }
-.theme:hover { color: var(--fg); background: var(--tile); }
-.theme .ic { grid-area: 1 / 1; }
-.theme .i-sun, .theme.is-dark .i-moon { display: none; }
-.theme.is-dark .i-sun { display: block; }
+.theme {
+  position: absolute; left: 50%; top: 11px; translate: -50% 0; width: 58px; height: 30px; padding: 0; border: 0; border-radius: 15px; cursor: pointer;
+  background: linear-gradient(180deg, #8fd3ff, #4aa8f0); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), inset 0 1px 3px rgba(0, 0, 0, 0.18);
+  transition: background 0.4s var(--ease), box-shadow 0.2s;
+}
+.theme:hover { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08), inset 0 1px 3px rgba(0, 0, 0, 0.18), 0 0 0 3px color-mix(in srgb, #4aa8f0 25%, transparent); }
+.theme:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+/* A night sky: two small stars that fade in as the knob crosses. */
+.theme::before, .theme::after { content: ""; position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: 0; transition: opacity 0.4s var(--ease); }
+.theme::before { left: 11px; top: 9px; }
+.theme::after { left: 19px; top: 18px; width: 1.5px; height: 1.5px; }
+.theme .knob {
+  position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; color: #f5a524; font-size: 17px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: translate 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.4s, color 0.4s, rotate 0.45s var(--ease);
+}
+.theme .ic { grid-area: 1 / 1; stroke-width: 2.2; transition: opacity 0.25s, scale 0.35s var(--ease); }
+.theme .i-moon { opacity: 0; scale: 0.4; }
+.theme[aria-checked="true"] { background: linear-gradient(180deg, #1b2240, #2e3a6e); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 3px rgba(0, 0, 0, 0.4); }
+.theme[aria-checked="true"]:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 3px rgba(120, 140, 255, 0.25); }
+.theme[aria-checked="true"]::before, .theme[aria-checked="true"]::after { opacity: 0.9; }
+.theme[aria-checked="true"] .knob { translate: 28px 0; rotate: -30deg; background: #e8ecf6; color: #4b5578; }
+.theme[aria-checked="true"] .i-sun { opacity: 0; scale: 0.4; }
+.theme[aria-checked="true"] .i-moon { opacity: 1; scale: 1; }
+@media (prefers-reduced-motion: reduce) { .theme, .theme .knob, .theme .ic { transition: none; } }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.55em;
@@ -397,7 +417,7 @@ footer a:hover { color: var(--fg); }
     <a class="brand" href="#top"><img src="assets/icon.webp" alt="" width="26" height="26">Wicket</a>
     <a class="link" href="#features">Features</a>
     <a class="link" href="https://github.com/pietz/wicket">GitHub</a>
-    <button class="theme" type="button" aria-label="Dark appearance" hidden><svg class="ic i-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ic i-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    <button class="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode" hidden><span class="knob"><svg class="ic i-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="ic fill i-moon" aria-hidden="true"><use href="#i-moon"/></svg></span></button>
     <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg">Download</a>
   </div>
 </header>
@@ -642,8 +662,7 @@ footer a:hover { color: var(--fg); }
     const reel = reels[look];
     const playing = wanted && visible && !document.hidden;
     desk.style.setProperty("--poster", `url("assets/demo-${look}.webp")`);
-    theme.classList.toggle("is-dark", look === "dark");
-    theme.setAttribute("aria-label", look === "dark" ? "Light appearance" : "Dark appearance");
+    theme.setAttribute("aria-checked", String(look === "dark"));
     toggle.classList.toggle("is-paused", !wanted);
     toggle.setAttribute("aria-label", wanted ? "Pause the recording" : "Play the recording");
     for (const other of Object.values(reels)) if (other !== reel) other.pause();
