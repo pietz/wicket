@@ -545,13 +545,51 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   #expect(await eventually { model.navigator.results.count == 3 })
   #expect(model.navigator.selectedTarget == "#0")
   // A click from another page, or on a target this page does not have, does nothing.
-  let turn = model.navigator.pageTurn
+  let revision = try #require(model.navigator.page?.targetRevision)
   #expect(
     !model.navigator.clickTarget("#2", revision: "an older answer") && model.navigator.selectedTarget == "#0")
-  #expect(!model.navigator.clickTarget("#7", revision: turn) && model.navigator.selectedTarget == "#0")
-  #expect(model.navigator.clickTarget("#2", revision: turn) && model.navigator.selectedTarget == "#2")
+  #expect(!model.navigator.clickTarget("#7", revision: revision) && model.navigator.selectedTarget == "#0")
+  #expect(model.navigator.clickTarget("#2", revision: revision) && model.navigator.selectedTarget == "#2")
   #expect(model.navigator.returnAction == .copy("3"))
   fake.end()
+  await model.finish()
+}
+
+@MainActor @Test func aReplacedStreamingAnswerRequiresAFreshPickOrClick() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.update { $0.agent.streamAnswers = true }
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  fake.text("<row title=\"First\" copy=\"First\"/>\n\n")
+  try #require(await eventually { surface.presentation.page?.targets.first?.title == "First" })
+  let first = try #require(nav.results.first)
+  let revision = try #require(surface.presentation.page?.targetRevision)
+  nav.move(1)
+  try #require(nav.selection == first.id)
+
+  fake.text("More prose.\n\n<row title=\"Appended\" copy=\"Appended\"/>\n\n")
+  try #require(await eventually { surface.presentation.page?.targets.count == 2 })
+  #expect(nav.selection == first.id && surface.presentation.page?.targetRevision == revision)
+
+  fake.tool("Checking")
+  #expect(nav.selection == nil && surface.presentation.page?.targets.isEmpty == true)
+  fake.text("<row title=\"Replacement\" copy=\"Replacement\"/>\n\n", message: "next")
+  try #require(await eventually { surface.presentation.page?.targets.first?.title == "Replacement" })
+  #expect(nav.results.first?.id == first.id)
+  nav.run()
+  #expect(!nav.clickTarget(first.row.id, revision: revision))
+  #expect(surface.effects.isEmpty)
+
+  let replacement = try #require(surface.presentation.page?.targetRevision)
+  #expect(nav.clickTarget(first.row.id, revision: replacement))
+  #expect(surface.effects.contains(.run(.copy("Replacement"), from: nav.results.first)))
   await model.finish()
 }
 
