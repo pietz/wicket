@@ -553,3 +553,36 @@ private let linksID = "extension:links-search"
   #expect(model.configuration.extensions["owner"]?["modes"].array.first?["mode"].string == "b")
   await model.finish()
 }
+
+@MainActor @Test(arguments: ["links-search", "window"], [false, true])
+func dismissingASettingsEntrySavesOnlyValidEdits(owner: String, valid: Bool) async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let model = LauncherModel.testing(in: root, official: true)
+  model.store.start(watching: false)
+  let links = owner == "links-search"
+  let list = links ? "links" : "moves"
+  let member: [String: String] =
+    links
+    ? ["id": "existing", "title": "Original", "url": "https://example.com/"]
+    : ["id": "existing", "title": "Original", "width": "50", "height": "100", "anchor": "center"]
+  try ConfigurationFile(url: model.store.url).set(owner, to: [list: [member]], in: "extensions")
+  model.store.load()
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.listAddress(owner, list))
+  nav.runRow(try #require(nav.results.first { $0.row.title == "Original" }))
+  let turn = nav.pageTurn
+  let field = valid ? "setting-title" : links ? "setting-url" : "setting-width"
+  nav.focusPageText(field, turn: turn)
+  nav.editPageText(field, to: valid ? "Changed" : links ? "broken" : "5", turn: turn)
+  #expect(nav.presentation.returnLabel == "Save")
+
+  nav.dismiss()
+
+  let saved = try Configuration.load(at: model.store.url).extensions[owner]?[list].array.first
+  let expected = valid ? member.merging(["title": "Changed"]) { _, new in new } : member
+  #expect(saved == .object(expected.mapValues(JSONValue.string)))
+  #expect(nav.visibleCommand == nil && nav.actionProblem == nil)
+  await model.finish()
+}
