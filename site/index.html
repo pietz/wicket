@@ -15,8 +15,7 @@
 <!-- Inter is only fetched where the system font is not San Francisco. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: one quiet page in the icon's navy and frost. Colour comes from two places only: the
-   recording of the panel over its mountain wallpaper, and the blue light of the icon's open door. */
+/* The page uses the icon's navy and frost, with colour from the blue accent and panel imagery. */
 :root {
   --bg: #fbfbfd;
   --tile: #f3f4f7;
@@ -35,7 +34,7 @@
   --wall: #a9b0a4;
   --poster: url("assets/demo-light.webp");
   --answer: url("assets/answer-light.webp");
-  --glass: url("assets/glass-light.webp");
+  --glass: url("assets/glass-shot-light.webp");
   --stat-a: #2f9bff;
   --stat-b: #0a55d6;
 
@@ -60,7 +59,7 @@
     --nav: rgba(12, 14, 19, 0.72);
     --poster: url("assets/demo-dark.webp");
     --answer: url("assets/answer-dark.webp");
-    --glass: url("assets/glass-dark.webp");
+    --glass: url("assets/glass-shot-dark.webp");
     --stat-a: #e6f1ff;
     --stat-b: #3b9bff;
     color-scheme: dark;
@@ -81,7 +80,7 @@
   --nav: rgba(12, 14, 19, 0.72);
   --poster: url("assets/demo-dark.webp");
   --answer: url("assets/answer-dark.webp");
-  --glass: url("assets/glass-dark.webp");
+  --glass: url("assets/glass-shot-dark.webp");
   --stat-a: #e6f1ff;
   --stat-b: #3b9bff;
   color-scheme: dark;
@@ -335,7 +334,7 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .c-ui { padding-bottom: 0; }
 .c-ui .shot { flex: 1 0 auto; aspect-ratio: 1000 / 836; background-image: var(--answer); border-radius: 14px 14px 0 0; }
 .c-glass { padding-top: 0; }
-.c-glass .shot { flex: 1 0 auto; aspect-ratio: 960 / 467; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); background-image: var(--glass); }
+.c-glass .shot { flex: none; aspect-ratio: 850 / 606; margin-inline: calc(-1 * clamp(20px, 2vw, 24px)); border-radius: 0; box-shadow: 0 1px 0 var(--line); background-image: var(--glass); }
 
 /* built in */
 .built { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 4px; }
@@ -523,7 +522,7 @@ footer a:hover { color: var(--fg); }
       </article>
 
       <article class="cell big c-glass" style="--a:glass">
-        <div class="shot" role="img" aria-label="Wicket’s translucent search bar and Berlin weather result over a mountain wallpaper"></div>
+        <div class="shot" role="img" aria-label="A Wicket search for “cal” showing Liquid Glass refracting a palm-leaf wallpaper"></div>
         <div class="txt">
           <h3>Real Liquid Glass.</h3>
           <p>Native macOS 27 glass that adapts to your wallpaper and accessibility settings, with adjustable opacity when you want more contrast.</p>
@@ -563,7 +562,7 @@ footer a:hover { color: var(--fg); }
       <a href="https://github.com/pietz/wicket/releases">Releases</a>
       <a href="https://github.com/pietz/wicket/issues">Issues</a>
     </nav>
-    <span><a href="https://unsplash.com/photos/hOhlYhAiizc">Photograph</a> by Daniela Kokina on Unsplash. Claude Code and Codex belong to Anthropic and OpenAI.</span>
+    <span><a href="https://unsplash.com/photos/hOhlYhAiizc">Mountain photograph</a> by Daniela Kokina on Unsplash. Claude Code and Codex belong to Anthropic and OpenAI.</span>
   </div>
 </footer>
 
