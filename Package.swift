@@ -20,8 +20,7 @@ let package = Package(
       resources: [.process("Resources")]),
     .executableTarget(name: "Wicket", dependencies: ["WicketApp"]),
     .executableTarget(name: "wicket-js", path: "Sources/WicketJS"),
-    // The bundled extensions: one process per request. build-app.sh copies each binary into the app
-    // with its manifest and source.
+    // build-app.sh packages each official executable with its manifest and sources for the catalog.
     .executableTarget(name: "calculator", path: "Sources/Extensions/calculator", exclude: ["wicket.json"]),
     .executableTarget(name: "units", path: "Sources/Extensions/units", exclude: ["wicket.json"]),
     .executableTarget(name: "weather", path: "Sources/Extensions/weather", exclude: ["wicket.json"]),

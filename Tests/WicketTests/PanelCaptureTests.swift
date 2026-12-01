@@ -136,8 +136,7 @@ private let states =
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
   + setupText.keys.sorted()
 
-/// Moments in the middle of a switch, recorded before the screens move to their own owners: each is
-/// drawn at its checkpoint, not once everything settled, so a broken transition cannot pass.
+/// Draw each transition at its checkpoint so the test catches broken intermediate frames.
 private let transitions = [
   "arrival-root-held", "arrival-running", "arrival-page-ready", "arrival-back-held", "arrival-typed",
   "arrival-dictated", "extension-actions", "answer-actions", "extension-nested-detail",

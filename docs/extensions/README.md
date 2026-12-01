@@ -2,7 +2,9 @@
 
 Specs, shared decisions, and status for official extensions. Wicket-wide roadmap lives in [ROADMAP.md](../../ROADMAP.md); extension authoring rules live in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md). Official extensions install from the catalog; their specs live here beside their sources.
 
-## Tier 1 (on by default, each switchable)
+## In the catalog
+
+Setup offers the catalog with each extension off until installed.
 
 | Extension | Spec | Status | Summary |
 | --- | --- | --- | --- |
@@ -12,7 +14,8 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
 | Quicklinks | [quicklinks.md](quicklinks.md) | Shipped | Personal bookmarks and site searches with optional keywords and hotkeys. |
 | Windows | [window-manager.md](window-manager.md) | Phases 1–3 shipped | Stock moves, verified readback, Capture, and saved moves in Settings; multi-window layouts next. |
 | Caffeinate | [caffeinate.md](caffeinate.md) | Shipped | Keeps the Mac awake for a typed duration or until turned off. |
-| Calendar | [calendar.md](calendar.md) | Version 1 shipped; owner's permission checks pending | Read-only 7-day EventKit agenda with Join and headless read. |
+| Calendar | [calendar.md](calendar.md) | Agenda and Week shipped. Real-Mac permission checks pending. | Read-only calendar with meeting links and headless agenda read. |
+| Shell | | Shipped | Run commands in your chosen terminal. |
 
 **Parked:** System ([system.md](system.md))—waiting on Automation and per-action permission design.
 **Tier 2 (not yet specified):** Snippets, Capture, Processes & Ports, Monitor. Clipboard stays in core because it polls the pasteboard continuously.
@@ -31,7 +34,7 @@ Specs, shared decisions, and status for official extensions. Wicket-wide roadmap
   - Extensions declare `permissions` and never prompt themselves or build helper apps.
   - Child processes inherit Wicket's Developer ID–signed grant, so updates never re-prompt (unlike ad-hoc helper apps whose cdhash changes on rebuild).
   - Wicket asks for missing grants when a command first needs them. When Calendar permission resolves, Wicket retries the original request if its visit is still open. Another visible visit waiting on a newly granted Calendar permission refreshes unsubmitted.
-  - Three real-Mac checks confirm "nobody asks twice" before Calendar ships in a release: (1) Developer ID update across two releases, (2) agent-written working-folder extension, (3) headless read from inside the agent's sandbox.
+  - Three real-Mac checks remain for Calendar: (1) Developer ID update across two releases, (2) agent-written working-folder extension, (3) headless read from inside the agent's sandbox.
 - **JavaScript by default for user extensions:** Wicket bundles [`wicket-js`](../wicket-js.md) so the agent can write extensions without Apple developer tools. Official extensions needing macOS APIs stay compiled Swift.
 
 ## Shared work
@@ -47,10 +50,6 @@ Fixed numbers referenced by the individual specs:
 7. **`wicket-js`:** Shipped ([docs/wicket-js.md](../wicket-js.md)).
 8. **Meeting links:** Accept conferencing URL schemes (`zoommtg:`, `msteams:`) in `open` behind an explicit action.
 9. **Saving a page's choices to `config.json`:** Use the shared configuration writer.
-10. **Extension catalog:** [ROADMAP step 3](../../ROADMAP.md#3-extension-catalog).
+10. **Extension catalog:** Shipped.
 11. **Keyword, space, text:** Shipped. The root keyword and argument fill the first editable text field and rank first while keeping Ask agent when connected. A lone editable text field uses the main bar. Multiple editable fields or an editable number use slots.
 
-## Next, in order
-
-1. The catalog ([ROADMAP step 3](../../ROADMAP.md#3-extension-catalog)).
-2. Calendar's Phase 0 permission checks on a real Mac, then native meeting links (shared work 8).
