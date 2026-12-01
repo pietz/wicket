@@ -1128,20 +1128,10 @@ private func reportedExtensions() throws -> URL {
   private static func configureCalendar(_ state: String, _ scenario: Scenario) async throws {
     let model = scenario.model
     let fixture = state == "calendar-clock-change" ? "calendar-clock-change.json" : "calendar-week.json"
-    let view = try CalendarWeek.recorded(fixture).view(
+    try installCalendarFixture(
+      CalendarWeek.recorded(fixture), in: model.agent.folder,
       minutes: state == "calendar-empty-day" ? 4 * 60 : 0,
       view: state == "calendar-week" ? "week" : nil)
-    let folder = model.agent.folder.appending(path: "extensions/calendar")
-    try? FileManager.default.removeItem(at: folder)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    var manifest = try #require(
-      try JSONSerialization.jsonObject(
-        with: Data(contentsOf: officialExtensions.appending(path: "calendar/wicket.json"))) as? [String: Any])
-    manifest["command"] = ["/usr/bin/python3", "main.py"]
-    try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "wicket.json"))
-    try JSONEncoder().encode(view).write(to: folder.appending(path: "view.json"))
-    try Data("import json,sys; json.load(sys.stdin); sys.stdout.write(open('view.json').read())".utf8)
-      .write(to: folder.appending(path: "main.py"))
     let address = Address(id: "extension:calendar", link: true)
     if state == "calendar-waiting" {
       let (dialog, answer) = AsyncStream<Void>.makeStream()

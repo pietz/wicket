@@ -3,6 +3,7 @@ import ScreenCaptureKit
 import Testing
 
 @testable import WicketApp
+@testable import calendar
 @testable import units
 
 // Opt-in recording of the launcher for the landing page (`site/`): the real panel with real glass over a
@@ -26,7 +27,7 @@ private func seedDemoRate(in directory: URL) async {
   _ = await exchangeRate(from: "USD", to: "EUR", in: directory, now: .now) { _, _ in Data(demoRate.utf8) }
 }
 
-/// The two questions and what the agent answers: sample figures, and the extension it built.
+/// The storage and Stocks answers, with sample figures.
 private let demoTurns: [(question: String, answer: String)] = [
   (
     "What is taking up space on my Mac?",
@@ -214,16 +215,19 @@ private let demoPage = (
   func keepAsStill() { still = frames.last?.file }
 
   /// The list ffmpeg's concat demuxer reads; it shows the last file for its duration only when named twice.
-  func finish() throws {
+  func finish(openingWithWallpaperFor seconds: Double) throws {
     if let still {
       try FileManager.default.copyItem(
         at: output.appending(path: still), to: output.appending(path: "still.png"))
     }
+    // Reuse the closing wallpaper once the window server has settled, so the loop joins cleanly.
+    let wallpaper = try #require(frames.last?.file)
     var list = "ffconcat version 1.0\n"
-    for frame in frames {
-      list += "file '\(frame.file)'\nduration \(String(format: "%.3f", frame.seconds))\n"
+    for frame in [(file: wallpaper, seconds: seconds)] + frames {
+      // The image demuxer defaults to 25 fps, which would round away steps of the thinking light.
+      list += "file '\(frame.file)'\noption framerate 60\nduration \(String(format: "%.6f", frame.seconds))\n"
     }
-    if let last = frames.last { list += "file '\(last.file)'\n" }
+    list += "file '\(wallpaper)'\noption framerate 60\n"
     try list.write(to: output.appending(path: "frames.txt"), atomically: true, encoding: .utf8)
     window.close()
   }
@@ -250,13 +254,14 @@ func demoCapture(dark: Bool) async throws {
   try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
 
   let model = LauncherModel.testing(in: folder, official: true)
+  try installCalendarFixture(CalendarWeek.recorded(), in: folder)
   model.store.update {
     $0.resultsOnlyWhenTyping = true
     $0.voice.listenOnOpen = false
-    // Caffeinate would lead the empty root and show its field slots in the pill; Calendar would read this
-    // Mac's events.
-    for id in ["caffeinate", "calendar"] { $0.providers.append(.init("extension:" + id, enabled: false)) }
+    // Caffeinate would lead the empty root and show its field slots in the pill.
+    $0.providers.append(.init("extension:caffeinate", enabled: false))
   }
+  model.store.start()
   let runner = ExtensionRunner(dataDirectory: folder.appending(path: "extension-data"))
   try await seedRecordedWeather(in: runner.dataDirectory(for: "extension:weather"))
   // A rate as if fetched just now, so the conversion neither waits on the network nor says it is cached.
@@ -286,11 +291,13 @@ func demoCapture(dark: Bool) async throws {
     try stage.add(try await stage.capture(windows ?? [stage.window, panel]), for: seconds)
   }
   func type(_ text: String) async throws {
-    // An uneven rhythm, slower over the spaces.
+    // Keep an uneven rhythm. Long questions go faster and skip the extra pause at spaces.
     let rhythm = [0.07, 0.1, 0.06, 0.09, 0.08]
+    let quick = text.count > 20
     for (count, end) in text.indices.enumerated() {
       model.navigator.input = String(text[...end])
-      try await shot(text[end] == " " ? 0.13 : rhythm[count % rhythm.count])
+      let delay = rhythm[count % rhythm.count]
+      try await shot(quick ? delay * 0.55 : (text[end] == " " ? 0.13 : delay))
     }
   }
 
@@ -304,7 +311,7 @@ func demoCapture(dark: Bool) async throws {
   }
   func home() async throws {
     await leave()
-    try await shot(0.55)
+    try await shot(0.25)
   }
   /// A question typed and sent, the light while the agent works, then its answer.
   func ask(
@@ -312,7 +319,7 @@ func demoCapture(dark: Bool) async throws {
     working: () async throws -> Void = {}
   ) async throws {
     try await type(turn.question)
-    try await shot(0.7)
+    try await shot(0.35)
     let agent = FakeAgent()
     model.agent.connect = { _, _, _ in agent }
     // Stepping takes longer than the half minute a silent agent is given to start.
@@ -321,7 +328,7 @@ func demoCapture(dark: Bool) async throws {
     #expect(await eventually { agent.running })
     // The light is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
     // about twenty uneven frames a second, which stutters.
-    for step in 0..<132 {
+    for step in 0..<96 {
       controller.frozenLightElapsed = Double(step) / 60
       steadyCaret(in: panel.contentView)
       try await Task.sleep(for: .milliseconds(50))
@@ -337,37 +344,59 @@ func demoCapture(dark: Bool) async throws {
     try await shot(seconds)
   }
 
-  try await shot(0.9, of: [stage.window])
-  try await shot(1.0)
+  try await shot(0.65)
 
   try await type("100 usd to eur")
-  try await shot(2.4)
+  try await shot(1.6)
   try await home()
 
-  try await ask(demoTurns[0], reading: 5.5)
+  try await ask(demoTurns[0], reading: 3.8)
   stage.keepAsStill()
   try await home()
 
   try await type("weather Berlin")
-  try await shot(1.5)
+  try await shot(0.8)
   try #require(model.activateReturn())
-  try await shot(4.5)
+  try await shot(2.3)
   try await home()
 
-  try await ask(demoTurns[1], reading: 3.2) {
+  try await ask(demoTurns[1], reading: 2.1) {
     try installDemoStocks(in: folder)
     await model.extensions.reload()
   }
   // The answer's last row opens what was built; a ticker and Return, and the new extension answers.
   model.navigator.move(1)
-  try await shot(0.9)
+  try await shot(0.65)
   try #require(model.activateReturn())
-  try await shot(1.1)
+  try await shot(0.65)
   try await type("AAPL")
-  try await shot(0.5)
+  try await shot(0.35)
   try #require(model.activateReturn())
   try #require(await eventually { model.navigator.page?.blocks.first == .heading(1, "$284.15") })
-  try await shot(5.5)
+  try await shot(3.2)
+  try await home()
+
+  try await type("calendar")
+  try await shot(0.55)
+  try #require(model.activateReturn())
+  await model.navigator.settled()
+  let agenda = try #require(model.navigator.page)
+  try #require(agenda.blocks.contains(.heading(3, "Today")))
+  try await shot(1.7)
+  model.navigator.changeField(
+    .init(name: "view", value: CalendarLayout.weekFromAgenda, phase: .commit),
+    turn: model.navigator.pageTurn)
+  try #require(await eventually { model.navigator.page?.blocks.contains(where: \.isTimeline) == true })
+  try await shot(2.3)
+  try await home()
+
+  try #require(model.configuration.opacity == 0)
+  try await ask(("Make the panel more solid", "I set the panel opacity to 40%."), reading: 2.2) {
+    try ConfigurationFile(url: model.store.url).set("opacity", to: 0.4)
+    try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == 0.4 })
+  }
+  controller.hide()
+  try await shot(0.4, of: [stage.window])
 
   // Pictures for the grid: an answer drawn as a page, and the stock glass over the desktop.
   func still(_ name: String) async throws {
@@ -377,6 +406,9 @@ func demoCapture(dark: Bool) async throws {
     try await Task.sleep(for: .milliseconds(400))
     try stage.write(try await stage.capture([stage.window, panel]), named: name)
   }
+  try ConfigurationFile(url: model.store.url).set("opacity", to: 0)
+  try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == 0 })
+  controller.show(listen: false)
   await leave()
   try await finishTurn(model, demoPage.question, demoPage.answer)
   try await still("answer")
@@ -384,7 +416,7 @@ func demoCapture(dark: Bool) async throws {
   model.navigator.input = "weather Berlin"
   try await still("glass")
 
-  try stage.finish()
+  try stage.finish(openingWithWallpaperFor: 0.65)
   await controller.finish()
   panel.close()
 }

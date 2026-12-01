@@ -84,6 +84,31 @@ struct CalendarWeek: Decodable {
   }
 }
 
+/// Installs the official manifest with fixture-backed output in place of its EventKit process.
+func installCalendarFixture(
+  _ fixture: CalendarWeek, in folder: URL, minutes: Double = 0, view: String? = nil
+) throws {
+  let directory = folder.appending(path: "extensions/calendar")
+  try FileManager.default.removeItem(at: directory)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  let manifestURL = officialExtensions.appending(path: "calendar/wicket.json")
+  var manifest = try #require(
+    JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+  manifest["command"] = ["/usr/bin/python3", "main.py"]
+  try JSONSerialization.data(withJSONObject: manifest).write(to: directory.appending(path: "wicket.json"))
+  try fixture.output(minutes: minutes, view: view)
+    .write(to: directory.appending(path: "view.json"), atomically: true, encoding: .utf8)
+  try fixture.output(minutes: minutes, view: CalendarLayout.weekFromAgenda, action: "set-view")
+    .write(to: directory.appending(path: "week.json"), atomically: true, encoding: .utf8)
+  let program = """
+    import json, sys
+    fields = json.load(sys.stdin).get("fields", {})
+    with open("week.json" if fields.get("view") == "week-from-agenda" else "view.json") as view:
+        sys.stdout.write(view.read())
+    """
+  try program.write(to: directory.appending(path: "main.py"), atomically: true, encoding: .utf8)
+}
+
 private let agendaStart = CalendarLayout.marker + "\n\n"
 
 private func page(_ view: ProviderView) throws -> Page { Page(body: try #require(view.body), runs: true) }
