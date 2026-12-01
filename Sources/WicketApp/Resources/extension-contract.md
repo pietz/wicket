@@ -445,7 +445,7 @@ Spell `hotkeys` like `hotkey`, one entry per address. `item=<id>` addresses a ma
 
 Failure output is the repair brief: edit the extension folder and the next request runs the new files. Never add approval files or trust settings.
 
-Wicket rewrites this contract and the bundled examples on every launch. Read the example closest to your task in `examples/` (`agenda` for an event list with details or `canvas-controls` for forms). Copy it into `extensions/` before editing. Do not modify other extensions unasked.
+Wicket rewrites this contract and normally refreshes the bundled examples on launch. Read the example closest to your task in `examples/` (`agenda` for an event list with details or `canvas-controls` for forms). Copy it into `extensions/` before editing. Do not modify other extensions unasked.
 
 ## Testing with the real pipeline
 

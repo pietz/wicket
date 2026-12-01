@@ -502,26 +502,37 @@ final class ExtensionHost {
   }
 
   static func installFiles(in folder: URL) throws {
-    try FileManager.default.createDirectory(
-      at: folder.appending(path: "extensions"), withIntermediateDirectories: true)
+    let files = FileManager.default
+    let extensions = folder.appending(path: "extensions")
+    try files.createDirectory(at: extensions, withIntermediateDirectories: true)
     // Refresh Wicket's authoring references together so agents use examples for the current contract.
     try Data(contentsOf: Bundle.wicket.url(forResource: "extension-contract", withExtension: "md")!)
       .write(to: folder.appending(path: "extension-contract.md"), options: .atomic)
+    let working = folder.resolvingSymlinksInPath()
+    let examples = working.appending(path: "examples")
+    guard (try? files.destinationOfSymbolicLink(atPath: examples.path)) == nil,
+      examples.resolvingSymlinksInPath().pathComponents.starts(with: working.pathComponents)
+    else { return }
+    let installedPaths = try files.contentsOfDirectory(
+      at: extensions.resolvingSymlinksInPath(), includingPropertiesForKeys: nil
+    ).map { $0.resolvingSymlinksInPath().pathComponents }
     // Each example is a manifest, program, and any assets beside them.
     for name in ["agenda", "canvas-controls"] {
-      let target = folder.appending(path: "examples/" + name)
-      do { try FileManager.default.removeItem(at: target) } catch let error as CocoaError
+      let target = examples.appending(path: name)
+      let targetPath = target.resolvingSymlinksInPath().pathComponents
+      guard !installedPaths.contains(where: { $0.starts(with: targetPath) }) else { continue }
+      do { try files.removeItem(at: target) } catch let error as CocoaError
         where error.code == .fileNoSuchFile
       {
         // First launch has no previous example.
       }
-      try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-      let files =
+      try files.createDirectory(at: target, withIntermediateDirectories: true)
+      let resources =
         [(name + ".json", "wicket.json"), (name + ".py", "main.py")]
         + (name == "agenda" ? [("agenda.svg", "agenda.svg")] : [])
-      for (source, destination) in files {
+      for (source, destination) in resources {
         guard let url = Bundle.wicket.url(forResource: source, withExtension: nil) else { continue }
-        try FileManager.default.copyItem(at: url, to: target.appending(path: destination))
+        try files.copyItem(at: url, to: target.appending(path: destination))
       }
     }
   }
