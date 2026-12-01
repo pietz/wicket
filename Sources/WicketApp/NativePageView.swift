@@ -364,7 +364,9 @@ private struct PageRow: View {
       if let accent = item.accent {
         Circle().fill(accent).frame(width: 6, height: 6).accessibilityHidden(true)
       }
-      if showsIcon && item.label == nil { PageIcon(item: item) }
+      if showsIcon && item.label == nil {
+        PageIcon(item: item).accessibilityHidden(item.decorativeIcon)
+      }
       if let label = item.label {
         Text(label).foregroundStyle(.secondary).lineLimit(1)
           .frame(minWidth: context.size(PageMetrics.bodySize) * 3.4, alignment: .leading)
@@ -395,17 +397,9 @@ private struct PageRow: View {
     }
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
-    .accessibilityPaletteItem(selected: selected, actionable: item.target != nil)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
     .id(item.target)
-  }
-}
-
-extension View {
-  func accessibilityPaletteItem(selected: Bool, actionable: Bool = true) -> some View {
-    accessibilityElement(children: .combine)
-      .accessibilityAddTraits(actionable ? selected ? [.isButton, .isSelected] : .isButton : [])
-      // Combining an SF Symbol such as checkmark can give the row a selected trait of its own.
-      .accessibilityRemoveTraits(selected ? [] : .isSelected)
   }
 }
 
@@ -447,7 +441,8 @@ private struct PageTile: View {
     .modifier(PageBox(selected: selected))
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
-    .accessibilityPaletteItem(selected: selected, actionable: item.target != nil)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
     .id(item.target)
   }
 

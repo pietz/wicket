@@ -244,8 +244,45 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   fake.ask()
 
   let choices: Set = ["Don't allow", "Allow once", "Show details"]
+  withAccessibilitySelection(in: panel, matching: choices) { selection in
+    #expect(selection() == ["Don't allow": true, "Allow once": false, "Show details": false])
+    #expect(controller.handle(.move(1)))
+    #expect(selection() == ["Don't allow": false, "Allow once": true, "Show details": false])
+    #expect(controller.handle(.move(-1)))
+    #expect(selection() == ["Don't allow": true, "Allow once": false, "Show details": false])
+  }
+  await controller.finish()
+}
+
+@MainActor @Test func aRecommendedTileIsAccessibleWhenAnotherTileIsHighlighted() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let model = LauncherModel.testing(in: root)
+  let panel = RoutingPanel()
+  let controller = PaletteController(model: model, panel: panel)
+  controller.show(orderFront: false, listen: false)
+  try await finishTurn(
+    model, "Which option?",
+    """
+    <columns>
+    <tile title="Option A" copy="A"/>
+    <tile title="Option B" copy="B" icon="checkmark.circle"/>
+    </columns>
+    """)
+
+  #expect(controller.handle(.move(1)))
+  #expect(model.navigator.selected?.row.title == "Option A")
+  withAccessibilitySelection(in: panel, matching: ["Option A", "Option B"]) { selection in
+    #expect(selection() == ["Option A": true, "Option B": true])
+  }
+  await controller.finish()
+}
+
+@MainActor private func withAccessibilitySelection(
+  in panel: PalettePanel, matching labels: Set<String>, check: (() -> [String: Bool]) -> Void
+) {
   func rows(in node: AnyObject) -> [String: Bool] {
-    if let label = node.accessibilityLabel?(), choices.contains(label),
+    if let label = node.accessibilityLabel?(), labels.contains(label),
       let selected = node.isAccessibilitySelected?()
     {
       return [label: selected]
@@ -259,24 +296,16 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
     content.layoutSubtreeIfNeeded()
     return rows(in: content)
   }
-  do {
-    // Ask AppKit to build SwiftUI's accessibility tree while the panel is offscreen.
-    let app = NSApplication.shared
-    let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-    let attribute = "AXEnhancedUserInterface"
-    let prior =
-      app.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: attribute)?
-      .takeUnretainedValue() as? NSNumber
-    _ = app.perform(setter, with: NSNumber(value: true), with: attribute)
-    defer { _ = app.perform(setter, with: prior ?? NSNumber(value: false), with: attribute) }
-
-    #expect(selection() == ["Don't allow": true, "Allow once": false, "Show details": false])
-    #expect(controller.handle(.move(1)))
-    #expect(selection() == ["Don't allow": false, "Allow once": true, "Show details": false])
-    #expect(controller.handle(.move(-1)))
-    #expect(selection() == ["Don't allow": true, "Allow once": false, "Show details": false])
-  }
-  await controller.finish()
+  // Ask AppKit to build SwiftUI's accessibility tree while the panel is offscreen.
+  let app = NSApplication.shared
+  let setter = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+  let attribute = "AXEnhancedUserInterface"
+  let prior =
+    app.perform(NSSelectorFromString("accessibilityAttributeValue:"), with: attribute)?
+    .takeUnretainedValue() as? NSNumber
+  _ = app.perform(setter, with: NSNumber(value: true), with: attribute)
+  defer { _ = app.perform(setter, with: prior ?? NSNumber(value: false), with: attribute) }
+  check(selection)
 }
 
 @MainActor @Test(arguments: [false, true])
