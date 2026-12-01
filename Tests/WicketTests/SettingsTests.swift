@@ -394,6 +394,54 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   }
 }
 
+@MainActor @Test(arguments: ["shared", "working/shared"])
+func linkedExamplesDirectoryIsLeftUntouched(destination: String) throws {
+  let root = try scratch()
+  let files = FileManager.default
+  defer { try? files.removeItem(at: root) }
+  let working = root.appending(path: "working")
+  let target = root.appending(path: destination)
+  let agenda = target.appending(path: "agenda")
+  try files.createDirectory(at: working, withIntermediateDirectories: true)
+  try files.createDirectory(at: agenda, withIntermediateDirectories: true)
+  let extra = agenda.appending(path: "keep.txt")
+  let contents = Data("shared example".utf8)
+  try contents.write(to: extra)
+  try files.createSymbolicLink(at: working.appending(path: "examples"), withDestinationURL: target)
+
+  try ExtensionHost.installFiles(in: working)
+
+  #expect(try files.contentsOfDirectory(atPath: target.path) == ["agenda"])
+  #expect(try files.contentsOfDirectory(atPath: agenda.path) == ["keep.txt"])
+  #expect(try Data(contentsOf: extra) == contents)
+}
+
+@MainActor @Test(arguments: ["", "/custom"])
+func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
+  let root = try scratch()
+  let files = FileManager.default
+  defer { try? files.removeItem(at: root) }
+  try ExtensionHost.installFiles(in: root)
+  let destination = "examples/agenda" + subfolder
+  let target = root.appending(path: destination)
+  try files.createDirectory(at: target, withIntermediateDirectories: true)
+  let installed = root.appending(path: "extensions/agenda")
+  try files.createSymbolicLink(atPath: installed.path, withDestinationPath: "../" + destination)
+  let program = installed.appending(path: "main.py")
+  let edit = Data("edited extension".utf8)
+  try edit.write(to: program)
+  let extra = installed.appending(path: "keep.txt")
+  try Data().write(to: extra)
+  let unrelated = root.appending(path: "examples/canvas-controls/obsolete.txt")
+  try Data().write(to: unrelated)
+
+  try ExtensionHost.installFiles(in: root)
+
+  #expect((try? Data(contentsOf: program)) == edit)
+  #expect(files.fileExists(atPath: extra.path))
+  #expect(!files.fileExists(atPath: unrelated.path))
+}
+
 // MARK: - Extension settings
 
 @Test func aManifestDeclaresTypedSettingsWithDefaults() throws {
