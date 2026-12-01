@@ -727,7 +727,10 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   _ = claude.prompt("Hi", settings: .init())
   let step = feed(&claude, try recorded("claude-logout"))
   let failures = step.events.filter { if case .failed = $0 { true } else { false } }
-  #expect(failures == [.failed("Sign in first: claude auth login")])
+  #expect(
+    failures == [
+      .failed("Claude uses Claude Code, which isn’t signed in. Run claude auth login in Terminal.")
+    ])
   // Codex retries a 401 for about twenty seconds; the first one ends the turn, once.
   var codex = codex(codexSettings())
   _ = codex.start()
@@ -735,7 +738,8 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   let messages = try recorded("codex-logout")
   let first = try #require(messages.firstIndex { $0["method"].string == "error" })
   var events = feed(&codex, messages[...first]).events
-  #expect(events.last == .failed("Sign in first: codex login"))
+  #expect(
+    events.last == .failed("ChatGPT uses the Codex CLI, which isn’t signed in. Run codex login in Terminal."))
   events += feed(&codex, messages[(first + 1)...]).events
   #expect(events.filter { if case .failed = $0 { true } else { false } }.count == 1)
   #expect(!events.contains { if case .finished = $0 { true } else { false } })
@@ -774,7 +778,9 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
     model.navigator.send(question)
     #expect(await eventually { model.navigator.agentScreen?.busy == false })
     // A signed-out CLI says so in the turn, without a separate login check.
-    #expect(model.navigator.agentScreen?.problem == "Sign in first: claude auth login")
+    #expect(
+      model.navigator.agentScreen?.problem
+        == "Claude uses Claude Code, which isn’t signed in. Run claude auth login in Terminal.")
   }
   await model.finish()
   let runs = try String(contentsOf: calls, encoding: .utf8).split(separator: "\u{1e}").map {
@@ -814,7 +820,8 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   #expect(throws: AgentFailure.self) { _ = try AgentCLI.executable(.claude, in: environment) }
   do { _ = try AgentCLI.executable(.codex, in: environment) } catch {
     #expect(
-      error.localizedDescription == "Codex isn't installed. Install it, then run codex login in Terminal.")
+      error.localizedDescription
+        == "ChatGPT uses the Codex CLI, which isn’t installed. Install it, then run codex login in Terminal.")
   }
 }
 

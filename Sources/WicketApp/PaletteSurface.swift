@@ -93,6 +93,7 @@ struct PalettePresentation: Equatable {
   var offersActions = false
   var returnsOnEscape = false
   var agentConnected = false
+  var searchPlaceholder: String { agentConnected ? "Search or ask anything…" : "Search…" }
   var askingAbout: String?
   var returnAsksAgent = false
   var askingName = ""

@@ -109,14 +109,17 @@ import Testing
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Checking sign-in…") == true)
   try #require(await eventually { model.store.signIn[.claude] == .signedOut })
   #expect(
-    nav.page?.fields["agent"]?.definition.description?.contains("Run claude auth login in Terminal.") == true)
+    nav.page?.fields["agent"]?.definition.description
+      == "Claude uses Claude Code, which isn’t signed in. Run claude auth login in Terminal.")
   try #require(await eventually { model.store.signIn[.codex] == .unknown })
   nav.changeField(.init(name: "agent", value: "codex", phase: .commit), turn: turn)
   #expect(model.configuration.agent.agent == .codex)
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Couldn’t check sign-in") == true)
   model.store.agentInstalled = { $0 == .claude }
   nav.commandDataChanged()
-  #expect(nav.page?.fields["agent"]?.definition.description?.contains("Codex isn’t installed") == true)
+  #expect(
+    nav.page?.fields["agent"]?.definition.description
+      == "ChatGPT uses the Codex CLI, which isn’t installed. Install it, then run codex login in Terminal.")
   #expect(nav.pageTurn == turn)
   await model.finish()
 }

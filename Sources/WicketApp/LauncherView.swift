@@ -501,7 +501,7 @@ struct LauncherView: View {
         return $0.question.isEmpty
           ? shown.askingAbout.map { "Ask about \($0)…" } ?? "Ask \(shown.askingName)…"
           : "Ask a follow-up…"
-      } ?? (shown.commandPlaceholder ?? "Search or ask anything…"))
+      } ?? (shown.commandPlaceholder ?? shown.searchPlaceholder))
     return Text(text.isEmpty ? placeholder : String(text.prefix(200)))
       .font(.system(size: 21)).lineLimit(1).hidden()
       .padding(.trailing, 8)  // Room for the caret and the field's own inset.

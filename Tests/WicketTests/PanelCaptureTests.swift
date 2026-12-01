@@ -35,7 +35,7 @@ private let controlStates = [
 private let setupText = [
   "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
   "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Claude Code"],
-  "setup-agent-not-installed": ["Setup", "Agent", "Codex", "isn’t installed", "Terminal"],
+  "setup-agent-not-installed": ["Setup", "Agent", "ChatGPT uses the Codex CLI", "installed", "Terminal"],
   "setup-extensions": ["Calendar", "Your calendar at a glance", "Turn On"],
 ]
 
@@ -58,17 +58,20 @@ private let settingsPanelText = [
   ],
   "settings-voice-returned": ["Voice", "Permission", "Allowed", "Open Microphone Settings"],
   "settings-agent": [
-    "Agent", "Model", "Reasoning effort", "Permissions", "Ask", "Edits", "Auto", "Full",
+    "Agent", "Claude uses Claude Code", "claude auth login", "Copy Sign-in Command",
+    "Model", "Reasoning effort", "Permissions", "Ask", "Edits", "Auto", "Full",
     "Automatically approves or blocks actions", "Speed", "Stream answers",
-    "Return to search after", "Switching agent starts a new conversation",
+    "Switching agent starts a new conversation",
   ],
   "settings-agent-codex": [
-    "Agent", "ChatGPT", "Permissions", "Ask", "Edits", "Auto", "Full",
+    "Agent", "ChatGPT uses the Codex CLI", "check sign-in", "Copy Sign-in Command",
+    "Permissions", "Ask", "Edits", "Auto", "Full",
     "Can auto-approve access beyond the sandbox",
   ],
-  "settings-agent-history": [
-    "Agent History", "Saved runs", "Clear History", "Claude Code", "claude auth login",
+  "settings-agent-not-installed": [
+    "Agent", "ChatGPT uses the Codex CLI", "installed", "codex login", "Copy Sign-in Command",
   ],
+  "settings-agent-history": ["Agent History", "Saved runs", "Clear History"],
   "settings-agent-confirm": [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
@@ -1258,7 +1261,8 @@ private func reportedExtensions() throws -> URL {
     clipboard?.capture("Second saved clip")
     let catalogPage = state.hasPrefix("settings-catalog")
     let extensionLists = catalogPage || state == "settings-extensions"
-    let selectedAgent: AgentConfiguration.Agent = state == "settings-agent-codex" ? .codex : .claude
+    let selectedAgent: AgentConfiguration.Agent =
+      ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
@@ -1269,7 +1273,7 @@ private func reportedExtensions() throws -> URL {
           id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
           turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
       try AgentDiscovery.save(listed(selectedAgent), agent: selectedAgent, in: folder)
-      model.store.agentInstalled = { $0 == selectedAgent }
+      model.store.agentInstalled = { state != "settings-agent-not-installed" && $0 == selectedAgent }
       model.store.discover = { _ in [] }
       model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
     }
@@ -1361,7 +1365,8 @@ private func reportedExtensions() throws -> URL {
         "settings-general-filter", "settings-hotkey-conflict":
         "general"
       case "settings-voice", "settings-voice-returned": "voice"
-      case "settings-agent", "settings-agent-codex", "settings-agent-history", "settings-agent-confirm",
+      case "settings-agent", "settings-agent-codex", "settings-agent-not-installed", "settings-agent-history",
+        "settings-agent-confirm",
         "settings-agent-filter-back":
         "agent"
       case "settings-appearance": "appearance"
@@ -1452,8 +1457,9 @@ private func reportedExtensions() throws -> URL {
       model.settingsCommand.microphoneStatus = { .authorized }
       controller.applicationBecameActive()
       #expect(navigator.pageTurn == turn && navigator.selection == microphone.id)
-    case "settings-agent", "settings-agent-codex":
+    case "settings-agent", "settings-agent-codex", "settings-agent-not-installed":
       await model.store.discovery?.value
+      navigator.select(try #require(navigator.results.first { $0.row.id == "#row:cli-sign-in" }).id)
     case "settings-agent-history", "settings-agent-confirm":
       await model.store.discovery?.value
       let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
@@ -1749,7 +1755,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
       nav.results.filter { $0.row.id.hasPrefix("#field:setting-") }.prefix(4).map(\.row.title)
         == ["Calculator", "Convert", "Quicklinks", "Caffeinate"])
     if state == "setup-agent-not-installed" {
-      #expect(nav.page?.fields["agent"]?.definition.description?.contains("isn’t installed") == true)
+      #expect(
+        nav.page?.fields["agent"]?.definition.description?.contains("ChatGPT uses the Codex CLI") == true)
     }
     if state == "setup-extensions" { #expect(nav.selectedTarget == "#field:setting-calendar") }
   case "arrival-root-held":
@@ -1820,9 +1827,12 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-voice":
     #expect(model.navigator.viewTitle == "Voice")
     #expect(model.navigator.page?.fields["listenOnOpen"]?.value == "false")
-  case "settings-agent", "settings-agent-codex":
+  case "settings-agent", "settings-agent-codex", "settings-agent-not-installed":
     #expect(model.navigator.viewTitle == "Agent")
+    #expect(model.navigator.selectedTarget == "#row:cli-sign-in")
+    #expect(model.navigator.presentation.returnLabel == "Copy Sign-in Command")
     #expect(model.navigator.page?.fields["speed"]?.value == "off")
+    #expect(model.navigator.page?.fields["answerRetention"]?.label == "Return to search after")
     let mode = try #require(model.navigator.page?.fields["mode"])
     #expect(mode.label == "Permissions" && mode.value == (state == "settings-agent" ? "auto" : "agent"))
   case "settings-agent-history":
