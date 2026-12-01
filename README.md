@@ -24,7 +24,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/readme-dark.gif">
-    <img src="site/assets/readme-light.gif" width="960" alt="Wicket converting 100 USD to EUR, answering what takes up space on the Mac with a disk chart, showing the Berlin forecast, and writing a Stocks extension that then shows AAPL with a monthly chart">
+    <img src="site/assets/readme-light.gif" width="960" alt="Wicket converts USD to EUR, charts Mac disk usage, opens the Berlin forecast, builds a Stocks extension and charts AAPL, switches Calendar from Agenda to Week, and sets panel opacity to 40% by request.">
   </picture>
 </p>
 
