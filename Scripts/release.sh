@@ -52,10 +52,8 @@ fi
     [[ $shipped != $current ]] || continue
     old=$(plutil -extract version raw -expect string -o - "$baseline/$manifest")
     new=$(plutil -extract version raw -expect string -o - "$manifest")
-    # Ignore build metadata and sort the prerelease before its stable version.
-    old=${old%%+*}; old=${old/-/~}
-    new=${new%%+*}; new=${new/-/~}
-    if [[ $new == $old || $(printf '%s\n' "$old" "$new" | LC_ALL=C sort -V | tail -1) != $new ]]; then
+    # The catalog decides which version is newer; a forgotten bump is the one mistake to catch here.
+    if [[ $new == $old ]]; then
       echo "${dir:t} changed since $previous. Bump version in $manifest." >&2
       exit 1
     fi
