@@ -51,6 +51,7 @@ cp "$bin/wicket-js" "$app/Contents/MacOS/wicket-js"
 # test targets' bundles of an earlier layout.
 ditto "$bin/Wicket_WicketApp.bundle" "$app/Contents/Resources/Wicket_WicketApp.bundle"
 ditto "$bin/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+cp LICENSE THIRD_PARTY_LICENSES.md "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 
 # SwiftPM links the executable against Sparkle at an absolute .build path; point it at the bundle.
@@ -92,7 +93,7 @@ entries=()
 for name in calculator units weather window shell links-search caffeinate calendar; do
   folder="$staging/$name"
   mkdir "$folder"
-  cp "Sources/Extensions/$name/wicket.json" "Sources/Extensions/$name/"*.swift "$folder/"
+  cp LICENSE "Sources/Extensions/$name/wicket.json" "Sources/Extensions/$name/"*.swift "$folder/"
   cp "$bin/$name" "$folder/main"
   sign "$folder/main"
   ditto -c -k --norsrc --noextattr --noacl "$folder" "$catalog/$name.zip"

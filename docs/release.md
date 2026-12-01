@@ -63,6 +63,7 @@ The cask sets `auto_updates true`, so Homebrew hands updates to Sparkle; push `C
 - `Contents/MacOS/Wicket` and `Contents/MacOS/wicket-js`
 - `Contents/Resources/Wicket_WicketApp.bundle` (instructions, contract and examples)
 - `Contents/Resources/extensions.json` and the edition's `Contents/Resources/AppIcon.icns`
+- `Contents/Resources/LICENSE` and `Contents/Resources/THIRD_PARTY_LICENSES.md` (each catalog zip also includes `LICENSE`)
 - `Contents/Frameworks/Sparkle.framework`
 - `Contents/Info.plist` (microphone and Calendar usage strings, edition URL scheme, and Sparkle keys in the release edition)
 

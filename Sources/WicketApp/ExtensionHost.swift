@@ -535,5 +535,7 @@ final class ExtensionHost {
         try files.copyItem(at: url, to: target.appending(path: destination))
       }
     }
+    try Data(contentsOf: Bundle.wicket.url(forResource: "LICENSE-MIT", withExtension: "txt")!)
+      .write(to: examples.appending(path: "LICENSE-MIT.txt"), options: .atomic)
   }
 }

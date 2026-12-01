@@ -368,7 +368,11 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     FileManager.default.fileExists(atPath: root.appending(path: "examples/canvas-controls/main.py").path))
   #expect(
     try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "examples").path).sorted()
-      == ["agenda", "canvas-controls"])
+      == ["LICENSE-MIT.txt", "agenda", "canvas-controls"])
+  let license = root.appending(path: "examples/LICENSE-MIT.txt")
+  let bundledLicense = try #require(Bundle.wicket.url(forResource: "LICENSE-MIT", withExtension: "txt"))
+  #expect(try Data(contentsOf: license) == Data(contentsOf: bundledLicense))
+  try Data().write(to: license)
   let agenda = root.appending(path: "examples/agenda")
   let manifest = try JSONDecoder().decode(
     ExtensionManifest.self, from: Data(contentsOf: agenda.appending(path: "wicket.json")))
@@ -382,6 +386,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   let names = ["currency", "quicklinks", "web-search"]
   let installed = try names.map { try extensionFolder(root, name: $0, script: "echo keep") }
   try ExtensionHost.installFiles(in: root)
+  #expect(try Data(contentsOf: license) == Data(contentsOf: bundledLicense))
   #expect(try Data(contentsOf: program) == originalProgram)
   #expect(!FileManager.default.fileExists(atPath: obsolete.path))
   for folder in installed {

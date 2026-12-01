@@ -1,5 +1,7 @@
 # Wicket extensions
 
+This contract and the bundled examples are licensed under the [MIT License](examples/LICENSE-MIT.txt).
+
 An extension lives under `extensions/<folder>/` in Wicket’s working folder. Its `wicket.json` declares how it opens and what it runs.
 A command reads one JSON request from stdin and writes a view to stdout. Default to JavaScript with the bundled `wicket-js` runner.
 Test it headlessly and finish with a row the user can open.
@@ -445,7 +447,7 @@ Spell `hotkeys` like `hotkey`, one entry per address. `item=<id>` addresses a ma
 
 Failure output is the repair brief: edit the extension folder and the next request runs the new files. Never add approval files or trust settings.
 
-Wicket rewrites this contract and normally refreshes the bundled examples on launch. Read the example closest to your task in `examples/` (`agenda` for an event list with details or `canvas-controls` for forms). Copy it into `extensions/` before editing. Do not modify other extensions unasked.
+Wicket rewrites this contract and normally refreshes the bundled examples on launch. Read the example closest to your task in `examples/` (`agenda` for an event list with details or `canvas-controls` for forms). Copy it into `extensions/` before editing and include `examples/LICENSE-MIT.txt` in the copied extension folder. Do not modify other extensions unasked.
 
 ## Testing with the real pipeline
 
