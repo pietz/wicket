@@ -19,13 +19,18 @@ import UniformTypeIdentifiers
       Version(
         folder: scope.folder.path, data: scope.data.path,
         files: paths.compactMap { value in
-          guard let type = ExtensionIcons.fileType(value), !value.utf8.contains(0),
-            URLComponents(string: value)?.scheme == nil
+          let dataOnly = value.hasPrefix("data:")
+          let name = dataOnly ? String(value.dropFirst("data:".count)) : value
+          let absolute = name.hasPrefix("/")
+          guard let type = ExtensionIcons.fileType(name), !name.utf8.contains(0),
+            URLComponents(string: name)?.scheme == nil,
+            !dataOnly || !absolute && !name.split(separator: "/").contains("..")
           else { return nil }
-          let path = value.hasPrefix("/") ? value : scope.folder.path + "/" + value
+          let path = absolute ? name : (dataOnly ? scope.data.path : scope.folder.path) + "/" + name
           var info = stat()
           guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
-          return File(path: path, type: type, absolute: value.hasPrefix("/"), signature: File.signature(info))
+          return File(
+            path: path, type: type, absolute: absolute, dataOnly: dataOnly, signature: File.signature(info))
         })
     }
   }
@@ -36,7 +41,10 @@ import UniformTypeIdentifiers
     fileprivate let files: [File]
 
     fileprivate var key: NSArray {
-      ([folder, data] + files.flatMap { [$0.path, $0.type.identifier, String($0.absolute), $0.signature] })
+      ([folder, data]
+        + files.flatMap {
+          [$0.path, $0.type.identifier, String($0.absolute), String($0.dataOnly), $0.signature]
+        })
         as NSArray
     }
   }
@@ -45,6 +53,7 @@ import UniformTypeIdentifiers
     let path: String
     let type: UTType
     let absolute: Bool
+    let dataOnly: Bool
     let signature: String
 
     static func signature(_ info: stat) -> String {
@@ -120,8 +129,8 @@ import UniformTypeIdentifiers
       let inFolder = realPath(version.folder).map { path.hasPrefix($0 + "/") } == true
       // The runner refuses a symlink in place of either of the private directories.
       guard
-        inFolder
-          || (icon.absolute && isDirectory(version.data)
+        (inFolder && !icon.dataOnly)
+          || ((icon.absolute || icon.dataOnly) && isDirectory(version.data)
             && isDirectory(URL(filePath: version.data).deletingLastPathComponent().path)
             && realPath(version.data).map({ path.hasPrefix($0 + "/") }) == true)
       else { continue }
