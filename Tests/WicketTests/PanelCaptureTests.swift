@@ -25,6 +25,7 @@ import Vision
 // pair of panels and one Vision request in flight.
 
 private let captureDirectory = ProcessInfo.processInfo.environment["WICKET_CAPTURE_DIR"]
+private let featuredExtensions = ["calculator", "units", "links-search", "caffeinate"]
 private let captureStates = ProcessInfo.processInfo.environment["WICKET_CAPTURE_STATES"]?
   .split(separator: ",").map(String.init)
 
@@ -795,9 +796,10 @@ private func reportedExtensions() throws -> URL {
       }
       let data = ExtensionRunner(dataDirectory: folder.appending(path: "extension-data"))
         .dataDirectory(for: "extension:links-search")
-      let site = try #require(URL(string: home).flatMap(QuicklinkSite.init))
-      try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
-      try FileManager.default.copyItem(at: fixtureURL("image-icons/favicon.png"), to: site.favicon(in: data))
+      let icons = data.appending(path: "links")
+      try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
+      try FileManager.default.copyItem(
+        at: fixtureURL("image-icons/favicon.png"), to: icons.appending(path: "home.png"))
       try FileManager.default.copyItem(
         at: fixtureURL("image-icons/release.png"), to: tools.appending(path: "release.png"))
       await model.extensions.reload()
@@ -1225,7 +1227,7 @@ private func reportedExtensions() throws -> URL {
     let index = folder.appending(path: "extensions.json")
     let entries = try FileManager.default.contentsOfDirectory(
       at: officialExtensions, includingPropertiesForKeys: nil)
-    try writeCatalog(entries, to: index)
+    try writeCatalog(entries, to: index, featured: featuredExtensions)
     model.settingsCommand.catalog = try Catalog(folder: config, index: index)
     let panel = CapturePanel()
     panel.appearance = appearance
@@ -1291,7 +1293,7 @@ private func reportedExtensions() throws -> URL {
       let entries = try FileManager.default.contentsOfDirectory(
         at: officialExtensions, includingPropertiesForKeys: nil)
       let index = folder.appending(path: "extensions.json")
-      try writeCatalog(entries, to: index)
+      try writeCatalog(entries, to: index, featured: featuredExtensions)
       var catalog = try Catalog(folder: folder, index: index)
       try await catalog.install("calculator")
       try await catalog.install("weather")
@@ -1973,8 +1975,12 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.results.first?.row.title.contains("6\(decimal)21") == true)
   case "extension-image-icons", "extension-quicklinks-icons":
     let navigator = model.navigator
-    #expect(navigator.results.contains { $0.row.title == "Team Home" })
-    #expect(navigator.results.contains { $0.row.title == "Team Search" })
+    #expect(
+      navigator.results.contains { $0.row.title == "Team Home" && $0.row.icon == "data:links/home.png" })
+    #expect(
+      navigator.results.contains {
+        $0.row.title == "Team Search" && $0.row.icon == "data:searches/search.png"
+      })
     if state == "extension-image-icons" {
       #expect(navigator.command == nil)
       #expect(navigator.results.contains { $0.row.icon == "release.png" })

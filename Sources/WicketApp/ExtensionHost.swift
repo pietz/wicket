@@ -14,9 +14,7 @@ struct ExtensionCommand: Sendable, Equatable {
 
   let entryProblem: String?
 
-  init(
-    id: String, folder: URL, manifest: ExtensionManifest, saved: JSONValue? = nil, quicklinksData: URL? = nil
-  ) {
+  init(id: String, folder: URL, manifest: ExtensionManifest, saved: JSONValue? = nil) {
     self.id = id
     self.folder = folder
     self.manifest = manifest
@@ -41,25 +39,9 @@ struct ExtensionCommand: Sendable, Equatable {
         items += rows
       }
     }
-    if let quicklinksData {
-      for index in items.indices where items[index].icon == nil {
-        items[index].icon = Self.quicklinkSite(for: items[index])?.favicon(in: quicklinksData).path
-      }
-    }
     self.items = items
     entryProblem = problems.isEmpty ? nil : problems.joined(separator: "\n")
     itemIndex = SearchIndex(items)
-  }
-
-  private static func quicklinkSite(for row: Row) -> QuicklinkSite? {
-    switch (row.entryList, row.actions.first?.kind) {
-    case ("links", .open(let url)):
-      return QuicklinkSite(url)
-    case ("searches", .run(let address)):
-      return address.fields?["template"].flatMap { URL(string: $0) }.flatMap(QuicklinkSite.init)
-    default:
-      return nil
-    }
   }
 
   // The index follows the items.
@@ -128,6 +110,7 @@ struct ExtensionCommand: Sendable, Equatable {
       keywords: row.keywords, prominent: row.prominent, detail: row.detail)
     shown.entryList = row.entryList
     shown.indexedItemID = row.id
+    shown.iconRefreshAction = row.iconRefreshAction
     return shown
   }
 }
@@ -166,7 +149,6 @@ final class ExtensionHost {
   var onCatalogChange: ((Set<String>) -> Void)?
   let folder: URL
   private let runner: ExtensionRunner
-  private static let quicklinksID = "extension:links-search"
   private(set) var iconRevision = 0 {
     didSet { onIconChange?() }
   }
@@ -195,8 +177,7 @@ final class ExtensionHost {
   private func configured(_ command: ExtensionCommand) -> ExtensionCommand {
     ExtensionCommand(
       id: command.id, folder: command.folder, manifest: command.manifest,
-      saved: settings[command.folder.lastPathComponent],
-      quicklinksData: command.id == Self.quicklinksID ? runner.dataDirectory(for: command.id) : nil)
+      saved: settings[command.folder.lastPathComponent])
   }
 
   private func install(_ commands: [String: ExtensionCommand]) -> Set<String> {
@@ -249,26 +230,17 @@ final class ExtensionHost {
       folder: command.folder, data: runner.dataDirectory(for: command.id), manifest: command.manifest.icon)
   }
 
-  /// Bookmarks keep their native open action. The submitted cache request runs only if it succeeds.
-  /// Copies from before versions predate `cache-icon` and would start a process on every open.
-  func cacheBookmarkIcon(_ url: URL, from result: Result?) {
-    guard result?.provider == Self.quicklinksID, result?.row.entryList == "links" else { return }
-    cacheQuicklinkIcon(url)
-  }
-  /// Also when an entry is saved, so a new bookmark or site search shows its icon before its first use.
-  func cacheQuicklinkIcon(_ url: URL) {
-    guard let command = commands[Self.quicklinksID], command.manifest.version != nil,
-      let site = QuicklinkSite(url)
+  func refreshIcon(afterOpening url: URL, from result: Result) {
+    guard let action = result.row.iconRefreshAction, let list = result.row.entryList,
+      result.row.actions.first?.kind == .open(url),
+      let command = commands[result.provider], command.manifest.command != nil
     else { return }
-    Task {
-      let file = site.favicon(in: runner.dataDirectory(for: command.id))
-      let exists = await Task.detached { FileManager.default.fileExists(atPath: file.path) }.value
-      guard !exists else { return }
-      let request = ProviderRequest(
-        input: "", fields: ["url": url.absoluteString], action: "cache-icon", submitted: true)
-      if case .program(let work) = dispatch(command, request: request, hidden: true, trigger: .item) {
-        _ = try? await work()
-      }
+    let request = ProviderRequest(
+      input: "",
+      fields: ["url": url.absoluteString, "list": list, "id": result.row.indexedItemID ?? result.row.id],
+      action: action, submitted: true)
+    if case .program(let work) = dispatch(command, request: request, hidden: true, trigger: .item) {
+      Task { _ = try? await work() }
     }
   }
 
@@ -516,8 +488,8 @@ final class ExtensionHost {
     let installedPaths = try files.contentsOfDirectory(
       at: extensions.resolvingSymlinksInPath(), includingPropertiesForKeys: nil
     ).map { $0.resolvingSymlinksInPath().pathComponents }
-    // Each example is a manifest, program, and any assets beside them.
-    for name in ["agenda", "canvas-controls"] {
+    // An example can be a manifest on its own or include a program and assets.
+    for name in ["agenda", "canvas-controls", "saved-items"] {
       let target = examples.appending(path: name)
       let targetPath = target.resolvingSymlinksInPath().pathComponents
       guard !installedPaths.contains(where: { $0.starts(with: targetPath) }) else { continue }

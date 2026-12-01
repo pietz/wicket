@@ -1,6 +1,6 @@
 {
   "contract": 2,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "name": "Quicklinks",
   "description": "Open your saved links and site searches",
   "keyword": "links",
@@ -28,6 +28,7 @@
       ],
       "item": {
         "title": "{title}",
+        "icon": {"path":"data:links/{id}.png","refreshOnOpen":"refresh-icon"},
         "keywords": ["{keyword}"],
         "actions": [{"type":"open","url":"{url}"}]
       }
@@ -39,11 +40,12 @@
       "itemName": "Site Search",
       "fields": [
         {"name":"title","type":"text","description":"Name shown in the launcher","placeholder":"Title"},
-        {"name":"url","type":"text","description":"Put {query} where the search text goes","placeholder":"URL"},
+        {"name":"url","type":"text","description":"Put {query} where the search text goes","placeholder":"URL","validation":{"pattern":"(?i:https?)://[^/?#@{}\\s]+(?:/[^?#\\s]*\\{query\\}[^?#\\s]*(?:\\?[^#\\s]*)?|(?:/[^?#\\s]*)?\\?(?:[^#&\\s]*&)*[^#&=\\s]*=[^#&\\s]*\\{query\\}[^#&\\s]*(?:&[^#\\s]*)?)(?:#[^\\s]*)?","message":"Use an HTTP or HTTPS URL with {query} in a path segment or query value."}},
         {"name":"keyword","type":"text","description":"Type this shortcut before your search text","placeholder":"Keyword"}
       ],
       "item": {
         "title": "{title}",
+        "icon": "data:searches/{id}.png",
         "keywords": ["{keyword}"],
         "actions": [
           {"type":"run","action":"open-link","hidden":true,"promptIfEmpty":true,"fields":{"template":"{url}"}}

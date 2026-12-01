@@ -368,7 +368,9 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     FileManager.default.fileExists(atPath: root.appending(path: "examples/canvas-controls/main.py").path))
   #expect(
     try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "examples").path).sorted()
-      == ["agenda", "canvas-controls"])
+      == ["agenda", "canvas-controls", "saved-items"])
+  let savedItems = try Data(contentsOf: root.appending(path: "examples/saved-items/wicket.json"))
+  #expect(try JSONDecoder().decode(ExtensionManifest.self, from: savedItems).name == "Work Orders")
   let license = root.appending(path: "LICENSE-MIT.txt")
   let bundledLicense = try #require(Bundle.wicket.url(forResource: "LICENSE-MIT", withExtension: "txt"))
   #expect(try Data(contentsOf: license) == Data(contentsOf: bundledLicense))

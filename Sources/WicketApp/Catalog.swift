@@ -8,12 +8,11 @@ import Foundation
 /// recorded in `extensions-lock.json` in the working folder, beside the folders it describes, so a copied
 /// or synced working folder keeps both together.
 struct Catalog: Sendable {
-  static let catalogOrder = ["calculator", "units", "links-search", "caffeinate"]
-
   struct Entry: Decodable, Sendable {
     let id: String
     let url: URL
     let sha256: String
+    let order: Int?
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
   }

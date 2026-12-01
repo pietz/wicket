@@ -610,8 +610,8 @@ import ServiceManagement
   private func catalogRows(in page: inout CommandPage) {
     let entries =
       catalog?.entries.sorted {
-        let first = Catalog.catalogOrder.firstIndex(of: $0.id) ?? Catalog.catalogOrder.count
-        let second = Catalog.catalogOrder.firstIndex(of: $1.id) ?? Catalog.catalogOrder.count
+        let first = $0.order ?? Int.max
+        let second = $1.order ?? Int.max
         if first != second { return first < second }
         return $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
       } ?? []
@@ -1134,13 +1134,6 @@ import ServiceManagement
       }
     }
     if let validation { return validation }
-    // Only while Quicklinks is on: a turned-off extension contacts no site.
-    if store.writeProblem == nil, folder == "links-search",
-      directory.isAvailable("extension:links-search", in: config),
-      let url = values["url"].flatMap(URL.init(string:))
-    {
-      extensions.cacheQuicklinkIcon(url)
-    }
     return store.writeProblem.map { FormProblem(message: $0) }
   }
 

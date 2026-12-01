@@ -211,7 +211,7 @@ struct Field: Codable, Sendable, Equatable {
       else { return false }
     }
     return [self.default, value].compactMap { $0 }.allSatisfy {
-      canonical($0) != nil && validation?.matches($0) != false
+      canonical($0) != nil && (optional == true && $0.isEmpty || validation?.matches($0) != false)
     }
   }
 
