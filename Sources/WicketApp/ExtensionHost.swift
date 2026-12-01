@@ -494,10 +494,11 @@ final class ExtensionHost {
   func trash(_ id: String) throws {
     guard let location = locations[id] else { throw ExtensionFailure("No extension folder for \(id)") }
     defer { rescan() }
-    try moveToTrash(location.folder)
-    // A record left behind would let removing a later folder of that name delete the user's own.
-    if location.install != nil {
-      try Catalog.mutate(in: folder) { $0.installs[location.folder.lastPathComponent] = nil }
+    // A record left behind would let removing a later folder of that name delete the user's own, so the
+    // record is read before the folder moves: an unreadable one keeps the folder where it is.
+    try Catalog.mutate(in: folder) {
+      try moveToTrash(location.folder)
+      $0.installs[location.folder.lastPathComponent] = nil
     }
   }
 
