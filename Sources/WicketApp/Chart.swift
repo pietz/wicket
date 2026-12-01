@@ -27,6 +27,7 @@ struct Chart: Equatable, Sendable {
     let style: String?
     let stack: String?
     let tone: String?
+    let isRest: Bool
 
     var value: Double? { points.first.flatMap { $0?.value } }
   }
@@ -93,8 +94,12 @@ struct Chart: Equatable, Sendable {
     }
     if kind == .bar || kind == .share, label.isEmpty { invalid = true }
     let tone = attrs["tone"].flatMap { ["positive", "warning", "negative"].contains($0) ? $0 : nil }
+    let isRest = kind == .share && attrs["rest"] == "true"
+    if isRest, marks.contains(where: \.isRest) { invalid = true }
     marks.append(
-      Mark(kind: kind, label: label, points: points, at: at, style: attrs["style"], stack: stack, tone: tone))
+      Mark(
+        kind: kind, label: label, points: points, at: at, style: attrs["style"], stack: stack, tone: tone,
+        isRest: isRest))
   }
 
   var series: [Mark] { marks.filter { $0.kind.isSeries } }

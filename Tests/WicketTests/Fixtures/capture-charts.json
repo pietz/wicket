@@ -28,11 +28,14 @@
   },
   "chart-shares": {
     "question": "What is taking up my disk space?",
-    "body": "<chart title=\"Macintosh HD\" unit=\"GB\">\n<share label=\"Apps\" value=\"142\"/>\n<share label=\"Photos\" value=\"96\"/>\n<share label=\"Free\" value=\"194\"/>\n</chart>",
+    "body": "<chart title=\"Macintosh HD\" unit=\"GB\">\n<share label=\"Photos\" value=\"286\"/>\n<share label=\"Movies\" value=\"164\"/>\n<share label=\"Apps\" value=\"121\"/>\n<share label=\"Documents\" value=\"97\"/>\n<share label=\"System\" value=\"120\"/>\n<share label=\"Free\" value=\"212\" rest=\"true\"/>\n</chart>",
     "text": [
       "Macintosh HD",
-      "Apps",
       "Photos",
+      "Movies",
+      "Apps",
+      "Documents",
+      "System",
       "Free"
     ]
   },

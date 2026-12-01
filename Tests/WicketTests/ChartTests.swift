@@ -1,3 +1,4 @@
+import AppKit
 import Charts
 import Foundation
 import SwiftUI
@@ -41,9 +42,9 @@ struct ChartTests {
       #expect(parsed.plot && parsed.series.map(\.kind) == [.column, .column, .line])
       #expect(parsed.series[0].stack == parsed.series[1].stack && parsed.series[2].style == "dashed")
     default:
-      #expect(parsed.shares && parsed.marks.count == 3)
-      #expect(
-        parsed.marks.contains { parsed.withUnit($0.points.first.flatMap { $0 }?.text ?? "") == "194 GB" })
+      #expect(parsed.shares && parsed.marks.count == 6)
+      #expect(parsed.marks.filter(\.isRest).map(\.label) == ["Free"])
+      #expect(parsed.marks.last?.value == 212)
     }
   }
 
@@ -53,6 +54,7 @@ struct ChartTests {
     #"<bar label="Good & <safe>" value="3"/><bar label="Bad" value="Infinity"/>"#,
     #"<bar label="Good & <safe>" value="3"/><row title="Hidden" run="effect"/>"#,
     #"<share label="Good & <safe>" value="3"/><share label="Bad" value="-2"/>"#,
+    #"<share label="Good & <safe>" value="3" rest="true"/><share label="Bad" value="2" rest="true"/>"#,
     #"<bar label="Good & <safe>" value="3">Unexpected</bar>"#,
   ])
 
@@ -103,6 +105,49 @@ struct ChartTests {
     #expect(chart(partial, streaming: true)?.1 == true && chart(body, streaming: true)?.1 == false)
     renderer.update(Page(body: body, runs: false), turn: "chart")
     #expect(renderer.height == height)
+  }
+
+  @MainActor @Test func sharesDrawSquareJoinsAndPutTheGreyRemainderLast() throws {
+    let parts = (1...8).map { #"<share label="Part \#($0)" value="100"/>"# }.joined()
+    let (parsed, _) = try #require(
+      chart(
+        """
+        <chart>
+        <share label="Free" value="200" rest="true"/>
+        \(parts)
+        <share label="Tiny" value="0.00001" rest="false"/>
+        <share label="Empty" value="0"/>
+        </chart>
+        """))
+    #expect(!parsed.invalid && parsed.marks.filter(\.isRest).map(\.label) == ["Free"])
+
+    let renderer = ImageRenderer(content: NativeChart(chart: parsed, pending: false).frame(width: 372))
+    renderer.scale = 2
+    let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+    func isFilled(_ x: Int, _ y: Int) -> Bool { (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.9 }
+
+    let runs = (0..<bitmap.pixelsWide).filter { isFilled($0, 18) }.reduce(into: [Range<Int>]()) {
+      if let last = $0.last, last.upperBound == $1 {
+        $0[$0.count - 1] = last.lowerBound..<($1 + 1)
+      } else {
+        $0.append($1..<($1 + 1))
+      }
+    }
+    try #require(runs.count == 10)
+    #expect((3...4).contains(runs[8].count))
+    #expect(abs(runs[9].count - 2 * runs[0].count) <= 2)
+    #expect(!isFilled(0, 0) && !isFilled(bitmap.pixelsWide - 1, 0))
+    #expect(runs.dropFirst().dropLast().allSatisfy { isFilled($0.lowerBound + 1, 0) })
+
+    let colors = runs.compactMap { bitmap.colorAt(x: $0.lowerBound + 1, y: 18) }
+    #expect(Set(colors).count == 10)
+    let remainder = try #require(colors.last?.usingColorSpace(.deviceRGB))
+    #expect(remainder.saturationComponent < 0.1)
+    let legendColors = Set(
+      (36..<bitmap.pixelsHigh).flatMap { y in
+        (0..<bitmap.pixelsWide).compactMap { bitmap.colorAt(x: $0, y: y) }
+      })
+    #expect(legendColors.isSuperset(of: colors))
   }
 
   @MainActor
