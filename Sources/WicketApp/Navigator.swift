@@ -1842,16 +1842,24 @@ final class Navigator {
   func send(_ text: String? = nil) {
     let text = text ?? input
     guard !agent.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-    guard agentConnected else { return openAgentSettings() }
+    let settings = questionSettings(keeping: agent.reopened)
+    guard canAsk(settings.agent) else { return openAgentSettings() }
+    send(text, settings: settings)
+  }
+
+  private func canAsk(_ agent: AgentConfiguration.Agent) -> Bool {
+    if agent == configuration.agent.agent { return agentConnected }
+    return store.agentInstalled(agent) && store.signIn[agent] != .signedOut
+  }
+
+  private func send(_ text: String, settings: AgentConfiguration) {
     // Only a new conversation asked from an extension's command learns what it showed.
     let context =
       conversing
       ? (agent.question.isEmpty ? revealContext : nil)
       : command?.agentContext(typed: !agentOwnsCommandInput)
     converse {
-      agent.ask(
-        text, context: context?.text, from: context?.name, settings: questionSettings(keeping: agent.reopened)
-      )
+      agent.ask(text, context: context?.text, from: context?.name, settings: settings)
     }
   }
   /// What a question goes with: the agent settings at the Text size. A run reopened from Agent History
@@ -1878,13 +1886,15 @@ final class Navigator {
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
     guard !confirming else { return }
-    guard agentConnected else { return openAgentSettings() }
-    let form = hasDraftFields
+    let sends = !hasDraftFields && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let settings = questionSettings(keeping: sends ? agent.reopened : nil)
+    guard canAsk(settings.agent) else { return openAgentSettings() }
     finishFieldStep()
     finishPageText()
     closeActions()
-    guard form || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      return send()
+    if sends {
+      guard !agent.busy else { return }
+      return send(input, settings: settings)
     }
     guard !conversing else { return }
     // A switch still on its way is called off with its request, which would otherwise answer into the
