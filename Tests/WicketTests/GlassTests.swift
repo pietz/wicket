@@ -109,17 +109,9 @@ func appearancePickerKeepsItsAquaAppearanceThroughOpacityChanges(mode: Configura
     mode == .dark
     ? [.darkAqua, .accessibilityHighContrastDarkAqua] : [.aqua, .accessibilityHighContrastAqua]
 
-  func picker(in view: NSView) -> NSSegmentedControl? {
-    if let control = view as? NSSegmentedControl, control.segmentCount == 3,
-      control.label(forSegment: 0) == "System"
-    {
-      return control
-    }
-    return view.subviews.lazy.compactMap(picker(in:)).first
-  }
   func expectPicker() throws {
     root.layoutSubtreeIfNeeded()
-    let control = try #require(picker(in: root))
+    let control = try #require(appearancePicker(in: root))
     try #require(control.selectedSegment == (mode == .dark ? 2 : 1))
     #expect(control.label(forSegment: control.selectedSegment) == mode.rawValue.capitalized)
     #expect(appearances.contains(control.effectiveAppearance.name))
@@ -138,4 +130,82 @@ func appearancePickerKeepsItsAquaAppearanceThroughOpacityChanges(mode: Configura
   #expect(model.configuration.opacity == 0.8)
   try expectPicker()
   await controller.finish()
+}
+
+@MainActor @Test func searchPlaceholderAndAppearancePickerFollowLiveAppearanceChanges() async throws {
+  let app = NSApplication.shared
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  let panel = CapturePanel()
+  let controller = PaletteController(model: model, panel: panel)
+  let navigator = model.navigator
+  // Mirror the appearance and model updates in AppDelegate's configuration callback.
+  model.store.onChange = { [weak model] config in
+    app.appearance = config.appearance.nsAppearance
+    model?.apply(config)
+  }
+  do {
+    let originalAppearance = app.appearance
+    defer { app.appearance = originalAppearance }
+    var config = Configuration()
+    config.appearance = .light
+    try config.save(at: model.store.url)
+    model.store.load()
+    controller.show(orderFront: false, listen: false) { navigator.go(SettingsCommand.address("appearance")) }
+    let root = try #require(panel.contentView)
+    let turn = navigator.pageTurn
+    let search = try #require(panel.field)
+    let picker = try #require(appearancePicker(in: root))
+    let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+
+    func expectAppearance(_ mode: Configuration.Appearance) throws {
+      root.layoutSubtreeIfNeeded()
+      #expect(controller.isShown && !panel.isVisible)
+      #expect(navigator.viewTitle == "Appearance" && navigator.pageTurn == turn)
+      #expect(panel.field === search && search.window === panel)
+      #expect(appearancePicker(in: root) === picker)
+      #expect(search.stringValue.isEmpty && search.placeholderString?.isEmpty == false)
+
+      let dark = mode == .dark
+      #expect(search.effectiveAppearance.name == (dark ? .darkAqua : .aqua))
+      var placeholder: NSColor?
+      search.effectiveAppearance.performAsCurrentDrawingAppearance {
+        let attributed = search.placeholderAttributedString
+        let foreground =
+          attributed.flatMap {
+            $0.length > 0 ? $0.attribute(.foregroundColor, at: 0, effectiveRange: nil) : nil
+          }
+          as? NSColor
+        placeholder = (foreground ?? .placeholderTextColor).usingColorSpace(.sRGB)
+      }
+      let color = try #require(placeholder)
+      #expect(color.alphaComponent > 0 && color.alphaComponent < 1)
+      #expect(dark ? color.redComponent > 0.5 : color.redComponent < 0.5)
+
+      let pickerAppearance: NSAppearance.Name =
+        highContrast
+        ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
+        : (dark ? .darkAqua : .aqua)
+      #expect(picker.effectiveAppearance.name == pickerAppearance)
+      #expect(picker.selectedSegment == (dark ? 2 : 1))
+    }
+
+    try expectAppearance(.light)
+    for mode in [Configuration.Appearance.dark, .light] {
+      navigator.changeField(.init(name: "appearance", value: mode.rawValue, phase: .commit), turn: turn)
+      #expect(model.configuration.appearance == mode)
+      try expectAppearance(mode)
+    }
+  }
+  await controller.finish()
+}
+
+@MainActor private func appearancePicker(in view: NSView) -> NSSegmentedControl? {
+  if let control = view as? NSSegmentedControl, control.segmentCount == 3,
+    control.label(forSegment: 0) == "System"
+  {
+    return control
+  }
+  return view.subviews.lazy.compactMap(appearancePicker(in:)).first
 }
