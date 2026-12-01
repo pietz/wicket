@@ -24,6 +24,6 @@ split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer
     -loop 0 "$root/site/assets/readme-$theme.gif"
   cwebp -quiet -q 84 still.png -o "$root/site/assets/demo-$theme.webp"
   # The grid's pictures, cut to the panel: an answer, and the stock glass over the desktop.
-  cwebp -quiet -q 80 -crop 340 44 1400 1100 -resize 1000 0 answer.png -o "$root/site/assets/answer-$theme.webp"
+  cwebp -quiet -q 80 -crop 340 44 1400 1170 -resize 1000 0 answer.png -o "$root/site/assets/answer-$theme.webp"
   cwebp -quiet -q 72 -crop 320 20 1440 700 -resize 960 0 glass.png -o "$root/site/assets/glass-$theme.webp"
 done
