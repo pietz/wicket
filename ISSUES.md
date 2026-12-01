@@ -22,7 +22,7 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 - **A body-tag `run="action?…"` drops everything after an unescaped `#`** and accepts malformed queries instead of refusing them (`Page` action parsing).
 - **`itemList.empty` rows skip ID validation**, and Calendar accepts event URLs only with a lowercase `https` scheme.
 - **Convert's `match` admits trailing arithmetic it never answers** (`10 km + 5`), starting a process on such keystrokes.
-- **Image icons written to an extension's data folder don't refresh while shown.** Only edits in the extension folder (and Quicklinks' own favicons) refresh visible rows; reopening picks the change up. Next: watch data-folder assets of visible rows if an extension needs it.
+- **Data-folder icon writes outside a submitted run can leave visible rows stale.** Reopening picks up the new image. Next: watch data-folder assets of visible rows if an extension needs it.
 
 ## Files
 

@@ -141,6 +141,37 @@ import Testing
   #expect(page.iconRequests.keys.sorted() == ["image"])
 }
 
+@MainActor @Test func aSubmittedExtensionRunRefreshesDataIcons() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = try extensionFolder(
+    root, name: "icon-probe",
+    script: """
+      cp -- fixture.png "$WICKET_DATA_DIR/test.png"
+      echo '{"items":[]}'
+      """)
+  try FileManager.default.copyItem(
+    at: fixtureURL("image-icons/release.png"), to: folder.appending(path: "fixture.png"))
+  let host = ExtensionHost(folder: root, dataDirectory: root.appending(path: "data"))
+  await host.reload()
+  let command = try #require(host.commands["extension:icon-probe"])
+  let scope = host.iconScope(for: command)
+  let path = scope.data.appending(path: "test.png")
+  let icon = ExtensionIcons.Request(paths: [path.path], scope: scope)
+  let revision = host.iconRevision
+  let before = icon.version
+
+  let (preview, _) = try await Headless.extensionReply(command, request: .init(input: ""), host: host)
+  #expect(preview == 0 && host.iconRevision == revision)
+  try FileManager.default.removeItem(at: path)
+  let (status, _) = try await Headless.extensionReply(
+    command, request: .init(input: "", submitted: true), host: host)
+  #expect(status == 0 && host.iconRevision == revision + 1)
+  #expect(icon.version != before)
+  #expect(await ExtensionIcons.load(icon.version).image != nil)
+  await host.shutdown()
+}
+
 @MainActor @Test func changingOnlyAnIconRefreshesItsRequestWithoutChangingTheCatalog() async throws {
   let root = try scratch().resolvingSymlinksInPath()
   defer { try? FileManager.default.removeItem(at: root) }
