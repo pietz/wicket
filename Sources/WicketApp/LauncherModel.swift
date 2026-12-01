@@ -19,6 +19,7 @@ final class LauncherModel {
   /// The one owner of configuration. The model only reads it.
   let store: ConfigurationStore
   let settingsCommand: SettingsCommand
+  @ObservationIgnored var catalogMaintenance: Catalog.Maintenance?
   var configuration: Configuration { store.configuration }
   /// The configuration last reacted to.
   @ObservationIgnored private var applied = Configuration()

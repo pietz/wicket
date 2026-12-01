@@ -378,6 +378,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       SearchField.moveCaretToEnd(of: input)
     }
     if arriving == nil, returning == nil { navigator.refresh() }
+    model.catalogMaintenance?.request()
   }
   /// A direct hotkey's effect can ask to hide the panel while it is already hidden.
   func hide() { hide(for: nil) }

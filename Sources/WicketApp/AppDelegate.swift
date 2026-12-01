@@ -131,11 +131,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // extension version; the extension watcher picks up what changes.
     if let catalog = try? Catalog(folder: directory) {
       model.settingsCommand.catalog = catalog
-      let existing = configuration.configuration.onboarded == nil
-      Task.detached(priority: .utility) {
-        await catalog.adoptBundled(existing: existing)
-        await catalog.update()
-      }
+      let maintenance = Catalog.Maintenance(
+        catalog: catalog, existing: configuration.configuration.onboarded == nil)
+      model.catalogMaintenance = maintenance
+      maintenance.request()
     }
     Task { await apps.start() }
     palette.showOnLaunch(NSAppleEventManager.shared().currentAppleEvent, opening: launchURLs ?? [])
