@@ -67,7 +67,8 @@ struct Catalog: Sendable {
   /// Downloads, verifies and unpacks an extension, records it, and turns it on.
   func install(_ id: String) async throws {
     let entry = try entry(id)
-    if Self.installs(in: folder)[id] == nil {
+    let lock = try Self.lock(in: folder)
+    if try lock.installs[id] == nil || !Self.hasManifest(in: extensions.appending(path: id)) {
       try await place(entry, as: .install())
     }
     let config = ConfigurationFile(url: folder.appending(path: "config.json"))
@@ -92,8 +93,7 @@ struct Catalog: Sendable {
   /// an `existing` user had on, preserving personal files and local manifests. Failures retry on the next
   /// launch. A new user gets none, since Setup offers the choice. The mark keeps removals removed.
   func adoptBundled(existing: Bool) async {
-    let lock = Self.lock(in: folder)
-    guard !entries.isEmpty, lock.unbundled != true else { return }
+    guard !entries.isEmpty, let lock = try? Self.lock(in: folder), lock.unbundled != true else { return }
     if existing {
       guard let configuration = try? Configuration.load(at: folder.appending(path: "config.json"))
       else { return }
@@ -129,7 +129,8 @@ struct Catalog: Sendable {
   /// Replaces each unmodified install the index has a newer version of and keeps changed ones. One that
   /// fails, such as offline, is tried again on the next launch.
   func update() async {
-    for (id, install) in Self.installs(in: folder) {
+    guard let lock = try? Self.lock(in: folder) else { return }
+    for (id, install) in lock.installs {
       guard let entry = entries.first(where: { $0.id == id }), let new = entry.manifest.version,
         install.version.flatMap(ExtensionManifest.Version.init)?.precedes(new) ?? true,
         !Self.changed(extensions.appending(path: id), from: install)
@@ -181,7 +182,8 @@ struct Catalog: Sendable {
         }
         replacing = Array(old.files.keys)
       case .install(let adopting):
-        guard lock.installs[entry.id] == nil, !adopting || lock.unbundled != true else { return }
+        guard !adopting || lock.unbundled != true else { return }
+        if lock.installs[entry.id] != nil, try Self.hasManifest(in: target) { return }
         guard let paths = try Self.filesToReplace(at: target, adopting: adopting) else {
           throw ExtensionFailure(
             "extensions/\(entry.id) already has a manifest: move it away to install the catalog copy")
@@ -276,28 +278,33 @@ struct Catalog: Sendable {
     }
     defer { close(descriptor) }
     flock(descriptor, LOCK_EX)
-    var lock = lock(in: folder)
+    var lock = try lock(in: folder)
     try change(&lock)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     try encoder.encode(lock).write(to: folder.appending(path: "extensions-lock.json"), options: .atomic)
   }
 
-  /// Only records whose manifest still exists. One deleted by hand, even with personal files left in its
-  /// folder, is not installed, and the next change drops its record.
-  static func lock(in folder: URL) -> Lock {
-    var lock =
-      (try? JSONDecoder().decode(
-        Lock.self, from: Data(contentsOf: folder.appending(path: "extensions-lock.json"))))
-      ?? Lock(installs: [:])
-    lock.installs = lock.installs.filter {
-      FileManager.default.fileExists(atPath: folder.appending(path: "extensions/\($0.key)/wicket.json").path)
+  static func lock(in folder: URL) throws -> Lock {
+    let url = folder.appending(path: "extensions-lock.json")
+    do {
+      guard try kind(at: url) != nil else { return Lock(installs: [:]) }
+      return try JSONDecoder().decode(Lock.self, from: Data(contentsOf: url))
+    } catch {
+      throw ExtensionFailure("Could not read extensions-lock.json: \(error.localizedDescription)")
     }
-    return lock
   }
 
-  /// Every install by extension ID.
-  static func installs(in folder: URL) -> [String: Install] { lock(in: folder).installs }
+  private static func hasManifest(in extensionFolder: URL) throws -> Bool {
+    try kind(at: extensionFolder.appending(path: "wicket.json")) != nil
+  }
+
+  /// A hand-deleted extension is absent from listings even while its record is still on disk.
+  static func installs(in folder: URL) -> [String: Install] {
+    (try? lock(in: folder).installs.filter {
+      (try? hasManifest(in: folder.appending(path: "extensions/\($0.key)"))) == true
+    }) ?? [:]
+  }
 
   /// A recorded file was removed or edited.
   static func changed(_ folder: URL, from install: Install) -> Bool {
