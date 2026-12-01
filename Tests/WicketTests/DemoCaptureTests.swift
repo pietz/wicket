@@ -271,7 +271,8 @@ func demoCapture(dark: Bool) async throws {
   try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
 
   let model = LauncherModel.testing(in: folder, official: true)
-  try installCalendarFixture(CalendarWeek.recorded(), in: folder)
+  // Show Design review 15 minutes before it starts, outside the agenda's Join window.
+  try installCalendarFixture(CalendarWeek.recorded(), in: folder, minutes: -40)
   model.store.update {
     $0.resultsOnlyWhenTyping = true
     $0.voice.listenOnOpen = false
