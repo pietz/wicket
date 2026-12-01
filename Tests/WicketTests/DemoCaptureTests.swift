@@ -63,7 +63,7 @@ private let demoTurns: [(question: String, answer: String)] = [
 ]
 
 /// The extension the second answer built, as the agent would leave it in the working folder: sample
-/// figures for one ticker. A shell script, because `wicket-js` exists only inside an app bundle.
+/// figures for two tickers. A shell script, because `wicket-js` exists only inside an app bundle.
 private func installDemoStocks(in folder: URL) throws {
   let stocks = folder.appending(path: "extensions/stocks")
   try FileManager.default.createDirectory(at: stocks, withIntermediateDirectories: true)
@@ -90,6 +90,24 @@ private func installDemoStocks(in folder: URL) throws {
     </card>
     <chart title="Change by month" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
     <column values="1.8,-2.9,2.1,-7.8,-7.0,2.8,5.8,4.9,3.7,5.0,4.9,5.4"/>
+    </chart>
+    </columns>
+    PAGE
+      ;;
+    *'"input":"NVDA"'*)
+      cat <<'PAGE'
+    # $183.42
+    NVIDIA Corp. · NVDA <badge label="-1.6% today" tone="negative"/>
+    <columns>
+    <card icon="chart.line.uptrend.xyaxis">
+    ## Key figures
+    <row label="Open" value="186.30"/>
+    <row label="Day range" value="181.65 – 187.10"/>
+    <row label="52 weeks" value="112.80 – 212.16"/>
+    <row label="Market cap" value="$4.5T"/>
+    </card>
+    <chart title="Change by month" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
+    <column values="8.2,12.4,-5.7,3.8,11.3,-9.6,6.2,2.1,-4.8,13.5,4.6,-7.2"/>
     </chart>
     </columns>
     PAGE
@@ -351,7 +369,7 @@ func demoCapture(dark: Bool) async throws {
     try #require(await eventually(within: .seconds(3)) { model.configuration.opacity == opacity })
   }
 
-  try await shot(0.65)
+  try await home()
 
   try await type("100 usd to eur")
   try await shot(1.6)
@@ -367,11 +385,11 @@ func demoCapture(dark: Bool) async throws {
   try await shot(2.3)
   try await home()
 
-  try await ask(demoTurns[1], workingSteps: 180, reading: 2.1) {
+  try await ask(demoTurns[1], workingSteps: 180, reading: 1.3) {
     try installDemoStocks(in: folder)
     await model.extensions.reload()
   }
-  // The answer's last row opens what was built; a ticker and Return, and the new extension answers.
+  // The answer's last row opens what was built; each ticker is looked up with Return.
   model.navigator.move(1)
   try await shot(0.65)
   try #require(model.activateReturn())
@@ -380,7 +398,14 @@ func demoCapture(dark: Bool) async throws {
   try await shot(0.35)
   try #require(model.activateReturn())
   try #require(await eventually { model.navigator.page?.blocks.first == .heading(1, "$284.15") })
-  try await shot(3.2)
+  try await shot(2.2)
+  model.navigator.input = ""
+  try await shot(0.25)
+  try await type("NVDA")
+  try await shot(0.35)
+  try #require(model.activateReturn())
+  try #require(await eventually { model.navigator.page?.blocks.first == .heading(1, "$183.42") })
+  try await shot(2.5)
   try await home()
 
   try await type("calendar")
@@ -389,7 +414,7 @@ func demoCapture(dark: Bool) async throws {
   await model.navigator.settled()
   let agenda = try #require(model.navigator.page)
   try #require(agenda.blocks.contains(.heading(3, "Today")))
-  try await shot(1.7)
+  try await shot(2.5)
   model.navigator.changeField(
     .init(name: "view", value: CalendarLayout.weekFromAgenda, phase: .commit),
     turn: model.navigator.pageTurn)
@@ -403,12 +428,12 @@ func demoCapture(dark: Bool) async throws {
   ) {
     try await setOpacity(0.4)
   }
-  try await ask(("A bit more", "I set the panel opacity to 60%."), workingSteps: 60, reading: 2) {
+  try await ask(("A bit more", "I set the panel opacity to 60%."), workingSteps: 90, reading: 2) {
     try await setOpacity(0.6)
   }
   try #require(model.agent.previous.last?.question == "Make the panel more solid")
   controller.hide()
-  try await shot(0.4, of: [stage.window])
+  try await shot(0.05, of: [stage.window])
 
   // The grid's answer picture is drawn as a page outside the recording, back at the default opacity.
   try await setOpacity(0)
@@ -421,7 +446,7 @@ func demoCapture(dark: Bool) async throws {
   try await Task.sleep(for: .milliseconds(400))
   try stage.write(try await stage.capture([stage.window, panel]), named: "answer")
 
-  try stage.finish(openingWithWallpaperFor: 0.65)
+  try stage.finish(openingWithWallpaperFor: 0.05)
   await controller.finish()
   panel.close()
 }
