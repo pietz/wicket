@@ -50,13 +50,19 @@ Rotate the key yearly; a leaked key works until you do.
 <row icon="1.circle" title="Create" subtitle="New key in Settings ▸ API">
 Open Settings ▸ API and create a key named after this month.
 </row>
+<row icon="2.circle" title="Swap" subtitle="Update the server's env file">
+Replace the old key in the server's `.env` and restart it.
+</row>
+<row icon="3.circle" title="Revoke" subtitle="Delete the old key">
+Delete the old key once the server answers with the new one.
+</row>
 ```
 
 ## Components
 
 Use text or rows for choices in agent answers. Interactive fields belong to extension command views.
 
-**Items** (`row`, `tile`) show only their attributes in five optional slots: `label` (small grey, first), `icon` (SF Symbol), `title` (primary), `subtitle` (grey), `value` (short trailing figure). Put labels and figures in slots, never sentences (`subtitle="Zoom · 15 min"`, joined by ` · `). Fill the same slots across siblings so they align. Use `tone="destructive"` for rows leading to destructive actions.
+**Items** (`row`, `tile`) show only their attributes in five optional slots: `label` (small grey, first), `icon` (SF Symbol), `title` (primary), `subtitle` (grey), `value` (short trailing figure). Put labels and figures in slots, never sentences (`subtitle="Zoom · 15 min"`, joined by ` · `). Fill the same slots across siblings so they align.
 
 Each item takes at most one action (run on Return, labelled by `action`):
 
@@ -75,6 +81,7 @@ Content between opening and closing tags becomes the item's detail screen, using
   `<tile label="Yearly" icon="calendar" title="€240" subtitle="€20 a month"/>`
 - **`progress`**: thin bar (`label`, `value`, `percent` 0–100) for capacity, shares, and progress. Consecutive bars share a line. Self-closing, no detail.
   `<progress label="Disk" value="420 of 600 GB" percent="70"/>`
+- Give a row `tone="destructive"` when it leads to a destructive action, such as deleting saved data. It draws in system red.
 - **`badge`**: inline capsule (`label`, `tone`), for a state that is good or bad for the user: `positive` a success, `negative` a failure, `warning` a risk they must act on. Self-closing, no detail.
   `<badge label="Overdue" tone="negative"/>`
 - **`chart`**: a plot of the numbers you give it; shown only, never selectable. On the chart: `title`, `unit`, and `highlight="max"` or `"min"` to accent one bar, or one column of a single series. Inside, one of:
@@ -91,6 +98,16 @@ Content between opening and closing tags becomes the item's detail screen, using
 - **`timeline`**: duration items in named lanes, with numbers or `HH:MM` on the axis. Use `<timeline lanes="Mon,Tue">` with ordinary items like `<span lane="Mon" from="09:00" to="10:00" title="Workshop"/>`, then `</timeline>`. Omit both times on a span to show it above the axis. Spans can have actions and detail Markdown.
 - **`columns`**: side-by-side equal cells for tiles, cards, or charts.
 - **`card`**: inset box for one object (record, status, confirmation draft, changed setting). Use a heading when it needs one. Consecutive rows share a platter with separators and subtitles beneath their titles. Rows that open a detail or command have a disclosure chevron. A card can have a corner `icon`. Keep long lists as rows and avoid nesting boxes.
+
+```
+<card icon="calendar.badge.plus">
+## Lunch with Ada
+<row label="When" value="Thu 19 Nov, 12:30"/>
+</card>
+<row icon="checkmark" title="Create event" ask="Create this event"/>
+```
+
+Choosing that row drafts “Create this event”; nothing happens until the user sends it.
 
 **Markdown:** `#` for a one-fact headline; `##`/`###` for sections; tables (`---:` right-aligns numbers), lists, links, and fenced code blocks (closed blocks get a copy button).
 
