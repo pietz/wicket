@@ -189,6 +189,41 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   #expect(!exists(installed))
 }
 
+@Test func catalogReportsHTTPFailuresBeforeVerifyingTheDownload() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (server, base) = try await serveHTTPFixture(
+    in: root,
+    source: """
+      from http.server import BaseHTTPRequestHandler, HTTPServer
+      class Handler(BaseHTTPRequestHandler):
+          def do_GET(self):
+              self.send_response(int(self.path[1:]))
+              self.end_headers()
+              self.wfile.write(b'<html>Unavailable</html>')
+      server = HTTPServer(('127.0.0.1', 0), Handler)
+      print(server.server_port)
+      server.serve_forever()
+      """)
+  defer { server.terminate() }
+  let index = root.appending(path: "extensions.json")
+  for status in [404, 503, 200] {
+    let entry: [String: Any] = [
+      "id": "echo", "url": base + "/\(status)", "sha256": String(repeating: "0", count: 64),
+      "manifest": ["name": "Echo", "command": ["./main"], "contract": 2],
+    ]
+    try JSONSerialization.data(withJSONObject: [entry]).write(to: index)
+    let catalog = try Catalog(folder: root, index: index)
+    let error = await #expect(throws: ExtensionFailure.self) { try await catalog.install("echo") }
+    let expected =
+      status == 200
+      ? "The download of Echo does not match the catalog, so nothing was installed"
+      : "Could not download Echo: HTTP \(status)"
+    #expect(error?.localizedDescription == expected)
+    #expect(!exists(root.appending(path: "extensions/echo")))
+  }
+}
+
 @Test func catalogInstallSucceedsIfUpgradeAdoptsTheSameExtensionDuringDownload() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
