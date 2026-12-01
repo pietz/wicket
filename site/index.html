@@ -136,6 +136,12 @@ button { font: inherit; color: inherit; }
 .brand img { width: 26px; height: 26px; border-radius: 23%; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.25); }
 .nav a.link { font-size: 14px; color: var(--fg-2); text-decoration: none; transition: color 0.15s; }
 .nav a.link:hover { color: var(--fg); }
+/* One switch for the page's appearance; the hero recording follows it. */
+.theme { width: 32px; height: 32px; margin-right: -14px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: transparent; color: var(--fg-2); font-size: 17px; transition: background 0.15s, color 0.15s; }
+.theme:hover { color: var(--fg); background: var(--tile); }
+.theme .ic { grid-area: 1 / 1; }
+.theme .i-sun, .theme.is-dark .i-moon { display: none; }
+.theme.is-dark .i-sun { display: block; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.55em;
@@ -201,13 +207,6 @@ button { font: inherit; color: inherit; }
 @media (max-width: 699px) { .desk { aspect-ratio: 700 / 628; } }
 .reel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s ease; }
 .reel.is-on { opacity: 1; }
-/* Switches the whole page between light and dark; the recording follows at the same moment. */
-.looks {
-  position: absolute; top: 12px; right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 999px;
-  background: rgba(20, 20, 22, 0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-}
-.looks button { width: 28px; height: 28px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; background: transparent; color: rgba(255, 255, 255, 0.8); font-size: 15px; transition: background 0.2s, color 0.2s; }
-.looks button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.92); color: #19181b; }
 .toggle {
   position: absolute; right: 12px; bottom: 12px; width: 32px; height: 32px; border: 0; border-radius: 50%;
   display: grid; place-items: center; cursor: pointer; font-size: 12px; color: #fff;
@@ -216,9 +215,6 @@ button { font: inherit; color: inherit; }
 /* Under the desktop on a phone, where the panel leaves no free corner. */
 @media (max-width: 699px) {
   .toggle { bottom: -42px; right: 0; background: var(--tile); color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line); }
-  .looks { top: auto; bottom: -43px; right: 42px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line); }
-  .looks button { color: var(--fg-2); }
-  .looks button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 }
 .toggle .ic { grid-area: 1 / 1; }
 .toggle .i-play, .toggle.is-paused .i-pause { display: none; }
@@ -401,7 +397,8 @@ footer a:hover { color: var(--fg); }
     <a class="brand" href="#top"><img src="assets/icon.webp" alt="" width="26" height="26">Wicket</a>
     <a class="link" href="#features">Features</a>
     <a class="link" href="https://github.com/pietz/wicket">GitHub</a>
-    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg">Download</a>
+    <button class="theme" type="button" aria-label="Dark appearance" hidden><svg class="ic i-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ic i-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg">Download</a>
   </div>
 </header>
 
@@ -412,10 +409,10 @@ footer a:hover { color: var(--fg); }
     <p class="lede"><strong>A 5&nbsp;MB native Mac launcher with your own AI agent built in.</strong> It answers in native UI, not chat, and writes new extensions when you ask.</p>
     <div class="get">
       <div class="get-row">
-        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
+        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
         <span class="brew"><code>brew install --cask pietz/wicket/wicket</code><button class="copy" type="button" data-copy="brew install --cask pietz/wicket/wicket" aria-label="Copy the Homebrew command"><svg class="ic idle" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic done" aria-hidden="true"><use href="#i-check"/></svg></button></span>
       </div>
-      <p class="meta"><span>Free and open source</span><span data-version>0.12.4 beta</span><span data-size>4.8 MB</span><span>macOS 27, Apple silicon</span></p>
+      <p class="meta"><span>Free and open source</span><span data-version>0.12.5 beta</span><span data-size>4.8 MB</span><span>macOS 27, Apple silicon</span></p>
     </div>
 
     <div class="stage">
@@ -423,10 +420,6 @@ footer a:hover { color: var(--fg); }
         <video class="reel" data-look="light" muted loop playsinline preload="none" aria-label="Wicket converts USD to EUR, charts Mac disk usage, opens the Berlin forecast, builds a Stocks extension and charts AAPL, switches Calendar from Agenda to Week, and sets panel opacity to 40% and then 60% by request."></video>
         <video class="reel" data-look="dark" muted loop playsinline preload="none" aria-hidden="true"></video>
       </figure>
-      <div class="looks" role="group" aria-label="Appearance" hidden>
-        <button type="button" data-look="light" aria-pressed="false" aria-label="Light"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-look="dark" aria-pressed="false" aria-label="Dark"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></button>
-      </div>
       <button class="toggle is-paused" type="button" aria-label="Play the recording" hidden><svg class="ic fill i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic fill i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
     </div>
   </div>
@@ -545,10 +538,10 @@ footer a:hover { color: var(--fg); }
     <p>Wicket is free, open source and in beta. Expect rough edges and frequent updates.</p>
     <div class="get">
       <div class="get-row">
-        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
+        <a class="btn" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.5/Wicket-0.12.5.dmg"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Download for Mac</a>
         <span class="brew"><code>brew install --cask pietz/wicket/wicket</code><button class="copy" type="button" data-copy="brew install --cask pietz/wicket/wicket" aria-label="Copy the Homebrew command"><svg class="ic idle" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ic done" aria-hidden="true"><use href="#i-check"/></svg></button></span>
       </div>
-      <p class="meta"><span data-version>0.12.4 beta</span><span data-size>4.8 MB</span><span>macOS 27, Apple silicon</span></p>
+      <p class="meta"><span data-version>0.12.5 beta</span><span data-size>4.8 MB</span><span>macOS 27, Apple silicon</span></p>
     </div>
   </div>
 </section>
@@ -628,7 +621,7 @@ footer a:hover { color: var(--fg); }
   // viewer's theme and plays while it is on screen.
   const desk = document.querySelector(".desk");
   const toggle = document.querySelector(".toggle");
-  const looks = document.querySelector(".looks");
+  const theme = document.querySelector(".theme");
   const reels = Object.fromEntries([...document.querySelectorAll(".reel")].map((reel) => [reel.dataset.look, reel]));
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const pageLook = () => document.documentElement.dataset.theme || (dark.matches ? "dark" : "light");
@@ -649,7 +642,8 @@ footer a:hover { color: var(--fg); }
     const reel = reels[look];
     const playing = wanted && visible && !document.hidden;
     desk.style.setProperty("--poster", `url("assets/demo-${look}.webp")`);
-    for (const button of looks.children) button.setAttribute("aria-pressed", String(button.dataset.look === look));
+    theme.classList.toggle("is-dark", look === "dark");
+    theme.setAttribute("aria-label", look === "dark" ? "Light appearance" : "Dark appearance");
     toggle.classList.toggle("is-paused", !wanted);
     toggle.setAttribute("aria-label", wanted ? "Pause the recording" : "Play the recording");
     for (const other of Object.values(reels)) if (other !== reel) other.pause();
@@ -677,14 +671,13 @@ footer a:hover { color: var(--fg); }
       for (const other of Object.values(reels)) other.classList.remove("is-on");
     });
   }
-  toggle.hidden = looks.hidden = false;
+  toggle.hidden = theme.hidden = false;
   toggle.addEventListener("click", () => {
     wanted = !wanted;
     sync();
   });
-  looks.addEventListener("click", (event) => {
-    const next = event.target.closest("button")?.dataset.look;
-    if (!next) return;
+  theme.addEventListener("click", () => {
+    const next = look === "dark" ? "light" : "dark";
     // For this visit only; the page and the recording follow it through data-theme.
     document.documentElement.dataset.theme = next;
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
