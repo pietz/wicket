@@ -235,7 +235,6 @@ footer a:hover { color: var(--fg); }
 }
 @media (max-width: 699px) {
   .nav .wrap { gap: 10px; }
-  .nav a.link:not(.extensions-link) { display: none; }
   .nav .btn { padding-inline: 12px; }
   .cell { border-radius: 22px; }
 }
