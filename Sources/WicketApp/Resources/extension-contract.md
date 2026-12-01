@@ -71,7 +71,7 @@ In a `data:` icon template, Wicket percent-encodes each placeholder value as UTF
 
 For a saved web link that opens directly, use `"icon":{"path":"data:bookmarks/{id}.png","refreshOnOpen":"refresh-icon"}`. If the first action successfully opens an HTTP or HTTPS URL, Wicket sends the enabled extension's program a hidden submitted run with that action name and the `url`, `list`, and `id` fields. Write the image and return no view. The object form uses the normal icon choices for other actions and URL schemes, including native icons for local files.
 
-A list's text field can declare `"validation":{"pattern":"[A-Z]{2}-[0-9]{4}","message":"Use an order code like AB-1234."}`. The ICU regular expression must match the entire value. An optional field can still be left blank. A rejected value prevents saving and shows the message on the field. If a direct edit to `config.json` supplies a value that fails the rule, Settings shows the entry for repair and Wicket leaves it out of indexed items and requests.
+A list's text field can declare `"validation":{"pattern":"[A-Z]{2}-[0-9]{4}","message":"Use an order code like AB-1234."}`. The ICU regular expression (≤512 UTF-8 bytes) must match the entire value, under the same limits as `match`: a value over 4,096 bytes or a search past 5 ms fails the rule. An optional field can still be left blank. A rejected value prevents saving and shows the message on the field. If a direct edit to `config.json` supplies a value that fails the rule, Settings shows the entry for repair and Wicket leaves it out of indexed items and requests.
 
 See `examples/saved-items/wicket.json` for a standalone list that uses both a text rule and a data icon.
 

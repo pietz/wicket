@@ -966,3 +966,17 @@ func anUnclaimedCommandInputAsksAboutItsViewWithoutRerunning(submit: Bool) async
   #expect(model.navigator.fieldValues == cleared.fields && model.navigator.input.isEmpty)
   await model.finish()
 }
+
+@Test func aSlowOrOversizedValidationRuleRejectsTheValueInsteadOfStalling() throws {
+  let rule = try JSONDecoder().decode(
+    Field.Validation.self, from: Data(#"{"pattern":"(a+)+b","message":"Needs a b."}"#.utf8))
+  #expect(rule.matches("aab"))
+  let start = ContinuousClock.now
+  #expect(!rule.matches(String(repeating: "a", count: 40)))
+  #expect(ContinuousClock.now - start < .milliseconds(500))
+  #expect(!rule.matches(String(repeating: "a", count: 5000) + "b"))
+  let long = #"{"pattern":"\#(String(repeating: "a", count: 513))","message":"Too long."}"#
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(Field.Validation.self, from: Data(long.utf8))
+  }
+}
