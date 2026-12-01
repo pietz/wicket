@@ -112,20 +112,15 @@ struct NativeChart: View {
     let largest = values.max() ?? 1
     // Scale before summing so even the largest finite values fit.
     let weights = visible.map { CGFloat(values[$0] / largest) }
-    let total = weights.reduce(0, +)
     return VStack(alignment: .leading, spacing: context.size(10)) {
       Canvas { graphics, size in
         let count = CGFloat(visible.count)
         let gap = min(1, size.width / (2 * count))
         let width = size.width - (count - 1) * gap
-        let minimum = min(2, width / count)
-        // Make small positive shares visible by borrowing from larger shares' width above the minimum.
-        let excess = weights.map { max(0, width * ($0 / total) - minimum) }
-        let totalExcess = excess.reduce(0, +)
-        let remaining = max(0, width - minimum * count)
+        let segments = Self.shareWidths(weights, in: width, minimum: min(2, width / count))
         var x: CGFloat = 0
         for (index, part) in visible.enumerated() {
-          let segment = minimum + (totalExcess > 0 ? remaining * (excess[index] / totalExcess) : 0)
+          let segment = segments[index]
           let rect = CGRect(x: x, y: 0, width: segment, height: size.height)
           graphics.fill(Path(rect), with: .color(entries[part].color))
           x += segment + gap
@@ -138,6 +133,25 @@ struct NativeChart: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(description("Share chart showing \(chart.marks.count) parts of a whole"))
+  }
+
+  /// Each share's width: shares too small to see get `minimum`, and the rest split what is left in
+  /// proportion, so the larger shares keep their ratios to each other.
+  nonisolated static func shareWidths(_ weights: [CGFloat], in width: CGFloat, minimum: CGFloat) -> [CGFloat]
+  {
+    var pinned = Set<Int>()
+    while true {
+      let open = weights.indices.filter { !pinned.contains($0) }
+      let space = width - minimum * CGFloat(pinned.count)
+      let sum = open.reduce(0) { $0 + weights[$1] }
+      let small = open.filter { sum <= 0 || space * weights[$0] / sum < minimum }
+      if small.isEmpty || small.count == open.count {
+        return weights.indices.map { index in
+          pinned.contains(index) || small.contains(index) ? minimum : space * weights[index] / sum
+        }
+      }
+      pinned.formUnion(small)
+    }
   }
 
   /// The series' names under the plot, or the shares' with their values: a dot in each one's colour and
