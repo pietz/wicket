@@ -1865,7 +1865,7 @@ final class Navigator {
   private func restore(_ run: AgentHistory.Run) {
     let notice =
       run.agent == configuration.agent.agent
-      ? nil : "Follow-ups are read-only. Choose \(run.agent.title) in Settings for your permission mode."
+      ? nil : "Limited access. Switch to \(run.agent.title) in Settings."
     converse { agent.restore(run, settings: questionSettings(keeping: run.agent), notice: notice) }
   }
   /// Cmd+Return: asks what is typed. With nothing typed it opens an empty question about what is on

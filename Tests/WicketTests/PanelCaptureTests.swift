@@ -58,8 +58,13 @@ private let settingsPanelText = [
   ],
   "settings-voice-returned": ["Voice", "Permission", "Allowed", "Open Microphone Settings"],
   "settings-agent": [
-    "Agent", "Model", "Reasoning effort", "Permission mode", "Speed", "Stream answers",
+    "Agent", "Model", "Reasoning effort", "Permissions", "Ask", "Edits", "Auto", "Full",
+    "Automatically approves or blocks actions", "Speed", "Stream answers",
     "Return to search after", "Switching agent starts a new conversation",
+  ],
+  "settings-agent-codex": [
+    "Agent", "ChatGPT", "Permissions", "Ask", "Edits", "Auto", "Full",
+    "Can auto-approve access beyond the sandbox",
   ],
   "settings-agent-history": [
     "Agent History", "Saved runs", "Clear History", "Claude Code", "claude auth login",
@@ -1251,6 +1256,7 @@ private func reportedExtensions() throws -> URL {
     clipboard?.capture("Second saved clip")
     let catalogPage = state.hasPrefix("settings-catalog")
     let extensionLists = catalogPage || state == "settings-extensions"
+    let selectedAgent: AgentConfiguration.Agent = state == "settings-agent-codex" ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
@@ -1260,16 +1266,8 @@ private func reportedExtensions() throws -> URL {
         .init(
           id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
           turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
-      let efforts = ["low", "medium", "high", "xhigh"]
-      try AgentDiscovery.save(
-        [
-          AgentModel(id: "fable", name: "Fable 5.2", efforts: efforts, fast: true),
-          AgentModel(id: "opus", name: "Opus 5.5", efforts: efforts, fast: true),
-          AgentModel(id: "sonnet", name: "Sonnet 5.5", efforts: efforts),
-          AgentModel(id: "haiku", name: "Haiku 5.5", efforts: efforts),
-        ],
-        agent: .claude, in: folder)
-      model.store.agentInstalled = { $0 == .claude }
+      try AgentDiscovery.save(listed(selectedAgent), agent: selectedAgent, in: folder)
+      model.store.agentInstalled = { $0 == selectedAgent }
       model.store.discover = { _ in [] }
       model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
     }
@@ -1293,7 +1291,8 @@ private func reportedExtensions() throws -> URL {
       model.settingsCommand.catalog = catalog
     }
     if state.hasPrefix("settings-agent") {
-      initial.agent.model = "opus"
+      initial.agent.agent = selectedAgent
+      initial.agent.model = selectedAgent == .claude ? "opus" : "sol"
       initial.agent.effort = "high"
     }
     initial.textSize = state == "settings-general-larger" ? .larger : .medium
@@ -1360,7 +1359,8 @@ private func reportedExtensions() throws -> URL {
         "settings-general-filter", "settings-hotkey-conflict":
         "general"
       case "settings-voice", "settings-voice-returned": "voice"
-      case "settings-agent", "settings-agent-history", "settings-agent-confirm", "settings-agent-filter-back":
+      case "settings-agent", "settings-agent-codex", "settings-agent-history", "settings-agent-confirm",
+        "settings-agent-filter-back":
         "agent"
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
@@ -1450,15 +1450,15 @@ private func reportedExtensions() throws -> URL {
       model.settingsCommand.microphoneStatus = { .authorized }
       controller.applicationBecameActive()
       #expect(navigator.pageTurn == turn && navigator.selection == microphone.id)
-    case "settings-agent", "settings-agent-history", "settings-agent-confirm":
+    case "settings-agent", "settings-agent-codex":
       await model.store.discovery?.value
-      if state != "settings-agent" {
-        let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
-        if state == "settings-agent-confirm" {
-          navigator.runRow(clear)
-        } else {
-          navigator.select(clear.id)
-        }
+    case "settings-agent-history", "settings-agent-confirm":
+      await model.store.discovery?.value
+      let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
+      if state == "settings-agent-confirm" {
+        navigator.runRow(clear)
+      } else {
+        navigator.select(clear.id)
       }
     case "settings-agent-filter-back":
       await model.store.discovery?.value
@@ -1796,9 +1796,11 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "settings-voice":
     #expect(model.navigator.viewTitle == "Voice")
     #expect(model.navigator.page?.fields["listenOnOpen"]?.value == "false")
-  case "settings-agent":
+  case "settings-agent", "settings-agent-codex":
     #expect(model.navigator.viewTitle == "Agent")
     #expect(model.navigator.page?.fields["speed"]?.value == "off")
+    let mode = try #require(model.navigator.page?.fields["mode"])
+    #expect(mode.label == "Permissions" && mode.value == (state == "settings-agent" ? "auto" : "agent"))
   case "settings-agent-history":
     #expect(model.navigator.selected?.row.title == "Clear History…")
   case "settings-agent-confirm":
