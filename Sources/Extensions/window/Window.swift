@@ -468,8 +468,19 @@ func perform<AX: WindowAccessibility>(
       ?? (denied
         ? accessibilityProblem(commandName) : problem("Couldn't verify \(name)'s final window position"))
   }
-  let applied =
-    restore != nil ? framesMatch(actual, destination.frame) : placementMatches(actual, destination.frame)
+  let frame = destination.frame
+  let applied: Bool
+  if restore != nil {
+    applied = framesMatch(actual, frame)
+  } else if let cycle, actual.width > frame.width, actual.width != current.width,
+    let visible = destination.visible, visible.contains(actual)
+  {
+    // Readback confirmed a resize. A minimum width moves only the unanchored edge.
+    let x = cycle == .left ? actual.minX : actual.maxX - frame.width
+    applied = placementMatches(CGRect(x: x, y: actual.minY, width: frame.width, height: actual.height), frame)
+  } else {
+    applied = placementMatches(actual, frame)
+  }
   let changed = actual != current
   var historyChanged = true
   if let restore, applied {

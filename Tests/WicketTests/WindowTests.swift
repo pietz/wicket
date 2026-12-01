@@ -385,7 +385,7 @@ func aRightCycleKeepsItsAnchorAndContinuesAfterAMinimumWidth(minimum: Int) throw
   ax.minimumWidth = CGFloat(minimum)
   let layout = Layout(gap: "12")
   for width in [max(minimum, 738), 990, minimum, minimum > 738 ? 990 : 738] {
-    _ = try ax.apply(.stock(.right), in: folder, layout: layout)
+    #expect(try ax.apply(.stock(.right), in: folder, layout: layout) == nil)
     #expect(ax.current == CGRect(x: 1500 - width, y: 45, width: width, height: 835))
   }
   #expect(
@@ -394,6 +394,29 @@ func aRightCycleKeepsItsAnchorAndContinuesAfterAMinimumWidth(minimum: Int) throw
     ])
   #expect(try ax.move(.restore, in: folder) == nil)
   #expect(ax.current == starting)
+}
+
+@Test(arguments: [Move.left, .right])
+func aClampedSidePresetSucceedsAndContinuesItsCycle(side: Move) throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let ax = FakeWindowAccessibility()
+  ax.minimumWidth = 800
+  for width in [800.0, 1008, 800, 1008] {
+    #expect(try ax.move(side, in: folder) == nil)
+    #expect(ax.current == CGRect(x: side == .left ? 0 : 1512 - width, y: 33, width: width, height: 859))
+  }
+}
+
+@Test func aClampedSidePresetStillReportsAMisplacedWindow() throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let ax = FakeWindowAccessibility()
+  ax.current = CGRect(x: 100, y: 33, width: 640, height: 859)
+  ax.minimumWidth = 800
+  ax.applyPosition = false
+  #expect(try ax.move(.left, in: folder)?.title == "Test App's window only moved partway")
+  #expect(ax.current == CGRect(x: 100, y: 33, width: 800, height: 859))
 }
 
 private let wideScreen = CGRect(x: 0, y: 0, width: 1200, height: 800)
@@ -407,7 +430,7 @@ private let wideScreen = CGRect(x: 0, y: 0, width: 1200, height: 800)
   ax.minimumWidth = 784
   let displays = [Display(frame: wideScreen, visible: wideScreen)]
   for width in [784, 800, 784, 800] {
-    _ = try ax.apply(.stock(.right), in: folder, displays: displays)
+    #expect(try ax.apply(.stock(.right), in: folder, displays: displays) == nil)
     #expect(ax.current == CGRect(x: 1200 - width, y: 0, width: width, height: 800))
   }
   #expect(try ax.move(.restore, in: folder) == nil)
