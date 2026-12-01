@@ -133,3 +133,35 @@ func launcherShortcutsYieldToPermissionPromptsAndInputMethods(
 @MainActor @Test func launcherPanelCanTakeKeyboardFocus() {
   #expect(PalettePanel().canBecomeKey)
 }
+
+@Test(arguments: [123, 124], [.command, [.command, .shift]] as [Shortcut.Modifiers])
+func commandArrowLineMovementGoesOnlyToAnEditableField(code: Int, modifiers: Shortcut.Modifiers) {
+  #expect(
+    PaletteKeyAction.decide(
+      keyCode: code, characters: nil, modifiers: modifiers, hasMarkedText: false, editing: true)
+      == .passThrough)
+  #expect(
+    PaletteKeyAction.decide(
+      keyCode: code, characters: nil, modifiers: modifiers, hasMarkedText: false) == .consume)
+  #expect(
+    PaletteKeyAction.decide(
+      keyCode: code, characters: nil, modifiers: modifiers, hasMarkedText: false, permissionPending: true,
+      editing: true) == .consume)
+}
+
+@Test(arguments: [123, 124], [.option, [.option, .shift]] as [Shortcut.Modifiers])
+func optionArrowWordMovementStillReachesTheField(code: Int, modifiers: Shortcut.Modifiers) {
+  #expect(
+    PaletteKeyAction.decide(
+      keyCode: code, characters: nil, modifiers: modifiers, hasMarkedText: false, editing: true)
+      == .passThrough)
+}
+
+@Test func otherCommandEditingKeysStayConsumed() {
+  for (code, modifiers) in [(51, Shortcut.Modifiers.command), (123, [.command, .option])] {
+    #expect(
+      PaletteKeyAction.decide(
+        keyCode: code, characters: nil, modifiers: modifiers, hasMarkedText: false, editing: true)
+        == .consume)
+  }
+}
