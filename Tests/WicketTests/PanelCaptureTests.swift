@@ -453,7 +453,9 @@ private func reportedExtensions() throws -> URL {
     turn: (question: String, reply: String) = ("How is the launch going?", launchAnswer)
   ) async throws -> Scenario {
     _ = NSApplication.shared
-    let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    // Reproduce the glass's inherited colours for this prose regression even without its backdrop.
+    let appearance = NSAppearance(
+      named: state == "prose-headline" ? (dark ? .vibrantDark : .vibrantLight) : (dark ? .darkAqua : .aqua))
     let folder = try name.map(captureFolder) ?? scratch()
     if setupText[state] != nil {
       return try await setupPanel(state, folder: folder, appearance: appearance)
@@ -1705,6 +1707,28 @@ func panelCapture(_ state: String) async throws {
   try #require(await eventually { !controller.presentation.permissionPending })
   scenario.view.layoutSubtreeIfNeeded()
   #expect(controller.panel.field?.placeholderString == "Ask a follow-up…")
+  await scenario.finish()
+}
+
+@MainActor @Test(arguments: [false, true])
+func headlineContextUsesTheMatchingSystemLabelInGlass(dark: Bool) async throws {
+  let scenario = try await Scenario.make("prose-headline", dark: dark, drawsGlass: true)
+  let panel = try #require(scenario.controller?.panel)
+  try #require(panel.effectiveAppearance.allowsVibrancy)
+  scenario.view.layoutSubtreeIfNeeded()
+
+  func prose(in view: NSView) -> ProseTextView? {
+    (view as? ProseTextView) ?? view.subviews.lazy.compactMap { prose(in: $0) }.first
+  }
+  let view = try #require(prose(in: scenario.view))
+  let range = (view.string as NSString).range(of: "closed at 6,712 on Friday")
+  try #require(range.location != NSNotFound)
+  let color = try #require(
+    view.textStorage?.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor)
+  #expect(color == .secondaryLabelColor && view.isSelectable)
+  #expect(!view.effectiveAppearance.allowsVibrancy)
+  let scheme = view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
+  #expect(scheme == (dark ? .darkAqua : .aqua))
   await scenario.finish()
 }
 
