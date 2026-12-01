@@ -6,6 +6,23 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.4</title>
+      <pubDate>Tue, 01 Dec 2026 00:48:17 +0000</pubDate>
+      <sparkle:version>71</sparkle:version>
+      <sparkle:shortVersionString>0.12.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[## Wicket 0.12.4
+
+- **Forms take typing right away.** The first field of a form, like Quicklinks › Add Bookmark, now has real keyboard focus when it opens.
+- **Quicklinks checks URLs when you save.** A site search needs a full web address with `{query}`, and an invalid URL now moves you to the URL field instead of failing later.
+- **The Light/Dark switch stays readable** in Settings › Appearance while you drag Opacity.
+- **Caffeinate selects Turn Off after a timer starts**, and holding Return no longer runs an action twice.
+- **VoiceOver reads permission prompts correctly**, reporting only the highlighted choice as selected.
+- **Your agent knows Wicket better.** Its instructions are shorter and clearer, its config and extension errors name the exact setting at fault, and the bundled extension examples stay current.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.4</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.4/Wicket-0.12.4.dmg" type="application/octet-stream" sparkle:edSignature="jBtDy7GKbebcbpJEWdlKx/garUoACIgKF9wYugiQxFz1/BFKn0/rn27wUH/uAetMflmUiZVrxS2wbOABOLVECQ==" length="4785344"/>
+    </item>
+    <item>
       <title>Wicket 0.12.3</title>
       <pubDate>Mon, 30 Nov 2026 21:42:14 +0000</pubDate>
       <sparkle:version>70</sparkle:version>
