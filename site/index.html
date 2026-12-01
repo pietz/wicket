@@ -636,7 +636,16 @@ footer a:hover { color: var(--fg); }
   let visible = false;
   let look = pageLook();
   function sync() {
-    look = pageLook();
+    const next = pageLook();
+    // Carry the moment over, so a change of appearance changes nothing else.
+    if (next !== look && reels[look].getAttribute("src")) {
+      const at = reels[look].currentTime;
+      const to = reels[next];
+      if (!to.getAttribute("src")) to.src = `assets/demo-${next}.mp4`;
+      if (to.readyState >= 1) to.currentTime = at;
+      else to.addEventListener("loadedmetadata", () => (to.currentTime = at), { once: true });
+    }
+    look = next;
     const reel = reels[look];
     const playing = wanted && visible && !document.hidden;
     desk.style.setProperty("--poster", `url("assets/demo-${look}.webp")`);
@@ -675,16 +684,7 @@ footer a:hover { color: var(--fg); }
   });
   looks.addEventListener("click", (event) => {
     const next = event.target.closest("button")?.dataset.look;
-    if (!next || next === look) return;
-    const from = reels[look];
-    const to = reels[next];
-    // Carry the moment over, so the switch changes the appearance and nothing else.
-    if (from.getAttribute("src")) {
-      const at = from.currentTime;
-      if (!to.getAttribute("src")) to.src = `assets/demo-${next}.mp4`;
-      if (to.readyState >= 1) to.currentTime = at;
-      else to.addEventListener("loadedmetadata", () => (to.currentTime = at), { once: true });
-    }
+    if (!next) return;
     // For this visit only; the page and the recording follow it through data-theme.
     document.documentElement.dataset.theme = next;
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
