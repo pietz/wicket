@@ -100,7 +100,7 @@ enum AgentOptions {
   ]
   private static let modes: [AgentConfiguration.Agent: [(value: String, description: String)]] = [
     .claude: [
-      ("default", "Asks before edits and shell commands."),
+      ("default", "Asks before edits and commands that need approval."),
       ("acceptEdits", "Allows edits and common file commands."),
       ("auto", "Automatically approves or blocks actions."),
       ("bypassPermissions", "Bypasses Claude’s permission checks."),
