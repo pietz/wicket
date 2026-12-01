@@ -4,8 +4,7 @@ import Testing
 
 @testable import WicketApp
 
-// The transitions between screens as they are, recorded before the screens move to their own owners:
-// what the panel would draw at each publish, which requests ran, and which effects happened. Races are
+// Transitions record what the panel draws at each publish, which requests ran, and which effects happened. Races are
 // driven by gates (a file an extension waits for, apps that answer when released), never by timing alone.
 
 /// Twelve apps, held back on request until released, so the root can be kept waiting.
@@ -884,10 +883,6 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   SearchField.updateText("abc", in: field)
   #expect(field.writes == 1 && field.stringValue == "abc")
 }
-
-// The gate before the screens move to their own owners: the panel's own frame at each switch, late
-// deliveries after a switch was called off, repeated and queued Returns, layers over a page and native
-// edits through the field editor.
 
 @MainActor @Test func aSwitchWaitsAHundredAndFiftyMilliseconds() throws {
   let root = try scratch()

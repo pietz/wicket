@@ -14,11 +14,11 @@ Shipped in [`Sources/Extensions/calculator/`](../../Sources/Extensions/calculato
 - **Precision.** Choose 0–5 in Settings ▸ Extensions ▸ Calculator. The default of 2 shows `1/3` as `≈ 0.33`. Automatic limits decimal places and omits trailing fractional zeros. Fixed always shows the chosen number of decimal places. Scientific counts significant digits, with a minimum of one.
 - **Actions:** Prominent item `result` copies at shown precision with local decimal mark (no grouping or `≈`); ⌘K offers **Copy Machine Number** (when decimal mark ≠ `.`), **Paste Result**, and **Use Result** (`=` + ungrouped result at root).
 
-## 3. Planned design (Phases 2–4)
+## 3. Planned design (Phases 2–3)
 
 ### Modes and UX
 
-The `calc` page returns as Programmer and date math ship. History joins that page in Phase 4.
+The `calc` page returns as Programmer and date math ship. History joins that page in Phase 3.
 
 | User action | Planned behavior |
 | --- | --- |
@@ -41,8 +41,7 @@ References: [Spotlight](https://support.apple.com/guide/mac-help/get-calculation
 ## 4. Remaining phases
 
 1. **Phase 2 — Canvas, Programmer, and v1 date math:** Per-visit defaults, radices/shifts/overflow, fixed-clock DST/leap/month-end tests, live Return, explanation draft, and measured explicit root date/clock dispatch.
-2. **Phase 3 — Catalog move (shared work 10):** Preflight on install/update, seeded offline archive, preserving ID, settings, hotkeys, and local copies.
-3. **Phase 4 — Explicit history:** Save/reuse/retention/confirmed clear, storage isolation, concurrent writes; typing/Copy/Paste never mutate History.
+2. **Phase 3 — Explicit history:** Save/reuse/retention/confirmed clear, storage isolation, concurrent writes; typing/Copy/Paste never mutate History.
 
 ## 5. Open question
 

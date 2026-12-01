@@ -77,7 +77,15 @@ The build replaces absolute `LC_RPATH` entries in `Wicket` with `@executable_pat
 
 - `codesign --verify --deep --strict --verbose=2 build/Wicket.app`
 - `otool -l build/Wicket.app/Contents/MacOS/Wicket` (no absolute `LC_RPATH`)
-- `WICKET_CONFIG_DIR=$(mktemp -d) build/Wicket.app/Contents/MacOS/Wicket --query '1+1'`
 - `WICKET_CONFIG_DIR=$(mktemp -d) build/Wicket.app/Contents/MacOS/Wicket --catalog` (lists catalog entries)
+
+Run the packaged Calculator from a scratch config and check that its first item is `2`:
+
+```sh
+wicket_check_config=$(mktemp -d)
+mkdir -p "$wicket_check_config/extensions/calculator"
+ditto -x -k build/catalog/calculator.zip "$wicket_check_config/extensions/calculator"
+WICKET_CONFIG_DIR="$wicket_check_config" build/Wicket.app/Contents/MacOS/Wicket --extension calculator --input '1+1'
+```
 
 Never change the bundle ID, team ID, feed URL, or Sparkle key—existing installs back to 0.0.x rely on them to update.

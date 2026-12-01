@@ -17,7 +17,7 @@ Clipboard on by default, Emoji, ⌘K actions, System commands, Snippets, and Pro
 Users install only the extensions they choose. The headless catalog exists (`Catalog`): each release build ships the index `extensions.json` inside the signed, notarized app, which is what makes it trustworthy, and the extension zips it pins by SHA-256 are assets of the app's GitHub release. Official extensions are no longer in the app; existing users keep the ones they had on. On launch an unchanged install is replaced when the index has a newer manifest `version`. `Wicket --catalog`, `--install` and `--remove` use the same service as first-run setup and Settings. Next:
 
 - `ListMigration` and `releasedCopies` run only during catalog adoption. Remove them in a later release once direct upgrades from the bundled releases no longer need support.
-- Run each newly installed binary once, off the typing path, to absorb macOS's first-run check. `examples/` move to catalog entries.
+- Run each newly installed binary once, off the typing path, to absorb macOS's first-run check.
 - Port the Agenda and Canvas Controls examples from Python to `wicket-js`.
 - Any executable following the contract works; manifest `requires` (e.g. `python3`) names prerequisites. Official entries must run on a clean Mac without extra installs.
 - Own and third-party extensions install from local folders (marked unreviewed; local folders left untouched). URL installs wait for a real need.
