@@ -68,5 +68,6 @@ UI cleanup leftovers, done only when a change already touches that code and only
 
 ## To decide
 
+- **Agent turns in the background.** Escape leaves the conversation and the turn keeps running, as when the panel hides. ⌘. and the Cancel button cancel the turn. The launcher stays usable while it runs.
 - **macOS 26:** whether to support macOS 26 as well as 27, and what that costs in older APIs.
 - **Detailed permission prompts:** show what an agent's request will do (the command, file or change) before Allow.
