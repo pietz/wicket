@@ -29,6 +29,19 @@ private let officialSources: [URL] = {
   }.sorted { $0.lastPathComponent < $1.lastPathComponent }
 }()
 
+@Test func siteInstallLinksMatchTheOfficialFolders() throws {
+  let html = try String(
+    contentsOf: repository.appending(path: "site/extensions/index.html"), encoding: .utf8)
+  let links = html.matches(
+    of: /href="wicket:\/\/settings\?input=extension-catalog&amp;focus=field:setting-([^"]+)"/)
+  let linked = Set(links.map { String($0.1) })
+  let official = Set(officialSources.map(\.lastPathComponent))
+  let missing = official.subtracting(linked).sorted()
+  let extra = linked.subtracting(official).sorted()
+  #expect(
+    missing.isEmpty && extra.isEmpty, "Missing Install links: \(missing); extra Install links: \(extra)")
+}
+
 @Test func packageExtensionTargetsMatchTheOfficialFolders() async throws {
   struct Package: Decodable {
     struct Target: Decodable, Equatable {

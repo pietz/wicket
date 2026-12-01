@@ -12,5 +12,6 @@ These checks cover macOS and release behavior beyond the headless tests. Use Wic
 7. **Windows:** first use shows Allow; Wicket is listed in Accessibility; after switching it on, Left Half works.
 8. **Upgrade from 0.11:** first launch the upgraded app offline. Reconnect and relaunch, then verify that the formerly bundled extensions you had enabled install and a retained hotkey still works.
 9. **Update:** an older release offers the update, Sparkle installs it, Calendar and Accessibility still work.
+10. **Extensions page:** on the live site, Install opens Get Extensions with that extension’s switch selected, both with Wicket running and after quitting it. Without Wicket installed, the “Nothing happened?” hint appears.
 
 Report broken or off items with steps; open problems go in [ISSUES.md](../ISSUES.md).

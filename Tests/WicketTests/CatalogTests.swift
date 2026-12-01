@@ -32,6 +32,30 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil, fea
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
+@MainActor @Test func catalogInstallLinkSelectsItsSwitch() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let catalog = try twoExtensionCatalog(in: root)
+  let model = LauncherModel.testing(in: catalog.folder)
+  model.settingsCommand.catalog = catalog
+  let navigator = model.navigator
+  let surface = RecordingSurface()
+  surface.shown = false
+  navigator.surface = surface
+  let url = try #require(URL(string: "wicket://settings?input=extension-catalog&focus=field:setting-bravo"))
+  navigator.open(try #require(Address(url: url)))
+  await model.extensions.reload()
+
+  #expect(await eventually { surface.isShown })
+  #expect(surface.shows == 1)
+  #expect(navigator.viewTitle == "Get Extensions")
+  #expect(navigator.selectedTarget == "#field:setting-bravo")
+  #expect(navigator.selected?.row.title == "bravo")
+  #expect(navigator.page?.fields["setting-bravo"]?.value == "false")
+  #expect(Catalog.installs(in: catalog.folder).isEmpty)
+  await model.finish()
+}
+
 @MainActor @Test func extensionRowsShowTheirStateAndReturnFollowsTheRow() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
