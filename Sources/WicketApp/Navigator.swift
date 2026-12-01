@@ -1843,13 +1843,20 @@ final class Navigator {
     let text = text ?? input
     guard !agent.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     let settings = questionSettings(keeping: agent.reopened)
-    guard canAsk(settings.agent) else { return openAgentSettings() }
+    guard canAsk(settings.agent) else { return refuseAsk(settings.agent) }
     send(text, settings: settings)
   }
 
   private func canAsk(_ agent: AgentConfiguration.Agent) -> Bool {
     if agent == configuration.agent.agent { return agentConnected }
     return store.agentInstalled(agent) && store.signIn[agent] != .signedOut
+  }
+  /// Settings shows the selected agent, so a reopened run of the other one says in place what it needs
+  /// and keeps the draft.
+  private func refuseAsk(_ agent: AgentConfiguration.Agent) {
+    guard agent != configuration.agent.agent else { return openAgentSettings() }
+    reportActionProblem(
+      store.agentInstalled(agent) ? agent.signedOut : "\(agent.notInstalled). \(agent.installHint)")
   }
 
   private func send(_ text: String, settings: AgentConfiguration) {
@@ -1888,7 +1895,7 @@ final class Navigator {
     guard !confirming else { return }
     let sends = !hasDraftFields && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let settings = questionSettings(keeping: sends ? agent.reopened : nil)
-    guard canAsk(settings.agent) else { return openAgentSettings() }
+    guard canAsk(settings.agent) else { return refuseAsk(settings.agent) }
     finishFieldStep()
     finishPageText()
     closeActions()
