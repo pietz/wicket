@@ -92,7 +92,7 @@ stage=$(mktemp -d)
 ditto build/Wicket.app "$stage/Wicket.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
-diskutil image create from --format ULFO --volumeName Wicket "$stage" "$dmg" >/dev/null
+diskutil image create from --format ULMO --volumeName Wicket "$stage" "$dmg" >/dev/null
 rm -rf "$stage"
 codesign --force --sign "$identity" --timestamp "$dmg"
 
