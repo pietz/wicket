@@ -127,8 +127,11 @@ private let systemText = [
   "system-mute": ["Mute Audio"],
   "system-hidden-hidden": ["Show Hidden Files", "Hidden now", "relaunches Finder"],
   "system-hidden-showing": ["Hide Hidden Files", "Showing now", "relaunches Finder"],
-  "system-list": ["System", "Show Hidden Files", "Mute Audio", "Eject Disks", "Sleep Mac", "Sleep Displays"],
-  "system-eject-result": ["Archive, Backup", "Could not eject", "Wicket Installer", "Ejected"],
+  "system-hidden-already-hidden": ["Hidden files are already hidden"],
+  "system-hidden-already-visible": ["Hidden files are already visible"],
+  "system-eject-result": [
+    "Archive, Backup", "Could not eject", "Wicket Installer", "Ejected", "Eject not started",
+  ],
 ]
 
 private let states =
@@ -853,9 +856,8 @@ private func reportedExtensions() throws -> URL {
     }
     controller.show(orderFront: false, listen: false)
     await model.navigator.settled()
-    if name == "system-list" || name == "system-eject-result" {
-      let expected = name == "system-list" ? "command" : "item:eject"
-      try #require(model.navigator.selected?.row.id == expected)
+    if name == "system-eject-result" {
+      try #require(model.navigator.selected?.row.id == "item:eject")
       try #require(model.activateReturn())
       await model.navigator.settled()
     }
@@ -1170,32 +1172,31 @@ private func reportedExtensions() throws -> URL {
       *'"rootMatch":true'*) cat hidden.json ;;
       *'"submitted":true'*) case "$request" in
         *'"action":"eject"'*) cat eject-result.json ;;
-        *) cat list.json ;;
         esac ;;
-      *) cat list.json ;;
+      *) exit 1 ;;
       esac
       """#
     let folder = try extensionFolder(
       model.agent.folder, name: "system", script: script,
       fields: fields.merging(["command": ["/bin/sh", "main.sh"]]) { _, fixture in fixture })
-    let hiddenState = state == "system-hidden-showing" ? state : "system-hidden-hidden"
-    let hidden = try Data(contentsOf: fixtureURL("system/\(hiddenState).json"))
-    try hidden.write(to: folder.appending(path: "hidden.json"))
-    let hiddenRows = try JSONDecoder().decode(ProviderView.self, from: hidden).items
-    let staticRows = try #require(
-      JSONDecoder().decode(ExtensionManifest.self, from: Data(contentsOf: manifest)).items)
-    try JSONEncoder().encode(ProviderView(items: hiddenRows + staticRows))
-      .write(to: folder.appending(path: "list.json"))
-    try FileManager.default.copyItem(
-      at: fixtureURL("system/system-eject-result.json"), to: folder.appending(path: "eject-result.json"))
+    if state.hasPrefix("system-hidden-") {
+      try FileManager.default.copyItem(
+        at: fixtureURL("system/\(state).json"), to: folder.appending(path: "hidden.json"))
+    }
+    if state == "system-eject-result" {
+      try FileManager.default.copyItem(
+        at: fixtureURL("system/system-eject-result.json"), to: folder.appending(path: "eject-result.json"))
+    }
 
     await model.extensions.reload()
     let nav = model.navigator
     switch state {
     case "system-mute": nav.input = "mute"
     case "system-hidden-hidden", "system-hidden-showing": nav.input = "hidden"
+    case "system-hidden-already-hidden": nav.input = "hide hidden files"
+    case "system-hidden-already-visible": nav.input = "show hidden files"
     case "system-eject-result": nav.input = "eject"
-    default: nav.input = "system"
+    default: break
     }
   }
 
@@ -2081,24 +2082,18 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "extension-quicklinks-empty":
     #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
   case "system-mute":
-    #expect(model.navigator.command == nil && model.navigator.selected?.row.id == "item:mute")
-  case "system-hidden-hidden", "system-hidden-showing":
+    let selected = try #require(model.navigator.selected)
+    #expect(model.navigator.command == nil && selected.row.id == "item:mute")
+    #expect(
+      model.navigator.hotkeyTarget(of: selected) == HotkeyTarget(target: "extension:system", item: "mute"))
+  case _ where state.hasPrefix("system-hidden-"):
     let rows = model.navigator.results.filter { $0.provider == "extension:system" }.map(\.row)
     #expect(model.navigator.command == nil && rows.map(\.id) == ["hidden-files"])
-    #expect(
-      rows.first?.title == (state == "system-hidden-showing" ? "Hide Hidden Files" : "Show Hidden Files"))
-  case "system-list":
-    #expect(model.navigator.command?.id == "extension:system" && model.navigator.page == nil)
-    #expect(model.navigator.results.count == 9)
-    #expect(model.navigator.results.first?.row.title == "Show Hidden Files")
-    for result in model.navigator.results.dropFirst() {
-      #expect(
-        model.navigator.hotkeyTarget(of: result)
-          == HotkeyTarget(target: "extension:system", item: result.row.id))
-    }
+    #expect(rows.first?.title == systemText[state]?.first)
+    #expect(rows.first?.actions.isEmpty == state.hasPrefix("system-hidden-already-"))
   case "system-eject-result":
     #expect(model.navigator.command?.id == "extension:system" && model.navigator.page == nil)
-    #expect(model.navigator.results.map(\.row.id) == ["disk4", "disk5"])
+    #expect(model.navigator.results.map(\.row.id) == ["disk4", "disk5", "disk6"])
     #expect(model.navigator.results.allSatisfy { $0.row.actions.isEmpty })
   case "extension-list": #expect(model.navigator.command != nil && !model.navigator.results.isEmpty)
   case "caffeinate-keyword":

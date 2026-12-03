@@ -10,7 +10,7 @@ Record per question, without query text: CLI startup, time to first token, total
 
 ## 2. Convenience features
 
-Clipboard on by default, Emoji, ⌘K actions, Snippets, and Processes & Ports. [System](docs/extensions/system.md) offers permission-free quick actions. Automation-dependent actions remain pending.
+Clipboard on by default, Emoji, ⌘K actions, Snippets, and Processes & Ports. [System actions that need Automation](docs/extensions/system.md#deferred) remain pending.
 
 ## 3. Extension catalog
 
