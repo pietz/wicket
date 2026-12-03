@@ -13,6 +13,13 @@
       "subtitle": "Ejected",
       "icon": "checkmark.circle",
       "actions": []
+    },
+    {
+      "id": "disk6",
+      "title": "Work",
+      "subtitle": "Eject not started. Time ran out.",
+      "icon": "exclamationmark.triangle",
+      "actions": []
     }
   ]
 }

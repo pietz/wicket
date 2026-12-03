@@ -1,22 +1,22 @@
 # System
 
-Type `system` to browse and filter the quick actions. Find them at the root and press Return to run them. The static commands can also be assigned hotkeys in Wicket Settings.
+Search for a System action in Wicket and press Return to run it. Assign hotkeys for the static actions in Wicket Settings.
 
 | Command | Behavior |
 | --- | --- |
 | **Mute Audio** | Toggle mute on the current audio output. Search for `mute`, `unmute`, `audio`, or `sound`. |
-| **Eject Disks** | Eject all eligible mounted external disks and disk images. The result lists what ejected and what could not. |
-| **Show Hidden Files** or **Hide Hidden Files** | Toggle Finder’s hidden files. The row shows the current state and warns that the change relaunches Finder, which can interrupt copies. |
+| **Eject Disks** | Eject all eligible mounted external disks and disk images. The result lists what ejected, what failed, and what ran out of time before eject could start. |
+| **Show Hidden Files** or **Hide Hidden Files** | Type `hidden` or `dotfiles` to toggle. Type `show hidden files` or `hide hidden files` to request that state. If Finder is already in that state, the row shows its status and Return leaves it as is. Changes relaunch Finder, which can interrupt copies. |
 | **Sleep Mac** and **Sleep Displays** | Hide Wicket and put the Mac or its displays to sleep. |
 | **Sound**, **Wi-Fi**, **Bluetooth**, and **Accessibility Settings** | Open the named pane in System Settings. |
 
 ## Package and behavior
 
-System ships as one catalog extension in `Sources/Extensions/system` with no required permissions. The manifest supplies the root-searchable static items and their hotkey targets. The System list reads the same items and adds the current Finder action. At the root, a narrow pattern for `hidden`, `hidden files`, and related phrases reads Finder’s setting on demand. A single live row keeps the title, icon, and action tied to the state shown.
+System ships as one catalog extension in `Sources/Extensions/system` with no required permissions. The manifest supplies the root-searchable static items and their hotkey targets. A root match for `hidden`, `hidden files`, and related phrases reads Finder’s setting on demand.
 
 Sleep uses the system power-management API, Sleep Displays uses `pmset displaysleepnow`, and Mute Audio uses Core Audio.
 
-Eject includes mounted disk images and excludes internal and network disks and APFS containers spanning multiple whole disks. A disk with several mounted volumes is ejected once. Whole-disk ejects start concurrently under the same deadline as the scan. Each result names the mounted volumes and gives the outcome, including failures from disks in use.
+Eject includes mounted disk images and excludes internal and network disks and APFS containers spanning multiple whole disks. A disk with several mounted volumes is ejected once. The scan and whole-disk ejects share an eight-second budget. Ejects start without waiting for earlier ones to finish. Each result names the mounted volumes and gives the outcome.
 
 Hidden Files reads `AppleShowAllFiles` from Finder’s preferences as a boolean or a legacy YES/TRUE string. The selected action writes a boolean, then relaunches Finder.
 

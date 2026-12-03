@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": "hidden-files",
+      "title": "Hidden files are already visible",
+      "icon": "eye",
+      "actions": []
+    }
+  ]
+}

@@ -17,18 +17,16 @@ struct EjectDisk: Equatable {
 struct SystemActions {
   var sleep: (Bool) -> Bool
   var toggleMute: () -> String?
-  var disks: () -> [EjectDisk]?
-  var eject: ([EjectDisk]) -> [String: String]
+  var disks: (DispatchTime) -> [EjectDisk]?
+  var eject: ([EjectDisk], DispatchTime) -> [String: String]
   var showsHiddenFiles: () -> Bool
   var setHiddenFiles: (Bool) -> String?
 }
 
 typealias SystemView = [String: Any]
 
-func answer(
-  _ request: SystemRequest, using system: SystemActions, staticRows: () throws -> [SystemView] = manifestItems
-) throws -> SystemView? {
-  if request.rootMatch == true { return ["items": [hiddenFiles(using: system)]] }
+func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView? {
+  if request.rootMatch == true { return ["items": [hiddenFiles(request.input, using: system)]] }
   switch request.submitted ? request.action : nil {
   case "sleep":
     return system.sleep(false) ? nil : failure("Could not put this Mac to sleep.")
@@ -43,30 +41,18 @@ func answer(
   case "eject":
     return eject(using: system)
   default:
-    return ["items": commandRows(try staticRows(), input: request.input, using: system)]
+    return nil
   }
 }
 
-private func manifestItems() throws -> [SystemView] {
-  // The host indexes these same static commands for root search and hotkeys.
-  let data = try Data(contentsOf: URL(filePath: "wicket.json"))
-  let manifest = try JSONSerialization.jsonObject(with: data) as? SystemView
-  return manifest?["items"] as? [SystemView] ?? []
-}
-
-private func commandRows(_ staticRows: [SystemView], input: String, using system: SystemActions)
-  -> [SystemView]
-{
-  let rows = [hiddenFiles(using: system)] + staticRows
-  let words = input.split(whereSeparator: \.isWhitespace)
-  return rows.filter { row in
-    let names = [row["title"] as? String ?? ""] + (row["keywords"] as? [String] ?? [])
-    return words.allSatisfy { word in names.contains { $0.localizedStandardContains(String(word)) } }
-  }
-}
-
-private func hiddenFiles(using system: SystemActions) -> SystemView {
+private func hiddenFiles(_ input: String, using system: SystemActions) -> SystemView {
   let shown = system.showsHiddenFiles()
+  let verb = input.split(whereSeparator: \.isWhitespace).first?.lowercased()
+  if (verb == "show" && shown) || (verb == "hide" && !shown) {
+    return statusRow(
+      "hidden-files", shown ? "Hidden files are already visible" : "Hidden files are already hidden",
+      icon: shown ? "eye" : "eye.slash")
+  }
   let title = shown ? "Hide Hidden Files" : "Show Hidden Files"
   return [
     "id": "hidden-files", "title": title,
@@ -93,9 +79,13 @@ private func failure(_ title: String) -> SystemView {
 }
 
 private func eject(using system: SystemActions) -> SystemView {
-  guard let disks = system.disks() else { return failure("Could not read mounted disks.") }
+  // Leave two seconds for the reply before Wicket stops the extension.
+  let deadline = DispatchTime.now() + .seconds(8)
+  guard let disks = system.disks(deadline) else {
+    return failure(DispatchTime.now() >= deadline ? "Disk scan timed out." : "Could not read mounted disks.")
+  }
   guard !disks.isEmpty else { return ["items": [statusRow("empty", "No disks to eject", icon: "eject")]] }
-  let errors = system.eject(disks)
+  let errors = system.eject(disks, deadline)
   return [
     "items": disks.map { disk in
       let error = errors[disk.device]

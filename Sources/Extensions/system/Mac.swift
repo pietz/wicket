@@ -4,6 +4,7 @@ import Darwin
 import DiskArbitration
 import Foundation
 import IOKit.pwr_mgt
+import Synchronization
 
 extension SystemActions {
   static var live: Self {
@@ -151,20 +152,24 @@ private struct DiskInventory: Decodable {
   enum CodingKeys: String, CodingKey { case disks = "AllDisksAndPartitions" }
 }
 
-/// One budget for finding and ejecting disks, started by the first disk call in this run, so a slow scan
-/// (a drive waking up) still leaves time to report every result inside the host’s 10 s deadline.
-private let diskDeadline = ContinuousClock.now + .seconds(8)
+private func mountedDisks(deadline: DispatchTime) -> [EjectDisk]? {
+  // Disk Arbitration and the inventory read can block. Wicket cleans up the process tree on exit.
+  let result = Mutex<[EjectDisk]?>(nil)
+  let finished = DispatchSemaphore(value: 0)
+  DispatchQueue.global().async {
+    let disks = scanMountedDisks()
+    result.withLock { $0 = disks }
+    finished.signal()
+  }
+  guard finished.wait(timeout: deadline) == .success else { return nil }
+  return result.withLock { $0 }
+}
 
-private func mountedDisks() -> [EjectDisk]? {
+private func scanMountedDisks() -> [EjectDisk]? {
   guard let session = DASessionCreate(nil) else { return nil }
   let pipe = Pipe()
   let process = command("/usr/sbin/diskutil", ["list", "-plist"], output: pipe)
   guard (try? process.run()) != nil else { return nil }
-  // Keep the last two seconds for the ejects.
-  let remaining = ContinuousClock.now.duration(to: diskDeadline) - .seconds(2)
-  DispatchQueue.global().asyncAfter(deadline: .now() + remaining / .seconds(1)) {
-    if process.isRunning { process.terminate() }
-  }
   let data = pipe.fileHandleForReading.readDataToEndOfFile()
   process.waitUntilExit()
   guard process.terminationStatus == 0,
@@ -206,11 +211,14 @@ private func mountedDisks() -> [EjectDisk]? {
   }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 }
 
-private func ejectDisks(_ disks: [EjectDisk]) -> [String: String] {
-  // Start every eject before waiting for any, within the budget the disk scan started.
-  let deadline = diskDeadline
+private func ejectDisks(_ disks: [EjectDisk], deadline: DispatchTime) -> [String: String] {
+  // Start eligible ejects before waiting for any, within the budget the disk scan started.
   var errors: [String: String] = [:]
   let running = disks.compactMap { disk -> (EjectDisk, Process)? in
+    guard DispatchTime.now() < deadline else {
+      errors[disk.device] = "Eject not started. Time ran out."
+      return nil
+    }
     let process = command("/usr/sbin/diskutil", ["eject", "/dev/" + disk.device])
     guard (try? process.run()) != nil else {
       errors[disk.device] = "Could not start eject"
@@ -218,7 +226,7 @@ private func ejectDisks(_ disks: [EjectDisk]) -> [String: String] {
     }
     return (disk, process)
   }
-  while running.contains(where: { $0.1.isRunning }), ContinuousClock.now < deadline {
+  while running.contains(where: { $0.1.isRunning }), DispatchTime.now() < deadline {
     Thread.sleep(forTimeInterval: 0.05)
   }
   for (disk, process) in running {

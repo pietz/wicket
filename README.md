@@ -73,7 +73,7 @@ Type a keyword and its text in one go, as in `weather Berlin`, `100 usd to eur`,
 
 ## Extensions
 
-Install official extensions from **Settings › Get Extensions**, including Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and [System](docs/extensions/system.md).
+Install official extensions from **Settings › Get Extensions**, including Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and [System](docs/extensions/system.md), which adds searchable actions like Mute Audio and Eject Disks.
 
 Your extensions live in `~/.config/wicket/extensions/`, one folder each. Usually you just ask the agent to write one; to write it yourself, see the [extension contract](Sources/WicketApp/Resources/extension-contract.md), which covers manifests, pages, actions, the bundled `wicket-js` runner, and headless testing.
 

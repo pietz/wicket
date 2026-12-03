@@ -3,12 +3,10 @@
   "version": "1.0.0",
   "name": "System",
   "description": "Open Settings and control sleep, sound, disks and Finder",
-  "keyword": "system",
   "icon": "gearshape",
   "command": ["./main"],
   "permissions": [],
   "match": "(?i)\\A\\s*(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)\\s*\\z",
-  "fields": [{"name": "query", "type": "text", "description": "Filter system commands"}],
   "items": [
     {"id":"mute","title":"Mute Audio","keywords":["unmute","audio","sound"],"icon":"speaker.slash","actions":[{"type":"run","title":"Mute Audio","action":"toggle-mute","hidden":true}]},
     {"id":"eject","title":"Eject Disks","keywords":["drive","disk image"],"icon":"eject","actions":[{"type":"run","title":"Eject Disks","action":"eject"}]},
