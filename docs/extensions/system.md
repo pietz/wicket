@@ -16,9 +16,9 @@ System ships as one catalog extension in `Sources/Extensions/system` with no req
 
 Sleep uses the system power-management API, Sleep Displays uses `pmset displaysleepnow`, and Mute Audio uses Core Audio.
 
-Eject includes mounted disk images and excludes internal and network disks and APFS containers spanning multiple whole disks. A disk with several mounted volumes is ejected once. The scan and whole-disk ejects share an eight-second budget. Ejects start without waiting for earlier ones to finish. Each result names the mounted volumes and gives the outcome.
+Eject includes mounted disk images and excludes internal and network disks and APFS containers spanning multiple whole disks. A disk with several mounted volumes is ejected once. The scan and whole-disk ejects share an eight-second budget. Disk images eject first, because an image stored on an external drive keeps that drive busy. Then the remaining disks eject together. Each result names the mounted volumes and gives the outcome.
 
-Hidden Files reads `AppleShowAllFiles` from Finder’s preferences as a boolean or a legacy YES/TRUE string. The selected action writes a boolean, then relaunches Finder.
+Hidden Files reads `AppleShowAllFiles` from Finder’s preferences as a boolean or a legacy YES/TRUE string. The selected action writes a boolean, then relaunches Finder. It does nothing when Finder already has the requested state, so a repeated action cannot interrupt a copy.
 
 ## Settings pane links
 
