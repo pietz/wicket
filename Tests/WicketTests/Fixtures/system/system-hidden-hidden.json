@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "id": "hidden-files",
+      "title": "Show Hidden Files",
+      "subtitle": "Hidden now · relaunches Finder",
+      "icon": "eye",
+      "keywords": [
+        "finder",
+        "dotfiles",
+        "show hidden files",
+        "hide hidden files"
+      ],
+      "actions": [
+        {
+          "type": "run",
+          "title": "Show Hidden Files",
+          "action": "show-hidden-files",
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

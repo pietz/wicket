@@ -435,7 +435,8 @@ func voiceKeysStopBeforeNormalInputAndSubmission(_ action: PaletteKeyAction) asy
   try Configuration().save(at: url)
   model.store.start()
   controller.show(orderFront: false)
-  controller.input.voice?.noSpeechDuration = .seconds(30)
+  // Longer than this test can take under a loaded full-suite run, so silence never ends listening.
+  controller.input.voice?.noSpeechDuration = .seconds(600)
   fake.feeds[0].yield(.audio(.now))
   #expect(await eventually { controller.input.voice?.state == .listening })
   try Data(#"{"voice":{"enabled":"yes"}}"#.utf8).write(to: url, options: .atomic)

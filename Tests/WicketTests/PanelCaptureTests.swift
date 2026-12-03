@@ -123,6 +123,14 @@ private let settingsPanelText = [
   ],
 ]
 
+private let systemText = [
+  "system-mute": ["Mute Audio"],
+  "system-hidden-hidden": ["Show Hidden Files", "Hidden now", "relaunches Finder"],
+  "system-hidden-showing": ["Hide Hidden Files", "Showing now", "relaunches Finder"],
+  "system-list": ["System", "Show Hidden Files", "Mute Audio", "Eject Disks", "Sleep Mac", "Sleep Displays"],
+  "system-eject-result": ["Archive, Backup", "Could not eject", "Wicket Installer", "Ejected"],
+]
+
 private let states =
   [
     "empty", "apps", "actions", "math", "ask", "answer", "answer-badges", "listening",
@@ -142,7 +150,7 @@ private let states =
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
-  + setupText.keys.sorted()
+  + setupText.keys.sorted() + systemText.keys.sorted()
 
 /// Draw each transition at its checkpoint so the test catches broken intermediate frames.
 private let transitions = [
@@ -155,7 +163,9 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
-  if let text = transitionText[name] ?? settingsPanelText[name] ?? setupText[name] { return text }
+  if let text = transitionText[name] ?? settingsPanelText[name] ?? setupText[name] ?? systemText[name] {
+    return text
+  }
   if let chart = ChartFixture.all[name] { return chart.text }
   if name == "answer-badges" {
     return [
@@ -811,6 +821,8 @@ private func reportedExtensions() throws -> URL {
       } else {
         model.navigator.go(Address(id: "extension:links-search", link: true))
       }
+    case _ where systemText[name] != nil:
+      try await configureSystem(name, model)
     case _ where name.hasPrefix("extension-"): try await configureExtension(name, model)
     case _ where name.hasPrefix("calendar-"):
       try await configureCalendar(name, scenario)
@@ -841,6 +853,12 @@ private func reportedExtensions() throws -> URL {
     }
     controller.show(orderFront: false, listen: false)
     await model.navigator.settled()
+    if name == "system-list" || name == "system-eject-result" {
+      let expected = name == "system-list" ? "command" : "item:eject"
+      try #require(model.navigator.selected?.row.id == expected)
+      try #require(model.activateReturn())
+      await model.navigator.settled()
+    }
     if name == "calendar-detail" { try await openCalendarDetail(model) }
     return scenario
   }
@@ -1138,6 +1156,46 @@ private func reportedExtensions() throws -> URL {
       default: model.navigator.input = "10 km in mi"
       }
       await model.navigator.settled()
+    }
+  }
+
+  /// Use the real System manifest with recorded preference and eject responses.
+  private static func configureSystem(_ state: String, _ model: LauncherModel) async throws {
+    let manifest = try official("system").folder.appending(path: "wicket.json")
+    let fields = try #require(
+      JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+    let script = #"""
+      request=$(cat)
+      case "$request" in
+      *'"rootMatch":true'*) cat hidden.json ;;
+      *'"submitted":true'*) case "$request" in
+        *'"action":"eject"'*) cat eject-result.json ;;
+        *) cat list.json ;;
+        esac ;;
+      *) cat list.json ;;
+      esac
+      """#
+    let folder = try extensionFolder(
+      model.agent.folder, name: "system", script: script,
+      fields: fields.merging(["command": ["/bin/sh", "main.sh"]]) { _, fixture in fixture })
+    let hiddenState = state == "system-hidden-showing" ? state : "system-hidden-hidden"
+    let hidden = try Data(contentsOf: fixtureURL("system/\(hiddenState).json"))
+    try hidden.write(to: folder.appending(path: "hidden.json"))
+    let hiddenRows = try JSONDecoder().decode(ProviderView.self, from: hidden).items
+    let staticRows = try #require(
+      JSONDecoder().decode(ExtensionManifest.self, from: Data(contentsOf: manifest)).items)
+    try JSONEncoder().encode(ProviderView(items: hiddenRows + staticRows))
+      .write(to: folder.appending(path: "list.json"))
+    try FileManager.default.copyItem(
+      at: fixtureURL("system/system-eject-result.json"), to: folder.appending(path: "eject-result.json"))
+
+    await model.extensions.reload()
+    let nav = model.navigator
+    switch state {
+    case "system-mute": nav.input = "mute"
+    case "system-hidden-hidden", "system-hidden-showing": nav.input = "hidden"
+    case "system-eject-result": nav.input = "eject"
+    default: nav.input = "system"
     }
   }
 
@@ -2022,6 +2080,26 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     }
   case "extension-quicklinks-empty":
     #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
+  case "system-mute":
+    #expect(model.navigator.command == nil && model.navigator.selected?.row.id == "item:mute")
+  case "system-hidden-hidden", "system-hidden-showing":
+    let rows = model.navigator.results.filter { $0.provider == "extension:system" }.map(\.row)
+    #expect(model.navigator.command == nil && rows.map(\.id) == ["hidden-files"])
+    #expect(
+      rows.first?.title == (state == "system-hidden-showing" ? "Hide Hidden Files" : "Show Hidden Files"))
+  case "system-list":
+    #expect(model.navigator.command?.id == "extension:system" && model.navigator.page == nil)
+    #expect(model.navigator.results.count == 9)
+    #expect(model.navigator.results.first?.row.title == "Show Hidden Files")
+    for result in model.navigator.results.dropFirst() {
+      #expect(
+        model.navigator.hotkeyTarget(of: result)
+          == HotkeyTarget(target: "extension:system", item: result.row.id))
+    }
+  case "system-eject-result":
+    #expect(model.navigator.command?.id == "extension:system" && model.navigator.page == nil)
+    #expect(model.navigator.results.map(\.row.id) == ["disk4", "disk5"])
+    #expect(model.navigator.results.allSatisfy { $0.row.actions.isEmpty })
   case "extension-list": #expect(model.navigator.command != nil && !model.navigator.results.isEmpty)
   case "caffeinate-keyword":
     #expect(
