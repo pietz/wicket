@@ -53,6 +53,8 @@ private func finderShowsHiddenFiles() -> Bool {
 }
 
 private func setFinderHiddenFiles(_ show: Bool) -> String? {
+  // A repeated request must not relaunch Finder, which can interrupt a copy.
+  guard finderShowsHiddenFiles() != show else { return nil }
   CFPreferencesSetAppValue(
     hiddenFilesKey as CFString, show ? kCFBooleanTrue : kCFBooleanFalse,
     finderDomain as CFString)
@@ -207,11 +209,18 @@ private func scanMountedDisks() -> [EjectDisk]? {
       return description[kDADiskDescriptionVolumeNameKey as String] as? String ?? entry.device
     }
     guard !volumes.isEmpty else { return nil }
-    return EjectDisk(device: whole.device, volumes: volumes.sorted())
+    return EjectDisk(device: whole.device, volumes: volumes.sorted(), image: image)
   }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 }
 
 private func ejectDisks(_ disks: [EjectDisk], deadline: DispatchTime) -> [String: String] {
+  // Images go first: one stored on an external drive keeps that drive busy until it detaches.
+  let images = disks.filter(\.image)
+  return ejectTogether(images, deadline: deadline)
+    .merging(ejectTogether(disks.filter { !$0.image }, deadline: deadline)) { $1 }
+}
+
+private func ejectTogether(_ disks: [EjectDisk], deadline: DispatchTime) -> [String: String] {
   // Start eligible ejects before waiting for any, within the budget the disk scan started.
   var errors: [String: String] = [:]
   let running = disks.compactMap { disk -> (EjectDisk, Process)? in

@@ -10,6 +10,7 @@ struct SystemRequest: Decodable {
 struct EjectDisk: Equatable {
   var device: String
   var volumes: [String]
+  var image = false
 
   var name: String { volumes.joined(separator: ", ") }
 }
