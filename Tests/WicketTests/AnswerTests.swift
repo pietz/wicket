@@ -174,7 +174,7 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
   await model.navigator.settled()
   #expect(
     model.navigator.results.map(\.row.title) == [
-      "Caffeinate", "Calendar", "Quicklinks", "Weather", "Windows",
+      "Caffeinate", "Calendar", "Quicklinks", "System", "Weather", "Windows",
     ])
 }
 

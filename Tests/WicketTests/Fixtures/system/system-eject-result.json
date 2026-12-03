@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "id": "disk4",
+      "title": "Archive, Backup",
+      "subtitle": "Could not eject. Check if the disk is in use.",
+      "icon": "exclamationmark.triangle",
+      "actions": []
+    },
+    {
+      "id": "disk5",
+      "title": "Wicket Installer",
+      "subtitle": "Ejected",
+      "icon": "checkmark.circle",
+      "actions": []
+    }
+  ]
+}

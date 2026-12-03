@@ -107,6 +107,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
     + (Configuration.builtins + [
       "extension:calculator", "extension:units", "extension:window", "extension:shell",
       "extension:links-search", "extension:weather", "extension:caffeinate", "extension:calendar",
+      "extension:system",
     ])
     .filter {
       id in
