@@ -219,7 +219,8 @@ private func ejectDisks(_ disks: [EjectDisk], deadline: DispatchTime) -> [String
   // drives once after any image ejected rather than delaying every drive behind the images.
   guard disks.contains(where: { $0.image && errors[$0.device] == nil }) else { return errors }
   let busy = disks.filter { !$0.image && errors[$0.device] == busyDisk }
-  return errors.merging(ejectTogether(busy, deadline: deadline)) { $1 }
+  let retried = Set(busy.map(\.device))
+  return errors.filter { !retried.contains($0.key) }.merging(ejectTogether(busy, deadline: deadline)) { $1 }
 }
 
 private let busyDisk = "Could not eject. Check if the disk is in use."
