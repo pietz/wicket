@@ -214,11 +214,15 @@ private func scanMountedDisks() -> [EjectDisk]? {
 }
 
 private func ejectDisks(_ disks: [EjectDisk], deadline: DispatchTime) -> [String: String] {
-  // Images go first: one stored on an external drive keeps that drive busy until it detaches.
-  let images = disks.filter(\.image)
-  return ejectTogether(images, deadline: deadline)
-    .merging(ejectTogether(disks.filter { !$0.image }, deadline: deadline)) { $1 }
+  let errors = ejectTogether(disks, deadline: deadline)
+  // An image stored on an external drive keeps that drive busy until it detaches, so retry busy
+  // drives once after any image ejected rather than delaying every drive behind the images.
+  guard disks.contains(where: { $0.image && errors[$0.device] == nil }) else { return errors }
+  let busy = disks.filter { !$0.image && errors[$0.device] == busyDisk }
+  return errors.merging(ejectTogether(busy, deadline: deadline)) { $1 }
 }
+
+private let busyDisk = "Could not eject. Check if the disk is in use."
 
 private func ejectTogether(_ disks: [EjectDisk], deadline: DispatchTime) -> [String: String] {
   // Start eligible ejects before waiting for any, within the budget the disk scan started.
@@ -243,7 +247,7 @@ private func ejectTogether(_ disks: [EjectDisk], deadline: DispatchTime) -> [Str
       process.terminate()
       errors[disk.device] = "Eject timed out. Check Finder."
     } else if process.terminationStatus != 0 {
-      errors[disk.device] = "Could not eject. Check if the disk is in use."
+      errors[disk.device] = busyDisk
     }
   }
   return errors
