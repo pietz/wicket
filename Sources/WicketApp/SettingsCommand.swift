@@ -592,7 +592,7 @@ import ServiceManagement
   }
   private func extensionRows() -> [Row] {
     let catalogRow = Row(
-      id: "extension-catalog", title: "Get Extensions…", icon: "square.grid.2x2",
+      id: "extension-catalog", title: "Get Extensions…", icon: "arrow.down.circle",
       actions: [.run(Self.address("extension-catalog", keepingPrevious: true), title: "Open")])
     let rows = sources.map { source in
       let id = source.id
@@ -999,10 +999,10 @@ import ServiceManagement
       return page.view
     }
     let command = extensions.commands[id]
-    page.card(page.field(toggle("enabled", "On", config.isEnabled(id, extensions: extensions.ids))))
     if let about = description(id) {
       page.paragraph(about)
     }
+    page.card(page.field(toggle("enabled", "On", config.isEnabled(id, extensions: extensions.ids))))
     if let problem = extensions.problems[id] {
       page.card(
         page.row(
