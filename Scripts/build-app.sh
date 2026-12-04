@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Builds Wicket as an app bundle from the SwiftPM package, with the SwiftPM resource bundle and the
-# catalog index extensions.json in Contents/Resources and Sparkle in Contents/Frameworks. The official
-# extensions are not in the app: each is zipped (binary, manifest, sources and README) into build/catalog
-# (build/catalog-dev for Wicket Dev), which the index pins.
+# catalog index in Contents/Resources and Sparkle in Contents/Frameworks. Official extensions are
+# separate zips. build-catalog.sh writes new release zips to build/catalog and local Dev zips to
+# build/catalog-dev.
 #   Scripts/build-app.sh             Wicket Dev, release config: build/Wicket Dev.app
 #   Scripts/build-app.sh debug       Wicket Dev, debug config
 #   Scripts/build-app.sh --release   Wicket, Developer ID, for Scripts/release.sh: build/Wicket.app
@@ -74,38 +74,12 @@ else
 fi
 
 sign() { codesign --force --sign "$identity" $runtime $timestamp "$@" >/dev/null; }
-# The catalog (Catalog): each extension folder, its binary signed, zipped and pinned by SHA-256 in
-# extensions.json, which the app's signature then covers. The release's zips are assets of its GitHub
-# release (release.sh); Wicket Dev's index points at the local zips, so the catalog works without a release.
+Scripts/build-catalog.sh "--$edition" "$bin" "$identity"
 if [[ $edition == release ]]; then
-  catalog=build/catalog
-  base="https://github.com/pietz/wicket/releases/download/v$(/usr/libexec/PlistBuddy \
-    -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+  cp build/catalog/extensions.json{,.sig} "$app/Contents/Resources/"
 else
-  catalog=build/catalog-dev
-  base="file://${PWD// /%20}/$catalog"
+  cp build/catalog-dev/extensions.json "$app/Contents/Resources/"
 fi
-rm -rf "$catalog"
-mkdir -p "$catalog"
-staging=$(mktemp -d)
-trap 'rm -rf "$staging"' EXIT
-entries=()
-typeset -A catalog_order=(calculator 0 units 1 links-search 2 caffeinate 3)
-for manifest in Sources/Extensions/*/wicket.json(N); do
-  [[ -f $manifest ]] || continue
-  source=${manifest:h}
-  name=${source:t}
-  folder="$staging/$name"
-  mkdir "$folder"
-  cp LICENSE "$manifest" "$source/"*.swift "$folder/"
-  cp "docs/extensions/$name.md" "$folder/README.md"
-  cp "$bin/$name" "$folder/main"
-  sign "$folder/main"
-  ditto -c -k --norsrc --noextattr --noacl "$folder" "$catalog/$name.zip"
-  sha=$(shasum -a 256 "$catalog/$name.zip" | cut -d' ' -f1)
-  entries+=("{\"id\":\"$name\",\"url\":\"$base/$name.zip\",\"sha256\":\"$sha\",\"order\":${catalog_order[$name]:-null},\"manifest\":$(<"$folder/wicket.json")}")
-done
-print -r -- "[${(j:,:)entries}]" > "$app/Contents/Resources/extensions.json"
 # Inside out, never --deep: Sparkle's helpers (as Sparkle's docs list them), the framework, then the
 # app. Downloader.xpc keeps its own entitlements.
 sign "$app/Contents/MacOS/wicket-js"

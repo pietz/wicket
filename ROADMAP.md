@@ -14,7 +14,7 @@ Clipboard on by default, Emoji, ⌘K actions, Snippets, and Processes & Ports. [
 
 ## 3. Extension catalog
 
-Users install only the extensions they choose. The headless catalog exists (`Catalog`): each release build ships the index `extensions.json` inside the signed, notarized app, which is what makes it trustworthy, and the extension zips it pins by SHA-256 are assets of the app's GitHub release. Official extensions are no longer in the app; existing users keep the ones they had on. Wicket adopts those extensions and updates unchanged installs to newer catalog versions in the background on launch and when the panel opens, at most once an hour. `Wicket --catalog`, `--install` and `--remove` use the same service as first-run setup and Settings. Next:
+Users choose which official extensions to install. The [release runbook](docs/release.md#publishing-extensions-without-an-app-release) covers publishing extension updates on their own. Next:
 
 - `ListMigration` and `releasedCopies` run only during catalog adoption. Remove them in a later release once direct upgrades from the bundled releases no longer need support.
 - Run each newly installed binary once, off the typing path, to absorb macOS's first-run check.

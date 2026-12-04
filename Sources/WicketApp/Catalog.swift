@@ -1,18 +1,16 @@
 import CryptoKit
 import Foundation
 
-/// The official extensions Wicket can install, from `extensions.json`, which each build writes into the
-/// app's resources. The signed app vouches for the index, and each entry pins its zip by SHA-256,
-/// so there is no other key. An install updates when the index has a newer manifest `version`; the
-/// hashes only verify downloads, since every build zips anew. Installs go to `extensions/<id>` and are
-/// recorded in `extensions-lock.json` in the working folder, beside the folders it describes, so a copied
-/// or synced working folder keeps both together.
+/// The official extensions Wicket can install. An install updates when the catalog has a newer
+/// manifest version. The SHA-256 pins verify downloads. Installs go to `extensions/<id>` and
+/// `extensions-lock.json` stays beside them when the working folder is copied or synced.
 struct Catalog: Sendable {
   struct Entry: Decodable, Sendable {
     let id: String
     let url: URL
     let sha256: String
     let order: Int?
+    let minimumApp: ExtensionManifest.Version?
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
 
@@ -30,22 +28,30 @@ struct Catalog: Sendable {
 
   /// Launch and panel shows share one retry window. Downloads and file work stay off the main actor.
   @MainActor final class Maintenance {
-    let catalog: Catalog
+    private var catalog: Catalog
     let existing: Bool
+    private let onRefresh: (Catalog) -> Void
     private var nextAttempt: ContinuousClock.Instant?
     private var running = false
 
-    init(catalog: Catalog, existing: Bool) {
+    init(catalog: Catalog, existing: Bool, onRefresh: @escaping (Catalog) -> Void = { _ in }) {
       self.catalog = catalog
       self.existing = existing
+      self.onRefresh = onRefresh
     }
 
     @discardableResult
     func request(now: ContinuousClock.Instant = .now) -> Task<Void, Never>? {
-      guard !catalog.entries.isEmpty, !running, nextAttempt.map({ now >= $0 }) ?? true else { return nil }
+      guard catalog.feed != nil || !catalog.entries.isEmpty,
+        !running, nextAttempt.map({ now >= $0 }) ?? true
+      else { return nil }
       nextAttempt = now + .seconds(3600)
       running = true
       return Task {
+        if let updated = await Task.detached(priority: .utility, operation: catalog.refresh).value {
+          catalog = updated
+          onRefresh(updated)
+        }
         await Task.detached(priority: .utility) { [catalog, existing] in
           await catalog.adoptBundled(existing: existing)
           await catalog.update()
@@ -56,19 +62,45 @@ struct Catalog: Sendable {
   }
 
   let folder: URL
-  let entries: [Entry]
+  var entries: [Entry] {
+    selected.index.entries.filter { entry in
+      guard let minimum = entry.minimumApp else { return true }
+      return appVersion.map { !$0.precedes(minimum) } ?? false
+    }
+  }
+  private var selected: CatalogIndex
+  private let feed: CatalogIndex.Feed?
+  private let appVersion: ExtensionManifest.Version?
   private var extensions: URL { folder.appending(path: "extensions") }
 
-  /// `Contents/Resources` in the app. `swift run` has none, an empty catalog.
+  /// `Contents/Resources` in the app.
   static let index = Bundle.main.resourceURL?.appending(path: "extensions.json")
 
-  init(folder: URL, index: URL? = Self.index) throws {
+  init(
+    folder: URL, index: URL? = Self.index, feed: CatalogIndex.Feed? = .official,
+    appVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+  ) throws {
     self.folder = folder
-    guard let index, FileManager.default.fileExists(atPath: index.path) else {
-      entries = []
-      return
+    self.feed = feed
+    self.appVersion = appVersion.flatMap(ExtensionManifest.Version.init)
+    if let feed {
+      let bundled = index.flatMap(feed.bundled(at:)) ?? .empty
+      selected = feed.cached(in: folder).map { bundled.newest($0) } ?? bundled
+    } else if let index, FileManager.default.fileExists(atPath: index.path) {
+      selected = try CatalogIndex(data: Data(contentsOf: index))
+    } else {
+      selected = .empty
     }
-    entries = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: index))
+  }
+
+  func refresh() async -> Catalog? {
+    guard let feed else { return nil }
+    let remote = await feed.download()
+    let latest = feed.save(selected, remote: remote, in: folder)
+    guard latest.index.serial > selected.index.serial else { return nil }
+    var catalog = self
+    catalog.selected = latest
+    return catalog
   }
 
   /// Runs between download and placement, so a test can change the folder in between.
