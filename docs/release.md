@@ -52,7 +52,7 @@ If notarization fails, `appcast.xml` and `Casks/wicket.rb` stay untouched; rever
 
 ## Publishing extensions without an app release
 
-Commit the extension changes and start from current `main` with its release tags fetched. Bump `version` in each changed extension’s `wicket.json`. The catalog build checks the shipped manifest, README, Swift sources and license against the tag that supplied the currently pinned zip, including shared Swift sources.
+Commit the extension changes and start from current `main` with its release tags fetched. Give each changed extension a `version` in `wicket.json` with higher SemVer precedence than the published version. The catalog build checks the shipped manifest, README, Swift sources and license against the tag that supplied the currently pinned zip, including shared Swift sources.
 
 ```sh
 Scripts/build-catalog.sh

@@ -93,7 +93,9 @@ for manifest in Sources/Extensions/*/wicket.json(N); do
       entries+=("$(<"$old")")
       continue
     fi
-    if [[ $(plutil -extract version raw "$manifest") == $(plutil -extract manifest.version raw "$old") ]]; then
+    old_version=$(plutil -extract manifest.version raw "$old")
+    new_version=$(plutil -extract version raw "$manifest")
+    if ! Scripts/check-extension-version.sh "$old_version" "$new_version"; then
       echo "$name changed since $shipped. Bump version in $manifest." >&2
       exit 1
     fi

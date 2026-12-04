@@ -134,7 +134,7 @@ final class ExtensionHost {
   struct Location: Equatable, Sendable {
     var source = Source.local
     let folder: URL
-    var version: ExtensionManifest.Version? = nil
+    var version: ExtensionVersion? = nil
     /// The catalog's record of this folder, and whether its files differ from what it installed.
     var install: Catalog.Install? = nil
     var changed = false

@@ -98,8 +98,8 @@ func answering(_ title: String) -> String {
 }
 
 @Test func extensionVersionPrecedence() throws {
-  func version(_ text: String) throws -> ExtensionManifest.Version {
-    try JSONDecoder().decode(ExtensionManifest.Version.self, from: JSONEncoder().encode(text))
+  func version(_ text: String) throws -> ExtensionVersion {
+    try JSONDecoder().decode(ExtensionVersion.self, from: JSONEncoder().encode(text))
   }
   let versions = try ["1.2.0", "1.10.0-rc.2", "1.10.0-rc.10", "1.10.0-rc.z", "1.10.0"].map(version)
   #expect(zip(versions, versions.dropFirst()).allSatisfy { $0.precedes($1) && !$1.precedes($0) })
