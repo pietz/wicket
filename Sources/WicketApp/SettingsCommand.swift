@@ -108,6 +108,14 @@ import ServiceManagement
     var address = address
     if address.fields == nil && address.action == nil || !address.link && origin != id {
       var section = address.input ?? ""
+      // Website links address the original catalog checklist fields.
+      if section == "extension-catalog",
+        let entry = catalog?.entries.first(where: { address.focus == "field:" + Self.settingID($0.id) })
+      {
+        section = "extension-catalog/" + entry.id
+        address.focus = nil
+      }
+      if address.focus == nil, catalogName(in: section) != nil { address.focus = "row:install" }
       let parts = section.split(separator: "/", omittingEmptySubsequences: false)
       if let (folder, list) = list(in: parts.count == 2 ? "extensions/" + section : section) {
         if let focus = address.focus, focus.hasPrefix("item:") {
@@ -133,9 +141,14 @@ import ServiceManagement
 
   func refreshesAfterDataChange() -> Bool { !writing }
 
-  func trashExtension(_ id: String) throws -> Address? {
-    guard store.problem == nil else { return nil }
-    try extensions.trash(id)
+  func removeExtension(_ id: String, trash: Bool) throws -> Address? {
+    guard store.problem == nil, let name = Address(id: id).extensionName else { return nil }
+    if trash {
+      try extensions.trash(id)
+    } else {
+      defer { extensions.rescan() }
+      try Catalog.remove(name, in: configFolder, onlyUnchanged: true)
+    }
     return Self.address("extensions", focus: "item:" + id)
   }
 
@@ -148,7 +161,7 @@ import ServiceManagement
 
   private func restoreCandidate(_ id: String) -> String? {
     guard extensions.locations[id]?.changed == true, let name = Address(id: id).extensionName,
-      catalog?.entries.contains(where: { $0.id == name }) == true
+      catalogEntry(name) != nil
     else { return nil }
     return name
   }
@@ -173,13 +186,21 @@ import ServiceManagement
     writing = true
     if config.onboarded == false { store.change { try $0.set("onboarded", to: true) } }
     if request.submitted, let action = request.action {
-      let section =
-        switch action {
-        case "agent": "agent"
-        case "appearance", "opacity": "appearance"
-        default: "extension-catalog"
+      switch action {
+      case "agent": apply(action, section: "agent", fields: request.fields)
+      case "appearance", "opacity": apply(action, section: "appearance", fields: request.fields)
+      default:
+        if let entry = orderedCatalog.first(where: { Self.settingID($0.id) == action }),
+          let enabled = request.fields[action].flatMap(Bool.init), catalogProgress[entry.id] == nil
+        {
+          let id = "extension:" + entry.id
+          if extensions.locations[id] != nil {
+            store.change { try $0.setProvider(id, enabled: enabled) }
+          } else if enabled {
+            install(entry, from: OnboardingCommand.commandID)
+          }
         }
-      apply(action, section: section, fields: request.fields)
+      }
     }
     writing = false
 
@@ -193,7 +214,7 @@ import ServiceManagement
     page.card(page.field(agentField(description: hint.map { status + ". " + $0 } ?? status)))
     page.heading("Extensions")
     if catalog?.entries.isEmpty == false {
-      catalogRows(in: &page)
+      setupCatalogRows(in: &page)
     } else {
       page.paragraph("No extensions available.")
     }
@@ -239,6 +260,10 @@ import ServiceManagement
     case "voice": view = voice()
     case "agent": view = agent()
     default:
+      if let name = catalogName(in: section) {
+        view = catalogDetail(name)
+        break
+      }
       if request.fields["form"] == "true", let (folder, list) = list(in: section) {
         return entryForm(folder, list, fields: request.fields)
       }
@@ -252,13 +277,9 @@ import ServiceManagement
         guard target.id.hasPrefix("#field:") || target.id.hasPrefix("#row:") else { return nil }
         let focus = String(target.id.dropFirst())
         let alias = Self.settings.first { $0.section == section && $0.focus == focus }?.title
-        var row = Self.searchRow(
+        return Self.searchRow(
           alias ?? target.title, section: section, subtitle: target.subtitle ?? view.title, focus: focus,
           tone: target.tone)
-        if section == "extension-catalog", let field = page.fields[String(focus.dropFirst("field:".count))] {
-          row.sourceEnabled = field.value == "true"
-        }
-        return row
       }
       if let id = Self.source(in: section), let command = extensions.commands[id] {
         candidates =
@@ -272,7 +293,11 @@ import ServiceManagement
     } else {
       candidates = view.items + (section.isEmpty || section == "root" ? searchRows() : [])
     }
-    let matches = SearchIndex(candidates).matches(query)
+    let index = SearchIndex(candidates)
+    let matches =
+      section == "extension-catalog"
+      ? index.best(SearchQuery(query), limit: candidates.count).map(\.row)
+      : index.matches(query)
     let items =
       matches.isEmpty && store.agentConnected
       ? [Row(id: "ask", title: "Ask agent", subtitle: query, icon: "sparkles", actions: [.send(query)])]
@@ -283,12 +308,10 @@ import ServiceManagement
   private func apply(_ action: String, section: String, fields: [String: String]) {
     let source = Self.source(in: section)
     let command = source.flatMap { extensions.commands[$0] }
-    if section == "extension-catalog" {
-      if let entry = catalog?.entries.first(where: { Self.settingID($0.id) == action }),
-        let enabled = fields[action].flatMap(Bool.init)
-      {
-        toggleCatalogEntry(entry.id, enabled: enabled)
-      }
+    if action == "install", let name = catalogName(in: section), let entry = catalogEntry(name),
+      extensions.locations["extension:" + name] == nil
+    {
+      install(entry, from: section)
       return
     }
     if action == "enabled", let id = fields["source"] ?? source,
@@ -568,29 +591,17 @@ import ServiceManagement
     Self.builtins[id]?.2 ?? extensions.commands[id]?.manifest.description
   }
   private func extensionRows() -> [Row] {
-    let catalogRow: [Row] =
-      catalog?.entries.isEmpty == false
-      ? [
-        Row(
-          id: "extension-catalog", title: "Get Extensions", icon: "square.grid.2x2",
-          actions: [.run(Self.address("extension-catalog", keepingPrevious: true), title: "Open")])
-      ] : []
+    let catalogRow = Row(
+      id: "extension-catalog", title: "Get Extensions…", icon: "square.grid.2x2",
+      actions: [.run(Self.address("extension-catalog", keepingPrevious: true), title: "Open")])
     let rows = sources.map { source in
       let id = source.id
       let command = extensions.commands[id]
       let problem = extensions.problems[id]
-      let location = extensions.locations[id]
-      let changed =
-        location?.changed == true
-        ? location?.install?.version.map { "Based on \($0) · Changed" } ?? "Changed" : nil
-      let subtitle = [
-        problem != nil ? "Needs repair" : changed,
-        problem.map(problemSummary) ?? description(id),
-      ].compactMap { $0 }.joined(separator: " · ")
       let icon =
         problem != nil ? "exclamationmark.triangle" : Self.builtins[id]?.1 ?? command?.manifest.icon
       var row = Row(
-        id: id, title: title(id), subtitle: subtitle.isEmpty ? nil : subtitle,
+        id: id, title: title(id), subtitle: description(id),
         icon: icon ?? "puzzlepiece.extension",
         actions: [
           .run(Self.extensionAddress(id, keepingPrevious: true), title: "Open"),
@@ -598,10 +609,16 @@ import ServiceManagement
             toggleSource(id, enabled: !source.enabled), title: source.enabled ? "Turn Off" : "Turn On"),
         ], keywords: [Address(id: id).extensionName ?? id])
       if problem == nil { row.iconProvider = command?.id }
-      row.sourceEnabled = source.enabled
+      row.status =
+        if problem != nil { "Needs repair" } else if extensions.locations[id]?.changed == true {
+          updateAvailable(id) ? "Edited · Update available" : "Edited"
+        } else if !source.enabled { "Off" } else { nil }
       return row
-    }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    return catalogRow + rows
+    }.sorted {
+      let order = $0.title.localizedStandardCompare($1.title)
+      return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+    }
+    return [catalogRow] + rows
       + [
         Row(
           id: "extensions-folder", title: "Extensions Folder", icon: "folder",
@@ -615,21 +632,84 @@ import ServiceManagement
     return address
   }
 
+  private func catalogName(in section: String) -> String? {
+    let prefix = "extension-catalog/"
+    guard section.hasPrefix(prefix) else { return nil }
+    return String(section.dropFirst(prefix.count))
+  }
+
+  private func catalogEntry(_ name: String) -> Catalog.Entry? {
+    catalog?.entries.first { $0.id == name }
+  }
+
+  private func updateAvailable(_ id: String) -> Bool {
+    guard let install = extensions.locations[id]?.install, let name = Address(id: id).extensionName
+    else { return false }
+    return catalogEntry(name)?.hasUpdate(for: install) == true
+  }
+
+  private var orderedCatalog: [Catalog.Entry] {
+    catalog?.entries.sorted {
+      let first = $0.order ?? Int.max
+      let second = $1.order ?? Int.max
+      if first != second { return first < second }
+      return $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
+    } ?? []
+  }
+
   private func catalogPage() -> ProviderView {
-    var page = CommandPage(title: "Get Extensions")
-    catalogRows(in: &page)
+    let rows = orderedCatalog.map { entry in
+      let manifest = entry.manifest
+      var row = Row(
+        id: entry.id, title: manifest.name, subtitle: manifest.description,
+        icon: Page.symbol(manifest.icon) ?? "puzzlepiece.extension",
+        actions: [.run(Self.address("extension-catalog/" + entry.id, keepingPrevious: true), title: "Open")],
+        keywords: [entry.id] + (manifest.keyword.map { [$0] } ?? []))
+      if extensions.locations["extension:" + entry.id] != nil { row.status = "Installed" }
+      return row
+    }
+    return ProviderView(items: rows, title: "Get Extensions")
+  }
+
+  private func catalogDetail(_ name: String) -> ProviderView {
+    guard let entry = catalogEntry(name) else {
+      var page = CommandPage(title: "Get Extensions")
+      page.paragraph("This extension is no longer in the catalog.")
+      return page.view
+    }
+    let manifest = entry.manifest
+    let source = "extension:" + name
+    var page = CommandPage(title: "Get Extensions › " + manifest.name)
+    if let description = manifest.description { page.paragraph(description) }
+    if let progress = catalogProgress[name] {
+      page.card(page.row(progress, id: "install", icon: "arrow.down.circle"))
+    } else if extensions.locations[source] != nil {
+      page.card(
+        page.row(
+          "Open in Extensions", id: "install", value: "Installed", icon: "gearshape",
+          action: .run(Self.extensionAddress(source, keepingPrevious: true), title: "Open")))
+    } else {
+      var install = Address(id: id, action: "install")
+      install.keepsSelection = true
+      page.card(
+        page.row("Install", id: "install", icon: "arrow.down.circle", action: .run(install, title: "Install"))
+      )
+    }
+    var additions = (manifest.items ?? []).map { ($0.title, Page.symbol($0.icon)) }
+    if manifest.hasCommandPage { additions.insert((manifest.name, Page.symbol(manifest.icon)), at: 0) }
+    if !additions.isEmpty {
+      page.heading("Adds to Wicket")
+      page.card(additions.map { page.row($0.0, icon: $0.1) })
+    }
+    if !manifest.permissions.isEmpty {
+      page.heading("Required permissions")
+      page.card(manifest.permissions.map { page.row($0.title) })
+    }
     return page.view
   }
 
-  private func catalogRows(in page: inout CommandPage) {
-    let entries =
-      catalog?.entries.sorted {
-        let first = $0.order ?? Int.max
-        let second = $1.order ?? Int.max
-        if first != second { return first < second }
-        return $0.manifest.name.localizedStandardCompare($1.manifest.name) == .orderedAscending
-      } ?? []
-    let rows = entries.map { entry in
+  private func setupCatalogRows(in page: inout CommandPage) {
+    let rows = orderedCatalog.map { entry in
       let id = "extension:" + entry.id
       let location = extensions.locations[id]
       let progress = catalogProgress[entry.id]
@@ -637,7 +717,7 @@ import ServiceManagement
         location?.source == .local ? "Local copy" : entry.manifest.description?.singleLineInput
       let field = toggle(
         Self.settingID(entry.id), entry.manifest.name,
-        location != nil && progress == nil && config.isEnabled(id, extensions: extensions.ids),
+        location != nil && config.isEnabled(id, extensions: extensions.ids),
         description: progress ?? description)
       return page.field(
         field, icon: Page.symbol(entry.manifest.icon) ?? "puzzlepiece.extension", busy: progress != nil,
@@ -647,16 +727,10 @@ import ServiceManagement
     page.card(rows)
   }
 
-  private func toggleCatalogEntry(_ name: String, enabled: Bool) {
+  private func install(_ entry: Catalog.Entry, from section: String) {
     guard let catalog else { return }
-    let id = "extension:" + name
-    guard catalogProgress[name] == nil else { return }
-    if extensions.locations[id] != nil {
-      store.change { try $0.setProvider(id, enabled: enabled) }
-    } else if enabled {
-      changeCatalog(name, in: "extension-catalog", progress: "Installing…") {
-        try await catalog.install(name)
-      }
+    changeCatalog(entry.id, in: section, progress: "Installing…") {
+      try await catalog.install(entry.id)
     }
   }
 
@@ -925,6 +999,7 @@ import ServiceManagement
       return page.view
     }
     let command = extensions.commands[id]
+    page.card(page.field(toggle("enabled", "On", config.isEnabled(id, extensions: extensions.ids))))
     if let about = description(id) {
       page.paragraph(about)
     }
@@ -934,10 +1009,8 @@ import ServiceManagement
           "Needs repair", id: "repair", subtitle: problemSummary(problem), icon: "exclamationmark.triangle",
           action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.detail)))))
     }
-    var controls = [
-      page.field(toggle("enabled", "Enabled", config.isEnabled(id, extensions: extensions.ids)))
-    ]
     if let command {
+      var controls: [PageBlock?] = []
       let folder = command.folder.lastPathComponent
       for case .field(var field) in command.manifest.settings {
         field.label = field.label ?? field.title
@@ -954,9 +1027,7 @@ import ServiceManagement
         field.action = .named(action)
         controls.append(page.field(field))
       }
-    }
-    page.card(controls)
-    if let command {
+      if !controls.isEmpty { page.card(controls) }
       for case .entries(let list) in command.manifest.settings {
         listSection(command.folder.lastPathComponent, list, page: &page)
       }
@@ -999,22 +1070,32 @@ import ServiceManagement
           catalogProgress[name] != nil
             ? page.row("Restoring Original…", icon: "arrow.counterclockwise")
             : page.row(
-              "Restore Original…", id: "restore-original", icon: "arrow.counterclockwise",
+              "Restore Original…", id: "restore-original",
+              value: updateAvailable(id) ? "Update available" : nil, icon: "arrow.counterclockwise",
               action: destructive(
                 "Restore Original…", question: "Restore the original “\(title(id))”?",
                 message:
                   "Replaces edited catalog files with the current catalog version. Your personal files and settings stay.",
                 allow: "Restore Original", then: .init(.restoreExtension(id))))
         } else { nil }
+      let location = extensions.locations[id]
+      let trash = location?.source != .installed || location?.changed == true
+      let removal =
+        trash
+        ? destructive(
+          "Move to Trash…", question: "Move “\(title(id))” to the Trash?",
+          message:
+            "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.",
+          allow: "Move to Trash", then: .init(.removeExtension(id, trash: true)))
+        : destructive(
+          "Remove", question: "Remove “\(title(id))”?",
+          message: "This removes the catalog’s files. Your settings and hotkeys stay in config.json.",
+          allow: "Remove", then: .init(.removeExtension(id, trash: false)))
       page.card([
         restore,
         page.row(
-          "Move to Trash", id: "trash", icon: "trash",
-          action: destructive(
-            "Move to Trash", question: "Move “\(title(id))” to the Trash?",
-            message:
-              "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.",
-            allow: "Move to Trash", then: .init(.trashExtension(id)))),
+          trash ? "Move to Trash…" : "Remove", id: trash ? "trash" : "remove", icon: "trash",
+          action: removal),
         page.row("Show in Finder", id: "finder", icon: "folder", action: .reveal(folder)),
       ])
     }

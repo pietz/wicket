@@ -32,7 +32,7 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil, fea
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
-@MainActor @Test func catalogInstallLinkSelectsItsSwitch() async throws {
+@MainActor @Test func catalogInstallLinkOpensDetailsWithoutInstalling() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let catalog = try twoExtensionCatalog(in: root)
@@ -48,15 +48,14 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
 
   #expect(await eventually { surface.isShown })
   #expect(surface.shows == 1)
-  #expect(navigator.viewTitle == "Get Extensions")
-  #expect(navigator.selectedTarget == "#field:setting-bravo")
-  #expect(navigator.selected?.row.title == "bravo")
-  #expect(navigator.page?.fields["setting-bravo"]?.value == "false")
+  #expect(navigator.viewTitle == "Get Extensions › bravo")
+  #expect(navigator.selectedTarget == "#row:install")
+  #expect(navigator.selected?.row.title == "Install")
   #expect(Catalog.installs(in: catalog.folder).isEmpty)
   await model.finish()
 }
 
-@MainActor @Test func catalogLocalCopyTogglesWithoutDownloading() async throws {
+@MainActor @Test func catalogRecognizesLocalCopiesWithoutReplacingThem() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let catalog = try twoExtensionCatalog(in: root)
@@ -73,31 +72,28 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   await model.extensions.reload()
   let nav = model.navigator
   nav.go(SettingsCommand.address("extension-catalog", focus: "field:setting-alpha"))
-  let row = try #require(nav.selected)
-  #expect(row.row.subtitle == "Local copy")
-  #expect(row.row.actions.contains { $0.label == "Settings…" })
-  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
-
+  #expect(nav.viewTitle == "Get Extensions › alpha")
+  #expect(nav.selected?.row.title == "Open in Extensions")
+  #expect(!nav.results.contains { $0.row.title == "Install" })
   nav.run()
-  #expect(nav.page?.fields["setting-alpha"]?.value == "true")
-  #expect(model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
-  nav.run()
-  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
-  #expect(!model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
+  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "false")
+  #expect(nav.results.contains { $0.row.title == "Move to Trash…" })
   #expect(Catalog.installs(in: folder).isEmpty)
   #expect(try String(contentsOf: local.appending(path: "main.sh"), encoding: .utf8) == "echo personal")
   await model.finish()
 }
 
-@MainActor @Test func extensionRowsShowTheirStateAndReturnFollowsTheRow() async throws {
+@MainActor @Test func installedAndCatalogRowsOpenDetailsAndKeepTheirOwnOrder() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
   let index = root.appending(path: "extensions.json")
-  let entries = try ["alpha", "bravo", "charlie", "delta", "echo"].map { name in
-    try extensionFolder(root, name: name)
-  }
-  try writeCatalog(entries, to: index)
+  let entries = try [
+    extensionFolder(root, name: "alpha"),
+    extensionFolder(root, name: "bravo", fields: ["name": "Alpha Bravo"]),
+    extensionFolder(root, name: "charlie"),
+  ]
+  try writeCatalog(entries, to: index, featured: ["bravo"])
   let catalog = try Catalog(folder: folder, index: index)
   try await catalog.install("alpha")
   _ = try extensionFolder(folder, name: "personal")
@@ -107,56 +103,41 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   await model.extensions.reload()
   let nav = model.navigator
   nav.go(SettingsCommand.address("extensions"))
-  #expect(nav.results.contains { $0.row.id == "extension:personal" })
+  #expect(
+    nav.results.map(\.row.id)
+      == [
+        "extension-catalog", "extension:alpha", "apps", "clipboard", "files", "extension:personal",
+        "extensions-folder",
+      ])
   let installed = try #require(nav.results.first { $0.row.id == "extension:alpha" })
-  #expect(installed.row.sourceEnabled == true && Page.discloses(installed.row))
+  #expect(installed.row.status == nil && Page.discloses(installed.row))
   nav.select(installed.id)
   nav.run()
   #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "true")
+  #expect(nav.results.first?.row.id == "#field:enabled")
   #expect(nav.escape() && nav.selection == installed.id)
-  let getExtensions = try #require(nav.results.first { $0.row.id == "extension-catalog" })
-  #expect(Page.discloses(getExtensions.row))
-  nav.runRow(getExtensions)
-  #expect(nav.results.map(\.row.title) == ["alpha", "bravo", "charlie", "delta", "echo"])
-  nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-alpha")
-  nav.move(1)
-  #expect(nav.selectedTarget == "#field:setting-bravo")
-  nav.move(-1)
-  #expect(nav.selectedTarget == "#field:setting-alpha")
-
-  #expect(nav.page?.fields["setting-alpha"]?.value == "true")
-  nav.run()
-  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
-  #expect(!model.configuration.isEnabled("extension:alpha", extensions: model.extensions.ids))
+  let turnOff = try #require(nav.actions(of: installed).first { $0.label == "Turn Off" })
+  nav.runRow(installed, action: turnOff)
+  #expect(nav.selected?.row.status == "Off")
   #expect(exists(folder.appending(path: "extensions/alpha/main.sh")))
-  let catalogRow = try #require(nav.selected)
-  let settings = try #require(catalogRow.row.actions.first { $0.label == "Settings…" })
-  nav.runRow(catalogRow, action: settings)
-  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "false")
-  #expect(nav.escape() && nav.selection == catalogRow.id)
-  #expect(nav.escape() && nav.viewTitle == "Extensions")
-  let disabled = try #require(nav.results.first { $0.id == installed.id })
-  #expect(disabled.row.sourceEnabled == false && Page.discloses(disabled.row))
-  nav.select(disabled.id)
-  nav.run()
-  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "false")
-  #expect(nav.escape())
 
+  let getExtensions = try #require(nav.results.first { $0.row.id == "extension-catalog" })
   nav.runRow(getExtensions)
+  #expect(nav.results.map(\.row.id) == ["bravo", "alpha", "charlie"])
+  #expect(nav.results.first { $0.row.id == "alpha" }?.row.status == "Installed")
+  #expect(nav.results.allSatisfy { $0.row.actions.map(\.label) == ["Open"] })
   nav.input = "alpha"
-  let filtered = try #require(nav.results.first)
-  #expect(filtered.row.sourceEnabled == false && Page.discloses(filtered.row))
+  #expect(nav.results.map(\.row.id) == ["alpha", "bravo"])
   nav.run()
-  #expect(nav.selectedTarget == "#field:setting-alpha")
-  #expect(nav.page?.fields["setting-alpha"]?.value == "false")
+  #expect(nav.viewTitle == "Get Extensions › alpha")
+  #expect(nav.selected?.row.title == "Open in Extensions")
   nav.run()
-  #expect(nav.page?.fields["setting-alpha"]?.value == "true")
+  #expect(nav.viewTitle == "Extensions › alpha" && nav.page?.fields["enabled"]?.value == "false")
   await model.finish()
 }
 
 @MainActor @Test(arguments: [(true, false), (false, false), (false, true)])
-func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, leaves: Bool) async throws {
+func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
@@ -171,30 +152,29 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
-  nav.go(SettingsCommand.address("extension-catalog"))
-  let field = "setting-echo"
-  #expect(nav.page?.fields[field]?.value == "false")
-  let revision = nav.page?.targetRevision ?? nav.pageTurn
-  #expect(nav.clickTarget("#field:" + field, revision: revision))
-  #expect(nav.page?.fields[field]?.busy == true)
-  #expect(nav.page?.fields[field]?.value == "false")
+  nav.go(SettingsCommand.address("extension-catalog/echo"))
+  #expect(nav.selectedTarget == "#row:install")
+  nav.run()
   #expect(nav.returnAction == nil)
+  #expect(nav.page?.blocks.flatMap(\.rows).contains { $0.title == "Installing…" } == true)
   if leaves {
     nav.go(SettingsCommand.address("general"))
     let draws = surface.changes.count
     #expect(await eventually { surface.changes.count > draws })
     #expect(nav.viewTitle == "General")
     #expect(surface.presentation.footerProblem == nil)
-    nav.go(SettingsCommand.address("extension-catalog"))
+    nav.go(SettingsCommand.address("extension-catalog/echo"))
   }
-  #expect(await eventually(within: .seconds(5)) { nav.page?.fields[field]?.busy == false })
 
-  #expect(nav.page?.fields[field]?.value == String(succeeds))
+  let title = succeeds ? "Open in Extensions" : "Install"
+  #expect(await eventually(within: .seconds(5)) { nav.selected?.row.title == title })
   #expect((Catalog.installs(in: folder)["echo"]?.version == "1.0.0") == succeeds)
   #expect(model.configuration.isEnabled("extension:echo", extensions: model.extensions.ids) == succeeds)
   if succeeds {
     #expect(surface.presentation.footerProblem == nil)
     #expect(exists(folder.appending(path: "extensions/echo/main.sh")))
+    nav.run()
+    #expect(nav.viewTitle == "Extensions › echo")
   } else {
     #expect(
       surface.presentation.footerProblem?.contains("does not match the catalog") == (leaves ? nil : true))
@@ -237,10 +217,10 @@ func catalogRowInstallsThroughTheLocalIndexAndReportsFailure(succeeds: Bool, lea
   #expect(!location.changed)
   #expect(host.commands["extension:echo"].map { Edition.sameFolder($0.folder, installed) } == true)
 
-  try catalog.remove("echo")
+  try Catalog.remove("echo", in: folder)
   #expect(!exists(installed))
   #expect(Catalog.installs(in: folder).isEmpty)
-  #expect(throws: ExtensionFailure.self) { try catalog.remove("echo") }
+  #expect(throws: ExtensionFailure.self) { try Catalog.remove("echo", in: folder) }
 
   // Offline: the download fails and nothing is installed.
   try FileManager.default.removeItem(at: index.deletingPathExtension().appendingPathExtension("zips"))
@@ -369,6 +349,7 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
   nav.go(SettingsCommand.extensionAddress("extension:alpha"))
 
   let restore = try #require(nav.results.first { $0.row.id == "#row:restore-original" })
+  #expect(nav.page?.blocks.flatMap(\.rows).first { $0.target == restore.row.id }?.value == "Update available")
   #expect(restore.row.title == "Restore Original…")
   nav.runRow(restore)
   #expect(nav.selectedTarget == ConfirmationContent.target(false))
@@ -470,36 +451,61 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
   #expect(Catalog.installs(in: folder)["echo"]?.version == "1.0.0")
 
   try Data("echo 1.0.0".utf8).write(to: script)
-  let remover = try Catalog(folder: folder, index: index)
-  var remove = remover
-  remove.willPlace = { try? remover.remove("echo") }
+  var remove = try Catalog(folder: folder, index: index)
+  remove.willPlace = { try? Catalog.remove("echo", in: folder) }
   await remove.update()
   #expect(!exists(script.deletingLastPathComponent()))
   #expect(Catalog.installs(in: folder).isEmpty)
 }
 
-@MainActor @Test func trashingACatalogInstallInSettingsForgetsItsRecord() async throws {
+@MainActor @Test(arguments: [false, true])
+func settingsConfirmsRemovalAndPreservesConfiguration(edited: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let source = try extensionFolder(root.appending(path: "source"), name: "echo", fields: ["version": "1.0.0"])
-  let folder = root.appending(path: "config")
-  let index = root.appending(path: "extensions.json")
-  try writeCatalog([source], to: index)
-  try await Catalog(folder: folder, index: index).install("echo")
-  let host = ExtensionHost(folder: folder)
+  let catalog = try twoExtensionCatalog(in: root)
+  let folder = catalog.folder
+  try await catalog.install("alpha")
+  let source = folder.appending(path: "extensions/alpha")
+  let script = source.appending(path: "main.sh")
+  let personal = source.appending(path: "personal.json")
+  try Data("personal".utf8).write(to: personal)
+  try saveProviders([.init("extension:alpha", enabled: false)], in: folder)
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.catalog = catalog
+  model.store.load()
+  let configuration = try Data(contentsOf: model.store.url)
   let trash = root.appending(path: "Trash")
-  try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
-  host.moveToTrash = {
-    try FileManager.default.moveItem(at: $0, to: trash.appending(path: $0.lastPathComponent))
+  model.extensions.moveToTrash = { try FileManager.default.moveItem(at: $0, to: trash) }
+  await model.extensions.reload()
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("extensions"))
+  if edited {
+    try Data("edited".utf8).write(to: script)
+    await model.extensions.reload()
+    #expect(nav.results.first { $0.row.id == "extension:alpha" }?.row.status == "Edited")
   }
-  await host.reload()
-  try host.trash("extension:echo")
-
-  // The user's own extension of that name is not the catalog's to remove.
-  _ = try extensionFolder(folder, name: "echo")
+  nav.runRow(try #require(nav.results.first { $0.row.id == "extension:alpha" }))
+  let removal = try #require(
+    nav.results.first { $0.row.id == (edited ? "#row:trash" : "#row:remove") })
+  #expect(removal.row.title == (edited ? "Move to Trash…" : "Remove"))
+  nav.runRow(removal)
+  #expect(nav.selectedTarget == ConfirmationContent.target(false))
+  nav.run()
+  #expect(exists(script))
+  nav.runRow(removal)
+  #expect(nav.page?.confirmation?.allow == (edited ? "Move to Trash" : "Remove"))
+  nav.move(1)
+  nav.run()
+  #expect(nav.viewTitle == "Extensions")
+  #expect(!exists(script))
   #expect(Catalog.installs(in: folder).isEmpty)
-  #expect(throws: ExtensionFailure.self) { try Catalog(folder: folder, index: index).remove("echo") }
-  #expect(exists(folder.appending(path: "extensions/echo/wicket.json")))
+  #expect(try Data(contentsOf: model.store.url) == configuration)
+  let retained = edited ? trash.appending(path: "personal.json") : personal
+  #expect(exists(retained))
+  if edited {
+    #expect(try Data(contentsOf: trash.appending(path: "main.sh")) == Data("edited".utf8))
+  }
+  await model.finish()
 }
 
 @MainActor @Test func trashingKeepsTheFolderWhileItsRecordCannotBeRead() async throws {
@@ -561,7 +567,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   #expect(try String(contentsOf: mine.appending(path: "main.sh"), encoding: .utf8) == "echo mine")
 
   // Once: a removal stays removed.
-  try catalog.remove("on")
+  try Catalog.remove("on", in: folder)
   await catalog.adoptBundled(existing: true)
   #expect(!exists(folder.appending(path: "extensions/on")))
 }
@@ -619,7 +625,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   #expect(try String(contentsOf: folder.appending(path: "personal.sh"), encoding: .utf8) == "mine")
   #expect(try Configuration.load(at: config).extensions["links-search"] == nil)
 
-  try catalog.remove("links-search")
+  try Catalog.remove("links-search", in: home)
   #expect(Catalog.installs(in: home).isEmpty)
   #expect(try files.contentsOfDirectory(atPath: folder.path).sorted() == ["personal.sh", "user.json"])
   #expect(try Data(contentsOf: user) == personal)
@@ -771,6 +777,7 @@ let testCatalog: Void = {
   #expect(installStatus == 0)
   #expect(installed["installed"] == entry["version"])
   #expect(installed["changed"] == .bool(false))
+  #expect(installed["updateAvailable"] == .bool(false))
   let config = try Configuration.load(at: root.appending(path: "config.json"))
   #expect(config.isEnabled("extension:calculator", extensions: ["extension:calculator"]))
   let (_, report) = try await cli(root, ["--diagnose", "extensions"], official: false)
@@ -787,6 +794,14 @@ let testCatalog: Void = {
       == Data(contentsOf: officialExtensions.appending(path: "calculator/README.md")))
   #expect(Catalog.installs(in: root)["calculator"]?.files["README.md"] != nil)
   try Data("edited".utf8).write(to: readme)
+  try Catalog.mutate(in: root) { lock in
+    let install = try #require(lock.installs["calculator"])
+    lock.installs["calculator"] = .init(version: "0.0.0", files: install.files)
+  }
+  let (editedStatus, editedList) = try await cli(root, ["--catalog"], official: false)
+  let edited = try #require(editedList.array.first { $0["id"] == .string("calculator") })
+  #expect(editedStatus == 0)
+  #expect(edited["changed"] == .bool(true) && edited["updateAvailable"] == .bool(true))
   try saveProviders([.init("extension:calculator", enabled: false)], in: root)
   let (restoreStatus, restored) = try await cli(root, ["--restore-original", "calculator"], official: false)
   #expect(restoreStatus == 0)
@@ -843,7 +858,7 @@ private func twoExtensionCatalog(in root: URL) throws -> Catalog {
   try FileManager.default.moveItem(at: backup, to: manifest)
   #expect(Catalog.installs(in: catalog.folder)["alpha"]?.version == "1.0.0")
   try await catalog.install("alpha")
-  try catalog.remove("alpha")
+  try Catalog.remove("alpha", in: catalog.folder)
   #expect(Catalog.installs(in: catalog.folder).keys.sorted() == ["bravo"])
 }
 
@@ -859,11 +874,11 @@ private func twoExtensionCatalog(in root: URL) throws -> Catalog {
   let failure = await #expect(throws: ExtensionFailure.self) { try await catalog.install("bravo") }
   #expect(failure?.localizedDescription.contains("extensions-lock.json") == true)
   await #expect(throws: ExtensionFailure.self) { try await catalog.install("alpha") }
-  #expect(throws: ExtensionFailure.self) { try catalog.remove("alpha") }
+  #expect(throws: ExtensionFailure.self) { try Catalog.remove("alpha", in: catalog.folder) }
   #expect(try Data(contentsOf: lock) == truncated)
   #expect(!exists(catalog.folder.appending(path: "extensions/bravo")))
   #expect(exists(catalog.folder.appending(path: "extensions/alpha/wicket.json")))
   try saved.write(to: lock)
-  try catalog.remove("alpha")
+  try Catalog.remove("alpha", in: catalog.folder)
   try await catalog.install("alpha")
 }

@@ -146,6 +146,7 @@ final class ExtensionHost {
   /// Every discovered extension ID, including ones with invalid manifests.
   var ids: [String] { Array(commands.keys) + problems.keys.filter { commands[$0] == nil } }
   /// Called with the IDs whose command or problem changed, appeared or went away.
+  /// With no changed commands, only install metadata changed.
   var onCatalogChange: ((Set<String>) -> Void)?
   let folder: URL
   private let runner: ExtensionRunner
@@ -275,10 +276,11 @@ final class ExtensionHost {
           scanWaiters = []
         }
         // FSEvents report cache and log writes too. Only a changed catalog can restart launcher work.
-        if self.locations != locations { self.locations = locations }
+        let installsChanged = self.locations != locations
+        if installsChanged { self.locations = locations }
         discoveryProblems = problems
         let changed = install(commands.mapValues(configured))
-        if !changed.isEmpty { onCatalogChange?(changed) }
+        if installsChanged || !changed.isEmpty { onCatalogChange?(changed) }
         iconRevision += 1
         return
       }

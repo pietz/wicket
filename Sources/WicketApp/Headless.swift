@@ -190,13 +190,14 @@ public enum Headless {
       let permissions: [Permission]
       let installed: String?
       let changed: Bool
+      let updateAvailable: Bool
     }
     let catalog = try Catalog(folder: folder)
     let id = args.count == 2 ? String(args[1].trimmingPrefix("extension:")) : nil
     switch args[0] {
     case "--install": try await catalog.install(id!)
     case "--restore-original": try await catalog.restoreOriginal(id!)
-    case "--remove": try catalog.remove(id!)
+    case "--remove": try Catalog.remove(id!, in: folder)
     default: break
     }
     let installs = Catalog.installs(in: folder)
@@ -208,7 +209,8 @@ public enum Headless {
         contract: entry.manifest.contract,
         permissions: entry.manifest.permissions, installed: install?.version,
         changed: install.map { Catalog.changed(folder.appending(path: "extensions/" + entry.id), from: $0) }
-          ?? false)
+          ?? false,
+        updateAvailable: install.map(entry.hasUpdate) ?? false)
     }
     // A removed extension may have left the catalog.
     return id == nil ? listings : listings.first.map { $0 as any Encodable } ?? ["id": id]

@@ -22,7 +22,6 @@ Users install only the extensions they choose. The headless catalog exists (`Cat
 - Any executable following the contract works; manifest `requires` (e.g. `python3`) names prerequisites. Official entries must run on a clean Mac without extra installs.
 - Own and third-party extensions install from local folders (marked unreviewed; local folders left untouched). URL installs wait for a real need.
 - Any newly enabled extension (via UI, agent, or file copy into `extensions/`) shows one notice at the root.
-- Show changed installs as "Based on 1.4 · Changed" in the shared catalog rows.
 
 ## 4. Drafts
 

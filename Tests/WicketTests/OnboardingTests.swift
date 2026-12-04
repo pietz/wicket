@@ -124,7 +124,7 @@ import Testing
   await model.finish()
 }
 
-@MainActor @Test func setupInstallsAnExtensionImmediatelyAndSharesItsSwitchWithSettings() async throws {
+@MainActor @Test func setupInstallsAnExtensionImmediatelyAndKeepsItsChecklistSwitch() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
@@ -151,17 +151,18 @@ import Testing
   #expect(nav.results.first { $0.id == target.id }?.row.subtitle == "Installing…")
   #expect(nav.results.first { $0.id == target.id }?.row.actions.isEmpty == true)
   try #require(
-    await eventually(within: .seconds(5)) { nav.page?.fields["setting-calendar"]?.value == "true" })
+    await eventually(within: .seconds(5)) {
+      let field = nav.page?.fields["setting-calendar"]
+      return field?.value == "true" && field?.busy == false
+    })
   #expect(Catalog.installs(in: folder).keys.sorted() == ["calendar"])
   let installed = try #require(nav.results.first { $0.id == target.id })
   let settings = try #require(installed.row.actions.first { $0.label == "Settings…" })
   nav.runRow(installed, action: settings)
   #expect(nav.viewTitle == "Extensions › calendar")
   #expect(nav.escape() && nav.viewTitle == "Setup")
-  nav.go(SettingsCommand.address("extension-catalog"))
   #expect(nav.page?.fields["setting-calendar"]?.value == "true")
   nav.runRow(try #require(nav.results.first { $0.row.id == target.row.id }))
-  nav.go(OnboardingCommand.start)
   #expect(nav.page?.fields["setting-calendar"]?.value == "false")
   #expect(Catalog.installs(in: folder).keys.sorted() == ["calendar"])
   await model.finish()

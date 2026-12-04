@@ -65,7 +65,7 @@ final class LauncherModel {
       guard let navigator else { return }
       let command = navigator.visibleCommand
       if let problem, navigator.actionsTitle == nil, !navigator.inDetail,
-        command?.id == OnboardingCommand.commandID && section == "extension-catalog"
+        command?.id == OnboardingCommand.commandID && section == OnboardingCommand.commandID
           || command?.id == "settings" && command?.shown.fields["section"] == section
       {
         navigator.actionProblem = problem
