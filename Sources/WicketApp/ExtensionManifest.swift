@@ -7,7 +7,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   /// The contract this Wicket reads. Raise it only for a change an older Wicket would misread.
   static let currentContract = 2
   /// For a local copy of a built-in, this is the version it was based on.
-  let version: Version?
+  let version: ExtensionVersion?
   let name: String
   /// One line on what it does, for Settings.
   let description: String?
@@ -47,55 +47,17 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     let empty: Row?
   }
 
-  struct Version: Decodable, Sendable, Equatable {
-    let rawValue: String
-
-    init?(_ raw: String) {
-      let number = "(?:0|[1-9][0-9]*)"
-      let prerelease = "(?:\(number)|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
-      let build = "[0-9A-Za-z-]+"
-      let pattern =
-        "\\A\(number)\\.\(number)\\.\(number)"
-        + "(?:-\(prerelease)(?:\\.\(prerelease))*)?(?:\\+\(build)(?:\\.\(build))*)?\\z"
-      guard raw.range(of: pattern, options: .regularExpression) != nil else { return nil }
-      rawValue = raw
-    }
-
-    init(from decoder: any Decoder) throws {
-      let value = try decoder.singleValueContainer()
-      guard let version = Self(try value.decode(String.self)) else {
-        throw DecodingError.dataCorruptedError(
-          in: value, debugDescription: "version must be a semantic version")
-      }
-      self = version
-    }
-
-    func precedes(_ other: Self) -> Bool {
-      func identifiers(_ version: String) -> [Substring] {
-        let parts = version.prefix(while: { $0 != "+" }).split(separator: "-", maxSplits: 1)
-        // A release sorts after every prerelease identifier.
-        return parts[0].split(separator: ".") + (parts.count == 1 ? ["~"] : parts[1].split(separator: "."))
-      }
-      func order(_ value: Substring) -> (Int, Substring) {
-        (value.allSatisfy(\.isNumber) ? value.count : .max, value)
-      }
-      return identifiers(rawValue).lexicographicallyPrecedes(identifiers(other.rawValue)) {
-        order($0) < order($1)
-      }
-    }
-  }
-
   /// Recover the readable metadata even if the rest of a local manifest needs repair.
   struct Header: Decodable {
     let name: String?
     let contract: Int?
-    let version: Version?
+    let version: ExtensionVersion?
 
     init(from decoder: any Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       name = try? c.decode(String.self, forKey: .name)
       contract = try? c.decodeIfPresent(Int.self, forKey: .contract) ?? 1
-      version = try? c.decode(Version.self, forKey: .version)
+      version = try? c.decode(ExtensionVersion.self, forKey: .version)
     }
   }
 
@@ -146,7 +108,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
         debugDescription: "Unknown key `\(key.stringValue)`; valid keys: \(valid.joined(separator: ", "))")
     }
     name = try c.decode(String.self, forKey: .name)
-    version = try c.decodeIfPresent(Version.self, forKey: .version)
+    version = try c.decodeIfPresent(ExtensionVersion.self, forKey: .version)
     description = try c.decodeIfPresent(String.self, forKey: .description)
     keyword = try c.decodeIfPresent(String.self, forKey: .keyword)
       .flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }

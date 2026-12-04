@@ -10,13 +10,12 @@ struct Catalog: Sendable {
     let url: URL
     let sha256: String
     let order: Int?
-    let minimumApp: ExtensionManifest.Version?
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
 
     func hasUpdate(for install: Install) -> Bool {
       guard let version = manifest.version else { return false }
-      return install.version.flatMap(ExtensionManifest.Version.init)?.precedes(version) ?? true
+      return install.version.flatMap(ExtensionVersion.init)?.precedes(version) ?? true
     }
   }
   /// What an install wrote, so an update can tell an untouched copy from a changed one.
@@ -62,15 +61,9 @@ struct Catalog: Sendable {
   }
 
   let folder: URL
-  var entries: [Entry] {
-    selected.index.entries.filter { entry in
-      guard let minimum = entry.minimumApp else { return true }
-      return appVersion.map { !$0.precedes(minimum) } ?? false
-    }
-  }
+  var entries: [Entry] { selected.index.entries }
   private var selected: CatalogIndex
   private let feed: CatalogIndex.Feed?
-  private let appVersion: ExtensionManifest.Version?
   private var extensions: URL { folder.appending(path: "extensions") }
 
   /// `Contents/Resources` in the app.
@@ -81,13 +74,15 @@ struct Catalog: Sendable {
     appVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
   ) throws {
     self.folder = folder
+    let appVersion = appVersion.flatMap(ExtensionVersion.init)
+    var feed = feed
+    feed?.appVersion = appVersion
     self.feed = feed
-    self.appVersion = appVersion.flatMap(ExtensionManifest.Version.init)
     if let feed {
       let bundled = index.flatMap(feed.bundled(at:)) ?? .empty
       selected = feed.cached(in: folder).map { bundled.newest($0) } ?? bundled
     } else if let index, FileManager.default.fileExists(atPath: index.path) {
-      selected = try CatalogIndex(data: Data(contentsOf: index))
+      selected = try CatalogIndex(data: Data(contentsOf: index), appVersion: appVersion)
     } else {
       selected = .empty
     }
@@ -156,7 +151,11 @@ struct Catalog: Sendable {
     }
   }
 
-  /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one
+  private static let bundledIn011 = [
+    "calculator", "units", "weather", "window", "shell", "links-search", "caffeinate", "calendar",
+  ]
+
+  /// Once per working folder, this installs each formerly bundled extension
   /// an `existing` user had on, preserving personal files and local manifests. A new user gets none,
   /// since Setup offers the choice. The mark keeps removals removed.
   func adoptBundled(existing: Bool) async {
@@ -164,15 +163,13 @@ struct Catalog: Sendable {
     if existing {
       guard let configuration = try? Configuration.load(at: folder.appending(path: "config.json"))
       else { return }
-      let ids = entries.map { "extension:" + $0.id }
+      let ids = Self.bundledIn011.map { "extension:" + $0 }
       var failed = false
-      for entry in entries
-      where configuration.isEnabled("extension:" + entry.id, extensions: ids)
-        && lock.installs[entry.id] == nil
-      {
+      for id in Self.bundledIn011
+      where configuration.isEnabled("extension:" + id, extensions: ids) && lock.installs[id] == nil {
         do {
-          if try Self.filesToReplace(at: extensions.appending(path: entry.id), adopting: true) != nil {
-            try await place(entry, as: .install(adopting: true))
+          if try Self.filesToReplace(at: extensions.appending(path: id), adopting: true) != nil {
+            try await place(entry(id), as: .install(adopting: true))
           }
         } catch { failed = true }
       }
@@ -182,10 +179,11 @@ struct Catalog: Sendable {
       guard lock.unbundled != true else { return }
       if existing {
         // A switched-off extension may still have saved items to convert, even without a local manifest.
-        let fallbacks = entries.compactMap { entry -> (String, ExtensionManifest)? in
-          guard (try? Self.filesToReplace(at: extensions.appending(path: entry.id), adopting: true)) != nil
+        let fallbacks = Self.bundledIn011.compactMap { id -> (String, ExtensionManifest)? in
+          guard let entry = try? entry(id),
+            (try? Self.filesToReplace(at: extensions.appending(path: id), adopting: true)) != nil
           else { return nil }
-          return ("extension:" + entry.id, entry.manifest)
+          return ("extension:" + id, entry.manifest)
         }
         try ListMigration.run(Dictionary(uniqueKeysWithValues: fallbacks), root: extensions)
       }

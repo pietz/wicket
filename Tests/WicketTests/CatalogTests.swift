@@ -37,6 +37,27 @@ func writeCatalog(
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
+@Test(arguments: [
+  ("1.3.1", "1.3.0", false),
+  ("1.3.1", "1.3.1+fix", false),
+  ("1.3.1-rc.2", "1.3.1-rc.10", true),
+  ("1.3.1-rc.10", "1.3.1", true),
+])
+func catalogReleaseRequiresHigherVersionPrecedence(old: String, new: String, increases: Bool) throws {
+  let repository = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent()
+  let process = Process()
+  let errors = Pipe()
+  process.executableURL = repository.appending(path: "Scripts/check-extension-version.sh")
+  process.arguments = [old, new]
+  process.standardError = errors
+  try process.run()
+  let diagnostic = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  process.waitUntilExit()
+  #expect(process.terminationStatus == (increases ? 0 : 1))
+  if !increases { #expect(diagnostic.contains("\(old) → \(new)")) }
+}
+
 @MainActor @Test func signedCatalogUpdatesInstallsAndSharesTheChosenIndexWithSettings() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -54,7 +75,12 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   try writeCatalog(try release("1.0.0"), to: bundled, serial: 1)
   let bundledSignature = try key.signature(for: Data(contentsOf: bundled)).base64EncodedData()
   try bundledSignature.write(to: bundled.appendingPathExtension("sig"))
-  try writeCatalog(try release("2.0.0"), to: remote, serial: 2, minimumApp: ["new-app": "1.1.0"])
+  let future = try extensionFolder(
+    sources, name: "future", fields: ["contract": ExtensionManifest.currentContract + 1])
+  let unknown = try extensionFolder(sources, name: "unknown", fields: ["futureKey": true])
+  try writeCatalog(
+    try [future, unknown] + release("2.0.0"), to: remote, serial: 2,
+    minimumApp: ["new-app": "1.1.0", "future": "3.0.0"])
   let data = try Data(contentsOf: remote)
   let signature = try key.signature(for: data).base64EncodedData()
   let feed = CatalogIndex.Feed(
@@ -80,6 +106,8 @@ private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath:
   let settings = try #require(model.settingsCommand.catalog)
   #expect(try settings.entry("edited").manifest.version?.rawValue == "2.0.0")
   #expect(throws: ExtensionFailure.self) { try settings.entry("new-app") }
+  #expect(throws: ExtensionFailure.self) { try settings.entry("future") }
+  #expect(throws: ExtensionFailure.self) { try settings.entry("unknown") }
   let current = try Catalog(folder: folder, index: bundled, feed: feed, appVersion: "1.1.0")
   #expect(try current.entry("new-app").manifest.version?.rawValue == "2.0.0")
 }
@@ -367,8 +395,8 @@ func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async 
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
-  try Configuration().save(at: folder.appending(path: "config.json"))
-  let source = try extensionFolder(root, name: "echo", fields: ["version": "1.0.0"])
+  try saveProviders([.init("extension:calculator")], in: folder)
+  let source = try extensionFolder(root, name: "calculator", fields: ["version": "1.0.0"])
   let index = root.appending(path: "extensions.json")
   try writeCatalog([source], to: index)
   let migration = try Catalog(folder: folder, index: index)
@@ -379,29 +407,32 @@ func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async 
     waiting.signal()
     _ = resume.wait(timeout: .now() + 10)
   }
-  let install = Task { [catalog] in try await catalog.install("echo") }
+  let install = Task { [catalog] in try await catalog.install("calculator") }
   defer { resume.signal() }
   #expect(await eventually(within: .seconds(5)) { waiting.wait(timeout: .now()) == .success })
   await migration.adoptBundled(existing: true)
   #expect(try Catalog.lock(in: folder).unbundled == true)
-  let adopted = try #require(Catalog.installs(in: folder)["echo"])
+  let adopted = try #require(Catalog.installs(in: folder)["calculator"])
   resume.signal()
   try await install.value
-  #expect(Catalog.installs(in: folder)["echo"] == adopted)
+  #expect(Catalog.installs(in: folder)["calculator"] == adopted)
 }
 
 @MainActor @Test func catalogMaintenanceRetriesMissedAdoptionAndUpdatesOnceAnHour() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let previous = try twoExtensionCatalog(in: root)
-  try await previous.install("alpha")
-  try Configuration().save(at: previous.folder.appending(path: "config.json"))
+  let previousIndex = root.appending(path: "extensions.json")
+  let folder = root.appending(path: "config")
+  let previousSource = try extensionFolder(root, name: "calculator", fields: ["version": "1.0.0"])
+  try writeCatalog([previousSource], to: previousIndex)
+  try await Catalog(folder: folder, index: previousIndex).install("calculator")
+  try saveProviders([.init("extension:calculator"), .init("extension:units")], in: folder)
   let index = root.appending(path: "new.json")
-  let sources = try ["alpha", "bravo"].map {
+  let sources = try ["calculator", "units"].map {
     try extensionFolder(root, name: $0, fields: ["version": "2.0.0"])
   }
   try writeCatalog(sources, to: index)
-  let catalog = try Catalog(folder: previous.folder, index: index)
+  let catalog = try Catalog(folder: folder, index: index)
   let maintenance = Catalog.Maintenance(catalog: catalog, existing: true)
   let downloads = root.appending(path: "new.zips")
   let offline = root.appending(path: "offline")
@@ -412,15 +443,16 @@ func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async 
   #expect(maintenance.request(now: start + .seconds(3600)) == nil)
   await launch.value
   #expect(try Catalog.lock(in: catalog.folder).unbundled == nil)
-  #expect(Catalog.installs(in: catalog.folder)["alpha"]?.version == "1.0.0")
-  #expect(Catalog.installs(in: catalog.folder)["bravo"] == nil)
+  #expect(Catalog.installs(in: catalog.folder)["calculator"]?.version == "1.0.0")
+  #expect(Catalog.installs(in: catalog.folder)["units"] == nil)
 
   try FileManager.default.moveItem(at: offline, to: downloads)
   #expect(maintenance.request(now: start + .seconds(3599)) == nil)
   let shown = try #require(maintenance.request(now: start + .seconds(3600)))
   await shown.value
   #expect(try Catalog.lock(in: catalog.folder).unbundled == true)
-  #expect(Catalog.installs(in: catalog.folder).mapValues(\.version) == ["alpha": "2.0.0", "bravo": "2.0.0"])
+  #expect(
+    Catalog.installs(in: catalog.folder).mapValues(\.version) == ["calculator": "2.0.0", "units": "2.0.0"])
 }
 
 @MainActor @Test(arguments: [false, true])
@@ -632,7 +664,7 @@ func settingsConfirmsRemovalAndPreservesConfiguration(edited: Bool) async throws
 func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let sources = try ["on", "off", "mine"].map {
+  let sources = try ["calculator", "window", "units"].map {
     try extensionFolder(root.appending(path: "source"), name: $0)
   }
   let folder = root.appending(path: "config")
@@ -642,11 +674,12 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   let offline = root.appending(path: "offline")
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   try saveProviders(
-    [.init("extension:on"), .init("extension:mine"), .init("extension:off", enabled: false)], in: folder)
+    [.init("extension:calculator"), .init("extension:units"), .init("extension:window", enabled: false)],
+    in: folder)
   let mine = try extensionFolder(
-    linked ? root.appending(path: "custom") : folder, name: "mine", script: "echo mine")
+    linked ? root.appending(path: "custom") : folder, name: "units", script: "echo mine")
   if linked {
-    let target = folder.appending(path: "extensions/mine")
+    let target = folder.appending(path: "extensions/units")
     try FileManager.default.createDirectory(
       at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: target, withDestinationURL: mine)
@@ -657,30 +690,30 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   try FileManager.default.moveItem(at: zips, to: offline)
   await catalog.adoptBundled(existing: true)
   #expect(try Catalog.lock(in: folder).unbundled == nil)
-  #expect(!exists(folder.appending(path: "extensions/on")))
+  #expect(!exists(folder.appending(path: "extensions/calculator")))
 
   try FileManager.default.moveItem(at: offline, to: zips)
   await catalog.adoptBundled(existing: true)
   #expect(try Catalog.lock(in: folder).unbundled == true)
-  #expect(Catalog.installs(in: folder).keys.sorted() == ["on"])
-  #expect(!exists(folder.appending(path: "extensions/off")))
+  #expect(Catalog.installs(in: folder).keys.sorted() == ["calculator"])
+  #expect(!exists(folder.appending(path: "extensions/window")))
   #expect(try String(contentsOf: mine.appending(path: "main.sh"), encoding: .utf8) == "echo mine")
 
   // Once: a removal stays removed.
-  try Catalog.remove("on", in: folder)
+  try Catalog.remove("calculator", in: folder)
   await catalog.adoptBundled(existing: true)
-  #expect(!exists(folder.appending(path: "extensions/on")))
+  #expect(!exists(folder.appending(path: "extensions/calculator")))
   // Removing also turns it off, which keeps an unfinished adoption from installing it again.
-  let ids = ["extension:on", "extension:off"]
+  let ids = ["extension:calculator", "extension:window"]
   #expect(
     try !Configuration.load(at: folder.appending(path: "config.json")).isEnabled(
-      "extension:on", extensions: ids))
+      "extension:calculator", extensions: ids))
 }
 
 @MainActor @Test func aNewUserGetsNoFormerlyBundledExtensions() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let source = try extensionFolder(root.appending(path: "source"), name: "on")
+  let source = try extensionFolder(root.appending(path: "source"), name: "calculator")
   let folder = root.appending(path: "config")
   let index = root.appending(path: "extensions.json")
   try writeCatalog([source], to: index)
@@ -690,7 +723,31 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   try Configuration().save(at: folder.appending(path: "config.json"))
   await catalog.adoptBundled(existing: true)
   #expect(try Catalog.lock(in: folder).unbundled == true)
-  #expect(!exists(folder.appending(path: "extensions/on")))
+  #expect(!exists(folder.appending(path: "extensions/calculator")))
+}
+
+@Test func adoptionWaitsForCompatibleBundledEntriesAndSkipsNewExtensions() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let sources = try ["calculator", "units", "system"].map {
+    try extensionFolder(root.appending(path: "source"), name: $0)
+  }
+  var configuration = Configuration()
+  configuration.providers += ["weather", "window", "shell", "links-search", "caffeinate", "calendar"].map {
+    .init("extension:" + $0, enabled: false)
+  }
+  try configuration.save(at: root.appending(path: "config.json"))
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog(sources, to: index, minimumApp: ["units": "1.1.0"])
+
+  await (try Catalog(folder: root, index: index, appVersion: "1.0.0")).adoptBundled(existing: true)
+  #expect(try Catalog.lock(in: root).unbundled == nil)
+  #expect(Catalog.installs(in: root).keys.sorted() == ["calculator"])
+
+  await (try Catalog(folder: root, index: index, appVersion: "1.1.0")).adoptBundled(existing: true)
+  #expect(try Catalog.lock(in: root).unbundled == true)
+  #expect(Catalog.installs(in: root).keys.sorted() == ["calculator", "units"])
+  #expect(!exists(root.appending(path: "extensions/system")))
 }
 
 @Test func catalogAdoptionFillsADataOnlyFolderOnceCollisionsAreCleared() async throws {
@@ -707,7 +764,8 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   let folder = home.appending(path: "extensions/links-search")
   try files.createDirectory(at: folder, withIntermediateDirectories: true)
   let config = home.appending(path: "config.json")
-  try Data(#"{"migratedPersonalItems":["links-search"]}"#.utf8).write(to: config)
+  try saveProviders([.init("extension:links-search")], in: home)
+  try ConfigurationFile(url: config).edit { $0["migratedPersonalItems"] = ["links-search"] }
   let user = folder.appending(path: "user.json")
   let personal = Data(#"{"items":[{"id":"docs","title":"Docs","url":"https://example.com/"}]}"#.utf8)
   try personal.write(to: user)
@@ -742,21 +800,22 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   let source = try extensionFolder(root.appending(path: "source"), name: "window")
   let index = root.appending(path: "extensions.json")
   try writeCatalog([source], to: index)
-  let file = root.appending(path: "config.json")
-  try Data(
-    #"""
-    {"hotkeys":[
-      {"keys":"ctrl+option+1","address":"wicket://window?user-item=left"},
-      {"keys":"ctrl+option+2","address":"wicket://window?user-item=right"},
-      {"keys":"ctrl+option+3","address":"wicket://window?item=restore"}]}
-    """#.utf8
-  ).write(to: file)
+  let file = ConfigurationFile(url: root.appending(path: "config.json"))
+  try saveProviders([.init("extension:window")], in: root)
+  try file.edit { config in
+    config["hotkeys"] = [
+      ["keys": "ctrl+option+1", "address": "wicket://window?user-item=left"],
+      ["keys": "ctrl+option+2", "address": "wicket://window?user-item=right"],
+      ["keys": "ctrl+option+3", "address": "wicket://window?item=restore"],
+    ]
+  }
 
   await (try Catalog(folder: root, index: index)).adoptBundled(existing: true)
   #expect(try Catalog.lock(in: root).unbundled == true)
   #expect(Catalog.installs(in: root)["window"] != nil)
   #expect(
-    try Configuration.load(at: file).hotkeys.map(\.target.description) == ["wicket://window?item=restore"])
+    try Configuration.load(at: file.url).hotkeys.map(\.target.description) == ["wicket://window?item=restore"]
+  )
 }
 
 @Test(arguments: [false, true]) func catalogAdoptionReplacesOnlyRetiredStockFiles(edited: Bool) async throws {
@@ -775,7 +834,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   try notes.write(to: units.appending(path: "notes.txt"))
   let program = units.appending(path: "main.py")
   if edited { try (Data(contentsOf: program) + Data("# mine\n".utf8)).write(to: program) }
-  try Configuration().save(at: root.appending(path: "config.json"))
+  try saveProviders([.init("extension:units")], in: root)
 
   await (try Catalog(folder: root, index: index)).adoptBundled(existing: true)
   #expect(try Catalog.lock(in: root).unbundled == true)

@@ -21,8 +21,16 @@ struct CatalogIndex: Sendable {
     self.signed = signed
   }
 
-  init(data: Data) throws {
-    self.init(index: try JSONDecoder().decode(Index.self, from: data), signed: nil)
+  fileprivate static let appVersionKey = CodingUserInfoKey(rawValue: "catalogAppVersion")!
+
+  init(data: Data, appVersion: ExtensionVersion?) throws {
+    self.init(index: try Self.decode(data, appVersion: appVersion), signed: nil)
+  }
+
+  private static func decode(_ data: Data, appVersion: ExtensionVersion?) throws -> Index {
+    let decoder = JSONDecoder()
+    decoder.userInfo[appVersionKey] = appVersion
+    return try decoder.decode(Index.self, from: data)
   }
 
   func newest(_ other: Self) -> Self {
@@ -42,6 +50,7 @@ struct CatalogIndex: Sendable {
 
     let url: URL
     let key: Curve25519.Signing.PublicKey
+    var appVersion: ExtensionVersion?
     var fetch: @Sendable (URL) async throws -> Data = { url in
       let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 20))
       guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
@@ -52,8 +61,7 @@ struct CatalogIndex: Sendable {
 
     private func verified(_ signed: Signed) -> CatalogIndex? {
       guard key.isValidSignature(signed.signature, for: signed.data),
-        let index = try? JSONDecoder().decode(Index.self, from: signed.data), index.serial > 0,
-        Set(index.entries.map(\.id)).count == index.entries.count
+        let index = try? CatalogIndex.decode(signed.data, appVersion: appVersion), index.serial > 0
       else { return nil }
       return CatalogIndex(index: index, signed: signed)
     }
@@ -115,5 +123,40 @@ struct CatalogIndex: Sendable {
       }
       return latest
     }
+  }
+}
+
+extension CatalogIndex.Index {
+  private enum CodingKeys: String, CodingKey { case serial, entries }
+  private enum EntryKeys: String, CodingKey { case id, minimumApp }
+
+  init(from decoder: any Decoder) throws {
+    let index = try decoder.container(keyedBy: CodingKeys.self)
+    serial = try index.decode(UInt64.self, forKey: .serial)
+    let appVersion = decoder.userInfo[CatalogIndex.appVersionKey] as? ExtensionVersion
+    var rows = try index.nestedUnkeyedContainer(forKey: .entries)
+    var ids: Set<String> = []
+    var entries: [Catalog.Entry] = []
+    while !rows.isAtEnd {
+      let row = try rows.superDecoder()
+      guard let header = try? row.container(keyedBy: EntryKeys.self),
+        let id = try? header.decode(String.self, forKey: .id)
+      else { continue }
+      guard ids.insert(id).inserted else {
+        throw DecodingError.dataCorruptedError(forKey: .id, in: header, debugDescription: "Duplicate ID")
+      }
+      do {
+        if let minimum = try header.decodeIfPresent(ExtensionVersion.self, forKey: .minimumApp),
+          appVersion.map({ $0.precedes(minimum) }) ?? true
+        {
+          continue
+        }
+        entries.append(try Catalog.Entry(from: row))
+      } catch {
+        // A manifest from a newer Wicket must not hide compatible entries.
+        continue
+      }
+    }
+    self.entries = entries
   }
 }
