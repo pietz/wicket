@@ -127,12 +127,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     runtime.refreshPermissions(model.extensions.permissions)
     configuration.start()
     model.extensions.start()
-    // Only does work once after the update that unbundled extensions, or after one brought a newer
-    // extension version; the extension watcher picks up what changes.
     if let catalog = try? Catalog(folder: directory) {
       model.settingsCommand.catalog = catalog
       let maintenance = Catalog.Maintenance(
-        catalog: catalog, existing: configuration.configuration.onboarded == nil)
+        catalog: catalog, existing: configuration.configuration.onboarded == nil
+      ) { [weak model] catalog in
+        model?.settingsCommand.catalog = catalog
+        model?.navigator.commandDataChanged()
+      }
       model.catalogMaintenance = maintenance
       maintenance.request()
     }

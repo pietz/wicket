@@ -14,5 +14,6 @@ These checks cover macOS and release behavior beyond the headless tests. Use Wic
 9. **Upgrade from 0.11:** first launch the upgraded app offline. Reconnect and open the panel after the hourly retry is due, then verify that the formerly bundled extensions you had enabled install and a retained hotkey still works.
 10. **Update:** an older release offers the update, Sparkle installs it, Calendar and Accessibility still work.
 11. **Extensions page:** on the live site, Install opens the extension’s catalog detail with Install selected, both with Wicket running and after quitting it. The download starts only after activating Install in Wicket. Without Wicket installed, the “Nothing happened?” hint appears.
+12. **Extension-only update:** with a catalog-aware release installed, publish a newer compatible extension, reopen the panel after the hourly retry is due, and check that its stock install updates and an edited copy in a second profile keeps its version and edits.
 
 Report broken or off items with steps; open problems go in [ISSUES.md](../ISSUES.md).

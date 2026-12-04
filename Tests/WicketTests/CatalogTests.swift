@@ -6,7 +6,10 @@ import Testing
 
 /// Writes a catalog index for extension folders as `Scripts/build-app.sh` does for Wicket Dev: each folder
 /// zipped beside the index, with a file URL and its SHA-256 (or `sha256` instead, for a bad download).
-func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil, featured: [String] = []) throws {
+func writeCatalog(
+  _ extensions: [URL], to index: URL, sha256: String? = nil, featured: [String] = [], serial: Int = 0,
+  minimumApp: [String: String] = [:]
+) throws {
   let zips = index.deletingPathExtension().appendingPathExtension("zips")
   try? FileManager.default.removeItem(at: zips)
   try FileManager.default.createDirectory(at: zips, withIntermediateDirectories: true)
@@ -25,12 +28,109 @@ func writeCatalog(_ extensions: [URL], to index: URL, sha256: String? = nil, fea
       with: Data(contentsOf: folder.appending(path: "wicket.json")))
     var entry = ["id": id, "url": zip.absoluteString, "sha256": hash, "manifest": manifest]
     entry["order"] = featured.firstIndex(of: id)
+    entry["minimumApp"] = minimumApp[id]
     entries.append(entry)
   }
-  try JSONSerialization.data(withJSONObject: entries).write(to: index, options: .atomic)
+  try JSONSerialization.data(withJSONObject: ["serial": serial, "entries": entries])
+    .write(to: index, options: .atomic)
 }
 
 private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
+
+@MainActor @Test func signedCatalogUpdatesInstallsAndSharesTheChosenIndexWithSettings() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let key = Curve25519.Signing.PrivateKey()
+  let bundled = root.appending(path: "bundled.json")
+  let remote = root.appending(path: "remote.json")
+  let ids = ["stock", "edited", "local", "new-app"]
+  let sources = root.appending(path: "source")
+  func release(_ version: String) throws -> [URL] {
+    try ids.map {
+      try extensionFolder(sources, name: $0, script: "echo \(version)", fields: ["version": version])
+    }
+  }
+  try writeCatalog(try release("1.0.0"), to: bundled, serial: 1)
+  let bundledSignature = try key.signature(for: Data(contentsOf: bundled)).base64EncodedData()
+  try bundledSignature.write(to: bundled.appendingPathExtension("sig"))
+  try writeCatalog(try release("2.0.0"), to: remote, serial: 2, minimumApp: ["new-app": "1.1.0"])
+  let data = try Data(contentsOf: remote)
+  let signature = try key.signature(for: data).base64EncodedData()
+  let feed = CatalogIndex.Feed(
+    url: URL(string: "https://example.invalid/extensions.json")!, key: key.publicKey,
+    fetch: { $0.pathExtension == "sig" ? signature : data })
+  let catalog = try Catalog(folder: folder, index: bundled, feed: feed, appVersion: "1.0.0")
+  for id in ["stock", "edited", "new-app"] { try await catalog.install(id) }
+  let edited = folder.appending(path: "extensions/edited/main.sh")
+  try Data("my edits".utf8).write(to: edited)
+  let local = try extensionFolder(folder, name: "local", script: "my script")
+  try Catalog.mutate(in: folder) { $0.unbundled = true }
+  let model = LauncherModel.testing(in: folder)
+  model.settingsCommand.catalog = catalog
+  let maintenance = Catalog.Maintenance(catalog: catalog, existing: true) {
+    model.settingsCommand.catalog = $0
+  }
+  await maintenance.request()?.value
+
+  let installs = Catalog.installs(in: folder).mapValues(\.version)
+  #expect(installs == ["stock": "2.0.0", "edited": "1.0.0", "new-app": "1.0.0"])
+  #expect(try String(contentsOf: edited, encoding: .utf8) == "my edits")
+  #expect(try String(contentsOf: local.appending(path: "main.sh"), encoding: .utf8) == "my script")
+  let settings = try #require(model.settingsCommand.catalog)
+  #expect(try settings.entry("edited").manifest.version?.rawValue == "2.0.0")
+  #expect(throws: ExtensionFailure.self) { try settings.entry("new-app") }
+  let current = try Catalog(folder: folder, index: bundled, feed: feed, appVersion: "1.1.0")
+  #expect(try current.entry("new-app").manifest.version?.rawValue == "2.0.0")
+}
+
+@Test func signedCatalogRejectsInvalidAndOlderIndexesAndFallsBackOffline() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let key = Curve25519.Signing.PrivateKey()
+  let bundled = root.appending(path: "bundled.json")
+  let remote = root.appending(path: "remote.json")
+  let sources = root.appending(path: "source")
+  let bundledSource = try extensionFolder(sources, name: "bundled")
+  let remoteSource = try extensionFolder(sources, name: "remote")
+  try writeCatalog([bundledSource], to: bundled, serial: 2)
+  let bundledSignature = try key.signature(for: Data(contentsOf: bundled)).base64EncodedData()
+  try bundledSignature.write(to: bundled.appendingPathExtension("sig"))
+  func catalog(_ fetch: @escaping @Sendable (URL) async throws -> Data) throws -> Catalog {
+    let feed = CatalogIndex.Feed(
+      url: URL(string: "https://example.invalid/extensions.json")!, key: key.publicKey, fetch: fetch)
+    return try Catalog(folder: folder, index: bundled, feed: feed)
+  }
+  func online(serial: Int, valid: Bool = true) throws -> Catalog {
+    try writeCatalog([remoteSource], to: remote, serial: serial)
+    let data = try Data(contentsOf: remote)
+    let signer = valid ? key : Curve25519.Signing.PrivateKey()
+    let signature = try signer.signature(for: data).base64EncodedData()
+    return try catalog { $0.pathExtension == "sig" ? signature : data }
+  }
+  func offline() throws -> Catalog {
+    try catalog { _ in throw URLError(.notConnectedToInternet) }
+  }
+  #expect(try await online(serial: 4, valid: false).refresh() == nil)
+  #expect(try await online(serial: 1).refresh() == nil)
+  #expect(try await online(serial: 2).refresh() == nil)
+  #expect(try offline().entries.map(\.id) == ["bundled"])
+  #expect(try await offline().refresh() == nil)
+  let newer = try await #require(online(serial: 4).refresh())
+  #expect(newer.entries.map(\.id) == ["remote"])
+  #expect(try await online(serial: 3).refresh() == nil)
+  #expect(try offline().entries.map(\.id) == ["remote"])
+  #expect(try await offline().refresh() == nil)
+
+  let cache = folder.appending(path: "extensions-cache.json")
+  var cached = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: cache)) as? [String: String])
+  cached["signature"] = bundledSignature.base64EncodedString()
+  try JSONSerialization.data(withJSONObject: cached).write(to: cache)
+  #expect(try offline().entries.map(\.id) == ["bundled"])
+  try FileManager.default.removeItem(at: bundled.appendingPathExtension("sig"))
+  #expect(try offline().entries.isEmpty)
+}
 
 @MainActor @Test func catalogInstallLinkOpensDetailsWithoutInstalling() async throws {
   let root = try scratch()
@@ -251,7 +351,7 @@ func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async 
       "id": "echo", "url": base + "/\(status)", "sha256": String(repeating: "0", count: 64),
       "manifest": ["name": "Echo", "command": ["./main"], "contract": 2],
     ]
-    try JSONSerialization.data(withJSONObject: [entry]).write(to: index)
+    try JSONSerialization.data(withJSONObject: ["serial": 0, "entries": [entry]]).write(to: index)
     let catalog = try Catalog(folder: root, index: index)
     let error = await #expect(throws: ExtensionFailure.self) { try await catalog.install("echo") }
     let expected =

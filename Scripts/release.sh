@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Cuts a release: bumps the version, builds and signs Wicket, makes a notarized, stapled DMG, signs
 # it for Sparkle, adds it to appcast.xml and the cask, then prints the commands that publish it. The
-# GitHub release also carries the catalog's extension zips, which the app's extensions.json points to.
+# GitHub release carries any new extension zips, pinned by the signed catalog on the site and in the app.
 # It publishes nothing itself. One-time setup and the full sequence: docs/release.md.
 #   Scripts/release.sh <version> <notes.md>
 set -euo pipefail
@@ -35,32 +35,6 @@ fi
 if grep -q REPLACE_WITH_SPARKLE_PUBLIC_KEY Resources/Info.plist; then
   echo "SUPublicEDKey in Resources/Info.plist is still the placeholder (docs/release.md)" >&2; exit 1
 fi
-
-# Compare the actual contents copied into each zip: manifest, README, and sources, shared ones included.
-(
-  previous=$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')
-  [[ -n $previous ]] && git cat-file -e "$previous:Sources/Extensions" 2>/dev/null || exit 0
-  baseline=$(mktemp -d)
-  trap 'rm -rf "$baseline"' EXIT
-  git archive "$previous" Sources/Extensions docs/extensions | tar -xf - -C "$baseline"
-
-  for manifest in Sources/Extensions/*/wicket.json; do
-    [[ -f $baseline/$manifest ]] || continue
-    dir=${manifest:h}
-    files=($dir/wicket.json $dir/*.swift(N) docs/extensions/${dir:t}.md)
-    # A file the last release lacked counts as changed.
-    shipped=$(cd "$baseline" && shasum -a 256 $files 2>/dev/null || true)
-    current=$(shasum -a 256 $files)
-    [[ $shipped != $current ]] || continue
-    old=$(plutil -extract version raw -expect string -o - "$baseline/$manifest")
-    new=$(plutil -extract version raw -expect string -o - "$manifest")
-    # The catalog decides which version is newer; a forgotten bump is the one mistake to catch here.
-    if [[ $new == $old ]]; then
-      echo "${dir:t} changed since $previous. Bump version in $manifest." >&2
-      exit 1
-    fi
-  done
-)
 
 # The build number Sparkle compares: one past the newest in the appcast, 1 for the first release.
 last=$(grep -o '<sparkle:version>[0-9]*' appcast.xml | grep -o '[0-9]*$' | sort -n | tail -1 || true)
@@ -127,17 +101,20 @@ sha=$(shasum -a 256 "$dmg" | cut -d' ' -f1)
 sed -i '' -e "s/^  version \".*\"/  version \"$version\"/" \
   -e "s/^  sha256 .*/  sha256 \"$sha\"/" Casks/wicket.rb
 
+cp build/catalog/extensions.json{,.sig} site/extensions/
+zips=(build/catalog/*.zip(N))
+
 cat <<EOF
 
 Built, notarized and stapled: $dmg
-Updated Resources/Info.plist ($version, build $build), appcast.xml and Casks/wicket.rb.
+Updated Resources/Info.plist ($version, build $build), appcast.xml, Casks/wicket.rb and the signed catalog.
 Nothing is published yet. To publish, in this order (the appcast goes live last, once the DMG exists):
 
-  git add Resources/Info.plist appcast.xml Casks/wicket.rb
+  git add Resources/Info.plist appcast.xml Casks/wicket.rb site/extensions/extensions.json site/extensions/extensions.json.sig
   git commit -m "Release $version"
   git tag v$version
   git push origin v$version
-  gh release create v$version "$dmg" build/catalog/*.zip --verify-tag --prerelease --title "Wicket $version" --notes-file "$notes"
+  gh release create v$version "$dmg" ${(j: :)zips} --verify-tag --prerelease --title "Wicket $version" --notes-file "$notes"
   git push origin main
   cp Casks/wicket.rb ../homebrew-wicket/Casks/wicket.rb
   git -C ../homebrew-wicket commit -am "wicket $version" && git -C ../homebrew-wicket push

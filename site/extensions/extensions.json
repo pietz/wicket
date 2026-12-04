@@ -1,0 +1,879 @@
+{
+  "serial": 1,
+  "entries": [
+    {
+      "id": "caffeinate",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/caffeinate.zip",
+      "sha256": "b363e2dfb2b5db9cceec5a46bd6e90cfbb0a75aca066d77522d142989e94fe4a",
+      "order": 3,
+      "manifest": {
+        "contract": 2,
+        "version": "1.0.2",
+        "name": "Caffeinate",
+        "description": "Keep your Mac and display awake",
+        "keyword": "caff",
+        "icon": "cup.and.saucer",
+        "command": [
+          "./main"
+        ],
+        "fields": [
+          {
+            "name": "hours",
+            "type": "text",
+            "description": "Hours",
+            "placeholder": "Hours"
+          },
+          {
+            "name": "minutes",
+            "type": "number",
+            "description": "Minutes",
+            "placeholder": "Minutes",
+            "min": 0
+          },
+          {
+            "name": "seconds",
+            "type": "number",
+            "description": "Seconds",
+            "placeholder": "Seconds",
+            "min": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "calculator",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/calculator.zip",
+      "sha256": "fd1351d841595e7293d4aab91db37151a8f45675c4e5d00d776d3c4302d4fa61",
+      "order": 0,
+      "manifest": {
+        "name": "Calculator",
+        "description": "Arithmetic as you type, such as 12 × 4.5",
+        "icon": "equal",
+        "command": [
+          "./main"
+        ],
+        "match": "\\A(?:\\s*=[\\s\\S]*|(?=[\\s\\S]*\\p{Nd})(?=[\\s\\S]*[-+−*/×÷^%])[-+−*/×÷^%().,\\p{Nd}\\s'’٫٬]+)\\z",
+        "contract": 2,
+        "version": "1.0.2",
+        "settings": [
+          {
+            "name": "inputFormat",
+            "type": "choice",
+            "description": "Input decimal mark",
+            "options": [
+              "Locale",
+              "Dot",
+              "Comma"
+            ],
+            "default": "Locale"
+          },
+          {
+            "name": "outputFormat",
+            "type": "choice",
+            "description": "Output format",
+            "options": [
+              "Automatic",
+              "Fixed",
+              "Scientific"
+            ],
+            "default": "Automatic"
+          },
+          {
+            "name": "precision",
+            "type": "choice",
+            "placeholder": "Precision",
+            "description": "Decimal places in Automatic and Fixed, significant digits (at least one) in Scientific",
+            "options": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "default": "2"
+          }
+        ]
+      }
+    },
+    {
+      "id": "calendar",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/calendar.zip",
+      "sha256": "23149589ec9ef5b0a374fa2f4d5548623d04ea9ddbdc3a6819ba962ef4b7eb0b",
+      "order": null,
+      "manifest": {
+        "contract": 2,
+        "version": "1.3.1",
+        "name": "Calendar",
+        "description": "Agenda and week view with meeting links",
+        "keyword": "calendar",
+        "icon": "calendar",
+        "command": [
+          "./main"
+        ],
+        "permissions": [
+          "calendar"
+        ],
+        "fields": [
+          {
+            "name": "query",
+            "type": "text",
+            "description": "Search events by title, place or calendar",
+            "placeholder": "Search events"
+          }
+        ],
+        "settings": [
+          {
+            "name": "hiddenCalendars",
+            "type": "text",
+            "description": "Calendar IDs to hide, separated by commas. Ask the agent to find them.",
+            "placeholder": "Hidden calendars"
+          },
+          {
+            "name": "showAllDay",
+            "type": "bool",
+            "description": "Show all-day events",
+            "default": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "links-search",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/links-search.zip",
+      "sha256": "852272a902c436bf559d9ae920c07ad7f10ee0e740e8ea1e488a84064bb33212",
+      "order": 2,
+      "manifest": {
+        "contract": 2,
+        "version": "1.0.4",
+        "name": "Quicklinks",
+        "description": "Open your saved links and site searches",
+        "keyword": "links",
+        "command": [
+          "./main"
+        ],
+        "icon": "globe",
+        "itemList": {
+          "empty": {
+            "id": "add-quicklink",
+            "title": "Add a Quicklink…",
+            "icon": "plus",
+            "actions": [
+              {
+                "type": "open",
+                "url": "wicket://settings?input=links-search/links"
+              }
+            ]
+          }
+        },
+        "fields": [
+          {
+            "name": "query",
+            "type": "text",
+            "description": "Query",
+            "placeholder": "Search query"
+          }
+        ],
+        "settings": [
+          {
+            "name": "links",
+            "type": "list",
+            "description": "Bookmarks",
+            "itemName": "Bookmark",
+            "fields": [
+              {
+                "name": "title",
+                "type": "text",
+                "description": "Name shown in the launcher",
+                "placeholder": "Title"
+              },
+              {
+                "name": "url",
+                "type": "text",
+                "description": "Use a complete URL, including its scheme",
+                "placeholder": "URL"
+              },
+              {
+                "name": "keyword",
+                "type": "text",
+                "description": "Optional shortcut to find this bookmark",
+                "placeholder": "Keyword",
+                "optional": true
+              }
+            ],
+            "item": {
+              "title": "{title}",
+              "icon": {
+                "path": "data:links/{id}.png",
+                "refreshOnOpen": "refresh-icon"
+              },
+              "keywords": [
+                "{keyword}"
+              ],
+              "actions": [
+                {
+                  "type": "open",
+                  "url": "{url}"
+                }
+              ]
+            }
+          },
+          {
+            "name": "searches",
+            "type": "list",
+            "description": "Site Searches",
+            "itemName": "Site Search",
+            "fields": [
+              {
+                "name": "title",
+                "type": "text",
+                "description": "Name shown in the launcher",
+                "placeholder": "Title"
+              },
+              {
+                "name": "url",
+                "type": "text",
+                "description": "Put {query} where the search text goes",
+                "placeholder": "URL",
+                "validation": {
+                  "pattern": "(?i:https?)://[^/?#@{}\\s]+(?:/[^?#\\s]*\\{query\\}[^?#\\s]*(?:\\?[^#\\s]*)?|(?:/[^?#\\s]*)?\\?(?:[^#&\\s]*&)*[^#&=\\s]*=[^#&\\s]*\\{query\\}[^#&\\s]*(?:&[^#\\s]*)?)(?:#[^\\s]*)?",
+                  "message": "Use an HTTP or HTTPS URL with {query} in a path segment or query value."
+                }
+              },
+              {
+                "name": "keyword",
+                "type": "text",
+                "description": "Type this shortcut before your search text",
+                "placeholder": "Keyword"
+              }
+            ],
+            "item": {
+              "title": "{title}",
+              "icon": "data:searches/{id}.png",
+              "keywords": [
+                "{keyword}"
+              ],
+              "actions": [
+                {
+                  "type": "run",
+                  "action": "open-link",
+                  "hidden": true,
+                  "promptIfEmpty": true,
+                  "fields": {
+                    "template": "{url}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "shell",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/shell.zip",
+      "sha256": "963397d808d2fbee3c3e07d3da970b112634c45be731106f4a09f789e2a365ff",
+      "order": null,
+      "manifest": {
+        "name": "Shell",
+        "description": "Run commands in your chosen terminal",
+        "icon": "terminal",
+        "command": [
+          "./main"
+        ],
+        "match": "^>",
+        "contract": 2,
+        "version": "1.0.1",
+        "settings": [
+          {
+            "name": "terminal",
+            "type": "choice",
+            "placeholder": "Terminal app",
+            "description": "App to run Shell commands. System default uses the macOS handler for .command files.",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "System default"
+              },
+              {
+                "value": "com.apple.Terminal",
+                "label": "Terminal",
+                "requiresApp": "com.apple.Terminal"
+              },
+              {
+                "value": "com.googlecode.iterm2",
+                "label": "iTerm2",
+                "requiresApp": "com.googlecode.iterm2"
+              },
+              {
+                "value": "com.mitchellh.ghostty",
+                "label": "Ghostty",
+                "requiresApp": "com.mitchellh.ghostty"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "units",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/units.zip",
+      "sha256": "fb48df7fd0f83915acdb3126bc59fa39d3b9914dc9959a0b9d0b9470d45ec838",
+      "order": 1,
+      "manifest": {
+        "name": "Convert",
+        "description": "Units and currencies, such as 10 km in mi",
+        "command": [
+          "./main"
+        ],
+        "icon": "ruler",
+        "match": "(?i)^\\s*(?:[+−-]?[€$£¥]\\s*[+−-]?(?:[0-9]+(?:[.,٫٬'’\\p{Zs}][0-9]+)*|[.,٫][0-9]+)|[+−-]?(?:[0-9]+(?:[.,٫٬'’\\p{Zs}][0-9]+)*|[.,٫][0-9]+)\\s*(?:[a-z]+(?:/[a-z]+)?|°[cf]|[€$£¥]))(?:\\s+(?:in|to)\\s+(?:[a-z]+(?:/[a-z]+)?|°[cf]|[€$£¥]))?(?:\\s*[+−*/×÷^\\-]\\s*[+−-]?[0-9].*)?\\s*$",
+        "contract": 2,
+        "version": "1.0.2",
+        "settings": [
+          {
+            "name": "homeCurrency",
+            "type": "choice",
+            "description": "Home currency",
+            "options": [
+              "AED",
+              "AFN",
+              "ALL",
+              "AMD",
+              "AOA",
+              "ARS",
+              "AUD",
+              "AWG",
+              "AZN",
+              "BAM",
+              "BBD",
+              "BDT",
+              "BHD",
+              "BIF",
+              "BMD",
+              "BND",
+              "BOB",
+              "BOV",
+              "BRL",
+              "BSD",
+              "BTN",
+              "BWP",
+              "BYN",
+              "BZD",
+              "CAD",
+              "CDF",
+              "CHE",
+              "CHF",
+              "CHW",
+              "CLF",
+              "CLP",
+              "CNY",
+              "COP",
+              "COU",
+              "CRC",
+              "CUP",
+              "CVE",
+              "CZK",
+              "DJF",
+              "DKK",
+              "DOP",
+              "DZD",
+              "EGP",
+              "ERN",
+              "ETB",
+              "EUR",
+              "FJD",
+              "FKP",
+              "GBP",
+              "GEL",
+              "GHS",
+              "GIP",
+              "GMD",
+              "GNF",
+              "GTQ",
+              "GYD",
+              "HKD",
+              "HNL",
+              "HTG",
+              "HUF",
+              "IDR",
+              "ILS",
+              "INR",
+              "IQD",
+              "IRR",
+              "ISK",
+              "JMD",
+              "JOD",
+              "JPY",
+              "KES",
+              "KGS",
+              "KHR",
+              "KMF",
+              "KPW",
+              "KRW",
+              "KWD",
+              "KYD",
+              "KZT",
+              "LAK",
+              "LBP",
+              "LKR",
+              "LRD",
+              "LSL",
+              "LYD",
+              "MAD",
+              "MDL",
+              "MGA",
+              "MKD",
+              "MMK",
+              "MNT",
+              "MOP",
+              "MRU",
+              "MUR",
+              "MVR",
+              "MWK",
+              "MXN",
+              "MXV",
+              "MYR",
+              "MZN",
+              "NAD",
+              "NGN",
+              "NIO",
+              "NOK",
+              "NPR",
+              "NZD",
+              "OMR",
+              "PAB",
+              "PEN",
+              "PGK",
+              "PHP",
+              "PKR",
+              "PLN",
+              "PYG",
+              "QAR",
+              "RON",
+              "RSD",
+              "RUB",
+              "RWF",
+              "SAR",
+              "SBD",
+              "SCR",
+              "SDG",
+              "SEK",
+              "SGD",
+              "SHP",
+              "SLE",
+              "SOS",
+              "SRD",
+              "SSP",
+              "STN",
+              "SVC",
+              "SYP",
+              "SZL",
+              "THB",
+              "TJS",
+              "TMT",
+              "TND",
+              "TOP",
+              "TRY",
+              "TTD",
+              "TWD",
+              "TZS",
+              "UAH",
+              "UGX",
+              "USD",
+              "USN",
+              "UYI",
+              "UYU",
+              "UYW",
+              "UZS",
+              "VED",
+              "VES",
+              "VND",
+              "VUV",
+              "WST",
+              "XAD",
+              "XAF",
+              "XCD",
+              "XCG",
+              "XOF",
+              "XPF",
+              "YER",
+              "ZAR",
+              "ZMW",
+              "ZWG"
+            ],
+            "default": "USD"
+          },
+          {
+            "name": "decimals",
+            "type": "choice",
+            "description": "Decimal places",
+            "options": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "default": "2"
+          },
+          {
+            "name": "includeUnit",
+            "type": "bool",
+            "description": "Include unit when copying",
+            "default": "false"
+          }
+        ]
+      }
+    },
+    {
+      "id": "weather",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/weather.zip",
+      "sha256": "076208daf14f79648a81d6ecca34c36098884d1494d476d0816a9611c4e0ff42",
+      "order": null,
+      "manifest": {
+        "contract": 2,
+        "version": "1.0.1",
+        "name": "Weather",
+        "description": "Current weather and five-day forecasts",
+        "keyword": "weather",
+        "icon": "cloud.sun",
+        "command": [
+          "./main"
+        ],
+        "match": "(?i)^\\s*weather\\s+(?!in\\s*$)\\S.*$",
+        "submit": true,
+        "fields": [
+          {
+            "name": "city",
+            "type": "text",
+            "description": "City or place",
+            "placeholder": "City"
+          }
+        ],
+        "settings": [
+          {
+            "name": "defaultCity",
+            "type": "text",
+            "description": "Shown when you open Weather without typing a city, e.g. Berlin",
+            "placeholder": "Default city"
+          },
+          {
+            "name": "units",
+            "type": "choice",
+            "description": "Temperature unit",
+            "options": [
+              "Celsius",
+              "Fahrenheit"
+            ],
+            "default": "Celsius"
+          }
+        ]
+      }
+    },
+    {
+      "id": "window",
+      "url": "https://github.com/pietz/wicket/releases/download/v0.12.6/window.zip",
+      "sha256": "b08e9eb3be6e3fdc5714b9e575babb958b1570d65ccac8e682e5c0755ecec50d",
+      "order": null,
+      "manifest": {
+        "name": "Windows",
+        "keyword": "window",
+        "description": "Move and resize the focused window",
+        "icon": "macwindow",
+        "command": [
+          "./main"
+        ],
+        "permissions": [
+          "accessibility"
+        ],
+        "contract": 2,
+        "version": "1.0.2",
+        "fields": [
+          {
+            "name": "query",
+            "type": "text",
+            "description": "Filter window moves"
+          }
+        ],
+        "settings": [
+          {
+            "name": "gap",
+            "label": "Gap (points)",
+            "default": 0,
+            "type": "number",
+            "min": 0,
+            "max": 200,
+            "description": "Space at the screen edges and between tiled windows"
+          },
+          {
+            "name": "moves",
+            "type": "list",
+            "description": "Saved Moves — Add a position and assign a hotkey",
+            "itemName": "Window Move",
+            "fields": [
+              {
+                "name": "title",
+                "type": "text",
+                "description": "Title"
+              },
+              {
+                "name": "anchor",
+                "type": "choice",
+                "description": "Anchor",
+                "default": "center",
+                "options": [
+                  {
+                    "value": "top-left",
+                    "label": "Top Left"
+                  },
+                  {
+                    "value": "top",
+                    "label": "Top"
+                  },
+                  {
+                    "value": "top-right",
+                    "label": "Top Right"
+                  },
+                  {
+                    "value": "left",
+                    "label": "Left"
+                  },
+                  {
+                    "value": "center",
+                    "label": "Center"
+                  },
+                  {
+                    "value": "right",
+                    "label": "Right"
+                  },
+                  {
+                    "value": "bottom-left",
+                    "label": "Bottom Left"
+                  },
+                  {
+                    "value": "bottom",
+                    "label": "Bottom"
+                  },
+                  {
+                    "value": "bottom-right",
+                    "label": "Bottom Right"
+                  }
+                ]
+              },
+              {
+                "name": "width",
+                "type": "number",
+                "description": "Width (%)",
+                "min": 10,
+                "max": 100,
+                "default": 50,
+                "suggestions": [
+                  {
+                    "value": "25",
+                    "label": "Quarter"
+                  },
+                  {
+                    "value": "33.33",
+                    "label": "Third"
+                  },
+                  {
+                    "value": "50",
+                    "label": "Half"
+                  },
+                  {
+                    "value": "66.67",
+                    "label": "Two Thirds"
+                  },
+                  {
+                    "value": "75",
+                    "label": "Three Quarters"
+                  },
+                  {
+                    "value": "100",
+                    "label": "Full"
+                  }
+                ]
+              },
+              {
+                "name": "height",
+                "type": "number",
+                "description": "Height (%)",
+                "min": 10,
+                "max": 100,
+                "default": 100,
+                "suggestions": [
+                  {
+                    "value": "25",
+                    "label": "Quarter"
+                  },
+                  {
+                    "value": "33.33",
+                    "label": "Third"
+                  },
+                  {
+                    "value": "50",
+                    "label": "Half"
+                  },
+                  {
+                    "value": "66.67",
+                    "label": "Two Thirds"
+                  },
+                  {
+                    "value": "75",
+                    "label": "Three Quarters"
+                  },
+                  {
+                    "value": "100",
+                    "label": "Full"
+                  }
+                ]
+              },
+              {
+                "name": "keyword",
+                "type": "text",
+                "description": "Keyword (optional)",
+                "optional": true
+              }
+            ],
+            "item": {
+              "title": "{title}",
+              "keywords": [
+                "{keyword}"
+              ],
+              "actions": [
+                {
+                  "type": "run",
+                  "title": "Move Window",
+                  "hidden": true,
+                  "action": "apply-placement",
+                  "fields": {
+                    "anchor": "{anchor}",
+                    "width": "{width}",
+                    "height": "{height}"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "items": [
+          {
+            "id": "left",
+            "title": "Left Half",
+            "keywords": [
+              "window"
+            ],
+            "icon": "rectangle.lefthalf.filled",
+            "actions": [
+              {
+                "type": "run",
+                "title": "Move Window",
+                "hidden": true,
+                "action": "left"
+              }
+            ]
+          },
+          {
+            "id": "right",
+            "title": "Right Half",
+            "keywords": [
+              "window"
+            ],
+            "icon": "rectangle.righthalf.filled",
+            "actions": [
+              {
+                "type": "run",
+                "title": "Move Window",
+                "hidden": true,
+                "action": "right"
+              }
+            ]
+          },
+          {
+            "id": "maximize",
+            "title": "Maximize",
+            "keywords": [
+              "window",
+              "max"
+            ],
+            "icon": "rectangle.inset.filled",
+            "actions": [
+              {
+                "type": "run",
+                "title": "Move Window",
+                "hidden": true,
+                "action": "maximize"
+              }
+            ]
+          },
+          {
+            "id": "center",
+            "title": "Center",
+            "keywords": [
+              "window",
+              "centre"
+            ],
+            "icon": "rectangle.arrowtriangle.2.inward",
+            "actions": [
+              {
+                "type": "run",
+                "title": "Move Window",
+                "hidden": true,
+                "action": "center"
+              }
+            ]
+          },
+          {
+            "id": "next-display",
+            "title": "Next Display",
+            "keywords": [
+              "window",
+              "monitor",
+              "screen"
+            ],
+            "icon": "display.2",
+            "actions": [
+              {
+                "type": "run",
+                "title": "Move Window",
+                "hidden": true,
+                "action": "next-display"
+              }
+            ]
+          },
+          {
+            "id": "restore",
+            "title": "Restore",
+            "keywords": [
+              "window"
+            ],
+            "icon": "arrow.uturn.backward",
+            "actions": [
+              {
+                "type": "run",
+                "title": "Restore Window",
+                "hidden": true,
+                "action": "restore"
+              }
+            ]
+          },
+          {
+            "id": "save-current",
+            "title": "Save Current Window…",
+            "icon": "square.and.arrow.down",
+            "actions": [
+              {
+                "type": "run",
+                "action": "save-current",
+                "hidden": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
