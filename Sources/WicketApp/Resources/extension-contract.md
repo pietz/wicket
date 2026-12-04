@@ -19,7 +19,7 @@ Every manifest with a `command` must set `"contract":2`. Omitted defaults to 1. 
 
 `command` performs no shell expansion. Use `"wicket-js"`, a relative executable (with execute bit and shebang; resolved in the extension folder), a bare executable on Wicket's PATH, or an absolute executable / installed interpreter, e.g. `["/usr/bin/python3","main.py"]`.
 
-Wicket discovers new folders and symlinked extensions live, including edits in a target checkout. New valid extensions are enabled by default. Programs run in their own folder with the owner's ordinary access. Switch an extension off in Settings › Extensions.
+Wicket discovers new folders and symlinked extensions live, including edits in a target checkout. New valid extensions are enabled by default. Programs run in their own folder with the owner's ordinary access. Open its page in Settings › Extensions and use the On switch.
 
 ### Icons
 
@@ -300,11 +300,11 @@ When asked to turn an answer into an extension, emit the same body/tags from loc
 
 ## Official extensions
 
-Official Swift extensions install from the catalog into `extensions/<id>`, each with `wicket.json`, `main`, `README.md`, and Swift sources (including shared `JSON.swift`). `Wicket --install <id>` downloads one and turns it on. It can install into an existing folder without a manifest if the paths do not collide. `Wicket --remove <id>` deletes the catalog’s files even if edited. Copy wanted edits out first. `Wicket --catalog` lists the `installed` version and reports `changed` if an installed file was edited or is missing. Diagnostics report an install as `installed from catalog`. Wicket updates unchanged installs to newer versions and keeps personal files alongside them.
+Official Swift extensions install from the catalog into `extensions/<id>`, each with `wicket.json`, `main`, `README.md`, and Swift sources (including shared `JSON.swift`). `Wicket --install <id>` downloads one and turns it on. It can install into an existing folder without a manifest if the paths do not collide. `Wicket --remove <id>` deletes the catalog’s files even if edited. Copy wanted edits out first. `Wicket --catalog` lists the `installed` version and reports `changed` if an installed file was edited or is missing and `updateAvailable` if the catalog version is newer. Diagnostics report an install as `installed from catalog`. Wicket updates unchanged installs to newer versions and keeps personal files alongside them.
 
-Changed installs offer **Restore Original…** in extension Settings. **Restore Original** and `Wicket --restore-original <id>` replace the recorded files with the current catalog version, preserving personal files, settings and the enabled state.
+Settings › Extensions marks changed installs as **Edited** and shows **Update available** when it has a newer catalog version. The extension’s page offers **Restore Original…** for edits and moves the whole folder to Trash on removal. Removing an untouched official extension deletes the catalog’s files. Settings and hotkeys stay in `config.json` in both cases. **Restore Original** and `Wicket --restore-original <id>` replace the recorded files with the current catalog version, preserving personal files, settings and the enabled state.
 
-Get Extensions labels folders with a matching ID and a manifest as **Local copy** when they have no catalog record. Their switches turn the local extension on or off. Move the folder away before using `Wicket --install <id>` to install the catalog copy.
+Get Extensions marks any folder with the same ID and a manifest as **Installed**. Its detail page links to the installed extension’s settings. Move a local folder away before installing the catalog copy. Catalog URLs open the detail page and focus Install when available. Setup offers switches that install or change extensions immediately.
 
 - **Calculator (`calculator`)** evaluates arithmetic inline. See `extensions/calculator/README.md`.
 - **Convert (`units`)** converts units and currencies. See `extensions/units/README.md`.

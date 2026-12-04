@@ -13,6 +13,6 @@ These checks cover macOS and release behavior beyond the headless tests. Use Wic
 8. **System:** use the Mute Audio hotkey twice, then, after Finder copies finish, press Return on `show hidden files` and `hide hidden files` twice each to verify each repeat leaves Finder as is. Eject a test disk and disk image together. Verify the results against Finder, including what happens when a disk is in use. Open all four Settings links and try Sleep Displays and Sleep Mac.
 9. **Upgrade from 0.11:** first launch the upgraded app offline. Reconnect and open the panel after the hourly retry is due, then verify that the formerly bundled extensions you had enabled install and a retained hotkey still works.
 10. **Update:** an older release offers the update, Sparkle installs it, Calendar and Accessibility still work.
-11. **Extensions page:** on the live site, Install opens Get Extensions with that extension’s switch selected, both with Wicket running and after quitting it. Without Wicket installed, the “Nothing happened?” hint appears.
+11. **Extensions page:** on the live site, Install opens the extension’s catalog detail with Install selected, both with Wicket running and after quitting it. The download starts only after activating Install in Wicket. Without Wicket installed, the “Nothing happened?” hint appears.
 
 Report broken or off items with steps; open problems go in [ISSUES.md](../ISSUES.md).

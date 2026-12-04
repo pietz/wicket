@@ -36,7 +36,9 @@ final class Navigator {
     self.store = store
     self.history = history
     agent.onChange = { [weak self] in self?.agentChanged() }
-    directory.extensions.onCatalogChange = { [weak self] in self?.sourcesChanged($0) }
+    directory.extensions.onCatalogChange = { [weak self] changed in
+      if changed.isEmpty { self?.commandDataChanged() } else { self?.sourcesChanged(changed) }
+    }
   }
 
   // MARK: The screens
@@ -1550,10 +1552,10 @@ final class Navigator {
       } else {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
       }
-    case .trashExtension(let id):
+    case .removeExtension(let id, let trash):
       guard let settings = directory.host(visibleCommand?.id) as? SettingsCommand else { return true }
       do {
-        if let address = try settings.trashExtension(id) { go(address) }
+        if let address = try settings.removeExtension(id, trash: trash) { go(address) }
       } catch {
         reportActionProblem(error.localizedDescription)
       }

@@ -232,7 +232,7 @@ private let linksID = "extension:links-search"
     try FileManager.default.moveItem(at: $0, to: root.appending(path: "trash/local"))
   }
   nav.go(SettingsCommand.extensionAddress("extension:local"))
-  let trash = try #require(nav.results.first { $0.row.title == "Move to Trash" }?.row.actions.first)
+  let trash = try #require(nav.results.first { $0.row.title == "Move to Trash…" }?.row.actions.first)
   nav.run(trash)
   #expect(nav.page?.confirmation?.body.contains("You can restore the extension from the Trash.") == true)
   try confirmSettingsAction(in: nav)

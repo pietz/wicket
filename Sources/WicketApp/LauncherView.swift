@@ -602,14 +602,10 @@ struct LauncherView: View {
       } else {
         Text(result.row.title).font(.system(size: 14 * textSize.scale)).lineLimit(1)
           .foregroundStyle(
-            result.row.sourceEnabled == false
-              ? AnyShapeStyle(.secondary)
-              : AnyShapeStyle(
-                (result.row.tone ?? result.row.actions.first?.tone) == .destructive
-                  ? Ink.destructive : Ink.primary)
+            (result.row.tone ?? result.row.actions.first?.tone) == .destructive
+              ? Ink.destructive : Ink.primary
           )
-          .layoutPriority(
-            1)
+          .layoutPriority(1)
         // Beside a detail the list is narrow, and the detail says more.
         if let subtitle = result.row.subtitle, result.provider != "apps", shown.preview == nil {
           Text(subtitle).font(.system(size: 14 * textSize.scale)).foregroundStyle(.secondary)
@@ -628,8 +624,8 @@ struct LauncherView: View {
         Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(.tertiary)
           .lineLimit(1)
       }
-      if let enabled = result.row.sourceEnabled {
-        Text(enabled ? "On" : "Off").font(.system(size: 13 * textSize.scale))
+      if let status = result.row.status {
+        Text(status).font(.system(size: 13 * textSize.scale))
           .foregroundStyle(.secondary).fixedSize()
       }
       if result.provider == "settings", Page.discloses(result.row) {
@@ -773,12 +769,15 @@ private struct ResultList<Content: View>: View {
       .contentMargins(PaletteLayout.listInset, for: .scrollContent)
       .scrollPosition($position)
       .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, offset in
-        if !turn.isEmpty, displayedTurn == turn { renderer.rememberScroll(offset, for: turn) }
+        if !turn.isEmpty, displayedTurn == turn { renderer.rememberScroll(offset, for: turn, rows: ids) }
       }
       .onChange(of: Location(turn: turn, ids: ids, selection: selection), initial: true) { _, location in
         if displayedTurn != location.turn {
           displayedTurn = location.turn
-          if let offset = renderer.positions[location.turn] {
+          // An offset from a different row order may hide the restored selection.
+          if let offset = renderer.positions[location.turn], offset > 0,
+            renderer.listRows[location.turn] == location.ids
+          {
             position.scrollTo(y: offset)
             return
           }
@@ -863,7 +862,7 @@ extension RowAction {
     case .dismissNotice: "Dismiss"
     case .save: "Save…"
     case .saveSettingsEntry: "Save"
-    case .trashExtension: "Move to Trash"
+    case .removeExtension(_, let trash): trash ? "Move to Trash" : "Remove"
     case .restoreExtension: "Restore Original"
     }
   }
@@ -889,7 +888,7 @@ extension RowAction {
     case .dismissNotice: "xmark.circle"
     case .save: "square.and.arrow.down"
     case .saveSettingsEntry: "checkmark"
-    case .trashExtension: "trash"
+    case .removeExtension: "trash"
     case .restoreExtension: "arrow.counterclockwise"
     }
   }

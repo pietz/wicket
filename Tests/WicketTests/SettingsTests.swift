@@ -562,7 +562,7 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   else { throw ExtensionFailure("Expected Show in Finder to reveal the folder") }
   #expect(Edition.sameFolder(revealed, local) && from == finder)
 
-  let remove = try #require(nav.results.first { $0.row.title == "Move to Trash" }?.row.actions.first)
+  let remove = try #require(nav.results.first { $0.row.title == "Move to Trash…" }?.row.actions.first)
   host.moveToTrash = { _ in throw CocoaError(.fileWriteNoPermission) }
   nav.run(remove)
   #expect(nav.selectedTarget == "#cancel")
@@ -783,7 +783,7 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   let windows = try #require(navigator.results.first { $0.row.title == "Windows" })
   let disable = try #require(windows.row.actions.last)
   navigator.runRow(windows, action: disable)
-  #expect(navigator.results.first?.row.sourceEnabled == false)
+  #expect(navigator.results.first?.row.status == "Off")
   #expect(navigator.input == "windows")
   navigator.run()
   #expect(
@@ -1180,8 +1180,8 @@ func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async 
   navigator.run()
   #expect(navigator.viewTitle == "Extensions › Windows")
   #expect(navigator.selected?.row.title == "Add Window Move")
-  navigator.input = "enabled"
-  #expect(navigator.results.map(\.row.title) == ["Enabled"])
+  navigator.input = "on"
+  #expect(navigator.results.first?.row.title == "On")
   navigator.run()
   #expect(navigator.selectedTarget == "#field:enabled")
   await model.finish()

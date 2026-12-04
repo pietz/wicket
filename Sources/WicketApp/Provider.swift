@@ -173,8 +173,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var indexedItemID: String? = nil
   /// The extension whose assets a host list row can use.
   var iconProvider: String? = nil
-  /// Host only, the enabled state of a source shown in Settings.
-  var sourceEnabled: Bool? = nil
+  /// Host only, trailing text on an extension list row.
+  var status: String? = nil
   /// Host only, set on permission gate rows by extension dispatch.
   var permission: Permission? = nil
 
@@ -353,7 +353,7 @@ struct RowAction: Codable, Sendable, Equatable {
     case loginItems
     case save(setting: String, values: [String: String])
     case saveSettingsEntry
-    case trashExtension(String)
+    case removeExtension(String, trash: Bool)
     case restoreExtension(String)
     // Host notice actions, never decoded.
     case checkForUpdates
@@ -471,8 +471,8 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode(values, forKey: .values)
     case .saveSettingsEntry:
       try c.encode("saveSettingsEntry", forKey: .type)
-    case .trashExtension:
-      try c.encode("trashExtension", forKey: .type)
+    case .removeExtension(_, let trash):
+      try c.encode(trash ? "trashExtension" : "removeExtension", forKey: .type)
     case .restoreExtension:
       try c.encode("restoreExtension", forKey: .type)
     case .checkForUpdates:

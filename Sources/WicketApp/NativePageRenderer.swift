@@ -28,6 +28,7 @@ final class NativePageRenderer {
   @ObservationIgnored private var measuredCap: Double = 0
   /// Where a page or list was left, so going back to it returns there.
   @ObservationIgnored private(set) var positions: [String: CGFloat] = [:]
+  @ObservationIgnored private(set) var listRows: [String: [String]] = [:]
   @ObservationIgnored private lazy var measurer = NSHostingController(rootView: AnyView(EmptyView()))
 
   init(open: @escaping @MainActor (URL) -> Void = { _ in }) {
@@ -56,9 +57,13 @@ final class NativePageRenderer {
       })
   }
 
-  func rememberScroll(_ offset: CGFloat, for turn: String) {
-    if positions.count >= 32, positions[turn] == nil { positions.removeAll() }
+  func rememberScroll(_ offset: CGFloat, for turn: String, rows: [String]? = nil) {
+    if positions.count >= 32, positions[turn] == nil {
+      positions.removeAll()
+      listRows.removeAll()
+    }
     positions[turn] = offset
+    listRows[turn] = rows
   }
 
   func update(

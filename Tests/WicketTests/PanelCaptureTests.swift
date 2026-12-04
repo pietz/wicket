@@ -77,26 +77,23 @@ private let settingsPanelText = [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
   ],
   "settings-appearance": ["Appearance", "Light", "Dark", "Opacity", "Text size"],
-  "settings-extensions": ["Extensions", "Get Extensions", "Calculator", "On", "Weather", "Off"],
-  "settings-catalog": [
-    "Get Extensions", "Calculator", "Quicklinks", "Weather", "Move and resize the focused window", "Turn On",
+  "settings-extensions": [
+    "Extensions", "Get Extensions", "Calculator", "Edited", "Update available", "Weather", "Off",
   ],
-  "settings-catalog-installing": ["Get Extensions", "Windows", "Installing"],
-  "settings-catalog-local": ["Get Extensions", "Convert", "Weather", "Local copy", "Turn On"],
-  "settings-catalog-selected": [
-    "Get Extensions", "Calendar", "Agenda and week view with meeting links", "Turn On",
-  ],
+  "settings-catalog": ["Get Extensions", "Calculator", "Installed", "Quicklinks", "Weather"],
+  "settings-catalog-detail": ["System", "Install", "Mute Audio", "Eject Disks", "Sleep Mac"],
+  "settings-catalog-installing": ["System", "Installing", "Mute Audio"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Move and resize the focused window"],
   "settings-extension-window": [
-    "Windows", "Enabled", "Gap", "Saved Moves", "Coding", "Add Window Move",
+    "Windows", "On", "Gap", "Saved Moves", "Coding", "Add Window Move",
     "Add a position and assign a hotkey",
   ],
-  "settings-extension-off": ["Windows", "Enabled", "Turn On", "Saved Moves"],
-  "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json", "Enabled"],
-  "settings-extension-weather": ["Extensions", "Weather", "Enabled", "Move to Trash", "Show in Finder"],
+  "settings-extension-off": ["Windows", "On", "Turn On", "Saved Moves"],
+  "settings-extension-broken": ["Site Status", "Needs repair", "Invalid wicket.json"],
+  "settings-extension-weather": ["Extensions", "Weather", "Default city", "Remove", "Show in Finder"],
   "settings-extension-trash": ["Weather", "to the Trash?", "Move to Trash", "Cancel"],
-  "settings-extension-restore": ["Weather", "Restore Original", "Move to Trash"],
+  "settings-extension-restore": ["Weather", "Restore Original", "Update available", "Move to Trash"],
   "settings-extension-restore-confirm": ["Weather", "edited catalog files", "Restore Original", "Cancel"],
   "settings-clipboard": ["Clipboard", "Saved clips", "Image storage", "0 KB", "Clear Clipboard History"],
   "settings-quicklinks": [
@@ -1327,9 +1324,9 @@ private func reportedExtensions() throws -> URL {
     clipboard?.capture("First saved clip")
     clipboard?.capture("Second saved clip")
     let catalogPage = state.hasPrefix("settings-catalog")
-    let localCopies = state == "settings-catalog-local"
     let restoring = state.hasPrefix("settings-extension-restore")
-    let extensionLists = catalogPage || restoring || state == "settings-extensions"
+    let extensionLists =
+      catalogPage || restoring || ["settings-extensions", "settings-extension-weather"].contains(state)
     let selectedAgent: AgentConfiguration.Agent =
       ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
@@ -1360,18 +1357,20 @@ private func reportedExtensions() throws -> URL {
       try writeCatalog(entries, to: index, featured: featuredExtensions)
       var catalog = try Catalog(folder: folder, index: index)
       try await catalog.install("calculator")
-      if localCopies {
-        for id in ["units", "weather"] {
-          try FileManager.default.copyItem(
-            at: officialExtensions.appending(path: id), to: folder.appending(path: "extensions/\(id)"))
-        }
-      } else {
+      if !catalogPage {
         try await catalog.install("weather")
       }
-      if restoring {
-        try Data("Edited Weather".utf8).write(to: folder.appending(path: "extensions/weather/README.md"))
+      if restoring || state == "settings-extensions" {
+        let id = restoring ? "weather" : "calculator"
+        try Data("Edited extension".utf8).write(to: folder.appending(path: "extensions/\(id)/README.md"))
+        try Catalog.mutate(in: folder) { lock in
+          let install = try #require(lock.installs[id])
+          lock.installs[id] = .init(version: "0.0.0", files: install.files)
+        }
       }
-      initial.providers.append(.init("extension:weather", enabled: false))
+      if state == "settings-extensions" {
+        initial.providers.append(.init("extension:weather", enabled: false))
+      }
       if let installGate { catalog.willPlace = { _ = installGate.wait(timeout: .now() + 30) } }
       model.settingsCommand.catalog = catalog
     }
@@ -1470,14 +1469,10 @@ private func reportedExtensions() throws -> URL {
     switch state {
     case _ where catalogPage:
       navigator.runRow(try #require(navigator.results.first { $0.row.id == "extension-catalog" }))
-      let title =
-        switch state {
-        case "settings-catalog-selected": "Calendar"
-        case "settings-catalog-installing": "Windows"
-        default: "Weather"
-        }
-      navigator.select(try #require(navigator.results.first { $0.row.title == title }).id)
-      if installGate != nil { navigator.run() }
+      if state != "settings-catalog" {
+        navigator.runRow(try #require(navigator.results.first { $0.row.id == "system" }))
+        if installGate != nil { navigator.run() }
+      }
     case "settings-launcher-extensions":
       navigator.input = "extensions"
       await navigator.settled()
@@ -1593,7 +1588,7 @@ private func reportedExtensions() throws -> URL {
       navigator.changeField(.init(name: "opacity", value: "0.4", phase: .preview), turn: turn)
       navigator.changeField(.init(name: "opacity", value: "0.4", phase: .commit), turn: turn)
     case "settings-extension-off":
-      navigator.select(navigator.results.first { $0.row.title == "Enabled" }?.id)
+      navigator.select(navigator.results.first { $0.row.id == "#field:enabled" }?.id)
     case "settings-text-editing", "settings-text-invalid":
       let field = try #require(navigator.page?.textFields.first)
       let turn = navigator.pageTurn
@@ -1613,7 +1608,7 @@ private func reportedExtensions() throws -> URL {
         installGate.signal()
         #expect(
           await eventually(within: .seconds(5)) {
-            navigator.page?.fields["setting-window"]?.busy == false
+            navigator.selected?.row.title == "Open in Extensions"
           })
       }
     }
@@ -1944,22 +1939,26 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     let nav = model.navigator
     let calculator = try #require(nav.results.first { $0.row.id == "extension:calculator" })
     let weather = try #require(nav.selected)
-    #expect(calculator.row.sourceEnabled == true && Page.discloses(calculator.row))
+    #expect(calculator.row.status == "Edited · Update available" && Page.discloses(calculator.row))
     #expect(weather.row.id == "extension:weather")
-    #expect(weather.row.sourceEnabled == false && Page.discloses(weather.row))
-  case "settings-catalog", "settings-catalog-selected", "settings-catalog-installing",
-    "settings-catalog-local":
+    #expect(weather.row.status == "Off" && Page.discloses(weather.row))
+  case "settings-catalog":
     let nav = model.navigator
-    #expect(nav.page?.fields["setting-calculator"]?.value == "true")
-    #expect(nav.page?.fields["setting-weather"]?.value == "false")
-    if state == "settings-catalog" { #expect(nav.selectedTarget == "#field:setting-weather") }
-    if state == "settings-catalog-selected" { #expect(nav.selectedTarget == "#field:setting-calendar") }
-    if state == "settings-catalog-installing" { #expect(nav.page?.fields["setting-window"]?.busy == true) }
-    if state == "settings-catalog-local" {
-      #expect(nav.selectedTarget == "#field:setting-weather")
-      #expect(nav.selected?.row.subtitle == "Local copy")
-      #expect(nav.results.first { $0.row.id == "#field:setting-units" }?.row.subtitle == "Local copy")
-      #expect(nav.page?.fields["setting-units"]?.value == "true")
+    #expect(nav.page == nil)
+    #expect(nav.results.first?.row.id == "calculator")
+    #expect(nav.results.first?.row.status == "Installed")
+    #expect(nav.results.contains { $0.row.id == "system" })
+  case "settings-catalog-detail", "settings-catalog-installing":
+    let nav = model.navigator
+    #expect(nav.viewTitle == "Get Extensions › System")
+    let rows = nav.page?.blocks.flatMap(\.rows) ?? []
+    #expect(rows.contains { $0.title == "Mute Audio" })
+    #expect(rows.contains { $0.title == "Accessibility Settings" })
+    if state == "settings-catalog-installing" {
+      #expect(nav.returnAction == nil)
+      #expect(rows.contains { $0.title == "Installing…" })
+    } else {
+      #expect(nav.selectedTarget == "#row:install")
     }
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")

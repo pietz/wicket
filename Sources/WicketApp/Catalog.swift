@@ -15,6 +15,11 @@ struct Catalog: Sendable {
     let order: Int?
     /// The extension's own `wicket.json`, for what a catalog page shows before download.
     let manifest: ExtensionManifest
+
+    func hasUpdate(for install: Install) -> Bool {
+      guard let version = manifest.version else { return false }
+      return install.version.flatMap(ExtensionManifest.Version.init)?.precedes(version) ?? true
+    }
   }
   /// What an install wrote, so an update can tell an untouched copy from a changed one.
   struct Install: Codable, Sendable, Equatable {
@@ -100,14 +105,17 @@ struct Catalog: Sendable {
   }
 
   /// Deletes the recorded files and prunes their empty directories.
-  func remove(_ id: String) throws {
-    try Self.mutate(in: folder) { lock in
+  static func remove(_ id: String, in folder: URL, onlyUnchanged: Bool = false) throws {
+    try mutate(in: folder) { lock in
       guard let install = lock.installs[id] else {
         throw ExtensionFailure("“\(id)” is not installed from the catalog")
       }
-      let target = extensions.appending(path: id)
-      try Self.removeFiles(install.files.keys, from: target)
-      try Self.prune(target)
+      let target = folder.appending(path: "extensions/" + id)
+      if onlyUnchanged, changed(target, from: install) {
+        throw ExtensionFailure("“\(id)” has edits. Use Move to Trash to preserve them.")
+      }
+      try removeFiles(install.files.keys, from: target)
+      try prune(target)
       lock.installs[id] = nil
     }
   }
@@ -153,8 +161,7 @@ struct Catalog: Sendable {
   func update() async {
     guard let lock = try? Self.lock(in: folder) else { return }
     for (id, install) in lock.installs {
-      guard let entry = entries.first(where: { $0.id == id }), let new = entry.manifest.version,
-        install.version.flatMap(ExtensionManifest.Version.init)?.precedes(new) ?? true,
+      guard let entry = entries.first(where: { $0.id == id }), entry.hasUpdate(for: install),
         !Self.changed(extensions.appending(path: id), from: install)
       else { continue }
       try? await place(entry, as: .replace(install))
