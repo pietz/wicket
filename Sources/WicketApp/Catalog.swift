@@ -114,14 +114,14 @@ struct Catalog: Sendable {
       if onlyUnchanged, changed(target, from: install) {
         throw ExtensionFailure("“\(id)” has edits. Use Move to Trash to preserve them.")
       }
+      // Off first, so an unfinished adoption of the formerly bundled extensions doesn't bring it back
+      // and an unreadable config leaves the removal to retry. Install turns it on again.
+      let config = ConfigurationFile(url: folder.appending(path: "config.json"))
+      if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: false) }
       try removeFiles(install.files.keys, from: target)
       try prune(target)
       lock.installs[id] = nil
     }
-    // Off, so an unfinished adoption of the formerly bundled extensions doesn't bring it back; Install
-    // turns it on again.
-    let config = ConfigurationFile(url: folder.appending(path: "config.json"))
-    if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: false) }
   }
 
   /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one
