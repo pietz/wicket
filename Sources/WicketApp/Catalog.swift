@@ -118,6 +118,10 @@ struct Catalog: Sendable {
       try prune(target)
       lock.installs[id] = nil
     }
+    // Off, so an unfinished adoption of the formerly bundled extensions doesn't bring it back; Install
+    // turns it on again.
+    let config = ConfigurationFile(url: folder.appending(path: "config.json"))
+    if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: false) }
   }
 
   /// Wicket up to 0.11 bundled the official extensions. Once per working folder, this installs each one

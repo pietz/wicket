@@ -570,6 +570,11 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   try Catalog.remove("on", in: folder)
   await catalog.adoptBundled(existing: true)
   #expect(!exists(folder.appending(path: "extensions/on")))
+  // Removing also turns it off, which keeps an unfinished adoption from installing it again.
+  let ids = ["extension:on", "extension:off"]
+  #expect(
+    try !Configuration.load(at: folder.appending(path: "config.json")).isEnabled(
+      "extension:on", extensions: ids))
 }
 
 @MainActor @Test func aNewUserGetsNoFormerlyBundledExtensions() async throws {
