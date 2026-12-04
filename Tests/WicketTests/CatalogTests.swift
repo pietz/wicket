@@ -750,6 +750,32 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
   #expect(!exists(root.appending(path: "extensions/system")))
 }
 
+@Test func adoptionWaitsToMigrateSavedItemsOfADisabledExtensionUntilItsEntryIsCompatible() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog(
+    ["calculator", "links-search"].map { officialExtensions.appending(path: $0) }, to: index,
+    minimumApp: ["links-search": "1.1.0"])
+  let links = root.appending(path: "extensions/links-search")
+  try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
+  try Data(#"{"items":[{"id":"docs","title":"Docs","url":"https://example.com/"}]}"#.utf8)
+    .write(to: links.appending(path: "user.json"))
+  try saveProviders([.init("extension:links-search", enabled: false)], in: root)
+  let config = root.appending(path: "config.json")
+
+  await (try Catalog(folder: root, index: index, appVersion: "1.0.0")).adoptBundled(existing: true)
+  #expect(try Catalog.lock(in: root).unbundled == nil)
+  #expect(try Configuration.load(at: config).extensions["links-search"] == nil)
+
+  await (try Catalog(folder: root, index: index, appVersion: "1.1.0")).adoptBundled(existing: true)
+  #expect(try Catalog.lock(in: root).unbundled == true)
+  let configuration = try Configuration.load(at: config)
+  #expect(configuration.extensions["links-search"]?["links"].array.first?["id"].string == "docs")
+  #expect(Catalog.installs(in: root)["links-search"] == nil)
+  #expect(!configuration.isEnabled("extension:links-search", extensions: ["extension:links-search"]))
+}
+
 @Test func catalogAdoptionFillsADataOnlyFolderOnceCollisionsAreCleared() async throws {
   let root = try scratch()
   let files = FileManager.default

@@ -179,13 +179,19 @@ struct Catalog: Sendable {
       guard lock.unbundled != true else { return }
       if existing {
         // A switched-off extension may still have saved items to convert, even without a local manifest.
-        let fallbacks = Self.bundledIn011.compactMap { id -> (String, ExtensionManifest)? in
-          guard let entry = try? entry(id),
-            (try? Self.filesToReplace(at: extensions.appending(path: id), adopting: true)) != nil
-          else { return nil }
-          return ("extension:" + id, entry.manifest)
+        var fallbacks: [String: ExtensionManifest] = [:]
+        var waiting = false
+        for id in Self.bundledIn011 {
+          let folder = extensions.appending(path: id)
+          guard (try? Self.filesToReplace(at: folder, adopting: true)) != nil else { continue }
+          if let entry = try? entry(id) {
+            fallbacks["extension:" + id] = entry.manifest
+          } else if FileManager.default.fileExists(atPath: folder.appending(path: "user.json").path) {
+            waiting = true  // Its saved items need the manifest a later catalog or app provides.
+          }
         }
-        try ListMigration.run(Dictionary(uniqueKeysWithValues: fallbacks), root: extensions)
+        try ListMigration.run(fallbacks, root: extensions)
+        if waiting { return }
       }
       lock.unbundled = true
     }
