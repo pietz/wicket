@@ -15,7 +15,7 @@ if action == "edit" or action == "save-chart" and not fields.get("title", "").st
         if action == "save-chart" else "",
         "form": {"action": "save-chart", "title": "Save", "values": {"title": fields.get("title", "")}},
         "fields": [
-            {"name": "title", "type": "text", "label": "Title", "placeholder": "Weekly activity"},
+            {"name": "title", "type": "text", "label": "Title", "placeholder": "Chart title"},
             {"name": "goal", "type": "number", "label": "Goal", "description": "Target per period",
              "placeholder": "100", "min": 0, "max": 1000, "value": fields.get("goal", ""),
              "suggestions": [{"value": "100", "label": "Small goal"}, {"value": "500", "label": "Large goal"}]},
