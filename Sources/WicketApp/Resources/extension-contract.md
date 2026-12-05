@@ -58,7 +58,7 @@ An item needs a stable unique `id` and a `title`. Optional keys are `label`, `su
 
 Every action has a `type` and can provide a display `title` and `tone:"destructive"`.
 
-- `run` targets its own command or an `extension` folder. Omit `action` to open a view. Supply `input`, `fields`, or `focus` as needed. Fields merge in place (`""` clears). Cross-extension and pushed runs start with their supplied fields. `push:true` takes a new screen and Escape restores and refreshes the parent. With a named action, `background:true` hides the panel until there is something to show. `require:["query"]` prompts for blank slots before executing.
+- `run` targets its own command or an `extension` folder. Omit `action` to open a view. Supply `input`, `fields`, or `focus` as needed. Fields merge in place (`""` clears). Cross-extension and pushed runs start with their supplied fields. `push:true` takes a new screen and Escape restores and refreshes the parent. With a named action, `background:true` hides the panel until there is something to show. `require:["query"]` prompts in the panel for blank slots before executing. Headless `--action` runs without the prompt.
 - `open` and `reveal` take a `url`. Use `file://` for local files in JSON. Reveal selects an existing file in Finder. See the [link rules](page-components.md) for what Wicket opens.
 - `copy`, `paste`, and `ask` take `text`. Copy and paste accept `concealed:true` to keep text local and out of Clipboard. Paste sends ⌘V in the previous app and requires Accessibility. Trailing newlines can execute commands in a terminal. Ask drafts a question.
 - `save` takes the name of a local list as `setting` and a string map as `values`. The user reviews the native entry form before it writes.

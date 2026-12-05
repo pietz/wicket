@@ -203,25 +203,24 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   #expect(quiet.0 == 0 && quiet.1 == .object([:]))
 }
 
-@Test func headlessActionReportsMissingDeclaredFields() async throws {
+@Test func headlessActionRunsTheProgramWithoutCheckingRequiredFields() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  _ = try extensionFolder(
-    root, name: "search",
+  let folder = try extensionFolder(
+    root, name: "search", script: #"cat >request.json; echo '{"items":[]}'"#,
     fields: [
       "items": [
         [
           "id": "site", "title": "Search Site",
-          "actions": [
-            ["type": "run", "action": "search", "require": ["query"]]
-          ],
+          "actions": [["type": "run", "action": "search", "require": ["query"]]],
         ]
       ]
     ])
-  let missing = try await cli(root, ["--extension", "search", "--action", "search"])
-  #expect(missing.0 == 1 && missing.1["fields"] == .array([.string("query")]))
-  let complete = try await cli(root, ["--extension", "search", "--action", "search", "--input", "cats"])
-  #expect(complete.0 == 0 && complete.1["items"] == .array([]))
+  let reply = try await cli(root, ["--extension", "search", "--action", "search"])
+  #expect(reply.0 == 0 && reply.1["items"] == .array([]))
+  let request = try JSONDecoder().decode(
+    ProviderRequest.self, from: Data(contentsOf: folder.appending(path: "request.json")))
+  #expect(request.action == "search" && request.fields["query"] == nil)
 }
 
 @Test func headlessFallbackRunsOnlyWhenChosenAndDisappearsForStrongMatches() async throws {

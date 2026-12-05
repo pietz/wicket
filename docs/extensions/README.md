@@ -12,7 +12,7 @@ Setup offers the catalog with each extension off until installed. Every folder w
 
 - **Versions.** Bump `version` in `wicket.json` for changes to shipped content, including the README and any shared sources. The catalog build checks changes against the shipped asset’s tag. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
 - **Builds.** Calculator and Shell avoid Foundation. Quicklinks and Windows use AppKit. Calendar uses EventKit.
-- **Existing mechanisms first:** Prefer static items, `run` (`hidden:true` where appropriate), fields, and pages. Add a core mechanism only when two real users need it.
+- **Existing mechanisms first:** Prefer static items, a named `run` (with `background:true` where the effect is the feedback), fields, and pages. Add a core mechanism only when two real users need it.
 - **Inline answers and hotkeys.** Give an extension a keyword and command page when the page adds to the inline answer. Offer hotkeys for openable commands and items with a distinct action.
 - Follow the contract’s rules for evolving saved settings, lists, and state. [Compatibility](../../Sources/WicketApp/Resources/extension-contract.md#compatibility)
 - **Native pages and trusted extensions:** Follow [AGENTS.md](../../AGENTS.md). A confirmation step for new extensions was considered and left out; it stays an option if real use shows a need.
