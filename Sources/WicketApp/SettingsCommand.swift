@@ -1207,14 +1207,10 @@ import ServiceManagement
     return view
   }
 
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem? {
-    if !submitting, screen.refusedFormLeave || !screen.formEdited { return nil }
-    var problem =
-      screen.invalidTextField.map {
-        FormProblem(message: "Enter a valid value for \($0.label).", field: $0.name)
-      } ?? commitEntry(screen.request().fields)
-    if !submitting { problem?.message += " Press Escape again to discard your changes." }
-    return problem
+  func saveForm(_ screen: CommandScreen) -> FormProblem? {
+    screen.invalidTextField.map {
+      FormProblem(message: "Enter a valid value for \($0.label).", field: $0.name)
+    } ?? commitEntry(screen.request().fields)
   }
 
   private func commitEntry(_ fields: [String: String]) -> FormProblem? {

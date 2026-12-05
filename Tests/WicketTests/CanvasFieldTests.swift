@@ -962,6 +962,11 @@ import Testing
   let turn = navigator.pageTurn
   #expect(surface.presentation.focusedPageField == "name" && surface.presentation.hidesSearch)
   #expect(navigator.returnAction?.label == "Save")
+  navigator.editPageText("name", to: "Discard this", turn: turn)
+  #expect(navigator.escape())
+  #expect(
+    surface.presentation.focusedPageField == nil && surface.presentation.page?.fields["name"]?.text == "")
+  navigator.focusPageText("name", turn: turn)
   navigator.editPageText("name", to: "New preset", turn: turn)
   #expect(navigator.moveFocus(1))
   #expect(navigator.focusedPageField == "size")
@@ -984,12 +989,20 @@ import Testing
   #expect(try requests(in: folder).count == 1)
 
   navigator.focusPageText("size", turn: turn)
+  navigator.editPageText("size", to: "18.5", turn: turn)
+  surface.shown = false
+  navigator.dismiss()
+  surface.show { model.reopen() }
+  navigator.refreshOnReopen()
+  #expect(surface.presentation.pageTurn == turn && surface.presentation.focusedPageField == "size")
+  #expect(surface.presentation.page?.fields["size"]?.text == "18.5")
+  #expect(try requests(in: folder).count == 1)
   navigator.run()
   await navigator.settled()
   let sent = try requests(in: folder)
   #expect(sent.map(\.action) == [nil, "save"])
   #expect(sent.last?.submitted == true)
-  #expect(sent.last?.fields == ["name": "New preset", "size": "18.2", "mode": "b"])
+  #expect(sent.last?.fields == ["name": "New preset", "size": "18.5", "mode": "b"])
   await model.finish()
 }
 

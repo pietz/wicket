@@ -103,7 +103,7 @@ Choice options can declare `requiresApp` (bundle ID) to appear only when install
 
 Declare `type:"list"`, a slash-free `name`, a section `description`, and a nonempty `fields` array of scalar types. Reserve `id`. Fields can set `optional:true`, `default`, or `hidden:true` (still validated). `save` values override defaults. `itemName` supplies the singular form title. Form labels use `label`, `placeholder`, `description`, or name. `editable:false` hides Add while allowing `save` actions and edits or deletion of existing entries.
 
-Config holds string maps in an array at `extensions.<folder>.<name>`. Each map needs a stable unique nonempty `id` and required fields. Requests receive valid entries (or `[]`) under `settings.<name>`. Invalid entries remain for repair. Preserve other entries and settings. The forms save changes only, preserve concurrent edits to untouched fields, and can save on Return, Escape, or hide. Deletion also removes the entry's hotkey.
+Config holds string maps in an array at `extensions.<folder>.<name>`. Each map needs a stable unique nonempty `id` and required fields. Requests receive valid entries (or `[]`) under `settings.<name>`. Invalid entries remain for repair. Preserve other entries and settings. The forms save changes only, preserve concurrent edits to untouched fields, and save on Return. Escape discards the draft, and hiding the launcher keeps it for when it reopens. Deletion also removes the entry's hotkey.
 
 A text field can declare `"validation":{"pattern":"[A-Z]{2}-[0-9]{4}","message":"Use an order code like AB-1234."}`. The entire value must match under the root regex limits. Blank optional fields pass. Invalid entries cannot be saved, indexed, or sent in requests.
 

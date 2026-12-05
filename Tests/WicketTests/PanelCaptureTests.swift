@@ -101,6 +101,7 @@ private let settingsPanelText = [
     "Add Site Search",
   ],
   "settings-quicklinks-add": ["Add Bookmark", "Title", "URL", "Keyword", "Save"],
+  "settings-quicklinks-draft-reopened": ["Add Bookmark", "Team Handbook", "URL", "Keyword", "Save"],
   "settings-quicklinks-edit": ["Edit Bookmark", "Wicket Docs", "wicket.app", "Save"],
   "settings-quicklinks-search": ["Add Site Search", "Put {query} where the search text goes", "Save"],
   "settings-quicklinks-bookmark-invalid": ["Add Bookmark", "example.com", "Enter a complete URL", "Save"],
@@ -1489,19 +1490,33 @@ private func reportedExtensions() throws -> URL {
       let restore = try #require(navigator.results.first { $0.row.id == "#row:restore-original" })
       navigator.select(restore.id)
       if state == "settings-extension-restore-confirm" { navigator.run() }
-    case "settings-quicklinks-add", "settings-quicklinks-search", "settings-quicklinks-bookmark-invalid",
-      "settings-quicklinks-search-invalid", "settings-window-add",
+    case "settings-quicklinks-add", "settings-quicklinks-draft-reopened", "settings-quicklinks-search",
+      "settings-quicklinks-bookmark-invalid", "settings-quicklinks-search-invalid", "settings-window-add",
       "settings-window-invalid":
       let title =
         switch state {
-        case "settings-quicklinks-add", "settings-quicklinks-bookmark-invalid": "Add Bookmark"
+        case "settings-quicklinks-add", "settings-quicklinks-draft-reopened",
+          "settings-quicklinks-bookmark-invalid":
+          "Add Bookmark"
         case "settings-quicklinks-search", "settings-quicklinks-search-invalid": "Add Site Search"
         default: "Add Window Move"
         }
       let add = try #require(navigator.results.first { $0.row.title == title })
       navigator.select(add.id)
       navigator.run()
-      if state == "settings-window-invalid" {
+      if state == "settings-quicklinks-draft-reopened" {
+        let turn = navigator.pageTurn
+        navigator.editPageText("setting-title", to: "Team Handbook", turn: turn)
+        if let controller {
+          controller.hide()
+          controller.renderer.onText?("setting-title", .blur, turn)
+          controller.show(orderFront: false, listen: false)
+        } else {
+          navigator.dismiss()
+          model.reopen()
+          navigator.refreshOnReopen()
+        }
+      } else if state == "settings-window-invalid" {
         let turn = navigator.pageTurn
         navigator.editPageText("setting-title", to: "Coding", turn: turn)
         navigator.focusPageText("setting-width", turn: turn)
@@ -1886,6 +1901,11 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     "settings-window-add", "settings-window-invalid":
     #expect(model.navigator.presentation.hidesSearch)
     #expect(model.navigator.viewActions.first?.title == "Save")
+  case "settings-quicklinks-draft-reopened":
+    let shown = model.navigator.presentation
+    #expect(shown.hidesSearch && shown.focusedPageField == "setting-title" && shown.returnLabel == "Save")
+    #expect(shown.page?.fields["setting-title"]?.text == "Team Handbook")
+    #expect(model.configuration.extensions["links-search"]?["links"].array.count == 2)
   case "settings-quicklinks-bookmark-invalid", "settings-quicklinks-search-invalid":
     #expect(model.navigator.presentation.hidesSearch)
     #expect(model.navigator.viewActions.first?.title == "Save")

@@ -118,7 +118,7 @@ extension Navigator {
       waitingForRows: command?.busy == true || awaitsPattern,
       showsBusy: showsBusy, viewActions: command?.headerActions ?? [],
       viewRow: viewRow,
-      page: page, pageTurn: pageTurn, inDetail: inDetail, selectedTarget: selectedTarget,
+      page: pageForPresentation, pageTurn: pageTurn, inDetail: inDetail, selectedTarget: selectedTarget,
       focusedPageField: focusedPageField,
       offersActions: offersActions, returnsOnEscape: returnsOnEscape, agentConnected: agentConnected,
       askingAbout: askingAbout,

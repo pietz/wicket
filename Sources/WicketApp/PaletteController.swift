@@ -181,12 +181,14 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     renderer.onTarget = { [weak navigator] id, revision in
       navigator?.clickTarget(id, revision: revision)
     }
-    renderer.onText = { [weak navigator] name, event, turn in
+    renderer.onText = { [weak self] name, event, turn in
+      // Ordering out can end the native editor while its draft stays on the navigator's page.
+      guard let self, isOpen else { return }
       switch event {
-      case .focus: navigator?.focusPageText(name, turn: turn)
-      case .edit(let value): navigator?.editPageText(name, to: value, turn: turn)
-      case .suggestion(let value): navigator?.suggestPageText(name, value: value, turn: turn)
-      case .blur: navigator?.blurPageText(name, turn: turn)
+      case .focus: navigator.focusPageText(name, turn: turn)
+      case .edit(let value): navigator.editPageText(name, to: value, turn: turn)
+      case .suggestion(let value): navigator.suggestPageText(name, value: value, turn: turn)
+      case .blur: navigator.blurPageText(name, turn: turn)
       }
     }
     renderer.onFieldChange = { [weak self] change, turn in
@@ -368,6 +370,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     }
     model.agent.seen()
     presentation = navigator.presentation
+    if arriving == nil, returning == nil, presentation.focusedPageField != nil {
+      renderer.textReplacement += 1
+    }
     renderContent()
     resize()
     visibleStarted = eventTime
@@ -387,7 +392,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       panel.makeFirstResponder(input)
       SearchField.moveCaretToEnd(of: input)
     }
-    if arriving == nil, returning == nil { navigator.refresh() }
+    if arriving == nil, returning == nil { navigator.refreshOnReopen() }
     model.catalogMaintenance?.request()
   }
   /// A direct hotkey's effect can ask to hide the panel while it is already hidden.

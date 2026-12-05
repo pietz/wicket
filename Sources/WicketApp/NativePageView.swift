@@ -31,6 +31,7 @@ struct PageContext: Equatable, Sendable {
   var revision = ""
   var turn = ""
   var focusedField: String?
+  var textReplacement = 0
   var fields: [String: Page.Control] = [:]
   var icons: [String: ExtensionIcons.Version] = [:]
   var tileGrids: PageTileGrids?
@@ -50,6 +51,7 @@ struct PageContext: Equatable, Sendable {
   static func == (a: Self, b: Self) -> Bool {
     a.scale == b.scale && a.rowHeight == b.rowHeight && a.width == b.width
       && a.revision == b.revision && a.turn == b.turn && a.focusedField == b.focusedField
+      && a.textReplacement == b.textReplacement
       && a.fields == b.fields && a.icons == b.icons && a.tileGrids === b.tileGrids
   }
 
@@ -632,7 +634,8 @@ private struct PageControl: View {
             text: control.text, edit: { context.text(control.name, .edit($0.text)) },
             placeholder: control.definition.placeholder ?? "", size: context.size(14), focused: focused,
             onFocus: { context.text(control.name, .focus) }, onBlur: { context.text(control.name, .blur) },
-            accessibilityName: control.label, preservesEditing: true, replacement: replacement
+            accessibilityName: control.label, preservesEditing: true,
+            replacement: replacement + context.textReplacement
           )
           .id(context.turn)
           if let suggestions = control.definition.suggestions {
