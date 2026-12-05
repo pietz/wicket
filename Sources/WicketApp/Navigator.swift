@@ -938,6 +938,9 @@ final class Navigator {
   func returnPlan(replay: Bool = false) -> ReturnPlan {
     if permissionReturnBlocked, openDetails.last?.permissionID != nil { return .refuse }
     guard !conversing, arriving == nil, overlay == nil else { return .run }
+    // A compact root hides its card as soon as the query is cleared; until the empty query's rows are
+    // there, the selection is a row nobody sees.
+    if command == nil, !showsCard, composedInput != input { return .refuse }
     if let command {
       if command.visit == calendarPermissionVisit { return .refuse }
       guard !inDetail, !submits else { return .run }
@@ -952,6 +955,8 @@ final class Navigator {
   var awaitsPattern: Bool { command == nil && !conversing && !search.runningPatterns.isEmpty }
   /// A waiting Return holds the row and action it would have run when pressed (`replayReturn`).
   private var pendingReturn: (id: String, action: RowAction)?
+  /// The form field selected when a submit cleared the selection, for a reply that keeps the form.
+  private var submittedField: String?
   private var returnTarget: (id: String, action: RowAction)? {
     guard let row = selected ?? viewRow, let action = row.row.actions.first else { return nil }
     return (row.id, applyingDraft(to: action))
@@ -1280,6 +1285,8 @@ final class Navigator {
   private func accept(
     _ outcome: CommandOutcome, for request: CommandScreenRequest, turn: String, remembered: Bool
   ) {
+    let submittedField = submittedField
+    self.submittedField = nil
     switch outcome {
     case .done:
       command = nil
@@ -1313,6 +1320,12 @@ final class Navigator {
         }
       } else if let edit = pageTextEdit, page?.fields[edit.name]?.isText != true {
         pageTextEdit = nil
+      }
+      // A kept form, such as one that rejected a value, keeps the field the user was on.
+      if let field = submittedField, view.form != nil, hadForm, !focused, selection == nil,
+        results.contains(where: { $0.id == field })
+      {
+        screen.select(Selection(id: field, touched: true, reset: false), over: baseTurn)
       }
     case .problem(let problem, let summary):
       showArrival()
@@ -1478,12 +1491,18 @@ final class Navigator {
         return draw()
       }
       // The same screen: its request reruns in place.
+      let field = selectedRow.flatMap { row in
+        if case .field = row.row.actions.first?.kind { row.id } else { nil }
+      }
       stopArriving()
       command = state
       cancelWork()
       if submitted, !address.link, address.action != nil {
         // A repeated Return must not pick an extension's action again from the old view or its replacement.
-        if !address.keepsSelection { screen.select(Selection(touched: true, reset: false), over: baseTurn) }
+        if !address.keepsSelection {
+          screen.select(Selection(touched: true, reset: false), over: baseTurn)
+          submittedField = field
+        }
       } else {
         resetSelection()
       }
@@ -1990,12 +2009,15 @@ final class Navigator {
     _ address: Address, from origin: String?, pressed hotkey: HotkeyTarget? = nil, fromItem: Bool = false
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
+    // Followed in the foreground instead, the address replaces the screen like any other.
+    var foreground = address
+    foreground.keepsPreviousScreen = false
     guard let id = address.extensionName == nil ? own : address.targetID,
       let program = extensions.commands[id], program.manifest.command != nil,
       let behavior = directory.behavior(of: id),
       directory.isAvailable(id, in: configuration)
     else {
-      return open(address, from: origin, submitted: true, pressed: hotkey)
+      return open(foreground, from: origin, submitted: true, pressed: hotkey)
     }
     if !keepsDraftOnHide || id == visibleCommand?.id { finishPageText() }
     if let visibleCommand, visibleCommand.id == id, visibleCommand.visit == calendarPermissionVisit { return }
@@ -2004,9 +2026,7 @@ final class Navigator {
       return rejectField(invalid, in: state)
     }
     if state.promptedRun != nil {
-      var prompted = address
-      prompted.keepsPreviousScreen = false
-      return open(prompted, from: origin, submitted: true, pressed: hotkey)
+      return open(foreground, from: origin, submitted: true, pressed: hotkey)
     }
     let request = state.request().provider
     let answer: ExtensionHost.Work

@@ -145,6 +145,32 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
   _ = surface
 }
 
+@MainActor @Test func aBackgroundRunAtADisabledTargetNeverPushes() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root, name: "a",
+    script: #"""
+      cat >/dev/null
+      printf '%s' '{"items":[{"id":"go","title":"Go","actions":[{"type":"run","extension":"b","action":"go","background":true,"push":true,"require":["query"]}]}]}'
+      """#)
+  _ = try extensionFolder(
+    root, name: "b", script: "cat >/dev/null\n" + #"echo '{"body":"B"}'"#,
+    fields: ["fields": [["name": "query", "type": "text", "label": "Query"]]])
+  let (model, surface) = await open(root, "a")
+  let navigator = model.navigator
+  model.store.update { $0.providers.append(.init("extension:b", enabled: false)) }
+  await navigator.settled()
+  navigator.runRow(try #require(navigator.results.first { $0.row.id == "go" }))
+  await navigator.settled()
+  #expect(navigator.command?.id == "extension:b")
+  #expect(navigator.escape())
+  await navigator.settled()
+  #expect(navigator.command?.id != "extension:a")
+  await model.finish()
+  _ = surface
+}
+
 @MainActor @Test func aSavedFormFocusesWhatItsReplacementNames() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -154,18 +180,21 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
       IFS= read -r request
       case "$request" in
         *'"action":"save"'*'"name":"Reject"'*|*'"name":"Reject"'*'"action":"save"'*)
-          printf '%s' '{"body":"Use a different name.","form":{"action":"save","title":"Save"},"fields":[{"name":"name","type":"text"}]}' ;;
+          printf '%s' '{"body":"Use a different name.","form":{"action":"save","title":"Save"},"fields":[{"name":"note","type":"text"},{"name":"name","type":"text"}]}' ;;
         *'"action":"save"'*)
           printf '%s' '{"focus":"item:new","items":[{"id":"old","title":"Old","actions":[]},{"id":"new","title":"New","actions":[]}]}' ;;
-        *) printf '%s' '{"form":{"action":"save","title":"Save"},"fields":[{"name":"name","type":"text"}]}' ;;
+        *) printf '%s' '{"form":{"action":"save","title":"Save"},"fields":[{"name":"note","type":"text"},{"name":"name","type":"text"}]}' ;;
       esac
       """#, fields: ["fields": []])
   let (model, surface) = await open(root)
   let navigator = model.navigator
+  navigator.focusPageText("name", turn: navigator.pageTurn)
+  let field = try #require(navigator.selection)
   navigator.editPageText("name", to: "Reject", turn: navigator.pageTurn)
   navigator.run()
   await navigator.settled()
-  #expect(navigator.body == "Use a different name.")
+  // The rejection keeps the form, and the field the user was on stays selected.
+  #expect(navigator.body == "Use a different name." && navigator.selection == field)
   navigator.focusPageText("name", turn: navigator.pageTurn)
   navigator.editPageText("name", to: "New", turn: navigator.pageTurn)
   navigator.run()
@@ -240,6 +269,39 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
   #expect(navigator.input == "links")
   try release(root, "alpha")
   await navigator.settled()
+  await model.finish()
+  _ = surface
+}
+
+/// With results only when typing, clearing the query hides the card at once; Return before the empty
+/// query's rows arrive must not run the row that was selected for the old query.
+@MainActor @Test func returnOnACompactRootJustClearedRunsNothing() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root, name: "golf", fields: ["fields": [["name": "query", "type": "text", "label": "Query"]]])
+  // A pattern matching every input holds each list, as a slow source would.
+  _ = try extensionFolder(
+    root, name: "alpha",
+    script: #"""
+      cat >/dev/null
+      while [ ! -e release ]; do sleep 0.01; done
+      echo '{"items":[]}'
+      """#, fields: ["match": "^$|^g"])
+  let model = LauncherModel.testing(in: root)
+  model.store.update { $0.resultsOnlyWhenTyping = true }
+  await model.extensions.reload()
+  let surface = RecordingSurface()
+  model.navigator.surface = surface
+  let navigator = model.navigator
+  navigator.input = "golf"
+  #expect(await eventually { navigator.selected?.provider == "extension:golf" })
+  navigator.input = ""
+  #expect(!navigator.showsCard && navigator.awaitsPattern)
+  navigator.run()
+  try release(root, "alpha")
+  await navigator.settled()
+  #expect(navigator.command == nil)
   await model.finish()
   _ = surface
 }
