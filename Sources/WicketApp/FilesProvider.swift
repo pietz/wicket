@@ -179,11 +179,10 @@ final class FilesProvider: Sendable {
       guard let predicate = FileSearch.predicate(for: input) else { return continuation.finish() }
       let task = Task.detached(priority: .userInitiated) {
         defer { continuation.finish() }
-        guard !Task.isCancelled else { return }
-        let deadline = ContinuousClock.now + debounce
+        // Read before the debounce ends, so their 3 to 6 ms cost no latency.
         let scopes = scopes()
         let groups = FileSearch.scopeGroups(scopes, home: home)
-        guard (try? await Task.sleep(until: deadline)) != nil else { return }
+        guard (try? await Task.sleep(for: debounce)) != nil else { return }
         let start = ContinuousClock.now
         let (updates, feed) = AsyncStream.makeStream(of: (Int, [FileHit]).self)
         async let queries: Void = withTaskGroup(of: Void.self) { tasks in
