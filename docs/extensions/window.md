@@ -5,10 +5,22 @@ Windows (`window`, keyword `window`) moves the focused window from launcher sear
 ## Moves
 
 - Left Half (`left`), Right Half (`right`), and Maximize (`maximize`) use the same geometry as saved moves. The side presets choose their next width from the window's actual frame, including full-height tiles placed outside Wicket. Center (`center`) keeps the window's size within the available space. Next Display (`next-display`) wraps in spatial order and keeps relative position and size. Restore (`restore`) undoes the last matching move.
-- Saved moves use one of nine anchors and a width and height from 10% to 100% of the current display's visible frame. Settings ▸ Extensions ▸ Windows provides an editor and per-row hotkeys. **Save Current Window…** prefills the nearest anchor and rounds width and height to whole percentages, accounting for the configured gap. See the saved window move recipe in `extension-contract.md` in Wicket’s working folder.
+- Saved moves use one of nine anchors and a width and height from 10% to 100% of the current display's visible frame. Settings ▸ Extensions ▸ Windows provides an editor and per-row hotkeys. **Save Current Window…** prefills the nearest anchor and rounds width and height to whole percentages, accounting for the configured gap.
 - Gap defaults to zero and is capped at a quarter of the shorter visible edge. Window edges that touch the visible frame get the full gap. Interior edges get half, so adjacent tiles share one gutter. Edges round to whole points. Reduce the gap or enlarge the move if the gap leaves no room.
 - When loading the new Windows list, Wicket converts valid legacy definitions in place and keeps entry IDs and shortcuts. It snaps offsets to the nearest anchor and rounds sizes to two decimal places, clamping them to the new range. Replayed moves use the current display and the Windows gap setting. Invalid definitions stay in config and show the usual list repair. Older local Windows copies that still use definitions retain their settings, including while an override is broken or disconnected. Hotkeys for retired stock items are marked unavailable in Settings.
 - Submitted `capture` returns a JSON array of non-hidden, non-minimized, non-fullscreen standard windows that fit wholly within a display's visible frame. Entries contain `bundleID`, a display UUID, a fractional `rect`, and `focused`. Capture has a seven-second deadline.
+
+## Config and headless use
+
+Add entries to `extensions.window.moves` in `config.json`. Use width and height in percentage strings from 10 to 100 and an anchor of `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, or `bottom-right`. Preserve existing entries and bindings.
+
+```json
+{"extensions":{"window":{"moves":[
+  {"id":"coding","title":"Coding","anchor":"left","width":"66.67","height":"100","keyword":"coding"}
+]}},"hotkeys":[{"keys":"ctrl+option+1","address":"wicket://window?entry=moves/coding"}]}
+```
+
+Bind a stock move with `wicket://window?item=left` (or its item ID). To run a stock move headlessly, use `Wicket --extension window --submitted --action left`. Use `--action apply-placement --fields '{"anchor":"left","width":"66.67","height":"100"}'` to apply a custom placement. Run `Wicket --extension window --submitted --action save-current` and read the returned `save` action for the prefill values. Use `--action capture` to read the current layout.
 
 ## Accessibility and Restore
 
