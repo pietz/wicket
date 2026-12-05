@@ -12,32 +12,6 @@ public enum Headless {
     for warning in command.manifest.warnings {
       FileHandle.standardError.write(Data((warning + "\n").utf8))
     }
-    if let action = request.action {
-      let fields = request.fields.merging(
-        command.manifest.inputField.map { [$0.name: request.input] } ?? [:],
-        uniquingKeysWith: { first, _ in first })
-      let candidates = command.items.flatMap(\.actions).compactMap { row -> Address? in
-        guard case .run(let address) = row.kind, address.action == action,
-          address.targetID == nil || address.targetID == command.id,
-          address.fields?.allSatisfy({ fields[$0.key] == $0.value }) != false
-        else { return nil }
-        return address
-      }
-      if let first = candidates.first {
-        let missing = first.missingFields(in: fields).filter { name in
-          candidates.allSatisfy { $0.require.contains(name) }
-        }
-        if !missing.isEmpty {
-          return (
-            1,
-            [
-              "error": JSONValue.string("Missing required fields"),
-              "fields": .array(missing.map(JSONValue.string)),
-            ]
-          )
-        }
-      }
-    }
     switch host.dispatch(command, request: request) {
     case .view(let view): return (0, view)
     case .gate(let view):
