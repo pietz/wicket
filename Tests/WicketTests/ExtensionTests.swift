@@ -840,8 +840,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
       Issue.record("Repair does not open the agent")
       continue
     }
-    #expect(address.input?.contains("read request.fields and request.action") == true)
-    #expect(address.input?.contains(#"set "contract": 2"#) == true)
+    #expect(address.input?.contains("Follow Compatibility in extension-contract.md.") == true)
     let marker = root.appending(path: "extensions/\(id)/ran")
     #expect(!FileManager.default.fileExists(atPath: marker.path))
   }
