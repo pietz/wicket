@@ -15,7 +15,7 @@ func extensionFolder(
   }
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   var manifest: [String: Any] = [
-    "contract": 2, "name": name, "keyword": name, "command": ["/bin/sh", "main.sh"],
+    "contract": 3, "name": name, "keyword": name, "command": ["/bin/sh", "main.sh"],
   ]
   manifest["fields"] = [["name": "query", "type": "text", "description": "Search"]]
   manifest.merge(fields) { _, value in value }
@@ -51,7 +51,7 @@ func answering(_ title: String) -> String {
   await model.navigator.settled()
   let request = try JSONDecoder().decode(
     ProviderRequest.self, from: Data(contentsOf: target.appending(path: "request.json")))
-  #expect(request.input == "a+b & c" && !request.submitted && request.action == nil)
+  #expect(request.fields["query"] == "a+b & c" && !request.isAction && request.action == nil)
   await model.finish()
 }
 
@@ -75,7 +75,7 @@ func answering(_ title: String) -> String {
     #expect(throws: (any Error).self) { try JSONDecoder().decode(ProviderView.self, from: Data(json.utf8)) }
   }
   for manifest in [
-    #"{"contract":2,"name":"Bad","command":[]}"#,
+    #"{"contract":3,"name":"Bad","command":[]}"#,
     // Neither a command nor items; a pattern or fallback without a program; the view's item rule.
     #"{"name":"Bad"}"#, #"{"name":"Bad","items":[],"match":"x"}"#,
     #"{"name":"Bad","items":[],"fallback":true}"#,
@@ -93,7 +93,7 @@ func answering(_ title: String) -> String {
   #expect(itemsOnly.command == nil && itemsOnly.items?.map(\.id) == ["a"])
   let both = try JSONDecoder().decode(
     ExtensionManifest.self,
-    from: Data(#"{"contract":2,"name":"Both","command":["echo"],"match":"x","items":[]}"#.utf8))
+    from: Data(#"{"contract":3,"name":"Both","command":["echo"],"match":"x","items":[]}"#.utf8))
   #expect(both.command == ["echo"] && both.items == [])
 }
 
@@ -108,10 +108,10 @@ func answering(_ title: String) -> String {
 
 @Test func invalidExtensionPatternsFailAtTheMatchKey() throws {
   let limit = String(repeating: "é", count: 256)
-  let json = #"{"contract":2,"name":"Pattern","command":["echo"],"match":"\#(limit)"}"#
+  let json = #"{"contract":3,"name":"Pattern","command":["echo"],"match":"\#(limit)"}"#
   _ = try JSONDecoder().decode(ExtensionManifest.self, from: Data(json.utf8))
   for pattern in ["[", limit + "x"] {
-    let invalid = #"{"contract":2,"name":"Pattern","command":["echo"],"match":"\#(pattern)"}"#
+    let invalid = #"{"contract":3,"name":"Pattern","command":["echo"],"match":"\#(pattern)"}"#
     do {
       _ = try JSONDecoder().decode(ExtensionManifest.self, from: Data(invalid.utf8))
       Issue.record("An invalid pattern decoded")
@@ -123,7 +123,7 @@ func answering(_ title: String) -> String {
 
 @Test func extensionPatternsMatchRepeatedlyAndRespectTheInputLimit() throws {
   let decoder = JSONDecoder()
-  let data = Data(#"{"contract":2,"name":"Pattern","command":["echo"],"match":"^🌍"}"#.utf8)
+  let data = Data(#"{"contract":3,"name":"Pattern","command":["echo"],"match":"^🌍"}"#.utf8)
   let manifest = try decoder.decode(ExtensionManifest.self, from: data)
   let atLimit = String(repeating: "🌍", count: 1024)
   #expect(manifest.matches(atLimit))
@@ -133,10 +133,10 @@ func answering(_ title: String) -> String {
 
   let differentPattern = try decoder.decode(
     ExtensionManifest.self,
-    from: Data(#"{"contract":2,"name":"Pattern","command":["echo"],"match":"^x"}"#.utf8))
+    from: Data(#"{"contract":3,"name":"Pattern","command":["echo"],"match":"^x"}"#.utf8))
   #expect(differentPattern != manifest)
   let withoutPattern = try decoder.decode(
-    ExtensionManifest.self, from: Data(#"{"contract":2,"name":"Pattern","command":["echo"]}"#.utf8))
+    ExtensionManifest.self, from: Data(#"{"contract":3,"name":"Pattern","command":["echo"]}"#.utf8))
   #expect(!withoutPattern.matches("🌍hello"))
 }
 
@@ -286,7 +286,7 @@ func command(_ folder: URL) throws -> ExtensionCommand {
       .utf8
   ).write(to: ext.appending(path: "echo.py"))
   let data = try JSONSerialization.data(withJSONObject: [
-    "contract": 2, "name": "Echo", "command": ["/usr/bin/python3", "echo.py"],
+    "contract": 3, "name": "Echo", "command": ["/usr/bin/python3", "echo.py"],
   ])
   try data.write(to: ext.appending(path: "wicket.json"))
   #expect(
@@ -544,7 +544,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   defer { try? FileManager.default.removeItem(at: root) }
   let ext = try extensionFolder(root, fields: ["command": ["/usr/bin/python3", "echo.py"]])
   try Data(
-    "import json,sys; r=json.load(sys.stdin); print(json.dumps({'body':r['fields'].get('view','')+':'+r['input']}))"
+    "import json,sys; r=json.load(sys.stdin); print(json.dumps({'body':r['fields'].get('view','')+':'+r['fields'].get('query','')}))"
       .utf8
   ).write(to: ext.appending(path: "echo.py"))
   let model = LauncherModel.testing(in: root)
@@ -564,10 +564,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   await model.finish()
 }
 
-/// A hidden run hides the panel before its program runs. A clean exit with nothing to show (no output, or
-/// an old `{"close":true}`) leaves it hidden; a failure or a view opens it on its command without running
-/// again, or while the panel is up says so in one line. A visible run with nothing to show is an error that
-/// says how to fix it.
+/// A background action closes the panel, and its answer can reopen it for a view or failure.
 @MainActor @Test func aHiddenRunHidesThePanelAndShowsItOnlyForSomethingToSee() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -576,9 +573,9 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
     script: """
       line=$(cat); echo "$line" >> log.jsonl
       case "$line" in
-        *'"input":"old"'*) echo '{"close":true}';;
-        *'"input":"quiet"'*) ;;
-        *'"input":"fail"'*) echo broke >&2; exit 1;;
+        *'"query":"old"'*) echo '{"close":true}';;
+        *'"query":"quiet"'*) ;;
+        *'"query":"fail"'*) echo broke >&2; exit 1;;
         *) echo '{"items":[{"id":"why","title":"Nothing moved","subtitle":"No window","actions":[]}]}';;
       esac
       """, fields: ["name": "Shut"])
@@ -589,18 +586,18 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   surface.onEffect = { if $0 == .hide { model.navigator.dismiss() } }
   let row = Result(provider: "extension:shut", row: Row(id: "x", title: "x", actions: []))
   func runHidden(_ input: String) {
-    model.navigator.activate(.run(Address(input: input, hidden: true)), from: row)
+    model.navigator.activate(.run(Address(input: input, action: "submit", background: true)), from: row)
   }
 
   // Done: the panel hid as Return was pressed and stays hidden.
-  for input in ["old", "quiet"] {
+  for input in ["quiet", "quiet"] {
     runHidden(input)
     #expect(!surface.shown)
     await model.navigator.settled()
     #expect(!surface.shown && surface.shows == 0 && model.navigator.command == nil)
   }
   let sent = try requests(in: root.appending(path: "extensions/shut"))
-  #expect(sent.count == 2 && sent.allSatisfy(\.submitted))
+  #expect(sent.count == 2 && sent.allSatisfy(\.isAction))
 
   // A failure with the panel hidden opens it on the report, and nothing runs again.
   runHidden("fail")
@@ -617,11 +614,11 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   #expect(surface.shows == 1 && model.navigator.command == nil)
   #expect(model.navigator.actionProblem == "Shut: Nothing moved: No window")
 
-  // Not hidden, nothing to show is an error that names the fix.
+  // A view must return something displayable.
   for input in ["old", "quiet"] {
-    model.navigator.go(Address(id: "extension:shut", input: input), submitted: true)
+    model.navigator.go(Address(id: "extension:shut", input: input))
     await model.navigator.settled()
-    #expect(model.navigator.command?.problem?.contains(#""hidden":true"#) == true)
+    #expect(model.navigator.command?.problem?.contains("printed no view") == true)
   }
   #expect(throws: ProviderView.Empty.self) {
     try JSONDecoder().decode(ProviderView.self, from: Data(#"{"close":true}"#.utf8))
@@ -643,34 +640,13 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   var footers: [String?] = []
   surface.onDraw = { footers.append(model.navigator.presentation.agent?.footer) }
   let row = Result(provider: "extension:shut", row: Row(id: "x", title: "x", actions: []))
-  model.navigator.activate(.run(Address(input: "", hidden: true)), from: row)
+  model.navigator.activate(.run(Address(input: "", action: "submit", background: true)), from: row)
   #expect(!surface.shown)
   await model.navigator.settled()
   #expect(surface.shows == 1 && model.navigator.agentScreen != nil && model.navigator.command == nil)
   #expect(footers.last == "Shut: Extension exited with status 1")
   model.navigator.editInput("and")
   #expect(footers.last == "Continuing conversation")
-}
-
-/// `hidden` in a manifest makes a submit command's Return a hidden run; it means nothing without submit.
-@MainActor @Test func aHiddenSubmitCommandsReturnIsAHiddenRun() async throws {
-  let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
-  _ = try extensionFolder(root, name: "quick", fields: ["submit": true, "hidden": true])
-  let model = LauncherModel.testing(in: root)
-  await model.extensions.reload()
-  model.navigator.go(Address(id: "extension:quick"))
-  await model.navigator.settled()
-  model.navigator.input = "now"
-  guard case .run(let address)? = model.navigator.returnAction?.kind else {
-    Issue.record("Return sends no run")
-    return
-  }
-  #expect(address.hidden && address.input == "now")
-  #expect(throws: (any Error).self) {
-    try JSONDecoder().decode(
-      ExtensionManifest.self, from: Data(#"{"contract":2,"name":"x","command":["x"],"hidden":true}"#.utf8))
-  }
 }
 
 /// A linked `extensions/` folder is watched where it points, and a linked extension inside it is found.
@@ -812,11 +788,12 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   await host.shutdown()
 }
 
-@MainActor @Test func contractOneProgramsShowMigrationRepairsWhileItemsOnlyManifestsStillWork() async throws {
+@MainActor @Test func olderProgramsShowMigrationRepairsWhileItemsOnlyManifestsStillWork() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   for (id, json) in [
     ("implicit", #"{"name":"Implicit","command":["/bin/sh","main.sh"],"match":".+"}"#),
+    ("two", #"{"contract":2,"name":"Two","command":["/bin/sh","main.sh"]}"#),
     ("explicit", #"{"contract":1,"name":"Explicit","command":["/bin/sh","main.sh"],"arguments":[]}"#),
     (
       "links",
@@ -830,17 +807,17 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   await model.extensions.reload()
   model.navigator.input = ""
   await model.navigator.settled()
-  for id in ["implicit", "explicit"] {
+  for id in ["implicit", "explicit", "two"] {
     let provider = "extension:" + id
     #expect(model.extensions.commands[provider] == nil)
     let repair = try #require(model.navigator.results.first { $0.provider == provider })
     #expect(repair.row.title.hasSuffix("needs repair"))
-    #expect(repair.row.subtitle == "Update the manifest and program to contract 2")
+    #expect(repair.row.subtitle == "Update the extension to contract 3")
     guard case .run(let address)? = repair.row.actions.first?.kind else {
       Issue.record("Repair does not open the agent")
       continue
     }
-    #expect(address.input?.contains("Follow Compatibility in extension-contract.md.") == true)
+    #expect(address.input?.contains("Follow Migration in extension-contract.md.") == true)
     let marker = root.appending(path: "extensions/\(id)/ran")
     #expect(!FileManager.default.fileExists(atPath: marker.path))
   }

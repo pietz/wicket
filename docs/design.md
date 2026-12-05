@@ -8,7 +8,7 @@ Wicket is built from a few building blocks. Every feature should be one of them,
 2. **Extension.** A folder with `wicket.json` and, optionally, a program that answers one request per process. Reached by name, keyword, a `match` pattern, or as a fallback. *Why:* anything that turns input into a screen lives outside the core, in any language, written by the agent.
 3. **Field.** A typed, named value (`text`, `number`, `bool`, `choice`) that travels as a string, asked for in the search bar, on a page, or in Settings. *Why:* one way to ask for a value everywhere.
 4. **Item.** A row with an id, a title, and actions, from core sources (apps, files, clipboard), a manifest, a list, or a program's view. *Why:* stable ids make rows bindable to hotkeys, selectable across updates, and learnable by usage.
-5. **Action.** What an item does: `open`, `reveal`, `copy`, `paste`, `run`, `agent`, `save`. `run` sends a request to an extension. *Why:* effects happen only on a submitted request; effects worth reviewing need a named action.
+5. **Action.** What an item does: `open`, `reveal`, `copy`, `paste`, `run`, `ask`, `save`. `run` sends a request to an extension. *Why:* effects happen only on a named action request. Effects worth reviewing need an explicit choice.
 6. **Address.** A `wicket://` link to the root, an extension, an item, the agent, or Settings; it opens a view and never acts. *Why:* hotkeys, links, and the agent's follow-up rows all point at places the same way.
 7. **View.** A program returns `items` for the list, `body` for a page, and/or `fields` for interactive page controls. Agent answers use the same page language. Wicket parses Markdown and page tags into native components and selectable prose. Setup shares the shortcut, appearance and agent controls with Settings and offers an extension checklist. Settings › Extensions manages installed sources. Get Extensions lists the official catalog and offers installation on each extension’s detail page. The panel measures the page at its actual width and commits the content and frame together.
 
@@ -34,5 +34,3 @@ The app checks the signed official extension index in the background on launch a
 5. What does a command page or keyword add to the inline answer?
 
 ## Where the map doesn't fit yet
-
-- **Small flags on items and actions** (`itemList`, `promptIfEmpty`, `hidden`, `submit`). Each solved a real case; together they are hard to learn. Check each against the blocks above.

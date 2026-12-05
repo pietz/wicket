@@ -89,7 +89,7 @@ import Testing
   #expect(model.navigator.selected?.row.id == "alpha")
   #expect(model.navigator.preview?.page.blocks.contains(.heading(2, "Alpha")) == true)
   model.navigator.editInput("Summarize these notes")
-  #expect(model.navigator.selection == nil && model.navigator.returnAsksAgent)
+  #expect(model.navigator.input == "Summarize these notes" && !model.navigator.returnAsksAgent)
   await model.finish()
 }
 
@@ -100,7 +100,7 @@ import Testing
       Row(id: "tue", title: "Tuesday", actions: [.copy("tue")], detail: "Rain all day"),
       Row(id: "wed", title: "Wednesday", actions: [.copy("wed")]),
     ])
-  let page = Page(body: try #require(view.body), items: view.items, runs: true)
+  let page = Page(body: try #require(view.body), items: view.items)
   #expect(page.targets[0].actions == [RowAction(.detail("## Tuesday\n\nRain all day")), .copy("tue")])
   #expect(page.targets[1].actions == [.copy("wed")])
   // The decoded item carries it; the encoded one too, so the agent's context sees it.
@@ -123,7 +123,7 @@ import Testing
   // Markdown images are omitted and HTML image tags display as text.
   let detail =
     "![x](data:image/png;base64,iVBORw0KGgo=)\n\n<img src=\"data:image/png;base64,iVBORw0KGgo=\">\n\n<row title=\"T\" icon=\"url(data:x)\"/>"
-  let page = Page(body: detail, runs: true)
+  let page = Page(body: detail)
   #expect(page.picture == nil)
   let blocks = page.blocks
   #expect(
@@ -139,7 +139,7 @@ import Testing
   try testImage(2000, 1000).write(to: large)
   #expect(PagePictures.picture(large)?.size == CGSize(width: 360, height: 180))
   let renderer = NativePageRenderer()
-  renderer.update(Page(body: "", runs: false, picture: large), turn: "picture")
+  renderer.update(Page(body: "", picture: large), turn: "picture")
   #expect(renderer.contentHeight == 224)
   let thumbnail = await PagePictures.thumbnail(large)?.value
   #expect(thumbnail?.width == 720 && thumbnail?.height == 360)

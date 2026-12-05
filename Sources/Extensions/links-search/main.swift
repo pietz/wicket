@@ -7,9 +7,8 @@ private struct Request: Decodable {
   }
 
   let fields: [String: String]
-  let input: String
   let action: String?
-  let submitted: Bool
+  let event: String
   let settings: Settings?
 }
 
@@ -19,30 +18,33 @@ private func status(_ message: String) -> String {
 
 @MainActor private func answer(_ request: Request) async -> String? {
   let fields = request.fields
-  let query = fields["query"] ?? request.input
+  let query = fields["query"] ?? ""
   let data = ProcessInfo.processInfo.environment["WICKET_DATA_DIR"].flatMap {
     $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory)
   }
   defer {
-    if request.submitted, let data {
+    if request.event == "action", let data {
       reuseCachedFavicons(for: request.settings?.links ?? [], list: "links", in: data)
       reuseCachedFavicons(for: request.settings?.searches ?? [], list: "searches", in: data)
     }
   }
 
-  if request.action == "refresh-icon" {
-    if request.submitted, let data, let url = fields["url"].flatMap(URL.init(string:)) {
+  if request.event == "action", request.action == "refresh-icon" {
+    if request.event == "action", let data, let url = fields["url"].flatMap(URL.init(string:)) {
       await cacheFavicon(for: url, in: data)
     }
     return nil
   }
-  guard request.action == nil || request.action == "open-link", let template = fields["template"] else {
+  if request.event == "action", request.action != "submit", request.action != "open-link" {
+    return status("Unknown Quicklinks action.")
+  }
+  guard let template = fields["template"] else {
     return status("Choose a quicklink to open.")
   }
   guard let destination = SearchURL(template) else {
     return status(SearchURL.invalidTemplate)
   }
-  guard request.submitted, !destination.needsQuery || !query.allSatisfy(\.isWhitespace) else {
+  guard request.event == "action", !destination.needsQuery || !query.allSatisfy(\.isWhitespace) else {
     return status(destination.needsQuery ? "Enter a search query." : "Press Return to open the link.")
   }
   guard let url = destination.url(for: query) else {

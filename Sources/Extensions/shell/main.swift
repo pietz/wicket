@@ -20,7 +20,7 @@ func row(_ command: String) -> String {
   }
   return
     "{\"items\":[{\"id\":\"run\",\"title\":\(quoted(command)),\"subtitle\":\"Open in Terminal\",\"icon\":\"terminal\",\"actions\":["
-    + "{\"type\":\"run\",\"title\":\"Open in Terminal\",\"action\":\"open-terminal\",\"fields\":{\"command\":\(quoted(command))},\"hidden\":true}]}]}"
+    + "{\"type\":\"run\",\"title\":\"Open in Terminal\",\"action\":\"open-terminal\",\"fields\":{\"command\":\(quoted(command))},\"background\":true}]}]}"
 }
 let failed =
   #"{"items":[{"id":"failed","title":"Could not open the terminal","icon":"exclamationmark.triangle","actions":[]}]}"#
@@ -128,8 +128,10 @@ func answer(
   if input.first == ">" { input = input.dropFirst().drop { $0 == " " } }
   while input.last == " " { input.removeLast() }
   // Only the user's choice runs anything.
-  guard case .bool(true)? = request?["submitted"], request?["action"]?.string == "open-terminal"
-  else { return row(String(input)) }
+  guard request?["event"]?.string == "action" else { return row(String(input)) }
+  guard request?["action"]?.string == "open-terminal" else {
+    return #"{"body":"Unknown Shell action."}"#
+  }
   // The preview's command already had its launcher prefix removed.
   let command = request?["fields"]?["command"]?.string ?? String(input)
   guard !command.isEmpty else { return row(command) }

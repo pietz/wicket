@@ -8,4 +8,4 @@ Weather searches [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding
 
 Weather keeps up to 50 geocoding results and 50 forecasts in `WICKET_DATA_DIR`. Entries are fresh for 10 minutes. Variants of the same query share a geocoding entry, and queries that resolve to the same rounded coordinates can reuse the forecast.
 
-A link such as `wicket://weather?input=Berlin` or a command hotkey with a city fills the city field. Weather uses `submit:true`, so press Return to fetch that forecast. For headless use, run `Wicket --extension weather --submitted --input "Berlin"`.
+A link such as `wicket://weather?input=Berlin` or a command hotkey with a city fills the city field. Weather uses `mode:"submit"`, so press Return to fetch that forecast. For headless use, run `Wicket --extension weather --action submit --input "Berlin"`.

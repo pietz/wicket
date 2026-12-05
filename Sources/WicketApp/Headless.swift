@@ -9,6 +9,35 @@ public enum Headless {
   static func extensionReply(_ command: ExtensionCommand, request: ProviderRequest, host: ExtensionHost)
     async throws -> (Int32, any Encodable)
   {
+    for warning in command.manifest.warnings {
+      FileHandle.standardError.write(Data((warning + "\n").utf8))
+    }
+    if let action = request.action {
+      let fields = request.fields.merging(
+        command.manifest.inputField.map { [$0.name: request.input] } ?? [:],
+        uniquingKeysWith: { first, _ in first })
+      let candidates = command.items.flatMap(\.actions).compactMap { row -> Address? in
+        guard case .run(let address) = row.kind, address.action == action,
+          address.targetID == nil || address.targetID == command.id,
+          address.fields?.allSatisfy({ fields[$0.key] == $0.value }) != false
+        else { return nil }
+        return address
+      }
+      if let first = candidates.first {
+        let missing = first.missingFields(in: fields).filter { name in
+          candidates.allSatisfy { $0.require.contains(name) }
+        }
+        if !missing.isEmpty {
+          return (
+            1,
+            [
+              "error": JSONValue.string("Missing required fields"),
+              "fields": .array(missing.map(JSONValue.string)),
+            ]
+          )
+        }
+      }
+    }
     switch host.dispatch(command, request: request) {
     case .view(let view): return (0, view)
     case .gate(let view):
@@ -20,11 +49,11 @@ public enum Headless {
       ]
       return (1, reply)
     case .program(let work):
-      do {
-        return (0, try await work())
-      } catch let failure as ExtensionFailure where failure.nothingShown {
-        return (0, [String: String]())
+      let view = try await work()
+      for warning in view.warnings {
+        FileHandle.standardError.write(Data((warning + "\n").utf8))
       }
+      return (0, view)
     }
   }
   public static func run() async -> Int32 {
@@ -88,7 +117,7 @@ public enum Headless {
       var i = 0
       while i < args.count {
         let key = args[i]
-        if key == "--help" || key == "--submitted" {
+        if key == "--help" {
           options[key] = ""
           i += 1
           continue
@@ -103,7 +132,7 @@ public enum Headless {
       if value("--help") != nil {
         try printJSON([
           "usage":
-            "Wicket --diagnose [SECTION] | --settings | --catalog | --install ID | --restore-original ID | --remove ID | --query TEXT | --extension ID [--input TEXT] [--fields JSON_OBJECT] [--submitted] [--action NAME]; WICKET_CONFIG_DIR selects the folder."
+            "Wicket --diagnose [SECTION] | --settings | --catalog | --install ID | --restore-original ID | --remove ID | --query TEXT | --extension ID [--input TEXT] [--fields JSON_OBJECT] [--action NAME]; WICKET_CONFIG_DIR selects the folder."
         ])
         await model.finish()
         return 0
@@ -131,14 +160,13 @@ public enum Headless {
             }
           } ?? [:]
         let action = value("--action")
-        let submitted = value("--submitted") != nil
-        if let action, action.isEmpty || !submitted {
-          throw ExtensionFailure("--action needs a nonempty name and --submitted")
+        if let action, action.allSatisfy(\.isWhitespace) {
+          throw ExtensionFailure("--action needs a nonempty name")
         }
         let (status, reply) = try await extensionReply(
           command,
           request: ProviderRequest(
-            input: value("--input") ?? "", fields: fields, action: action, submitted: submitted),
+            input: value("--input") ?? "", fields: fields, action: action),
           host: host)
         try printJSON(reply)
         await model.finish()

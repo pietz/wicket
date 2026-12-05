@@ -2,9 +2,8 @@ import Foundation
 
 struct SystemRequest: Decodable {
   var input = ""
-  var submitted = false
+  var event = "view"
   var action: String? = nil
-  var rootMatch: Bool? = nil
 }
 
 struct EjectDisk: Equatable {
@@ -30,9 +29,9 @@ let unsupportedMute = "The current audio output does not support mute control."
 typealias SystemView = [String: Any]
 
 func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView? {
-  if request.rootMatch == true {
+  if request.event == "match" {
     guard let first = request.input.lowercased().split(maxSplits: 1, whereSeparator: \.isWhitespace).first
-    else { return nil }
+    else { return ["items": []] }
     switch first {
     case "show", "hide", "hidden", "dotfiles":
       return ["items": [hiddenFiles(using: system)]]
@@ -40,7 +39,7 @@ func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView
       return ["items": [audio(using: system)]]
     }
   }
-  switch request.submitted ? request.action : nil {
+  switch request.event == "action" ? request.action : nil {
   case "sleep":
     return system.sleep(false) ? nil : failure("Could not put this Mac to sleep.")
   case "sleep-displays":
@@ -54,7 +53,7 @@ func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView
   case "eject":
     return eject(using: system)
   default:
-    return nil
+    return request.event == "action" ? failure("Unknown System action.") : ["items": []]
   }
 }
 
@@ -66,7 +65,7 @@ private func audio(using system: SystemActions) -> SystemView {
   return [
     "id": "audio-mute", "title": title, "icon": muted ? "speaker.wave.2" : "speaker.slash",
     "actions": [
-      ["type": "run", "title": title, "action": muted ? "unmute" : "mute", "hidden": true]
+      ["type": "run", "title": title, "action": muted ? "unmute" : "mute", "background": true]
     ],
   ]
 }
@@ -82,7 +81,7 @@ private func hiddenFiles(using system: SystemActions) -> SystemView {
     "actions": [
       [
         "type": "run", "title": title, "action": shown ? "hide-hidden-files" : "show-hidden-files",
-        "hidden": true,
+        "background": true,
       ]
     ],
   ]

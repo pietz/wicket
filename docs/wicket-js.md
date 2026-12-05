@@ -9,14 +9,14 @@ Authoring syntax and host APIs are in the [extension contract](../Sources/Wicket
 - `ExtensionRunner` reserves the bare command name `"wicket-js"`, resolving it directly to `Contents/MacOS/wicket-js` ahead of `PATH` (a missing or non-executable helper reports a repair error).
 - Expects exactly one relative script path inside the extension folder (no leading `/`, no `..`, no NUL, resolved path must be a regular file within the folder). No shebang or execute bit needed; the script is read fresh on every request, including through symlinks.
 - `ExtensionRunner` sets `WICKET_JS_DEADLINE_NS` to 100 ms under the 10-second outer deadline so capped host calls throw before the outer timeout kills the runner.
-- `main.swift` parses the stdin JSON object and captures `rootMatch` *before* evaluating the script, so top-level code or mutating `request.rootMatch` cannot bypass root-match restrictions.
+- `main.swift` parses the stdin JSON object and captures whether `event` equals `match` *before* evaluating the script, so top-level code or mutating `request.event` cannot bypass root-match restrictions.
 - Calling `main(request)` returns a view object (serialized as JSON), a raw string (same Markdown / leading-`{` rules as any program), or `undefined` (silent output, accepted only for hidden runs). Returning a `Promise` fails with `"main must be synchronous; wicket.fetch returns directly"`. Exceptions report script name and line number on stderr.
 
 ## Host function internals
 
 - **`wicket.read` / `wicket.write` (`Storage.swift`):** Single filename in `WICKET_DATA_DIR`, ≤1 MiB. Opens with `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`, checks `S_IFREG` via `fstat`/`lstat`, and writes atomically via `mkstemp` + `rename` in the same directory.
-- **`wicket.fetch` (`Fetch.swift`):** Uses `URLSessionConfiguration.ephemeral` with cookies, credential storage, and cache disabled. Counts bytes incrementally (1 MiB cap) and allows up to 5 HTTP(S) redirects, preserving `Authorization` only on same-origin redirects. Blocked during `rootMatch`.
-- **`wicket.run` (`Run.swift`):** Spawns via `posix_spawn` with `POSIX_SPAWN_CLOEXEC_DEFAULT` in the runner's own process group so `ProcessTree.swift` cleans up descendants when the runner exits. Drains stdout/stderr concurrently with `poll`, enforces `timeoutMs` (default 2,000 ms, max 5,000 ms, capped at remaining budget) and `maxBytes` (default 256 KiB, max 1 MiB combined), and `SIGKILL`s the direct child on overflow or timeout. Blocked during `rootMatch`.
+- **`wicket.fetch` (`Fetch.swift`):** Uses `URLSessionConfiguration.ephemeral` with cookies, credential storage, and cache disabled. Counts bytes incrementally (1 MiB cap) and allows up to 5 HTTP(S) redirects, preserving `Authorization` only on same-origin redirects. Blocked on `match`.
+- **`wicket.run` (`Run.swift`):** Spawns via `posix_spawn` with `POSIX_SPAWN_CLOEXEC_DEFAULT` in the runner's own process group so `ProcessTree.swift` cleans up descendants when the runner exits. Drains stdout/stderr concurrently with `poll`, enforces `timeoutMs` (default 2,000 ms, max 5,000 ms, capped at remaining budget) and `maxBytes` (default 256 KiB, max 1 MiB combined), and `SIGKILL`s the direct child on overflow or timeout. Blocked on `match`.
 
 ## Deliberate non-goals
 

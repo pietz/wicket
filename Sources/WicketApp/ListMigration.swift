@@ -275,7 +275,7 @@ enum ListMigration {
         url.contains("{query}")
         ? [
           [
-            "type": "run", "action": "open-link", "hidden": true, "promptIfEmpty": true,
+            "type": "run", "action": "open-link", "background": true, "require": ["query"],
             "fields": ["template": url],
           ]
         ]

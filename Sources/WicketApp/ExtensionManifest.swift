@@ -5,7 +5,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   /// before any other key, so it says which Wicket it needs instead of failing as broken.
   let contract: Int
   /// The contract this Wicket reads. Raise it only for a change an older Wicket would misread.
-  static let currentContract = 2
+  static let currentContract = 3
   /// For a local copy of a built-in, this is the version it was based on.
   let version: ExtensionVersion?
   let name: String
@@ -21,14 +21,11 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   let fallback: Bool
   /// A known list read once for name matches at the root and static command views.
   let items: [Row]?
-  /// Use the indexed items for the command's default view, even when it has a program.
-  let itemList: ItemList?
+  enum Mode: String, Decodable, Sendable { case live, submit, items }
+  let mode: Mode
   let fields: [Field]
   var inputField: Field? { fields.first { $0.type == .text } }
-  /// The command runs on Return with a submitted request, never while typing.
-  let submit: Bool
-  /// That Return is a hidden run (`Address.hidden`).
-  let hidden: Bool
+  var warnings: [String] = []
   /// Values the user sets in Settings, kept in config.json and sent in every `request.settings`.
   let settings: [ExtensionSetting]
   /// The macOS permissions its program needs, which Wicket checks before running it
@@ -41,10 +38,6 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     let regex: NSRegularExpression
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.pattern == rhs.pattern }
-  }
-
-  struct ItemList: Decodable, Sendable, Equatable {
-    let empty: Row?
   }
 
   /// Recover the readable metadata even if the rest of a local manifest needs repair.
@@ -64,34 +57,28 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   static let maxSearchFields = 3
 
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case name, description, keyword, command, icon, match, fallback, items, itemList, fields, submit, hidden,
+    case name, description, keyword, command, icon, match, fallback, items, mode, fields, features,
       settings, permissions, contract, version
   }
   enum ContractError: Error, CustomStringConvertible {
     case newer(Int)
-    case olderProgram
+    case older(Int)
+    case unsupported([String])
 
     static let newerPhrase = "needs a newer Wicket"
-    static let olderProgramPhrase = "uses extension contract 1"
+    static let olderProgramPhrase = "needs updating to contract 3"
     var description: String {
       switch self {
       case .newer(let contract):
         "This extension \(Self.newerPhrase): it is written for extension contract \(contract), and this Wicket reads contract \(ExtensionManifest.currentContract). Update Wicket to use it."
-      case .olderProgram:
-        "This program \(Self.olderProgramPhrase). Update wicket.json and the program to contract 2. Follow Compatibility in extension-contract.md."
+      case .older(let contract):
+        "This extension uses contract \(contract) and \(Self.olderProgramPhrase). Follow Migration in extension-contract.md."
+      case .unsupported(let features):
+        "This extension \(Self.newerPhrase) for: \(features.joined(separator: ", "))."
       }
     }
   }
-  /// Any key in the file, so a misspelled one (`keywords`, `trigger`) is an error instead of ignored.
-  private struct AnyKey: CodingKey {
-    let stringValue: String
-    var intValue: Int? { nil }
-    init(stringValue: String) { self.stringValue = stringValue }
-    init?(intValue: Int) { nil }
-  }
   init(from decoder: any Decoder) throws {
-    let valid = CodingKeys.allCases.map(\.rawValue)
-    let file = try decoder.container(keyedBy: AnyKey.self)
     let c = try decoder.container(keyedBy: CodingKeys.self)
     contract = try c.decodeIfPresent(Int.self, forKey: .contract) ?? 1
     guard contract >= 1 else {
@@ -100,13 +87,11 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     }
     // Report the version before keys from another contract can look like misspellings.
     if contract > Self.currentContract { throw ContractError.newer(contract) }
+    if contract == 2 || contract == 1 && c.contains(.command) { throw ContractError.older(contract) }
     command = try c.decodeIfPresent([String].self, forKey: .command)
-    if command != nil, contract < 2 { throw ContractError.olderProgram }
-    if let key = file.allKeys.first(where: { !valid.contains($0.stringValue) }) {
-      throw DecodingError.dataCorruptedError(
-        forKey: key, in: file,
-        debugDescription: "Unknown key `\(key.stringValue)`; valid keys: \(valid.joined(separator: ", "))")
-    }
+    let features = try c.decodeIfPresent([String].self, forKey: .features) ?? []
+    if !features.isEmpty { throw ContractError.unsupported(features) }
+    ExtensionWarnings.check(decoder, CodingKeys.self)
     name = try c.decode(String.self, forKey: .name)
     version = try c.decodeIfPresent(ExtensionVersion.self, forKey: .version)
     description = try c.decodeIfPresent(String.self, forKey: .description)
@@ -116,12 +101,19 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     let pattern = try c.decodeIfPresent(String.self, forKey: .match)
     fallback = try c.decodeIfPresent(Bool.self, forKey: .fallback) ?? false
     items = try c.decodeIfPresent([Row].self, forKey: .items)
-    itemList = try c.decodeIfPresent(ItemList.self, forKey: .itemList)
     fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? []
-    submit = try c.decodeIfPresent(Bool.self, forKey: .submit) ?? false
-    hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
-    guard submit || !hidden else {
-      throw DecodingError.dataCorruptedError(forKey: .hidden, in: c, debugDescription: "hidden needs submit")
+    let declaredMode = try c.decodeIfPresent(String.self, forKey: .mode)
+    if let declaredMode {
+      guard let parsed = Mode(rawValue: declaredMode) else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .mode, in: c, debugDescription: "Unknown mode: \(declaredMode)")
+      }
+      mode = parsed
+    } else {
+      mode = command == nil ? .items : .live
+    }
+    if declaredMode != nil, mode != .items, !fields.contains(where: { $0.type == .text }) {
+      warnings.append("Mode \(mode.rawValue) needs a text field")
     }
     settings = try c.decodeIfPresent([ExtensionSetting].self, forKey: .settings) ?? []
     let declared = try c.decodeIfPresent([String].self, forKey: .permissions) ?? []
@@ -139,7 +131,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     guard fields.filter(\.inSearchBar).count <= Self.maxSearchFields,
       Set(names).count == names.count,
       fields.allSatisfy({
-        $0.validInManifest && $0.default == nil && $0.optional == nil
+        $0.inSearchBar && $0.validInManifest && $0.default == nil && $0.optional == nil
           && $0.hidden == nil && $0.validation == nil
       })
     else {
@@ -171,9 +163,10 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
         throw DecodingError.dataCorruptedError(
           forKey: .command, in: c, debugDescription: "A manifest needs a command, items or both")
       }
-      guard pattern == nil, !fallback, !submit else {
+      guard pattern == nil, !fallback, mode == .items else {
         throw DecodingError.dataCorruptedError(
-          forKey: .command, in: c, debugDescription: "match, fallback and submit need a command")
+          forKey: .command, in: c,
+          debugDescription: "match, fallback and modes other than items need a command")
       }
     }
     if let items, !Row.validIDs(items) {

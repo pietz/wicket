@@ -82,7 +82,7 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   try release(root, "echo")
   await model.navigator.settled()
   #expect(model.navigator.command == nil)
-  #expect(try !requests(in: root.appending(path: "extensions/echo")).contains { $0.submitted })
+  #expect(try !requests(in: root.appending(path: "extensions/echo")).contains { $0.isAction })
   held.finish()
   await model.finish()
 }

@@ -57,7 +57,7 @@ import Testing
     <card title="Berlin" tone="warning" icon="cloud" open="https://example.com">Rain</card>
     <row title="Late" value="10 min" tone="negative"/>
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.isEmpty)
   let blocks = page.blocks
   #expect(blocks.contains(.card(icon: "cloud", [.paragraph("Rain")])))
@@ -87,7 +87,7 @@ import Testing
 
 @Test func calendarTitlesDisplayAngleBracketsAsText() {
   let title = "Planning with <b>Ada</b> & <script>Co.</script>"
-  let page = Page(body: "## \(title)\n<row title=\"\(title)\" copy=\"Meeting\"/>", runs: true)
+  let page = Page(body: "## \(title)\n<row title=\"\(title)\" copy=\"Meeting\"/>")
   #expect(page.targets.first?.title == title)
   #expect(page.blocks.map(\.renderedText) == [title, title])
 }
@@ -142,7 +142,7 @@ func openingAnItemsDetailTreatsItsTitleAsText(jsonItem: Bool) async throws {
     <row title="Thu"/>
     <row title="Fri"/>
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.map(\.title) == ["12° 7°"] && page.targets[0].icon == "cloud.rain")
   // A tile's detail is headed by its label and title, since its title is often a figure.
   #expect(page.targets[0].actions == [RowAction(.detail("## Mon · 12° 7°\n\nRain all day"))])

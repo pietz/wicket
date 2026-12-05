@@ -28,8 +28,8 @@ private func view(
   action: String? = nil, root: Bool = false, settings: [String: String] = [:],
   cacheDirectory: URL? = nil, fetch: @escaping (URL) async throws -> Data
 ) async throws -> ProviderView {
-  var request = ProviderRequest(input: input, fields: fields, action: action, submitted: submitted)
-  request.rootMatch = root ? true : nil
+  var request = ProviderRequest(input: input, fields: fields, action: submitted ? action ?? "submit" : nil)
+  request.event = root ? .match : request.event
   request.settings = settings.mapValues(JSONValue.string)
   let bytes = try Array(JSONEncoder().encode(request))
   var position = 0
@@ -67,7 +67,7 @@ private func weatherFixture(
 
 @Test func weatherRootKeywordFillsCityAndWaitsForSubmission() throws {
   let command = try official("weather")
-  #expect(command.manifest.submit)
+  #expect(command.manifest.mode == .submit)
   let result = Ranking.compose(
     query: SearchQuery("weather Berlin"), names: [], patterns: [:],
     extensions: [command.id: command.manifest],
@@ -156,7 +156,7 @@ func seedRecordedWeather(in directory: URL) async throws {
 
   let city = "Baden + A&B"
   let run = try await view(
-    "ignored", fields: ["city": city], submitted: true, action: "forecast",
+    "ignored", fields: ["city": city], submitted: true, action: "submit",
     settings: ["defaultCity": "Ignored"], fetch: weatherFixture(city: city))
   #expect(run.body?.contains("Berlin, Germany") == true)
 }
@@ -192,7 +192,6 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
 
   let turn = navigator.command?.turn
   navigator.input = "Paris"
-  navigator.refresh()
   await navigator.settled()
   #expect(navigator.page?.blocks == blocks && navigator.command?.turn == turn)
 
@@ -229,7 +228,7 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
     {"results":[{"name":"**Town**\n<row title='hi' copy='test'/>","latitude":52.52,"longitude":13.41}]}
     """#
   let result = try await view("Berlin", submitted: true, fetch: weatherFixture(place: place))
-  let page = Page(body: try #require(result.body), runs: true)
+  let page = Page(body: try #require(result.body))
   #expect(page.targets.isEmpty)
   let text = page.blocks.map(\.renderedText).joined()
   #expect(text.contains("**Town**") && text.contains("<row"))
@@ -245,7 +244,7 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   let row = try #require(result.items.first)
   #expect(row.title == "Berlin · 12°C, partly cloudy" && row.subtitle == "H: 15° L: 8°")
   #expect(row.prominent == true && row.icon == "cloud.sun")
-  #expect(row.actions == [.run(Address(fields: ["city": "Berl"]), title: "Show Forecast")])
+  #expect(row.actions == [.run(Address(fields: ["city": "Berl"], action: "submit"), title: "Show Forecast")])
 }
 
 @Test func weatherCachesNormalizedQueriesAndReusesForecastsForTheSamePlace() async throws {
@@ -343,5 +342,6 @@ private func unexpectedFetch(_ url: URL) throws -> Data {
     "weather New  York ", root: true, cacheDirectory: cache, fetch: weatherFixture(city: "New York"))
   let row = try #require(doubled.items.first)
   // The keyword row carries the argument as typed; the same request lets this row replace it.
-  #expect(row.actions == [.run(Address(fields: ["city": "New  York "]), title: "Show Forecast")])
+  #expect(
+    row.actions == [.run(Address(fields: ["city": "New  York "], action: "submit"), title: "Show Forecast")])
 }

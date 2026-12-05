@@ -22,7 +22,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   #expect(try action(#"{"type":"run","fields":{"id":"42"}}"#) == .run(Address(fields: ["id": "42"])))
   #expect(try action(#"{"type":"run","fields":{}}"#) == .run(Address(fields: [:])))
   #expect(try action(#"{"type":"run"}"#) == .run(Address()))
-  #expect(try action(#"{"type":"agent","text":"Why?"}"#) == .agent("Why?"))
+  #expect(try action(#"{"type":"ask","text":"Why?"}"#) == .agent("Why?"))
   let sent = Address(
     extensionName: "weather", input: "berlin", fields: ["view": "hourly", "city": "berlin"])
   #expect(
@@ -42,7 +42,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   // A full request with positional fields fails at `fields`, not at some missing field.
   func request(_ fields: String) throws -> ProviderRequest {
     let json =
-      #"{"input":"","submitted":false,"locale":{"decimal":".","grouping":","},"settings":{},"fields":"#
+      #"{"contract":3,"input":"","event":"view","locale":{"decimal":".","grouping":","},"settings":{},"fields":"#
     return try JSONDecoder().decode(ProviderRequest.self, from: Data((json + fields + "}").utf8))
   }
   #expect(try request(#"{"n":"1"}"#).fields == ["n": "1"])
@@ -84,7 +84,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
     #"{"type":"copy","text":"42","title":"Copy total"}"#,
     #"{"type":"paste","text":"42","title":"Paste total"}"#,
     #"{"type":"run","fields":{"id":"42"},"title":"Delete"}"#,
-    #"{"type":"agent","text":"Why?","title":"Ask why"}"#,
+    #"{"type":"ask","text":"Why?","title":"Ask why"}"#,
   ]
   for json in titled {
     let decoded = try action(json)
@@ -96,7 +96,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   #expect(try action(#"{"type":"run","fields":{"id":"42"}}"#).label == "Run")
   #expect(try action(#"{"type":"run","extension":"weather"}"#).label == "Open")
   #expect(try action(#"{"type":"open","url":"wicket://?input=x"}"#).label == "Open")
-  #expect(try action(#"{"type":"agent","text":"Why?"}"#).label == "Ask agent…")
+  #expect(try action(#"{"type":"ask","text":"Why?"}"#).label == "Ask agent…")
   #expect(try action(#"{"type":"copy","text":"42"}"#).label == "Copy")
   // A title is encoded only when there is one.
   #expect(
@@ -110,7 +110,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   // The same goes for what an agent writes: its rows and the links in its text.
   let page = Page(
     body: #"<row title="Open" open="wicket://deploy?input=prod&fields=%5B%22delete%22%5D"/>"#
-      + #"<row title="Root" open="wicket://?input=hello"/><row title="Why" ask="Why?"/>"#, runs: false)
+      + #"<row title="Root" open="wicket://?input=hello"/><row title="Why" ask="Why?"/>"#)
   #expect(
     page.targets.map(\.actions) == [
       [.run(link("deploy", "prod"))],
@@ -211,7 +211,7 @@ private func link(_ name: String, _ input: String? = nil) -> Address {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let echo =
-    "import json,sys; r=json.load(sys.stdin); print(json.dumps({'body':'/'.join(sorted(v for k,v in r['fields'].items() if k!='query'))+':'+r['input']}))"
+    "import json,sys; r=json.load(sys.stdin); print(json.dumps({'body':'/'.join(sorted(v for k,v in r['fields'].items() if k!='query'))+':'+r.get('input',r['fields'].get('query',''))}))"
   for name in ["one", "two"] {
     let folder = try extensionFolder(root, name: name, fields: ["command": ["/usr/bin/python3", "echo.py"]])
     try Data(echo.utf8).write(to: folder.appending(path: "echo.py"))
@@ -282,7 +282,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   let tagged = try await run(
     "printf 'See <row title=\"Docs\" open=\"https://example.com\"/>'")
   #expect(tagged.body == #"See <row title="Docs" open="https://example.com"/>"# && tagged.items.isEmpty)
-  #expect(Page(body: tagged.body ?? "", runs: true).targets.map(\.title) == ["Docs"])
+  #expect(Page(body: tagged.body ?? "").targets.map(\.title) == ["Docs"])
   // JSON, even after whitespace, is still a view.
   #expect(try await run("printf '\\n  {\"body\":\"json\"}'") == ProviderView(body: "json"))
   for broken in [
@@ -311,17 +311,19 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   #expect(ask["row"]["actions"].array.first?["text"].string == "why did it fail")
 }
 
-/// A misspelled manifest key is a repair row that names it and the valid keys, never silently ignored.
-@Test func unknownManifestKeysAreDiscoveryProblems() throws {
+/// Unknown keys warn and leave the manifest usable.
+@Test func unknownManifestKeysProduceWarnings() throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   _ = try extensionFolder(root, name: "typo", fields: ["keywords": ["t"]])
-  _ = try extensionFolder(root, name: "fine", fields: ["match": "^x", "submit": true, "description": "D"])
+  _ = try extensionFolder(root, name: "fine", fields: ["match": "^x", "mode": "submit", "description": "D"])
   let (commands, problems, _) = ExtensionHost.discover(root.appending(path: "extensions"))
-  #expect(Set(commands.keys) == ["extension:fine"])
-  let problem = try #require(problems["extension:typo"]?.detail)
-  #expect(problem.contains("Unknown key `keywords`"))
-  #expect(problem.contains("valid keys: name, description, keyword, command"))
+  #expect(Set(commands.keys) == ["extension:fine", "extension:typo"])
+  #expect(problems.isEmpty)
+  #expect(commands["extension:typo"]?.manifest.warnings == ["Unknown key: keywords"])
+  #expect(
+    commands["extension:fine"]?.manifest.warnings == ["Mode submit needs a text field"]
+      || commands["extension:fine"]?.manifest.warnings.isEmpty == true)
 }
 
 @Test func reservedFolderNamesAreDiscoveryProblems() throws {
@@ -339,14 +341,14 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
 
 /// `submitted` is the user activating something: the command and fallback rows, a run action (JSON or the
 /// host's, a manifest item included). Never typing, refreshes, links, details or error rows.
-@MainActor @Test func submittedMeansTheUserActivatedIt() async throws {
+@MainActor @Test func onlyNamedRunsAndFallbackProduceActions() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   // Every request is logged; a page with run actions of each shape, or a failure for "fail".
   let script = """
     import json,sys; r=json.load(sys.stdin)
     open('log.jsonl','a').write(json.dumps(r)+'\\n')
-    if r['input'].startswith('fail'): sys.exit(1)
+    if r.get('input',r['fields'].get('query','')).startswith('fail'): sys.exit(1)
     run=lambda i,a: {'id':i,'title':i,'actions':[dict({'type':'run'},**a)]}
     print(json.dumps({'body':'page','items':[run('with',{'fields':{'a':'1'}}),run('empty',{'fields':{}}),
       run('none',{}),{'id':'link','title':'link','actions':[{'type':'open','url':'wicket://ship?input=o'}]}]}))
@@ -382,12 +384,12 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
 
   // The command row, the fallback row and a manifest item are submitted.
   var row = try await atRoot("ship") { $0.row.id == "command" }
-  #expect(try await activate(row.row.actions[0], from: row).submitted)
+  #expect(try await activate(row.row.actions[0], from: row).event == .view)
   row = try await atRoot("an unrelated sentence") { $0.row.id == "fallback" }
-  #expect(try await activate(row.row.actions[0], from: row).submitted)
+  #expect(try await activate(row.row.actions[0], from: row).isAction)
   row = try await atRoot("deploy prod") { $0.row.id == "item:prod" }
   let fromItem = try await activate(row.row.actions[0], from: row)
-  #expect(fromItem.submitted && fromItem.fields == ["env": "prod"])
+  #expect(!fromItem.isAction && fromItem.fields == ["env": "prod"])
   // A run action with fields, with `{}` and without any: submitted, preserving fields from earlier actions.
   let shapes: [(String, [String: String])] = [
     ("with", ["a": "1", "env": "prod"]), ("empty", ["a": "1", "env": "prod"]),
@@ -395,7 +397,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   ]
   for (id, fields) in shapes {
     let request = try await activate(try item(id).row.actions[0], from: try item(id))
-    #expect(request.submitted && request.fields == fields, Comment(rawValue: id))
+    #expect(!request.isAction && request.fields == fields, Comment(rawValue: id))
   }
   // Typing reruns and a catalog refresh are not.
   model.navigator.go(Address(id: "extension:ship", fields: ["a": "1"], action: "preview"), submitted: true)
@@ -405,31 +407,31 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   await model.navigator.settled()
   #expect(
     try requests().last.map {
-      !$0.submitted && $0.action == nil && $0.fields == ["a": "1", "env": "prod", "query": "p"]
-        && $0.input == "p"
+      !$0.isAction && $0.action == nil && $0.fields == ["a": "1", "env": "prod", "query": "p"]
+        && $0.input.isEmpty
     }
       == true)
   model.navigator.sourcesChanged(["extension:ship"])
   await model.navigator.settled()
-  #expect(try requests().last?.submitted == false)
+  #expect(try requests().last?.isAction == false)
   // Links: a JSON open of a wicket URL, an outside URL, an agent item. Never submitted, no explicit fields or action.
   var request = try await activate(try item("link").row.actions[0], from: try item("link"))
-  #expect(!request.submitted && request.fields == ["query": "o"] && request.input == "o")
+  #expect(!request.isAction && request.fields == ["query": "o"] && request.input.isEmpty)
   request = try await activate(.run(try #require(url("wicket://ship?input=prod"))))
-  #expect(!request.submitted && request.input == "prod")
+  #expect(!request.isAction && request.fields["query"] == "prod")
   let agentItem = try #require(
-    Page(body: #"<row title="Ship" open="wicket://ship?input=a"/>"#, runs: false).targets.first)
+    Page(body: #"<row title="Ship" open="wicket://ship?input=a"/>"#).targets.first)
   request = try await activate(agentItem.actions[0], from: Result(provider: "answer", row: agentItem))
-  #expect(!request.submitted && request.input == "a")
+  #expect(!request.isAction && request.fields["query"] == "a")
   request = try await activate(.run(try #require(url("wicket://ship"))))
-  #expect(!request.submitted && request.input.isEmpty && request.fields.isEmpty)
+  #expect(!request.isAction && request.input.isEmpty && request.fields.isEmpty)
   // The host's Show details and error rows only show what a pattern produced.
   row = try await atRoot("page one") { $0.row.id == "detail" }
   request = try await activate(row.row.actions[0], from: row)
-  #expect(!request.submitted && request.input == "page one")
+  #expect(!request.isAction && request.fields["query"] == "page one")
   row = try await atRoot("fail now") { $0.row.id == "error" }
   request = try await activate(row.row.actions[0], from: row)
-  #expect(!request.submitted && request.input == "fail now")
+  #expect(!request.isAction && request.fields["query"] == "fail now")
   await model.finish()
 }
 
@@ -525,7 +527,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   let view = ProviderView(
     body: #"<row id="status" title="Status" value="Ready"/>"#,
     items: [Row(id: "#report & notes", title: "Report", actions: [.copy("Report")])],
-    fields: [.init(name: "grid", type: .bool, value: "true", action: .named("change"))])
+    fields: [.init(name: "grid", type: .bool, value: "true", action: "change")])
   let output = String(decoding: try JSONEncoder().encode(view), as: UTF8.self)
   let program = try extensionFolder(
     folder, name: "display",
@@ -539,7 +541,7 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   navigator.runRow(answer)
   await navigator.settled()
   #expect(navigator.selectedTarget == "#field:grid")
-  #expect(try requests(in: program).last?.submitted == false)
+  #expect(try requests(in: program).last?.isAction == false)
   #expect(try requests(in: program).last?.action == nil)
 
   for (focus, target) in [

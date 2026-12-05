@@ -65,11 +65,10 @@ struct ExtensionRunner: Sendable {
       let err = await stderr.value
       try Task.checkCancellation()
       let diagnostic = String(decoding: err.data, as: UTF8.self)
-      func failure(_ message: String, nothingShown: Bool = false) -> ExtensionFailure {
+      func failure(_ message: String) -> ExtensionFailure {
         var failure = ExtensionFailure(message)
         failure.stderr = diagnostic
         if case .status(let code) = exit { failure.exitCode = code }
-        failure.nothingShown = nothingShown
         return failure
       }
       if out.exceeded { throw failure("Extension stdout exceeded \(outputLimit) bytes") }
@@ -78,13 +77,30 @@ struct ExtensionRunner: Sendable {
       guard exit.isClean else { throw failure("Extension \(exit)") }
       // A view is JSON, which starts with `{`, and a broken one stays an error. Anything else is Markdown.
       let text = String(decoding: out.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !text.isEmpty else { throw failure(ExtensionFailure.noView, nothingShown: true) }
+      if text.isEmpty, request.event == .action {
+        var view = ProviderView()
+        view.completes = true
+        return view
+      }
+      guard !text.isEmpty else { throw failure(ExtensionFailure.noView) }
       guard text.hasPrefix("{") else { return ProviderView(body: text) }
-      do { return try JSONDecoder().decode(ProviderView.self, from: out.data) } catch is ProviderView.Empty {
-        throw failure(ExtensionFailure.noView, nothingShown: true)
+      let decoder = JSONDecoder()
+      let warnings = ExtensionWarnings()
+      decoder.userInfo[ExtensionWarnings.key] = warnings
+      var view: ProviderView
+      do {
+        view = try decoder.decode(ProviderView.self, from: out.data)
+      } catch is ProviderView.Empty {
+        throw failure(ExtensionFailure.noView)
       } catch {
         throw failure("Invalid extension view at " + decodingMessage(error))
       }
+      if view.save != nil, request.event != .action { throw failure("A save response needs an action") }
+      view.warnings = warnings.messages
+      if let body = view.body, body.contains("item") || !view.items.isEmpty && body.contains("id") {
+        view.warnings += Page(body: body, items: view.items).warnings
+      }
+      return view
     } onCancel: {
       stop()
     }
@@ -116,15 +132,11 @@ struct ExtensionRunner: Sendable {
 
 struct ExtensionFailure: LocalizedError, Sendable {
   let message: String
-  /// A clean exit with no view: a hidden run's success (`Address.hidden`), an error anywhere else.
-  var nothingShown = false
   init(_ message: String) { self.message = message }
   var stderr = ""
   var exitCode: Int32?
   var errorDescription: String? {
     message + (stderr.isEmpty ? "" : "\n\nStderr (last 4 KiB):\n" + stderr)
   }
-  static let noView =
-    "Extension printed no view: no body and no items. If its effect is the feedback (a moved window, an "
-    + #"opened file), add "hidden":true to the run action, or to the manifest for a submit command's Return."#
+  static let noView = "Extension printed no view: expected items, body, fields or form."
 }

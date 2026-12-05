@@ -648,7 +648,7 @@ private func windowView(_ action: String? = nil, submitted: Bool = false) async 
   -> ProviderView
 {
   try await runOfficial(
-    "window", request: ProviderRequest(input: "", action: action, submitted: submitted))
+    "window", request: ProviderRequest(input: "", action: submitted ? action ?? "submit" : nil))
 }
 
 @Test func theItemsAreTheMovesAndTheProgramListsThemWithoutMoving() async throws {
@@ -691,7 +691,7 @@ private func windowView(_ action: String? = nil, submitted: Bool = false) async 
   host.permissions = Permissions(status: { _ in .denied }, request: { _ in })
   guard
     case .gate(let view) = host.dispatch(
-      window, request: ProviderRequest(input: "", action: "left", submitted: true))
+      window, request: ProviderRequest(input: "", action: "left"))
   else {
     Issue.record("Expected the Accessibility gate")
     return
@@ -815,7 +815,7 @@ func anchoredMovesResolveAgainstTheVisibleFrame(anchor: window.WindowAnchor, x: 
 ])
 func invalidWindowPlacementsGiveAClearRowWithoutTouchingWindows(fields: [String: String]) throws {
   let request: window.JSON = .object([
-    "submitted": .bool(true), "action": .string("apply-placement"),
+    "event": .string("action"), "action": .string("apply-placement"),
     "fields": .object(fields.mapValues(window.JSON.string)),
   ])
   let answer = windowAnswer(
@@ -841,8 +841,7 @@ func invalidWindowPlacementsGiveAClearRowWithoutTouchingWindows(fields: [String:
     ax, displays: [laptop, external], commandName: "Windows", layout: Layout())
   let view = try JSONDecoder().decode(ProviderView.self, from: Data(response.utf8))
   #expect(
-    view.actions.first?.kind
-      == .save(setting: "moves", values: ["anchor": "top", "width": "100", "height": "10"]))
+    view.save?.setting == "moves" && view.save?.values == ["anchor": "top", "width": "100", "height": "10"])
 }
 
 @Test func capturingTiledWindowsDoesNotApplyTheGapTwice() throws {
@@ -858,11 +857,11 @@ func invalidWindowPlacementsGiveAClearRowWithoutTouchingWindows(fields: [String:
     ax.current = try #require(original.frame(in: visible, gap: layout.gap))
     let response = saveCurrentWindow(ax, displays: screens, commandName: "Windows", layout: layout)
     let view = try JSONDecoder().decode(ProviderView.self, from: Data(response.utf8))
-    guard case .save("moves", let values) = view.actions.first?.kind else {
+    guard let save = view.save, save.setting == "moves" else {
       Issue.record("Capture didn't provide move fields")
       continue
     }
-    let saved = try #require(Placement(fields: .object(values.mapValues(window.JSON.string))))
+    let saved = try #require(Placement(fields: .object(save.values.mapValues(window.JSON.string))))
     #expect(
       saved.anchor == original.anchor && saved.width == original.width && saved.height == original.height)
     #expect(saved.frame(in: visible, gap: layout.gap) == ax.current)
@@ -906,7 +905,7 @@ let codingMove = [
   let folder = try await Task.detached { try installFakeWindowManager(in: root) }.value
   let history = Edition.current.extensionDataDirectory(environment: ["WICKET_CONFIG_DIR": root.path])
   let (captureStatus, capture) = try await cli(
-    root, ["--extension", "window", "--submitted", "--action", "capture"])
+    root, ["--extension", "window", "--action", "capture"])
   #expect(captureStatus == 0)
   let body = try #require(capture["body"].string)
   struct Entry: Decodable, Equatable {
@@ -937,9 +936,9 @@ let codingMove = [
   // Capture on the main display, then move the window to the external display before replay.
   try JSONEncoder().encode(captured).write(to: frameFile)
   let (saveStatus, save) = try await cli(
-    root, ["--extension", "window", "--submitted", "--action", "save-current"])
-  let saveAction = try #require(save["actions"].array.first)
-  #expect(saveStatus == 0 && saveAction["type"].string == "save" && saveAction["setting"].string == "moves")
+    root, ["--extension", "window", "--action", "save-current"])
+  let saveAction = save["save"]
+  #expect(saveStatus == 0 && saveAction["setting"].string == "moves")
   guard case .object(let savedFields) = saveAction["values"] else {
     throw ExtensionFailure("Capture didn't provide move fields")
   }
@@ -956,19 +955,19 @@ let codingMove = [
   #expect(try observedFrame() == original)
 
   let target = try #require(HotkeyTarget("wicket://window?entry=moves/coding"))
-  let action = Address(fields: placement, action: "apply-placement", hidden: true)
+  let action = Address(fields: placement, action: "apply-placement", background: true)
   let fields = String(decoding: try JSONEncoder().encode(action.fields), as: UTF8.self)
   let status = try await cli(
     root,
     [
-      "--extension", "window", "--submitted", "--action",
+      "--extension", "window", "--action",
       try #require(action.action), "--fields", fields,
     ])
   #expect(status.0 == 0 && status.1 == .object([:]))
   #expect(try observedFrame() == destination)
   #expect(
     try moveRecords(in: dataFolder) == [Record(pid: 42, windowID: 1, before: original, after: destination)])
-  let restore = try await cli(root, ["--extension", "window", "--submitted", "--action", "restore"])
+  let restore = try await cli(root, ["--extension", "window", "--action", "restore"])
   #expect(restore.0 == 0 && restore.1 == .object([:]))
   #expect(try observedFrame() == original)
 

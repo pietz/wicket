@@ -16,9 +16,9 @@ private func request(
   if let hours { fields["hours"] = .string(hours) }
   if let minutes { fields["minutes"] = .string(minutes) }
   var request: [String: JSON] = [
-    "input": .string(hours ?? ""), "fields": .object(fields), "submitted": .bool(submitted),
+    "fields": .object(fields), "event": .string(submitted ? "action" : "view"),
   ]
-  if let action { request["action"] = .string(action) }
+  if let action = action ?? (submitted ? "submit" : nil) { request["action"] = .string(action) }
   return .object(request)
 }
 

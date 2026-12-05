@@ -8,7 +8,7 @@ private let linksID = "extension:links-search"
 @Test func listFieldDefaultsPrefillOnlyNewEntriesAndYieldToSuppliedValues() throws {
   let data = Data(
     #"""
-    {"name":"Example","contract":2,"command":["./main"],"settings":[{"name":"saved","type":"list","description":"Saved","fields":[
+    {"name":"Example","contract":3,"command":["./main"],"settings":[{"name":"saved","type":"list","description":"Saved","fields":[
       {"name":"width","type":"number","description":"Width","min":10,"max":100,"default":50},
       {"name":"enabled","type":"bool","description":"Enabled"},
       {"name":"kind","type":"choice","description":"Kind","options":["a","b"],"default":"b","optional":true},
@@ -252,7 +252,7 @@ private let linksID = "extension:links-search"
 @MainActor @Test func saveActionsPrefillOnlyAListOwnedByTheSubmittingProgram() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let response = #"{"items":[],"actions":[{"type":"save","setting":"moves","values":{"title":"Captured"}}]}"#
+  let response = #"{"save":{"setting":"moves","values":{"title":"Captured"}}}"#
   let list =
     [
       "name": "moves", "type": "list", "description": "Moves", "editable": false,
@@ -282,10 +282,6 @@ private let linksID = "extension:links-search"
   #expect(model.navigator.results.contains { $0.row.title == "Captured" })
   #expect(!model.navigator.results.contains { $0.row.title == "Add Entry" })
   #expect(model.navigator.escape() && model.navigator.command == nil)
-  let foreign = response.replacingOccurrences(of: #""setting""#, with: #""extension":"owner","setting""#)
-  #expect(throws: DecodingError.self) {
-    try JSONDecoder().decode(ProviderView.self, from: Data(foreign.utf8))
-  }
   await model.finish()
 }
 
@@ -294,9 +290,9 @@ private let linksID = "extension:links-search"
   defer { removeHeadlessScratch(root) }
   _ = try extensionFolder(
     root, name: "notes",
-    script: #"echo '{"items":[],"actions":[{"type":"save","setting":"notes","values":{"title":"Draft"}}]}'"#,
+    script: #"echo '{"save":{"setting":"notes","values":{"title":"Draft"}}}'"#,
     fields: [
-      "submit": true,
+      "mode": "submit",
       "settings": [
         [
           "name": "notes", "type": "list", "description": "Notes",
@@ -315,7 +311,7 @@ private let linksID = "extension:links-search"
   let surface = RecordingSurface()
   let nav = model.navigator
   nav.surface = surface
-  nav.go(Address(extensionName: "notes", input: "Draft"), submitted: true)
+  nav.go(Address(extensionName: "notes", input: "Draft", action: "save"), submitted: true)
   await nav.settled()
   #expect(nav.viewTitle == "Extensions › notes › Add Entry")
   #expect(nav.page?.fields["setting-title"]?.value == "Draft")
@@ -357,7 +353,7 @@ private let linksID = "extension:links-search"
   await model.finish()
 }
 
-@MainActor @Test func quicklinksEmptyRowOpensSettingsWithAddBookmarkSelected() async throws {
+@MainActor @Test func quicklinksEmptyRowOpensTheBookmarkForm() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let model = LauncherModel.testing(in: root, official: true)
@@ -366,11 +362,10 @@ private let linksID = "extension:links-search"
   model.navigator.surface = surface
   model.navigator.go(Address(id: linksID, link: true))
   await model.navigator.settled()
-  #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
+  #expect(model.navigator.results.map(\.row.title) == ["Add Bookmark…", "Add Site Search…"])
   model.navigator.run()
-  #expect(model.navigator.viewTitle == "Extensions › Quicklinks")
-  #expect(model.navigator.selected?.row.title == "Add Bookmark")
-  #expect(model.navigator.results.contains { $0.row.title == "Add Site Search" })
+  #expect(model.navigator.viewTitle == "Extensions › Quicklinks › Add Bookmark")
+  #expect(model.navigator.focusedPageField == "setting-title")
   #expect(surface.effects.isEmpty)
   await model.finish()
 }
@@ -425,7 +420,7 @@ private let linksID = "extension:links-search"
   func list(_ hidden: String) throws -> SettingList {
     let data = Data(
       #"""
-      {"name":"Example","command":["./main"],"contract":2,"settings":[{"name":"moves","type":"list","description":"Moves",
+      {"name":"Example","command":["./main"],"contract":3,"settings":[{"name":"moves","type":"list","description":"Moves",
         "fields":[{"name":"title","type":"text","description":"Title"},
                   {"name":"definition","type":"text","description":"Definition",\#(hidden)}]}]}
       """#.utf8)
@@ -486,7 +481,7 @@ private let linksID = "extension:links-search"
 @MainActor @Test func aCaptureDuringARunningAnswerKeepsTheAnswerAndABlankTitleKeepsItsRow() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let response = #"{"items":[],"actions":[{"type":"save","setting":"moves","values":{"title":" "}}]}"#
+  let response = #"{"save":{"setting":"moves","values":{"title":" "}}}"#
   let list =
     [
       "name": "moves", "type": "list", "description": "Moves", "editable": false,

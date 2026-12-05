@@ -69,7 +69,7 @@ struct CalendarWeek: Decodable {
   ) throws -> String {
     var fields = query.isEmpty ? [:] : ["query": query]
     fields["view"] = view
-    var request = ProviderRequest(input: query, fields: fields, action: action, submitted: action != nil)
+    var request = ProviderRequest(input: query, fields: fields, action: action)
     request.settings = settings.mapValues(JSONValue.string)
     let bytes = try Array(JSONEncoder().encode(request))
     var position = 0
@@ -98,12 +98,12 @@ func installCalendarFixture(
   try JSONSerialization.data(withJSONObject: manifest).write(to: directory.appending(path: "wicket.json"))
   try fixture.output(minutes: minutes, view: view)
     .write(to: directory.appending(path: "view.json"), atomically: true, encoding: .utf8)
-  try fixture.output(minutes: minutes, view: CalendarLayout.weekFromAgenda, action: "set-view")
+  try fixture.output(minutes: minutes, view: "week", action: "set-view")
     .write(to: directory.appending(path: "week.json"), atomically: true, encoding: .utf8)
   let program = """
     import json, sys
     fields = json.load(sys.stdin).get("fields", {})
-    with open("week.json" if fields.get("view") == "week-from-agenda" else "view.json") as view:
+    with open("week.json" if fields.get("view") == "week" else "view.json") as view:
         sys.stdout.write(view.read())
     """
   try program.write(to: directory.appending(path: "main.py"), atomically: true, encoding: .utf8)
@@ -111,7 +111,7 @@ func installCalendarFixture(
 
 private let agendaStart = CalendarLayout.marker + "\n\n"
 
-private func page(_ view: ProviderView) throws -> Page { Page(body: try #require(view.body), runs: true) }
+private func page(_ view: ProviderView) throws -> Page { Page(body: try #require(view.body)) }
 private func opened(_ action: RowAction?) -> URL? {
   if case .open(let url)? = action?.kind { url } else { nil }
 }
@@ -198,7 +198,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(detail.contains(#"<row label="Calendar" value="Work"/>"#))
   // The location is the call's link, so it shows as Join rather than as a place.
   #expect(!detail.contains(#"label="Location""#))
-  let inner = Page(body: detail, runs: true)
+  let inner = Page(body: detail)
   #expect(inner.targets.isEmpty)
   let blocks = inner.blocks
   #expect(blocks.flatMap(\.inlineLinks).isEmpty)
@@ -206,7 +206,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(blocks.map(\.renderedText).joined().contains("<row title"))
 
   let planning = try #require(targets.first { $0.title == "Quarterly planning" })
-  let links = Page(body: try #require(detailOf(planning)), runs: true).targets
+  let links = Page(body: try #require(detailOf(planning))).targets
   #expect(links.map(\.title) == ["Join Zoom"])
   #expect(opened(links.first?.actions.first)?.absoluteString == "https://zoom.us/j/222333444")
   #expect(detailOf(planning)?.contains(#"<row label="Location" value="Room 2"/>"#) == true)
@@ -233,7 +233,7 @@ private func detailOf(_ row: Row?) -> String? {
   let row = try #require(try page(view).targets.first)
   #expect(row.title == "Board call" && row.actions.map(\.label) == ["Show details"])
   let detail = try #require(detailOf(row))
-  let links = Page(body: detail, runs: true).blocks.flatMap(\.inlineLinks)
+  let links = Page(body: detail).blocks.flatMap(\.inlineLinks)
   #expect(links.map(\.absoluteString) == [long])
   #expect(view.actions.isEmpty)
   // Five minutes ahead, Return joins it.
@@ -439,14 +439,14 @@ private func detailOf(_ row: Row?) -> String? {
     script: #"""
       cat > request.json
       case "$(cat request.json)" in
-        *'"view":"week-from-agenda"'*) cat switched-week.json ;;
+        *'"view":"week"'*) cat switched-week.json ;;
         *'"view":"week"'*) cat week.json ;;
         *'"view":"agenda"'*) cat agenda.json ;;
         *) cat initial.json ;;
       esac
       """#, fields: manifest)
   let fixture = try CalendarWeek.recorded()
-  let switched = CalendarLayout.weekFromAgenda
+  let switched = "week"
   let state = root.appending(path: "view.json")
   let agenda = try fixture.output()
   let switchedWeek = try fixture.output(view: switched, action: "set-view", stateFile: state)
@@ -488,19 +488,10 @@ private func detailOf(_ row: Row?) -> String? {
   navigator.changeField(.init(name: "view", value: switched, phase: .commit), turn: navigator.pageTurn)
   await navigator.settled()
   #expect(try request().fields["view"] == switched)
-  #expect(try request().submitted)
+  #expect(try request().isAction)
   #expect(try request().action == "set-view")
   #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
 
-  #expect(navigator.escape())
-  await navigator.settled()
-  #expect(try request().fields["view"] == "agenda")
-  #expect(try !request().submitted && request().action == nil)
-  #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
-
-  navigator.changeField(.init(name: "view", value: switched, phase: .commit), turn: navigator.pageTurn)
-  await navigator.settled()
-  #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
   let event = try #require(navigator.results.first { $0.row.title == "Design review" })
   navigator.select(event.id)
   #expect(model.activateReturn())
@@ -511,16 +502,16 @@ private func detailOf(_ row: Row?) -> String? {
   navigator.input = "studio"
   await navigator.settled()
   #expect(try request().fields == ["view": switched, "query": "studio"])
-  #expect(try !request().submitted && request().action == nil)
-  #expect(navigator.command?.shown.view.back == ["view": "agenda"])
+  #expect(try !request().isAction && request().action == nil)
   navigator.changeField(.init(name: "view", value: "agenda", phase: .commit), turn: navigator.pageTurn)
   await navigator.settled()
   #expect(try request().fields == ["view": "agenda", "query": "studio"])
-  #expect(try request().submitted && request().action == "set-view")
+  #expect(try request().isAction && request().action == "set-view")
   #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
 
   #expect(navigator.escape())
   await navigator.settled()
+  #expect(navigator.command == nil)
   try Data(rememberedWeek.utf8).write(to: folder.appending(path: "initial.json"))
   try await openFromRoot()
   #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
@@ -538,8 +529,8 @@ private func detailOf(_ row: Row?) -> String? {
     _ view: String? = nil, action: String? = nil, submitted: Bool = false, rootMatch: Bool? = nil
   ) throws -> CalendarLayout {
     var request = ProviderRequest(
-      input: "", fields: view.map { ["view": $0] } ?? [:], action: action, submitted: submitted)
-    request.rootMatch = rootMatch
+      input: "", fields: view.map { ["view": $0] } ?? [:], action: submitted ? action ?? "submit" : nil)
+    if rootMatch == true { request.event = .match }
     let bytes = try Array(JSONEncoder().encode(request))
     var position = 0
     return CalendarLayout(calendar.JSON.read(bytes, &position), stateFile: state)
@@ -547,7 +538,7 @@ private func detailOf(_ row: Row?) -> String? {
 
   #expect(try layout() == .agenda)
   #expect(!FileManager.default.fileExists(atPath: state.path))
-  #expect(try layout(CalendarLayout.weekFromAgenda, action: "set-view", submitted: true) == .week)
+  #expect(try layout("week", action: "set-view", submitted: true) == .week)
   #expect(try layout() == .week)
   let week = try Data(contentsOf: state)
 
@@ -582,7 +573,6 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(options.map(\.value) == ["agenda", "week"])
   #expect(control.value == "week" && control.label == "30 Nov – 6 Dec 2026")
   #expect(week.actions.isEmpty)
-  #expect(week.back == nil)
   #expect(body.contains(#"lanes="Mon 30,Tue 1,Wed 2,Thu 3,Fri 4,Sat 5,Sun 6" now="13:55" now-lane="Mon 30""#))
   #expect(body.contains(#"lane="Mon 30" from="09:00" to="12:30""#))
   let document = try page(week)
@@ -628,7 +618,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(try page(filtered).targets.isEmpty)
 }
 
-@Test func calendarOnlyOffersBackInWeekAfterSwitchingFromAgenda() throws {
+@Test func calendarUsesTheSameWeekValueForAllVisits() throws {
   let fixture = try CalendarWeek.recorded()
   let agenda = try fixture.view()
   let picker = try #require(agenda.pageControls().first)
@@ -638,10 +628,7 @@ private func detailOf(_ row: Row?) -> String? {
   }
   let weekOption = try #require(options.first { $0.label == "Week" })
   let switched = try fixture.view(view: weekOption.value, action: picker.action)
-  #expect(switched.back == ["view": "agenda"])
   #expect(switched.pageControls().first?.value == weekOption.value)
-  #expect(try fixture.view(query: "studio", view: weekOption.value).back == switched.back)
-  #expect(try fixture.view(query: "studio", view: "week").back == nil)
 }
 
 @Test func calendarUsesCivilDayBoundariesAfterAMidnightClockChange() throws {
@@ -686,7 +673,7 @@ private func detailOf(_ row: Row?) -> String? {
   let eventDetail = try #require(detailOf(week.targets.first))
   #expect(eventDetail.contains("Plan &#38; test&#46;"))
   #expect(eventDetail.hasSuffix("…") && !eventDetail.contains("Last paragraph"))
-  let actions = Page(body: eventDetail, runs: true).targets
+  let actions = Page(body: eventDetail).targets
   #expect(actions.map(\.title) == ["Join Google Meet"])
   #expect(opened(actions.first?.actions.first) == link)
 }
@@ -707,7 +694,7 @@ private func detailOf(_ row: Row?) -> String? {
     Issue.record("Expected event details")
     return
   }
-  let joins = Page(body: detail, items: action.map { [$0] } ?? [], runs: true)
+  let joins = Page(body: detail, items: action.map { [$0] } ?? [])
   #expect(joins.targets.map(\.title) == ["Join Zoom", "Join Microsoft Teams", "Join"])
   #expect(joins.targets.compactMap { opened($0.actions.first) }.filter { $0 == url }.count == 1)
 }

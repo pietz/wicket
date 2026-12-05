@@ -38,7 +38,7 @@ import Testing
     "items": [
       [
         "id": "left", "title": "Left",
-        "actions": [["type": "run", "action": "left", "hidden": true]],
+        "actions": [["type": "run", "action": "left", "background": true]],
       ]
     ],
   ]
@@ -127,8 +127,8 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   // Keys this Wicket does not know are the newer contract's, not misspellings.
-  _ = try extensionFolder(root, name: "future", fields: ["contract": 3, "widgets": ["clock"]])
-  _ = try extensionFolder(root, name: "current", fields: ["contract": 2, "permissions": ["calendar"]])
+  _ = try extensionFolder(root, name: "future", fields: ["contract": 4, "widgets": ["clock"]])
+  _ = try extensionFolder(root, name: "current", fields: ["contract": 3, "permissions": ["calendar"]])
   _ = try extensionFolder(root, name: "zero", fields: ["contract": 0])
   _ = try extensionFolder(root, name: "camera", fields: ["permissions": ["camera"]])
   _ = try extensionFolder(root, name: "twice", fields: ["permissions": ["calendar", "calendar"]])
@@ -197,8 +197,8 @@ func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throw
   #expect(controller.isShown && surface.effects == [.restoreFocus])
   #expect(fake.asked == [.calendar])
   let request = try #require(requests(root).first)
-  #expect(requests(root).count == 1 && request.input == (entry == .hotkey ? "" : "today"))
-  #expect(request.submitted == (entry == .row))
+  #expect(requests(root).count == 1 && request.fields["query"] == (entry == .hotkey ? nil : "today"))
+  #expect(request.event == .view)
   #expect(model.navigator.command?.visit == visit && model.navigator.results.first?.row.id == "ran")
   await model.finish()
 }
@@ -206,7 +206,7 @@ func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throw
 @MainActor @Test func anAccessibilityHandoffReopensTheCommandWithoutSubmittingItsAction() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["submit": true])
+  let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["mode": "submit"])
   var prepared = 0
   var opened = 0
   model.extensions.permissions.prepareAccessibility = { prepared += 1 }
@@ -236,7 +236,7 @@ func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throw
   #expect(controller.isShown && navigator.command?.id == "extension:gated")
   #expect(navigator.results.first?.row.id == "ran")
   let request = try #require(requests(root).first)
-  #expect(requests(root).count == 1 && request.input == "today" && !request.submitted)
+  #expect(requests(root).count == 1 && request.fields["query"] == "today" && !request.isAction)
   #expect(request.action == nil && fake.asked.isEmpty)
   #expect(prepared == 2 && opened == 2)
   await model.finish()
@@ -270,7 +270,7 @@ func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throw
 @MainActor @Test func aPatternMissingAPermissionRunsNothingAtTheRoot() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, _) = try await gated(root, ["calendar"], fields: ["match": "^agenda", "itemList": [:]])
+  let (model, fake, _) = try await gated(root, ["calendar"], fields: ["match": "^agenda", "mode": "items"])
   model.navigator.editInput("agenda")
   await model.navigator.settled()
   #expect(requests(root).isEmpty && fake.asked.isEmpty)
@@ -356,8 +356,8 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
   #expect(surface.presentation.rows.first?.row.title == "Waiting for Calendar Access")
   await model.navigator.settled()
   let request = try #require(requests(root).first)
-  #expect(requests(root).count == 1 && request.submitted && request.action == "left")
-  #expect(fake.asked == [.calendar] && surface.effects == [.hide])
+  #expect(requests(root).count == 1 && !request.isAction && request.action == nil)
+  #expect(fake.asked == [.calendar] && surface.effects == [.restoreFocus])
   await model.finish()
 }
 
@@ -365,7 +365,7 @@ func aHiddenHotkeyShowsAnActionablePermissionOverAConversation(kept: Bool) async
 func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, surface) = try await gated(root, ["calendar"], fields: ["submit": true])
+  let (model, fake, surface) = try await gated(root, ["calendar"], fields: ["mode": "submit"])
   let nav = model.navigator
   var reopened: UUID?
   model.extensions.permissions.request = { permission in
@@ -385,8 +385,8 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   await nav.settled()
   #expect(surface.isShown == reopen && nav.command?.visit == reopened)
   let sent = requests(root)
-  #expect(sent.map(\.input) == (reopen ? ["later"] : []))
-  #expect(sent.allSatisfy { !$0.submitted && $0.action == nil })
+  #expect(sent.map(\.searchText) == (reopen ? ["later"] : []))
+  #expect(sent.allSatisfy { !$0.isAction && $0.action == nil })
   if reopen { #expect(surface.presentation.rows.map(\.row.id) == ["ran"]) }
   #expect(fake.asked == [.calendar] && surface.effects.isEmpty)
   await model.finish()
@@ -395,7 +395,7 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
 @MainActor @Test func submittingWithAnUndecidedGrantAsksOncePerVisit() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let (model, fake, surface) = try await gated(root, ["calendar"], fields: ["submit": true])
+  let (model, fake, surface) = try await gated(root, ["calendar"], fields: ["mode": "submit"])
   fake.granted = [.calendar]
   model.navigator.go(Address(extensionName: "gated"))
   await model.navigator.settled()
@@ -424,7 +424,7 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
       cat > request.json
       echo '{"items":[{"id":"permission:calendar","title":"Copy result","actions":[{"type":"copy","text":"result"}]}]}'
       """,
-    fields: ["submit": true])
+    fields: ["mode": "submit"])
   let model = LauncherModel.testing(in: root)
   let surface = RecordingSurface()
   model.navigator.surface = surface
@@ -437,7 +437,7 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   await model.navigator.settled()
   let request = try JSONDecoder().decode(
     ProviderRequest.self, from: Data(contentsOf: local.appending(path: "request.json")))
-  #expect(request.submitted && request.input == "today")
+  #expect(request.isAction && request.fields["query"] == "today")
   #expect(surface.effects.isEmpty)
   await model.finish()
 }
@@ -451,13 +451,13 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   await nav.settled()
   #expect(nav.selected?.row.id == "item:left" && nav.moveFocus(1))
   await nav.settled()
-  #expect(fake.asked == [.calendar] && requests(root).map(\.submitted) == [false])
+  #expect(fake.asked == [.calendar] && requests(root).map(\.isAction) == [false])
   nav.editInput("today")
   nav.run()
   await nav.settled()
   let sent = requests(root)
-  #expect(sent.map(\.submitted) == [false, true] && sent.last?.action == "left")
-  #expect(sent.last?.input == "today" && surface.effects == [.restoreFocus, .hide])
+  #expect(sent.map(\.isAction) == [false, true] && sent.last?.action == "left")
+  #expect(sent.last?.fields["query"] == "today" && surface.effects == [.restoreFocus, .hide])
   await model.finish()
 }
 
@@ -488,7 +488,7 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
 @MainActor @Test func panelAndHeadlessOpenStaticItemsWithDeniedProgramPermissions() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
-  let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["itemList": [:]])
+  let (model, fake, _) = try await gated(root, ["accessibility"], fields: ["mode": "items"])
   model.navigator.go(Address(extensionName: "gated"))
   await model.navigator.settled()
   #expect(model.navigator.results.map(\.row.id) == ["left"])
@@ -533,13 +533,13 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   await model.finish()
 }
 
-@MainActor @Test func theCalendarGrantReplaysTheOriginalSubmission() async throws {
+@MainActor @Test func theCalendarGrantOpensAViewWithTheOriginalFields() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, fake, surface) = try await gated(
     root, ["calendar"],
     fields: [
-      "submit": true,
+      "mode": "submit",
       "fields": [
         ["name": "query", "type": "text", "description": "Search query"],
         ["name": "days", "type": "number", "description": "Number of days"],
@@ -552,7 +552,7 @@ func aLateCalendarAnswerDoesNotReopenOrReplay(reopen: Bool) async throws {
   #expect(fake.asked == [.calendar])
   #expect(surface.effects == [.restoreFocus])
   let request = try #require(requests(root).first)
-  #expect(requests(root).count == 1 && request.submitted)
+  #expect(requests(root).count == 1 && !request.isAction)
   #expect(request.fields == ["query": "today", "days": "7"])
   await model.finish()
 }

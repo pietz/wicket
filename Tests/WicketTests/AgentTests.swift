@@ -1250,10 +1250,10 @@ func textBeforeAToolCallIsNarrationNotTheAnswer(_ streaming: Bool) async throws 
   // Two hundred deltas at once are one draw, of the whole answer so far.
   #expect(draws == 0 && session.answer.hasSuffix("199 "))
   #expect(await eventually { draws == 1 })
-  #expect(session.page == Page(body: session.answer, runs: false, streaming: true, owner: .answer))
+  #expect(session.page == Page(body: session.answer, streaming: true, owner: .answer))
   fake.text("done")
   fake.end()
   #expect(await eventually { !session.busy })
-  #expect(session.page == Page(body: session.answer, runs: false, owner: .answer))
+  #expect(session.page == Page(body: session.answer, owner: .answer))
   await session.shutdown()
 }

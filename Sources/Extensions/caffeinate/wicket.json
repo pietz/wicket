@@ -1,6 +1,6 @@
 {
-  "contract": 2,
-  "version": "1.0.2",
+  "contract": 3,
+  "version": "1.0.3",
   "name": "Caffeinate",
   "description": "Keep your Mac and display awake",
   "keyword": "caff",

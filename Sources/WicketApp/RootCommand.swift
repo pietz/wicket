@@ -86,7 +86,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     cancel()
     isSearching = true
     let current = generation
-    let request = ProviderRequest(input: input)
+    let request = ProviderRequest(input: input, event: .match)
     let host = extensions
     let configuration = store.configuration
     appMatches = []
@@ -134,7 +134,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     // Wicket's permission row, which shows when the command is entered.
     let programs = active.compactMap { entry -> (ExtensionCommand, ExtensionHost.Work)? in
       guard let command = host.commands[entry.id], command.manifest.matches(input),
-        case .program(let work) = host.dispatch(command, request: request, rootMatch: true)
+        case .program(let work) = host.dispatch(command, request: request)
       else { return nil }
       return (command, work)
     }

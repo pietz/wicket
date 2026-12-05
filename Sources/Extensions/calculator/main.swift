@@ -782,7 +782,11 @@ private func status(_ issue: Issue) -> String {
 }
 
 let request = JSON.standardInput()
+if request?["event"]?.string == "action", request?["action"]?.string != "submit" {
+  print(#"{"body":"Unknown Calculator action."}"#)
+  exit(0)
+}
 let input = request?["input"]?.string ?? ""
-let rootMatch = if case .bool(true)? = request?["rootMatch"] { true } else { false }
+let rootMatch = request?["event"]?.string == "match"
 let item = row(input, marks: Marks(request), rootMatch: rootMatch)
 print(#"{"items":[\#(item ?? "")]}"#)

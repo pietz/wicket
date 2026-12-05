@@ -61,7 +61,6 @@ Optimize only what users feel or see; re-run the speed check against the ~270 ms
 
 UI cleanup leftovers, done only when a change already touches that code and only if they leave it smaller (the reviewed cleanup stopped once steps no longer shrank the code; Wicket's own action kinds stay typed, since string-named runs made the code bigger):
 
-- Decide whether to retire `itemList` and `promptIfEmpty` or move Windows onto `itemList`.
 - One row view for list and page rows (see the page-row entry in ISSUES.md).
 - Delete the unused `window` `capture` action.
 

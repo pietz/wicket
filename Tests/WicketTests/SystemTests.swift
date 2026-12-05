@@ -41,10 +41,10 @@ func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
   system.isMuted = { false }
   for request in [
     SystemRequest(action: action),
-    SystemRequest(input: "hidden", submitted: true, action: action, rootMatch: true),
-    SystemRequest(input: "audio", submitted: true, action: action, rootMatch: true),
-    SystemRequest(submitted: true, action: action + "-unknown"),
-    SystemRequest(submitted: true),
+    SystemRequest(input: "hidden", event: "match", action: action),
+    SystemRequest(input: "audio", event: "match", action: action),
+    SystemRequest(event: "action", action: action + "-unknown"),
+    SystemRequest(event: "action"),
   ] {
     _ = answer(request, using: system)
   }
@@ -57,8 +57,8 @@ func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
     requests.append($0)
     return true
   }
-  #expect(answer(SystemRequest(submitted: true, action: "sleep"), using: system) == nil)
-  #expect(answer(SystemRequest(submitted: true, action: "sleep-displays"), using: system) == nil)
+  #expect(answer(SystemRequest(event: "action", action: "sleep"), using: system) == nil)
+  #expect(answer(SystemRequest(event: "action", action: "sleep-displays"), using: system) == nil)
   #expect(requests == [false, true])
 }
 
@@ -77,15 +77,15 @@ func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
     ("Mute Audio", "mute"),
     ("Unmute Audio", "unmute"),
   ] {
-    let view = answer(SystemRequest(input: "mute", rootMatch: true), using: system)
+    let view = answer(SystemRequest(input: "mute", event: "match"), using: system)
     let rows = try #require(view?["items"] as? [SystemView])
     let row = try #require(rows.first)
     let run = try #require((row["actions"] as? [SystemView])?.first)
     #expect(rows.count == 1 && row["id"] as? String == "audio-mute")
     #expect(row["title"] as? String == title)
-    #expect(run["action"] as? String == action && run["hidden"] as? Bool == true)
+    #expect(run["action"] as? String == action && run["background"] as? Bool == true)
 
-    let submitted = SystemRequest(input: "audio", submitted: true, action: action)
+    let submitted = SystemRequest(input: "audio", event: "action", action: action)
     #expect(answer(submitted, using: system) == nil)
     #expect(answer(submitted, using: system) == nil)
   }
@@ -97,7 +97,7 @@ func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
 func systemAudioOffersTheActionForTheCurrentState(_ query: String, _ muted: Bool) throws {
   var system = fakeSystem()
   system.isMuted = { muted }
-  let view = answer(SystemRequest(input: query, rootMatch: true), using: system)
+  let view = answer(SystemRequest(input: query, event: "match"), using: system)
   let row = try #require((view?["items"] as? [SystemView])?.first)
   let actions = try #require(row["actions"] as? [SystemView])
   #expect(row["title"] as? String == (muted ? "Unmute Audio" : "Mute Audio"))
@@ -110,8 +110,8 @@ func systemAudioOffersTheActionForTheCurrentState(_ query: String, _ muted: Bool
   system.isMuted = { nil }
   system.setMuted = { _ in unsupportedMute }
   for request in [
-    SystemRequest(input: "audio", rootMatch: true),
-    SystemRequest(submitted: true, action: "mute"),
+    SystemRequest(input: "audio", event: "match"),
+    SystemRequest(event: "action", action: "mute"),
   ] {
     let view = answer(request, using: system)
     let status = try #require((view?["items"] as? [SystemView])?.first)
@@ -145,15 +145,15 @@ func systemAudioOffersTheActionForTheCurrentState(_ query: String, _ muted: Bool
     ("Show Hidden Files", "Hidden now", "eye", "show-hidden-files"),
     ("Hide Hidden Files", "Showing now", "eye.slash", "hide-hidden-files"),
   ] {
-    let view = answer(SystemRequest(input: "hidden", rootMatch: true), using: system)
+    let view = answer(SystemRequest(input: "hidden", event: "match"), using: system)
     let rows = try #require(view?["items"] as? [SystemView])
     let row = try #require(rows.first)
     let run = try #require((row["actions"] as? [SystemView])?.first)
     #expect(rows.count == 1 && row["id"] as? String == "hidden-files")
     #expect(row["title"] as? String == title && row["icon"] as? String == icon)
     #expect(row["subtitle"] as? String == state + " · relaunches Finder")
-    #expect(run["action"] as? String == action && run["hidden"] as? Bool == true)
-    let submitted = SystemRequest(submitted: true, action: action)
+    #expect(run["action"] as? String == action && run["background"] as? Bool == true)
+    let submitted = SystemRequest(event: "action", action: action)
     #expect(answer(submitted, using: system) == nil)
     #expect(answer(submitted, using: system) == nil)
   }
@@ -166,7 +166,7 @@ func systemAudioOffersTheActionForTheCurrentState(_ query: String, _ muted: Bool
 func systemHiddenFilesOffersTheActionForTheCurrentState(_ query: String, _ shown: Bool) throws {
   var system = fakeSystem()
   system.showsHiddenFiles = { shown }
-  let view = answer(SystemRequest(input: query, rootMatch: true), using: system)
+  let view = answer(SystemRequest(input: query, event: "match"), using: system)
   let row = try #require((view?["items"] as? [SystemView])?.first)
   let actions = try #require(row["actions"] as? [SystemView])
   #expect(row["title"] as? String == (shown ? "Hide Hidden Files" : "Show Hidden Files"))
@@ -192,7 +192,7 @@ func systemHiddenFilesOffersTheActionForTheCurrentState(_ query: String, _ shown
       "disk6": "Eject not started. Time ran out.",
     ]
   }
-  let response = answer(SystemRequest(submitted: true, action: "eject"), using: system)
+  let response = answer(SystemRequest(event: "action", action: "eject"), using: system)
   let view = try #require(response)
   let rows = try #require(view["items"] as? [SystemView])
   #expect(scanDeadlines.count == 1 && view.keys.sorted() == ["items"])
@@ -206,7 +206,7 @@ func systemHiddenFilesOffersTheActionForTheCurrentState(_ query: String, _ shown
 
 @Test func systemEjectReportsAnEmptyOrUnreadableInventory() {
   var system = fakeSystem()
-  let request = SystemRequest(submitted: true, action: "eject")
+  let request = SystemRequest(event: "action", action: "eject")
   system.disks = { _ in [] }
   let empty = answer(request, using: system)
   #expect((empty?["items"] as? [SystemView])?.first?["title"] as? String == "No disks to eject")

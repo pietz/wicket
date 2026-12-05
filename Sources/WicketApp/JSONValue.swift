@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Any JSON value. Agent messages stay Sendable across pipe readers and the main actor.
 enum JSONValue: Codable, Hashable, Sendable {
@@ -92,4 +93,37 @@ func decodingMessage(_ error: any Error) -> String {
   }
   let path = (["$"] + context.codingPath.map(\.stringValue)).joined(separator: ".")
   return path + ": " + reason
+}
+
+/// Collects authoring warnings without making additive keys decode failures.
+final class ExtensionWarnings: Sendable {
+  static let key = CodingUserInfoKey(rawValue: "extensionWarnings")!
+  private let storage = Mutex<[String]>([])
+  var messages: [String] { storage.withLock { $0 } }
+
+  private struct Key: CodingKey {
+    let stringValue: String
+    init(stringValue: String) { self.stringValue = stringValue }
+    var intValue: Int? { nil }
+    init?(intValue: Int) { nil }
+  }
+
+  static func check<K: CodingKey & CaseIterable>(_ decoder: any Decoder, _ keys: K.Type)
+  where K.AllCases: Collection {
+    check(decoder, names: Set(keys.allCases.map(\.stringValue)))
+  }
+
+  static func check(_ decoder: any Decoder, names: Set<String>) {
+    guard let output = decoder.userInfo[key] as? ExtensionWarnings,
+      let object = try? decoder.container(keyedBy: Key.self)
+    else { return }
+    for key in object.allKeys.map(\.stringValue).sorted() where !names.contains(key) {
+      let path = (decoder.codingPath.map(\.stringValue) + [key]).joined(separator: ".")
+      output.storage.withLock { $0.append("Unknown key: " + path) }
+    }
+  }
+
+  static func add(_ message: String, to decoder: any Decoder) {
+    (decoder.userInfo[key] as? ExtensionWarnings)?.storage.withLock { $0.append(message) }
+  }
 }

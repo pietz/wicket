@@ -67,15 +67,15 @@ struct Page: Equatable, Sendable {
     if showsDetails, let details = confirmation.details { blocks.append(.code(details, target: nil)) }
   }
 
-  /// Only an extension's output can name a run on itself. A split preview has no code copy buttons.
+  /// A split preview has no code copy buttons.
   init(
-    body: String, items: [Row] = [], runs: Bool, streaming: Bool = false, picture: URL? = nil,
+    body: String, items: [Row] = [], streaming: Bool = false, picture: URL? = nil,
     copies: Bool = true, controls preparedControls: [Control] = [], iconScope: ExtensionIcons.Scope? = nil,
     owner: Owner = .host
   ) {
-    let controls = runs && !streaming && copies ? preparedControls : []
+    let controls = !streaming && copies ? preparedControls : []
     self = Self.parse(
-      body, owner: owner, runs: runs, streaming: streaming, copies: copies, controls: controls,
+      body, owner: owner, streaming: streaming, copies: copies, controls: controls,
       items: items, iconScope: iconScope)
     self.picture = picture
     streamLength = streaming ? body.utf8.count : 0
@@ -162,7 +162,8 @@ struct Page: Equatable, Sendable {
   static func discloses(_ row: Row) -> Bool {
     switch row.actions.first?.kind {
     case .detail, .confirm: return true
-    case .run(let address): return address.link && address.targetID != "agent"
+    case .run(let address):
+      return (address.action == nil || address.keepsPreviousScreen) && address.targetID != "agent"
     default: return false
     }
   }
@@ -176,7 +177,7 @@ struct Page: Equatable, Sendable {
     return name
   }
 
-  private static let actionNames = ["open", "copy", "copy-body", "ask", "run"]
+  private static let actionNames = ["open", "copy", "copy-body", "ask"]
 
   /// What an item names to do: nothing, one action, or something that must not exist (several,
   /// or one that is refused), whose tag is then dropped so nothing it names can ever run.
@@ -185,8 +186,8 @@ struct Page: Equatable, Sendable {
     case one(RowAction, beforeDetail: Bool = false)
     case refused
   }
-  static func action(_ values: [(String, String)], detail: String?, runs: Bool) -> Named {
-    let named = values.filter { key, _ in actionNames.contains(key) && (runs || key != "run") }
+  static func action(_ values: [(String, String)], detail: String?) -> Named {
+    let named = values.filter { key, _ in actionNames.contains(key) }
     guard let (kind, value) = named.first else { return .none }
     guard named.count == 1 else { return .refused }
     let title = values.first { $0.0 == "action" }?.1
@@ -200,12 +201,7 @@ struct Page: Equatable, Sendable {
       guard value == "true", let detail else { return .refused }
       return .one(.copy(detail, title: title), beforeDetail: true)
     case "ask": return .one(.agent(value, title: title))
-    default:
-      let parts = value.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-      guard let action = parts.first?.removingPercentEncoding, !action.isEmpty else { return .refused }
-      let items = parts.count == 2 ? URLComponents(string: "?" + parts[1])?.queryItems : nil
-      let fields = items.map { Dictionary($0.map { ($0.name, $0.value ?? "") }) { _, last in last } }
-      return .one(.run(Address(fields: fields, action: action), title: title))
+    default: return .none
     }
   }
 

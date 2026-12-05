@@ -63,7 +63,7 @@ func pageRendererTiming() {
   func layOut() { host.layoutSubtreeIfNeeded() }
 
   // First page in a fresh process.
-  let first = Page(body: longReply(3), runs: false)
+  let first = Page(body: longReply(3))
   var start = clock.now
   renderer.update(first, turn: "first", streaming: false)
   layOut()
@@ -72,7 +72,7 @@ func pageRendererTiming() {
   // A new page in the warm renderer.
   var warm: [Double] = []
   for index in 0..<10 {
-    let page = Page(body: longReply(3) + "\n\nVariant \(index)", runs: false)
+    let page = Page(body: longReply(3) + "\n\nVariant \(index)")
     start = clock.now
     renderer.update(page, turn: "warm-\(index)", streaming: false)
     layOut()
@@ -87,7 +87,7 @@ func pageRendererTiming() {
   var updates: [Double] = []
   for step in 1...steps {
     let end = reply.index(reply.startIndex, offsetBy: reply.count * step / steps)
-    let page = Page(body: String(reply[..<end]), runs: false, streaming: step < steps)
+    let page = Page(body: String(reply[..<end]), streaming: step < steps)
     start = clock.now
     renderer.update(page, turn: "stream", streaming: step < steps)
     layOut()
@@ -118,7 +118,7 @@ func pageRendererTiming() {
 
   // A large page: 150 sections, about 1,200 blocks.
   let largeReply = longReply(150)
-  let large = Page(body: largeReply, runs: false)
+  let large = Page(body: largeReply)
   start = clock.now
   renderer.update(large, turn: "large", streaming: false)
   layOut()

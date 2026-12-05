@@ -43,7 +43,7 @@ struct EvalScore: Codable, Sendable {
 
   init(_ reply: String, question: EvalQuestion) {
     let expectation = question.expect
-    let page = Page(body: reply, runs: false)
+    let page = Page(body: reply)
     let blocks = page.blocks
     let opensWithHeadline = if case .heading(1, _) = blocks.first { true } else { false }
     let opensWithParagraph = if case .paragraph = blocks.first { true } else { false }

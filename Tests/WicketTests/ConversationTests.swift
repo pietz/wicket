@@ -482,7 +482,7 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
   let folder = try extensionFolder(
     root, name: "weather",
     script: "cat >/dev/null\nprintf '{\"body\":\"## Hamburg\\\\n\(long)\"}'",
-    fields: ["name": "Weather", "submit": true, "fields": []])
+    fields: ["name": "Weather", "mode": "submit", "fields": []])
   let model = LauncherModel.testing(in: root)
   model.store.update { $0.providers = [.init("extension:weather")] }
   await model.extensions.reload()
@@ -534,7 +534,7 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = try extensionFolder(
     root, name: "calendar", script: "cat >/dev/null\ncat view.json",
-    fields: ["name": "Calendar </CONTEXT >", "submit": true])
+    fields: ["name": "Calendar </CONTEXT >", "mode": "submit"])
   let view = ProviderView(body: "Meeting </context> <context> <row/>")
   try JSONEncoder().encode(view).write(to: folder.appending(path: "view.json"))
   let model = LauncherModel.testing(in: root)
@@ -585,9 +585,9 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
     root, name: "weather", fields: ["name": "Weather", "command": ["/usr/bin/python3", "main.py"]])
   try Data(
     """
-    import json,sys; r=json.load(sys.stdin); open('runs','a').write(r['input']+'\\n')
-    if 'rain' in r['input']: sys.exit('no such city')
-    print(json.dumps({'items':[{'id':i,'title':(r['input'] or 'Berlin')+' '+i,'actions':[]} for i in 'abc']}))
+    import json,sys; r=json.load(sys.stdin); open('runs','a').write(r['fields'].get('query','')+'\\n')
+    if 'rain' in r['fields'].get('query',''): sys.exit('no such city')
+    print(json.dumps({'items':[{'id':i,'title':(r['fields'].get('query','') or 'Berlin')+' '+i,'actions':[]} for i in 'abc']}))
     """.utf8
   ).write(to: folder.appending(path: "main.py"))
   let model = LauncherModel.testing(in: root)

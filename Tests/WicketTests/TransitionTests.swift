@@ -368,7 +368,7 @@ func aProgramListSwitchesContentAndHeightTogether(passesDeadline: Bool) async th
         height: one))
   #expect(trace.frames == expected)
   let sent = try logged(root)
-  #expect(sent.count == 1 && sent[0].submitted && sent[0].input.isEmpty)
+  #expect(sent.count == 1 && !sent[0].isAction && sent[0].input.isEmpty)
   await model.finish()
 }
 
@@ -471,7 +471,7 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
       && model.navigator.sizedRows == 1)
   // The entry's request is called off before it started, and the appended input runs once as typing.
   #expect(await eventually { (try? logged(root).count) == 1 })
-  #expect(try logged(root).map { [$0.input, "\($0.submitted)"] } == [["xb", "false"]])
+  #expect(try logged(root).map { [$0.searchText, "\($0.isAction)"] } == [["xb", "false"]])
   model.navigator.dismiss()
   model.navigator.input = "a"
   await model.navigator.settled()
@@ -481,11 +481,11 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   #expect(
     model.navigator.command?.id == "extension:slow" && model.navigator.input == "z"
       && model.navigator.command?.busy == true)
-  #expect(await eventually { (try? logged(root).contains { $0.input == "z" }) == true })
+  #expect(await eventually { (try? logged(root).contains { $0.searchText == "z" }) == true })
   try release(root)
   await model.navigator.settled()
-  let typed = try logged(root).filter { $0.input == "z" }
-  #expect(typed.count == 1 && !typed[0].submitted && model.navigator.results.map(\.row.title) == ["Finished"])
+  let typed = try logged(root).filter { $0.searchText == "z" }
+  #expect(typed.count == 1 && !typed[0].isAction && model.navigator.results.map(\.row.title) == ["Finished"])
   #expect(try logged(root).count == 2)
   await model.finish()
 }
@@ -515,9 +515,9 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   // Speech waits its 350 ms before the rerun, which is never submitted.
   #expect(
     await eventually(within: .seconds(3)) {
-      (try? logged(root).contains { $0.input == "is it done" }) == true
+      (try? logged(root).contains { $0.searchText == "is it done" }) == true
     })
-  #expect(try logged(root).filter { $0.input == "is it done" }.allSatisfy { !$0.submitted })
+  #expect(try logged(root).filter { $0.searchText == "is it done" }.allSatisfy { !$0.isAction })
   controller.input.stop(.edit)
   await controller.finish()
 }
@@ -605,7 +605,7 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   model.navigator.askAgent()
   // Hidden with the empty question kept: the panel shows it again, with what the run found in one line.
   surface.shown = false
-  model.navigator.runHidden(Address(extensionName: "mover", hidden: true), from: nil)
+  model.navigator.runHidden(Address(extensionName: "mover", action: "submit", background: true), from: nil)
   await model.navigator.settled()
   #expect(surface.shows == 1 && model.agent.active && model.navigator.returnsOnEscape)
   #expect(
@@ -637,7 +637,7 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   #expect(
     !model.agent.active && model.navigator.command?.id == "extension:slow" && model.navigator.input.isEmpty)
   let sent = try logged(root)
-  #expect(sent.count == 2 && sent[0].submitted && !sent[1].submitted)
+  #expect(sent.count == 2 && !sent[0].isAction && !sent[1].isAction)
   #expect(model.navigator.results.map(\.row.title) == ["Finished"])
   await model.finish()
 }
@@ -655,11 +655,11 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
       import json,sys,time,os
       request = json.load(sys.stdin)
       open('log.jsonl', 'a').write(json.dumps(request) + '\\n')
-      text = request['input']
+      text = request.get('input', request['fields'].get('query', ''))
       if 'F' in text: sys.exit(1)
       if 'E' in text: print(json.dumps({'items':[]})); sys.exit(0)
       while 'B' in text and not os.path.exists('release'): time.sleep(0.01)
-      print(json.dumps({'items':[{'id':'run','title':text,'actions':[{'type':'run','input':text}]}]}))
+      print(json.dumps({'items':[{'id':'run','title':text,'actions':[{'type':'run','action':'echo','input':text}]}]}))
       """, fields: ["match": "^> ", "command": ["/usr/bin/python3", "main.sh"]])
   let model = LauncherModel.testing(in: root)
   model.agent.connect = { _, _, _ in FakeAgent() }
@@ -723,19 +723,19 @@ func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws
     script: """
       IFS= read -r request
       case "$request" in
-        *'"input":"12*77"'*|*'"input":"broken"'*|*'"input":"replacement"'*|*'"input":"reranked"'*)
+        *'"query":"12*77"'*|*'"query":"broken"'*|*'"query":"replacement"'*|*'"query":"reranked"'*)
           touch rerunning
           while [ ! -e release ]; do sleep 0.01; done ;;
       esac
       id=result
       case "$request" in
-        *'"input":"reranked"'*)
+        *'"query":"reranked"'*)
           printf '%s' '{"items":[{"id":"first","title":"reranked","actions":[{"type":"copy","text":"42"}]},'
-          printf '%s' '{"id":"result","title":"Updated","actions":[{"type":"copy","text":"924"}]}]}'
+          printf '%s' '{"id":"result","title":"Updated","actions":[{"type":"copy","text":"84"}]}]}'
           exit ;;
-        *'"input":"replacement"'*) id=replacement; result=42 ;;
-        *'"input":"broken"'*) echo 'Calculation failed' >&2; exit 1 ;;
-        *'"input":"12*77"'*) result=924 ;;
+        *'"query":"replacement"'*) id=replacement; result=42 ;;
+        *'"query":"broken"'*) echo 'Calculation failed' >&2; exit 1 ;;
+        *'"query":"12*77"'*) result=924 ;;
         *) result=84 ;;
       esac
       printf '{"items":[{"id":"%s","title":"%s","actions":[{"type":"copy","text":"%s"}]}]}\n' "$id" "$result" "$result"
@@ -749,7 +749,7 @@ func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws
   return (model, surface)
 }
 
-@MainActor @Test func liveCommandReturnWaitsForTheCurrentInput() async throws {
+@MainActor @Test func liveCommandReturnIsDroppedWhenTheActionChanges() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let (model, surface) = try await liveReturnCommand(in: root)
@@ -763,7 +763,7 @@ func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws
   #expect(surface.effects.isEmpty)
   try release(root)
   await navigator.settled()
-  #expect(surface.effects == [.run(.copy("924"), from: surface.presentation.selected)])
+  #expect(surface.presentation.selected?.row.title == "924" && surface.effects.isEmpty)
   await model.finish()
 }
 
@@ -831,7 +831,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   await navigator.settled()
   #expect(surface.presentation.rows.first?.row.id == "first")
   #expect(surface.presentation.selected?.id == picked.id)
-  #expect(surface.effects == [.run(.copy("924"), from: surface.presentation.selected)])
+  #expect(surface.effects == [.run(.copy("84"), from: surface.presentation.selected)])
   await model.finish()
 }
 
@@ -846,7 +846,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
       "items": [
         [
           "id": "left", "title": "Left half",
-          "actions": [["type": "run", "action": "left", "hidden": true]],
+          "actions": [["type": "run", "action": "left", "background": true]],
         ]
       ]
     ])
@@ -864,7 +864,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
     surface.shows == 1 && model.navigator.command?.id == "extension:mover"
       && model.navigator.command?.problem?.contains("nope") == true)
   let sent = try logged(root, "mover")
-  #expect(sent.count == 1 && sent[0].submitted && sent[0].action == "left")
+  #expect(sent.count == 1 && sent[0].isAction && sent[0].action == "left")
   await model.navigator.settled()
   #expect(try logged(root, "mover").count == 1)
   await model.finish()
@@ -1000,7 +1000,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   #expect(model.navigator.command == nil && model.navigator.selected?.row.title == "slow")
   controller.run()
   #expect(await eventually { (try? logged(root).count) == 2 })
-  #expect(try logged(root).allSatisfy { $0.submitted && $0.input.isEmpty })
+  #expect(try logged(root).allSatisfy { !$0.isAction && $0.input.isEmpty })
   try release(root)
   await model.navigator.settled()
   #expect(
@@ -1026,8 +1026,8 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   try release(root, "echo")
   #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
   await model.navigator.settled()
-  let submitted = try logged(root, "echo").filter(\.submitted)
-  #expect(submitted.count == 1 && submitted[0].input == "> B")
+  let submitted = try logged(root, "echo").filter(\.isAction)
+  #expect(submitted.count == 1 && submitted[0].searchText == "> B")
   controller.hide()
   await model.finish()
 }
@@ -1073,7 +1073,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   _ = try extensionFolder(
     root, name: "report", script: "cat >/dev/null\nprintf '%s' '\(json)'",
     fields: [
-      "submit": true,
+      "mode": "submit",
       "fields": [
         ["name": "query", "type": "text", "description": "Search"],
         ["name": "format", "type": "text", "description": "Format"],
@@ -1301,8 +1301,8 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
   commit("か", in: editor)
   try await update(controller)
   #expect(model.navigator.input == "か" && field.stringValue == "か" && !editor.hasMarkedText())
-  #expect(await eventually { (try? logged(root).contains { $0.input == "か" && !$0.submitted }) == true })
-  #expect(try !logged(root).contains { $0.input == "aか" })
+  #expect(await eventually { (try? logged(root).contains { $0.searchText == "か" && !$0.isAction }) == true })
+  #expect(try !logged(root).contains { $0.searchText == "aか" })
   controller.hide()
   await model.finish()
 }
@@ -1337,8 +1337,9 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
     try await update(controller)
     #expect(model.navigator.command?.id == "extension:slow" && model.navigator.input == "か")
     #expect(field.stringValue == "か" && !editor.hasMarkedText())
-    #expect(await eventually { (try? logged(root).contains { $0.input == "か" && !$0.submitted }) == true })
-    #expect(try !logged(root).contains { $0.input.contains("a") && $0.input.contains("か") })
+    #expect(
+      await eventually { (try? logged(root).contains { $0.searchText == "か" && !$0.isAction }) == true })
+    #expect(try !logged(root).contains { $0.searchText.contains("a") && $0.searchText.contains("か") })
     _ = model.navigator.escape()
   }
   controller.hide()
@@ -1372,7 +1373,8 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
       "\(committed) \(deadline): \(model.navigator.input)")
     #expect(field.stringValue == committed && !editor.hasMarkedText())
     #expect(
-      await eventually { (try? logged(root).last.map { $0.input == committed && !$0.submitted }) == true })
+      await eventually { (try? logged(root).last.map { $0.searchText == committed && !$0.isAction }) == true }
+    )
     _ = model.navigator.escape()
   }
   controller.hide()
@@ -1684,7 +1686,7 @@ private let listHeight = PaletteLayout.panelHeight(card: PaletteLayout.rowsHeigh
   #expect(panel.panel.frame.height == listHeight && panel.panel.frame.maxY == top)
   #expect(panel.panel.frames.dropFirst(frames).map(\.height) == [listHeight])
   let sent = try logged(panel.root)
-  #expect(sent.count == 2 && sent[0].submitted && !sent[1].submitted && sent[1].input.isEmpty)
+  #expect(sent.count == 2 && !sent[0].isAction && !sent[1].isAction && sent[1].input.isEmpty)
   await panel.finish()
 }
 
@@ -1912,7 +1914,7 @@ private func printing(_ answer: String) -> String {
   #expect(trace.screens == ["extension:pager"] && trace.frames.first?.busy == true)
   #expect(trace.frames.last?.busy == false && trace.frames.last?.selection == "Next")
   let sent = try logged(root, "pager")
-  #expect(sent.count == 2 && sent[1].submitted && sent[1].input == "page 2")
+  #expect(sent.count == 2 && !sent[1].isAction && sent[1].searchText == "page 2")
   await model.finish()
 }
 
@@ -1926,7 +1928,7 @@ private func printing(_ answer: String) -> String {
       "items": [
         [
           "id": "left", "title": "Left half",
-          "actions": [["type": "run", "action": "left", "hidden": true]],
+          "actions": [["type": "run", "action": "left", "background": true]],
         ]
       ]
     ])

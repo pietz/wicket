@@ -217,6 +217,9 @@ def row(event):
     return tag + link + ">\n" + "\n".join(detail) + "\n</row>"
 
 
+if request["event"] == "action" and request.get("action") != "submit":
+    sys.exit("Unknown Agenda action.")
+
 source = re.sub(r"^webcal://", "https://", request["settings"].get("calendar", "").strip())
 try:
     if not source:
@@ -231,7 +234,7 @@ except (OSError, ValueError, http.client.HTTPException) as error:
     sys.exit()
 
 # `agenda Berlin` at the root and `Berlin` in Agenda both supply the query field.
-text = request["fields"].get("query", request["input"]).strip()
+text = request["fields"].get("query", "").strip()
 query = text.lower()
 events = sorted((event for event in events if upcoming(event)
                  and query in (event.get("title", "") + " " + event.get("place", "")).lower()),

@@ -204,7 +204,10 @@ func answer(
     minutes: fields?["minutes"]?.string ?? "", seconds: fields?["seconds"]?.string ?? "")
   let action = request?["action"]?.string
   var rows: [String] = []
-  let submitted = if case .bool(true)? = request?["submitted"] { true } else { false }
+  let submitted = request?["event"]?.string == "action"
+  if submitted, action != "submit", action != "start", action != "stop" {
+    return #"{"body":"Unknown Caffeinate action."}"#
+  }
   let lock = submitted ? open(folder + "/lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o600) : -1
   defer { if lock >= 0 { close(lock) } }
   // Without the lock two requests could each replace the record and leave a keeper nobody can stop.
@@ -219,7 +222,8 @@ func answer(
     let startFor: Int?? =
       switch (action, typed) {
       case ("start", .empty): .some(nil)
-      case ("start", .seconds(let seconds)), (nil, .seconds(let seconds)): .some(seconds > 0 ? seconds : nil)
+      case ("start", .seconds(let seconds)), ("submit", .seconds(let seconds)):
+        .some(seconds > 0 ? seconds : nil)
       default: nil
       }
     if let seconds = startFor {

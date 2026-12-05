@@ -30,7 +30,7 @@ func headlessSiteKeywordsFillTheOriginalQuery(_ input: String, id: String, query
   #expect(status == 0 && output["input"].string == input)
   #expect(first["provider"].string == links && row["id"].string == "entry:searches/" + id)
   #expect(row["subtitle"].string == "Quicklinks · " + query)
-  #expect(action["promptIfEmpty"] == .bool(true))
+  #expect(action["require"] == .array([.string("query")]))
   #expect(action["action"].string == "open-link")
   #expect(
     action["fields"]["query"].string == query
@@ -45,7 +45,7 @@ func headlessSiteKeywordsFillTheOriginalQuery(_ input: String, id: String, query
   try saveProviders([.init(links)], in: root)
   let empty = try await cli(root, ["--extension", "links-search"])
   let help = try #require(empty.1["items"].array.first)
-  #expect(help["title"].string == "Add a Quicklink…")
+  #expect(help["title"].string == "Add Bookmark…")
   let unknown = try await cli(root, ["--query", "yt cats"])
   #expect(!unknown.1["items"].array.contains { $0["provider"].string == links })
 
@@ -136,7 +136,7 @@ private func fields(_ values: [String: String]) throws -> String {
   let direct = try await cli(
     root,
     [
-      "--extension", "links-search", "--submitted", "--action", "open-link", "--input", "new york",
+      "--extension", "links-search", "--action", "open-link", "--input", "new york",
       "--fields",
       try fields(["template": "https://en.wikipedia.org/w/index.php?search={query}"]),
     ])
@@ -151,7 +151,7 @@ private func fields(_ values: [String: String]) throws -> String {
   let submitted = try await cli(
     root,
     [
-      "--extension", "links-search", "--submitted", "--action", "open-link", "--fields", selected,
+      "--extension", "links-search", "--action", "open-link", "--fields", selected,
     ])
   #expect(submitted.0 == 0 && submitted.1 == .object([:]))
   let opened = try takeOpenedURL(in: folder)
@@ -168,14 +168,14 @@ private func fields(_ values: [String: String]) throws -> String {
   _ = try await cli(
     root,
     [
-      "--extension", "links-search", "--submitted", "--action", "open-link", "--fields", staticFields,
+      "--extension", "links-search", "--action", "open-link", "--fields", staticFields,
     ])
   #expect(try takeOpenedURL(in: folder) == "https://example.com/docs\n/Probe.app")
 
   let empty = try await cli(
     root,
     [
-      "--extension", "links-search", "--submitted", "--action", "open-link", "--fields",
+      "--extension", "links-search", "--action", "open-link", "--fields",
       try fields(["template": "https://www.youtube.com/results?search_query={query}"]),
     ])
   #expect(empty.1["items"].array.first?["title"].string == "Enter a search query.")
@@ -190,7 +190,7 @@ private func fields(_ values: [String: String]) throws -> String {
     let result = try await cli(
       root,
       [
-        "--extension", "links-search", "--submitted", "--action", "open-link", "--input", "..",
+        "--extension", "links-search", "--action", "open-link", "--input", "..",
         "--fields", try fields(["template": invalid]),
       ])
     #expect(result.1["items"].array.first?["id"].string == "status", "\(invalid)")
@@ -214,11 +214,11 @@ private func fields(_ values: [String: String]) throws -> String {
     with: Data(
       #"""
       [{"id":"docs","title":"Search Docs","keywords":["docs"],"subtitle":"Test Browser","actions":[
-        {"type":"run","extension":"links-search","action":"open-link","promptIfEmpty":true,"fields":{"template":"https://example.com/search?q={query}","bundleID":"test.browser"},"hidden":true}]},
+        {"type":"run","extension":"links-search","action":"open-link","require": ["query"],"fields":{"template":"https://example.com/search?q={query}","bundleID":"test.browser"},"background": true}]},
       {"id":"missing","title":"Search Archive","keywords":["archive"],"actions":[
-        {"type":"run","extension":"links-search","action":"open-link","promptIfEmpty":true,"fields":{"template":"https://example.com/search?q={query}","bundleID":"missing.browser"},"hidden":true}]},
+        {"type":"run","extension":"links-search","action":"open-link","require": ["query"],"fields":{"template":"https://example.com/search?q={query}","bundleID":"missing.browser"},"background": true}]},
       {"id":"fixed","title":"Saved Search","keywords":["fixed"],"actions":[
-        {"type":"run","extension":"links-search","action":"open-link","input":"","fields":{"template":"https://example.com/search?q={query}","query":"fixed value"},"hidden":true}]}]
+        {"type":"run","extension":"links-search","action":"open-link","input":"","fields":{"template":"https://example.com/search?q={query}","query":"fixed value"},"background": true}]}]
       """#.utf8))
   _ = try extensionFolder(root, name: "my-items", fields: ["items": items])
   let model = LauncherModel.testing(in: root, official: true)
@@ -254,7 +254,9 @@ private func fields(_ values: [String: String]) throws -> String {
   let docs = HotkeyTarget(target: "extension:my-items", item: "docs")
   model.press(docs)
   await navigator.settled()
-  #expect(navigator.command?.id == links && navigator.input.isEmpty && !didOpenURL(in: folder))
+  #expect(navigator.command?.id == links, Comment(rawValue: navigator.actionProblem ?? ""))
+  #expect(navigator.input.isEmpty)
+  #expect(!didOpenURL(in: folder))
   await type("swift testing")
   navigator.run()
   await navigator.settled()
@@ -266,7 +268,9 @@ private func fields(_ values: [String: String]) throws -> String {
   await type("unsent query")
   model.press(youtube)
   await navigator.settled()
-  #expect(navigator.command?.id == links && navigator.input.isEmpty && !didOpenURL(in: folder))
+  #expect(navigator.command?.id == links, Comment(rawValue: navigator.actionProblem ?? ""))
+  #expect(navigator.input.isEmpty)
+  #expect(!didOpenURL(in: folder))
   await type("new cats")
   navigator.run()
   await navigator.settled()

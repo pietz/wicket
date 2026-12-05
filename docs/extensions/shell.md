@@ -9,7 +9,7 @@ Choose a **Terminal app** in Settings ▸ Extensions ▸ Shell. The choices are 
 For example, set Ghostty with `{"extensions":{"shell":{"terminal":"com.mitchellh.ghostty"}}}`. To run a command headlessly through the chosen terminal:
 
 ```sh
-Wicket --extension shell --submitted --action open-terminal --fields '{"command":"ls -la"}'
+Wicket --extension shell --action open-terminal --fields '{"command":"ls -la"}'
 ```
 
-Only the submitted `open-terminal` action runs a command. It accepts a `command` field containing the command without the launcher prefix. The action hands an owner-only executable `.command` file from the temporary directory to macOS and reports a failure if the handoff fails. Shell removes its older temporary scripts on subsequent runs.
+Only the `open-terminal` action runs a command. It accepts a `command` field containing the command without the launcher prefix. The action hands an owner-only executable `.command` file from the temporary directory to macOS and reports a failure if the handoff fails. Shell removes its older temporary scripts on subsequent runs.

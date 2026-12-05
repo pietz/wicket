@@ -183,7 +183,7 @@ enum Ranking {
       if hasCommand {
         "Invalid extension settings"
       } else if problem.detail.contains(ExtensionManifest.ContractError.olderProgramPhrase) {
-        "Update the manifest and program to contract 2"
+        "Update the extension to contract 3"
       } else {
         "Invalid extension manifest"
       }
@@ -283,6 +283,9 @@ enum Ranking {
         }
         address.fields = (address.fields ?? [:]).merging([argument.field: argument.text]) { fixed, _ in fixed
         }
+        if result.rootExtensionRow == .command, extensions[result.provider]?.command != nil {
+          address.action = "submit"
+        }
         row.actions[0].kind = .run(address)
         let match = Result(
           provider: result.provider, row: row, rootExtensionRow: result.rootExtensionRow,
@@ -315,7 +318,7 @@ enum Ranking {
       guard manifest.hasCommandPage else { continue }
       let row = Row(
         id: "command", title: manifest.name, subtitle: manifest.keyword, icon: manifest.icon,
-        actions: [.run(Address(id: id, input: "", hidden: manifest.hidden))],
+        actions: [.run(Address(id: id, input: ""))],
         keywords: manifest.keyword.map { [$0] })
       if let found = candidate(
         Result(provider: id, row: row, rootExtensionRow: .command), .command,
@@ -406,7 +409,7 @@ enum Ranking {
           provider: $0,
           row: Row(
             id: "fallback", title: extensions[$0]!.name, subtitle: input, icon: extensions[$0]!.icon,
-            actions: [.run(Address(id: $0, input: input, hidden: extensions[$0]!.hidden))]))
+            actions: [.run(Address(id: $0, input: input, action: "submit"))]))
       }
     }
     // Sorted by tier, so the strong come first; with none strong there are no pattern rows either.

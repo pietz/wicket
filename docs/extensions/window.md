@@ -20,7 +20,7 @@ Add entries to `extensions.window.moves` in `config.json`. Use width and height 
 ]}},"hotkeys":[{"keys":"ctrl+option+1","address":"wicket://window?entry=moves/coding"}]}
 ```
 
-Bind a stock move with `wicket://window?item=left` (or its item ID). To run a stock move headlessly, use `Wicket --extension window --submitted --action left`. Use `--action apply-placement --fields '{"anchor":"left","width":"66.67","height":"100"}'` to apply a custom placement. Run `Wicket --extension window --submitted --action save-current` and read the returned `save` action for the prefill values. Use `--action capture` to read the current layout.
+Bind a stock move with `wicket://window?item=left` (or its item ID). To run a stock move headlessly, use `Wicket --extension window --action left`. Use `--action apply-placement --fields '{"anchor":"left","width":"66.67","height":"100"}'` to apply a custom placement. Run `Wicket --extension window --action save-current` and read the returned `save` object for the prefill values. Use `--action capture` to read the current layout.
 
 ## Accessibility and Restore
 

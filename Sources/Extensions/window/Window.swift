@@ -554,7 +554,7 @@ func answer(problem: String?, commands: String) -> String { #"{"items":["# + (pr
 ) -> String? {
   var position = 0
   let manifest = JSON.read(manifestBytes, &position)
-  if case .bool(true)? = request?["submitted"], let action = request?["action"]?.string {
+  if request?["event"]?.string == "action", let action = request?["action"]?.string, action != "submit" {
     let commandName = manifest?["name"]?.string ?? "Windows"
     let settings = request?["settings"]
     let layout = Layout(gap: settings?["gap"]?.string)

@@ -88,13 +88,13 @@ final class AgentHistory: HostCommand {
   /// filters, and a submitted `{"delete": id}` deletes that run first. A submitted `{"open": id}` reopens
   /// the run as a conversation instead (`reopened`).
   func view(for request: ProviderRequest) -> ProviderView {
-    if request.submitted, request.action == "delete", let id = request.fields["id"] { delete(id) }
+    if request.event == .action, request.action == "delete", let id = request.fields["id"] { delete(id) }
     return ProviderView(items: rows(matching: request.input))
   }
   /// Available whatever sources are on.
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool { true }
   func reopened(_ request: ProviderRequest) -> Run? {
-    guard request.submitted, request.action == "open" else { return nil }
+    guard request.event == .action, request.action == "open" else { return nil }
     return request.fields["id"].flatMap(run)
   }
 

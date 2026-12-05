@@ -137,7 +137,7 @@ extension HostCommand {
       guard checkingPermissions, let command else { return .ok }
       let request = ProviderRequest(
         input: address.input ?? "", fields: address.fields ?? [:],
-        action: address.link ? nil : address.action, submitted: !address.link)
+        action: address.link ? nil : address.action)
       if case .gate = extensions.dispatch(command, request: request, permissionStatus: status) {
         return .missingPermission
       }
@@ -204,7 +204,7 @@ extension HostCommand {
     case .copy, .paste, .open, .reveal, .save: return action
     case .run(let address):
       let otherTarget = address.extensionName != nil && address.targetID != owner
-      if otherTarget || address.action != nil || address.hidden || address.input?.isEmpty == false
+      if otherTarget || address.action != nil || address.runsInBackground || address.input?.isEmpty == false
         || address.fields?.isEmpty == false || address.focus?.isEmpty == false
       {
         return action
@@ -265,16 +265,23 @@ struct ExtensionScreen: CommandScreenBehavior {
   var descriptor: CommandDescriptor? {
     command.map {
       CommandDescriptor(
-        name: $0.manifest.name, fields: $0.manifest.fields, submits: $0.manifest.submit,
-        hidden: $0.manifest.hidden, asksAbout: true)
+        name: $0.manifest.name, fields: $0.manifest.fields, submits: $0.manifest.mode == .submit,
+        filtersItems: $0.manifest.mode == .items, asksAbout: true)
     }
   }
   func work(for request: CommandScreenRequest) -> CommandWork {
     if let problem = directory.unavailability(of: id) { return .unavailable(problem) }
     guard let command else { return .keepView }
     // Typing, voice and refreshes leave submit commands and prompts waiting for Return.
-    if request.cause == .rerun, request.prompting || command.manifest.submit { return .keepView }
-    switch directory.extensions.dispatch(command, request: request.provider, trigger: request.trigger) {
+    if request.cause == .rerun, request.fieldChange == nil,
+      request.prompting || command.manifest.inputField != nil && command.manifest.mode == .submit
+    {
+      return .keepView
+    }
+    switch directory.extensions.dispatch(
+      command, request: request.provider, trigger: request.trigger,
+      browseItems: request.fieldChange == nil && !request.prompting)
+    {
     case .view(let view): return .immediate(.view(view))
     case .gate(let view): return .gate(view)
     case .program(let program):

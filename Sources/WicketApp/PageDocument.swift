@@ -130,12 +130,12 @@ struct PageTable: Equatable, Sendable {
 
 extension Page {
   static func parse(
-    _ source: String, owner: Owner, runs: Bool, streaming: Bool, copies: Bool, controls: [Control],
+    _ source: String, owner: Owner, streaming: Bool, copies: Bool, controls: [Control],
     items: [Row], iconScope: ExtensionIcons.Scope?
   ) -> Page {
     let declared = Dictionary(controls.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
     return AnswerMarkdown.withTree(
-      source, streaming: streaming, copies: copies, controls: Set(declared.keys), runs: runs
+      source, streaming: streaming, copies: copies, controls: Set(declared.keys)
     ) {
       reading, tree, fences, tokens in
       var builder = Builder(
@@ -350,7 +350,7 @@ private struct Builder {
     }
     let tone = value("tone")
     let icon = Page.actionable.contains(name) ? Page.symbol(value("icon")) : nil
-    let spanAction = ["open", "copy", "copy-body", "ask", "run"].contains { key in
+    let spanAction = ["open", "copy", "copy-body", "ask"].contains { key in
       Self.value(key, tag.values) != nil
     }
     return PageItem(

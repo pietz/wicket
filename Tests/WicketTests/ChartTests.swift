@@ -99,11 +99,11 @@ struct ChartTests {
     let body = try #require(ChartFixture.all["chart-area"]).body
     let partial = String(body.dropLast("</chart>".count))
     let renderer = NativePageRenderer()
-    renderer.update(Page(body: partial, runs: false, streaming: true), turn: "chart", streaming: true)
+    renderer.update(Page(body: partial, streaming: true), turn: "chart", streaming: true)
     let height = renderer.height
     #expect(height > PaletteLayout.answerMin)
     #expect(chart(partial, streaming: true)?.1 == true && chart(body, streaming: true)?.1 == false)
-    renderer.update(Page(body: body, runs: false), turn: "chart")
+    renderer.update(Page(body: body), turn: "chart")
     #expect(renderer.height == height)
   }
 
@@ -195,26 +195,24 @@ struct ChartTests {
       <bar label="One" value="1" open="https://example.com" copy="secret" ask="do" run="second" target="hack"/>
       </chart>
       <chart title="Invalid">
-      <row title="Hidden" run="third"/>
+      <row title="Hidden" copy="third"/>
       ```sh
       printf hi
       ```
       </chart>
-      <row title="After" run="fourth"/>
+      <row title="After" copy="fourth"/>
       ```
       code
       ```
       """
-    for runs in [true, false] {
-      let page = Page(body: body, runs: runs)
-      #expect(page.targets.map(\.title) == (runs ? ["Before", "After", "Code"] : ["Before", "Code"]))
-      #expect(page.targets.map(\.id) == (runs ? ["#0", "#1", "#2"] : ["#0", "#1"]))
+    let page = Page(body: body)
+    #expect(page.targets.map(\.title) == ["Before", "After", "Code"])
+    #expect(page.targets.map(\.id) == ["#0", "#1", "#2"])
 
-      let blocks = page.blocks
-      #expect(blocks.filter { if case .chart = $0 { true } else { false } }.count == 2)
-      #expect(!blocks.map(\.renderedText).joined().contains("Hidden"))
-      #expect(blocks.last == .code("code", target: runs ? "#2" : "#1"))
-    }
+    let blocks = page.blocks
+    #expect(blocks.filter { if case .chart = $0 { true } else { false } }.count == 2)
+    #expect(!blocks.map(\.renderedText).joined().contains("Hidden"))
+    #expect(blocks.last == .code("code", target: "#2"))
   }
 
   @Test func longChartTagsAndOrdinaryLimit() throws {
@@ -224,7 +222,7 @@ struct ChartTests {
     #expect(!parsed.invalid && parsed.labels.last == "Category 100")
     #expect(parsed.series.first?.points.last.flatMap { $0 }?.text == "100.123456789")
     let row = #"<row title="Keep" copy=""# + String(repeating: "x", count: 4100) + #""/>"#
-    #expect(Page(body: row, runs: false).targets.isEmpty)
+    #expect(Page(body: row).targets.isEmpty)
     let tooMany = Array(repeating: "A", count: 201).joined(separator: ",")
     #expect(chart("<chart labels=\"\(tooMany)\"><line values=\"1\"/></chart>")?.0.invalid == true)
     let oversized = Array(repeating: "1.12345678901234567890", count: 200).joined(separator: ",")
@@ -239,7 +237,7 @@ struct ChartTests {
   @Test func malformedChartKeepsJSONItemsReachable() throws {
     let body = #"<chart><bar label="Readable" value="1"/><chart>"#
     let item = Row(id: "after", title: "After", actions: [.copy("after")])
-    let page = Page(body: body, items: [item], runs: true)
+    let page = Page(body: body, items: [item])
     let blocks = page.blocks
     #expect(page.targets.map(\.id) == ["after"])
     #expect(blocks.count == 2 && blocks.last?.holds("after") == true)

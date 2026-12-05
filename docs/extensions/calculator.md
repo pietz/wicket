@@ -6,7 +6,7 @@ Calculator evaluates dimensionless arithmetic inline as you type in Wicket. Retu
 
 ## 2. What exists today (Phase 1)
 
-Calculator (`calculator`) uses Swift and Darwin with no Foundation dependency. Its manifest declares contract 2 and the `equal` icon.
+Calculator (`calculator`) uses Swift and Darwin with no Foundation dependency. Its manifest declares contract 3 and the `equal` icon.
 
 - **Root & grammar.** An anchored regex accepts bare symbol arithmetic (requiring a digit and operator) or leading `=` for the full grammar (`sqrt`, `abs`, `sin`, `cos`, `log` base-10, `round`, `mod(a; b)`, `pi`, `e`, scientific notation, `%`, `of`). Input is limited to 512 UTF-8 bytes and depth 64. The parser requires full consumption. Explicit quantity expressions show a hint pointing to Convert. For spoken math, use ⌘Return to ask the agent. Headless `Wicket --extension calculator --input TEXT` accepts the full grammar with an optional leading `=`.
 - **Root screening:** Trims whitespace, normalizes Unicode operators (`−`, `×`, `÷`) and non-ASCII decimal digits, and rejects bare phone/date shapes (`555-1234`, `(555) 123-4567`, `+1 555-123-4567`, `2026-11-23`, `11/11/2026`, `11.11.2026`, `11-23-26`), while `555 - 1234` and `=555-1234` subtract. Partial bare inputs stay quiet; domain errors (`1/0`) show a status row; `=` adds input guidance (`Finish the expression`).

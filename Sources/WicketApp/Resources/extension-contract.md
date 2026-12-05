@@ -1,180 +1,112 @@
-# Wicket extension contract
+# Wicket extension contract 3
 
-Put `wicket.json`, any program, and assets under `extensions/<folder>/`. Start with `wicket-js` for programs. The contract and examples use the [MIT License](LICENSE-MIT.txt).
-
-[Manifest and triggers](#manifest) · [Request and process](#request-and-process) · [Views and actions](#views-and-actions) · [Fields, settings, and forms](#fields-and-settings) · [JavaScript and storage](#javascript-and-storage) · [Hotkeys](#hotkeys) · [Compatibility](#compatibility) · [Testing](#testing-and-repair)
+Put `wicket.json`, any program, and assets in `extensions/<folder>/`. Start with `wicket-js` for programs. The contract and examples use the [MIT License](LICENSE-MIT.txt).
 
 ## Manifest
 
 ```json
-{"contract":2,"name":"Echo","keyword":"echo","command":["wicket-js","main.js"],"fields":[{"name":"text","type":"text","description":"Text to echo"}]}
+{"contract":3,"name":"Echo","keyword":"echo","command":["wicket-js","main.js"],"fields":[{"name":"text","type":"text","label":"Text to echo"}]}
 ```
 
-Require nonempty `name` and at least one of `command`, `items`, or a list setting with an `item`. Reserve `agent`, `settings`, `clipboard`, `history`, and `onboarding` as folder names.
+Require a nonempty `name` and a `command`, `items`, or list setting with an `item`. Folder names `agent`, `settings`, `clipboard`, `history`, and `onboarding` are reserved. Optional metadata is `description`, `keyword`, `icon`, and semantic `version`. Declare `features` if you depend on named additions to the contract. Wicket refuses unavailable features.
 
-`command` is nonempty literal argv. Use `wicket-js`, a bare executable on Wicket's PATH (including Homebrew and local bin), a relative executable in the extension folder (executable bit and script shebang), or an absolute executable such as `["/usr/bin/python3","main.py"]`.
+`command` is literal argv. Use `wicket-js`, an executable on Wicket's PATH, or an executable path (relative paths start in the extension folder). Script files executed directly need a shebang and execute permission.
 
-Programs require `"contract":2`. Items-only manifests may omit it (default 1). Optional keys are `description`, `keyword`, `icon`, `fields`, `itemList`, `settings`, and semantic `version` (optional for local extensions). `match`, `fallback`, `submit`, `hidden`, and `permissions` require a command. The booleans default to false. `hidden:true` requires `submit:true`. Unknown top-level keys produce a repair row.
+- `mode:"live"` (default with a command) reruns on search-bar edits. `mode:"submit"` sends `submit` on Return in the search bar. Both use a declared text field. Without one, the bar drafts a question about the view.
+- `mode:"items"` filters manifest items and indexed list entries locally. This is the only mode without a program. An empty list offers **Add {itemName}…** for each editable list that can be added to.
+- Declare up to three search-bar fields, all `text` or `number`. The first text field takes the main input and keyword argument. Tab reaches the other fields.
+- A pattern-only command has no named command row. An exact keyword with an argument sends `submit` for programs with a text field. Indexed item keywords fill the first editable text field of the item's run.
+- `match` is an ICU regex on raw root text and the only trigger that starts a process during root typing. Use anchored patterns. Limits are 512 UTF-8 bytes for the pattern, 4,096 for the text, and 5 ms at progress callbacks. New typing cancels the last run. Items appear directly. A body shows one Show Details row that opens a view. A prominent pattern item can take the keyword row's place if both run the same action and fields.
+- `fallback:true` offers a `submit` row for a nonempty root query with no strong or pending pattern match.
+- Declare `permissions:["accessibility"]` or `["calendar"]` for grants Wicket holds. Wicket checks before a program runs. Missing grants skip root matches and leave indexed browsing available.
 
-Wicket discovers and enables new extensions live, including symlinks. Programs run with the owner's access. Replace manifests atomically. Manifest, indexed item, and repair state changes refresh the affected command.
+Wicket discovers new folders and symlinks live. Replace manifests atomically. Icons are SF Symbols or readable PNG/SVG files up to 256 KiB inside the extension or its data directory (use `data:` for the latter). Wicket resolves symlinks before checking boundaries.
 
-### Root search and static items
+## Requests
 
-- **Name and keyword.** A pattern command without a keyword has no named command row. Without a pattern, the name can open it. An exact keyword plus a space fills the first editable text field, including for indexed items whose primary action runs an enabled command. Return submits.
-- **`match`.** ICU regex on raw root text, before selection. Use anchored patterns. Limits are 512 UTF-8 bytes for the pattern, 4,096 for the input, and a 5 ms deadline at progress callbacks. New typing cancels the last run. A nonempty result is a strong match. A body yields one Show Details row even with items. Choosing it or a pattern error reruns unsubmitted. Match empty input to supply initial results. A prominent pattern item can take its command's keyword row if both submit the same request.
-- **`fallback:true`.** With a nonempty query and no strong or pending pattern match, shows after Ask Agent if present. Choosing it submits the root query.
-- **`items`.** Static items use the response item schema. Up to 20 fuzzy matches per extension are indexed by title and keywords, plus exact keyword matches with arguments. Root subtitles default to the extension name. Without a program, the command lists the items, filterable with a text field. With a program, set `"itemList":{}` to open on indexed items and `itemList.empty` for an empty-state row. Pattern runs, named actions, and extra fields still reach the program. A program's browse list includes indexed list entries.
-
-Only `match` starts a process during root typing. Root order is exact keywords with arguments (longest keyword first), nonempty pattern groups (by extension name), then regular name matches. Pattern rows sort by match tier, usage, then returned order. Command lists sort by tier and returned order.
-
-### Icons
-
-Manifest and JSON item icons take SF Symbols or local `.png`/`.svg` paths (case-insensitive, readable, correct image type, ≤256 KiB). Paths resolve inside the extension, or inside `WICKET_DATA_DIR` if absolute or prefixed with `data:`. Boundaries apply after resolving symlinks. Fallback is the manifest icon, then `app`. Local files get native icons unless the item supplies an image path. Panel submissions refresh visible icon files.
-
-### Permissions
-
-Supported grants are Accessibility and full EventKit access. Declare `permissions:["accessibility"]` or `["calendar"]`. Wicket holds these grants for extensions and agent subprocesses. Let Wicket handle prompts. An explicit open or submission requests undecided Calendar access once per visit. Denied Calendar or missing Accessibility links to System Settings. Missing grants skip program matches and return a headless error. Static views still work.
-
-## Request and process
-
-Wicket runs one process in the extension folder per request and sends one UTF-8 JSON line to stdin, then closes it.
-
-- `input` and the first declared text field carry the main text. `fields` is a string map from search-bar fields, canvas fields, and actions. `settings` contains declared scalars and lists.
-- `rootMatch:true` marks a root pattern run (otherwise omitted). `locale` contains strings: `decimal`, `grouping` (empty if ungrouped), `groupingSize` (rightmost whole-number group), and `secondaryGroupingSize` (groups to its left, e.g. 3 and 2 for `1,00,000`; assume 3 if omitted).
-- `submitted:true` comes from command or fallback activation, a run action, Return in a submit command, a named canvas commit, or headless `--submitted`. Typing, refreshes, pattern runs, and links are unsubmitted. Live commands rerun on edits. Return waits for a pending rerun and is dropped if it fails or the item disappears. With `submit:true`, edits wait for Return or an action. Return with no selection submits current values, silently if `hidden:true` and there is nothing to show.
-- `action` is the optional one-shot name from a run, canvas commit, or headless `--action`. Command activation and plain search-bar submission omit it.
-
-Gate user-visible effects on `submitted:true`. Bounded local caches can update on any request. Show proposed effects that need review (delete, deploy, send) on entry. Put each effect on a labelled target the user must explicitly choose. Keep these effects out of the page's default Return action. Require submission and the exact action name, and validate the values used, including headless and action-supplied values.
-
-Exit 0 within 10 seconds. Wicket stops the process tree on completion, cancellation, timeout, or quit. Stdout limit is 1 MiB. Stderr limit is 256 KiB (last 4 KiB can appear on error). Send diagnostics to stderr without secrets or user input. Stdout starting with `{` after whitespace must be a JSON view. Other nonempty output is a Markdown body. In the panel, only hidden runs may succeed silently.
-
-## Views and actions
-
-A JSON view needs `items` (may be empty), `body`, or a nonempty `fields` array. Optional `title` appears in the page header or list footer.
+One process per request. Wicket writes one UTF-8 JSON line to stdin and closes it.
 
 ```json
-{"items":[{"id":"result","title":"42","actions":[{"type":"copy","text":"42"}]}]}
+{"contract":3,"event":"action","action":"submit","fields":{"text":"Hello"},"settings":{},"locale":{"decimal":".","grouping":",","groupingSize":"3","secondaryGroupingSize":"3"}}
 ```
 
-- **List.** Items alone give a native list and can produce individual root rows on `match`. `detail` previews in command lists and is ignored at the root. List-level actions are used for submitted `save` responses.
-- **Page.** `body` or canvas fields open a page, with any JSON items after the body and controls. A header shows one action button or an Actions menu for several. Focus starts at the address target if supplied. Without selection, Return asks the agent if input is unclaimed, otherwise submits (`submit:true`) or uses the first view action (live command). Optional `back` overrides fields for an unsubmitted rerun on Escape (omitted keys stay, `""` clears).
-- **Item.** Require a nonempty unique stable `id`, a `title`, and `actions` (may be empty). Optional `subtitle`, `icon`, `keywords`, `prominent:true` (calculator-sized first row), `tone:"destructive"`, and Markdown `detail`. Return normally runs the first action or opens page item detail. ⌘K and right-click show actions. Unknown action types, wrong types, missing required data, and duplicate IDs fail decoding. Extra keys are ignored.
+| Event | When it arrives |
+|---|---|
+| `match` | Root typing matched the regex. `input` is the raw root text. |
+| `view` | Opening from a command row, link, or command hotkey, live typing, refresh, control preview, or going back to a parent screen. |
+| `action` | A named run, a form or named control commit, or the reserved `submit` from Return, a keyword argument or fallback. |
 
-### JSON actions
+`input` also carries the text for commands without a text field. Otherwise the main text travels only in `fields`, a string map from the bar, page and action. `settings` contains declared scalars and lists. The locale grouping sizes are strings giving the rightmost and subsequent group lengths. An empty grouping mark means ungrouped.
 
-Each action has a `type`, optional display `title` (defaults to the kind), and optional `tone:"destructive"`. The default run title is Run for self and Open for another extension.
+Change something only when `event == "action"` and you recognize the action. Validate its values and answer unknown names with an error view or nonzero exit. Every program with a text field accepts `submit`, rendering a view if it has no effect to perform. Put effects that need review on labelled targets the user must choose. Bounded caches may update on a view or match.
 
-- **`run`** submits to self or `extension` (folder name), with optional `action`, `input`, and `fields`. Fields merge within the current command (omitted keys stay, `""` clears) and start empty elsewhere. The main text field wins over `input`. Visible runs accept address `focus`.
-  - `hidden:true` closes the panel and keeps focus in the previous app. A failure or a view with content is shown. Return no view for silent success.
-  - `promptIfEmpty:true` opens a prompt for a hidden run if its first text field is blank after supplied fields and any item draft. Return in the prompt submits that hidden run.
-- **`save`** takes `setting` (a list in this extension) and `values` (string map). Attach it to a row or use a submitted response such as `{"items":[],"actions":[{"type":"save","setting":"links","values":{"title":"Example","url":"https://example.com"}}]}`. The user reviews the prefilled form before writing to config.
-- **`open`** takes `url` under the link rules in the [page component reference](page-components.md). JSON uses existing `file://` URLs for local targets. Opening an app closes Wicket. **`reveal`** takes a local `url`, selects it in Finder, and closes Wicket. Both validate at activation. Headless JSON represents navigation as `open`.
-- **`copy`** and **`paste`** take verbatim `text`. Copy closes the panel. Paste restores the previous app and sends ⌘V with Accessibility access. Trailing newlines can execute commands when pasted into a terminal. `concealed:true` keeps text on this Mac and out of Clipboard.
-- **`agent`** takes `text` and opens a draft like `wicket://agent`.
+Exit within 10 seconds. Wicket stops the process tree on completion, cancellation, timeout, or quit. Stdout is capped at 1 MiB and stderr at 256 KiB. Keep diagnostics free of secrets. Nonzero exit reports an error with the stderr tail.
 
-### Extension body tags
+## Responses
 
-Use the [page component reference](page-components.md) for Markdown and tags in `body` and `detail`. Pages fetch no remote resources. Extension-specific additions:
+- **List:** `{"items":[{"id":"result","title":"42","actions":[{"type":"copy","text":"42"}]}]}`. An empty array is valid.
+- **Page:** `body` gives Markdown and `fields` gives controls. Either is sufficient. Plain Markdown stdout is shorthand for `body`. Place JSON items and controls as described in the [page component reference](page-components.md).
+- **Form:** `{"form":{"action":"save-chart","title":"Save","values":{"name":"Weekly"}},"fields":[{"name":"name","type":"text","label":"Name"}]}`. All controls are drafts. Return sends every value after host validation. Escape discards the drafts. Return a form to show a validation error in its body and keep the drafts. A different view closes the form and replaces its parent. A failed process leaves the form open.
+- **Save:** `{"save":{"setting":"moves","values":{"title":"Left Half"}}}` answers an action and opens the native editor for review.
+- **Done:** Empty stdout after a successful action closes the panel. View and match requests need something to show.
 
-- `run="action-name?k=v"` supplies a same-extension action and string fields. Percent-encode names and values. The same one-action limit applies. Use `disclosure="true"` for a named run that opens a subview.
-- `<field name="…"/>` places a [canvas field](#canvas-fields) declared in the view JSON.
+Views can set `title`, header `actions`, and arrival `focus`. Use `item:<id>` (`row:<id>` is an alias) or `field:<name>`. With no selection, a live page uses its first header action. Pending live results delay Return and drop it if the selected item or action changes. ⌘Return asks the agent.
 
-## Fields and settings
+### Items and actions
 
-Each array needs unique `name`s and a `type` per field. Manifest fields require `description`. The scalar types are `text`, `number`, `bool`, and `choice`.
+An item needs a stable unique `id` and a `title`. Optional keys are `label`, `subtitle`, `value`, `icon`, `color` (six-digit hex), `keywords`, `prominent`, `tone:"destructive"`, Markdown `detail`, and `actions`, which defaults to `[]`. Return on a page item with detail opens it first unless `actionFirst:true`.
 
-- Choice `options` are distinct nonempty strings or `{"value":"metric","label":"Metric units"}` objects. A string is both value and label.
-- Numbers must be finite. Optional `min`/`max` are inclusive (`min < max`). Positive `step` starts at `min` or zero. `suggestions` uses choice option syntax with distinct valid numbers. Users can select one or type a value.
-- Where allowed, `default` and `value` take strings or matching JSON bools and numbers. Requests use strings, with `"true"`/`"false"` and decimal-point numbers. Text entry is single-line. Search fields replace runs of line breaks with spaces.
+Every action has a `type` and can provide a display `title` and `tone:"destructive"`.
 
-### Search-bar fields
+- `run` targets its own command or an `extension` folder. Omit `action` to open a view. Supply `input`, `fields`, or `focus` as needed. Fields merge in place (`""` clears). Cross-extension and pushed runs start with their supplied fields. `push:true` takes a new screen and Escape restores and refreshes the parent. With a named action, `background:true` hides the panel until there is something to show. `require:["query"]` prompts for blank slots before executing.
+- `open` and `reveal` take a `url`. Use `file://` for local files in JSON. Reveal selects an existing file in Finder. See the [link rules](page-components.md) for what Wicket opens.
+- `copy`, `paste`, and `ask` take `text`. Copy and paste accept `concealed:true` to keep text local and out of Clipboard. Paste sends ⌘V in the previous app and requires Accessibility. Trailing newlines can execute commands in a terminal. Ask drafts a question.
+- `save` takes the name of a local list as `setting` and a string map as `values`. The user reviews the native entry form before it writes.
 
-Manifest `fields` can expose up to three `text`/`number` inputs. Use `placeholder` for a short label. `bool` and `choice` accept action or headless values. Search fields have no `default`, `optional`, or `hidden`. Empty fields are omitted.
+### Fields and settings
 
-The first text field takes the main command input. Tab reaches other slots. At the root, fields fixed by an item's primary run are skipped. A lone editable text field takes the keyword argument. Tab opens the command focused on it. With a number or multiple editable fields, slots appear for fields the keyword left empty. Return carries fixed and edited values and keeps the original item action.
+Use a unique `name`, a `type` (`text`, `number`, `bool`, or `choice`), and a display `label`. Optional `description` explains the field and `placeholder` hints at a value. Choice `options` are strings or objects with `value` and `label`. Numbers can use inclusive `min`/`max`, positive `step`, and `suggestions` in option syntax. Page and settings `value`/`default` accept strings or matching JSON bools and numbers. Requests use string values.
 
-### Scalar settings
-
-Manifest `settings` can declare scalars for a command. Overrides live in `config.json` under `extensions.<folder>`. Requests receive valid overrides or manifest defaults. Resetting removes the override. JSON numbers are read as decimal text for number or choice fields (the text must match a choice option).
-
-Choice options can declare `requiresApp` (bundle ID) to appear only when installed. Provide an unconditional default. Programs can still receive a saved option for a missing app.
-
-### List settings
-
-Declare `type:"list"`, a slash-free `name`, a section `description`, and a nonempty `fields` array of scalar types. Reserve `id`. Fields can set `optional:true`, `default`, or `hidden:true` (still validated). `save` values override defaults. `itemName` supplies the singular form title. Form labels use `label`, `placeholder`, `description`, or name. `editable:false` hides Add while allowing `save` actions and edits or deletion of existing entries.
-
-Config holds string maps in an array at `extensions.<folder>.<name>`. Each map needs a stable unique nonempty `id` and required fields. Requests receive valid entries (or `[]`) under `settings.<name>`. Invalid entries remain for repair. Preserve other entries and settings. The forms save changes only, preserve concurrent edits to untouched fields, and save on Return. Escape discards the draft, and hiding the launcher keeps it for when it reopens. Deletion also removes the entry's hotkey.
-
-A text field can declare `"validation":{"pattern":"[A-Z]{2}-[0-9]{4}","message":"Use an order code like AB-1234."}`. The entire value must match under the root regex limits. Blank optional fields pass. Invalid entries cannot be saved, indexed, or sent in requests.
-
-An optional `item` template uses the item schema with the entry ID filled in. Wicket substitutes `{field}` in string values once after parsing, with empty text for absent declared fields. Empty keywords disappear. Expanded `open` URLs must be absolute and HTTP(S) needs a host. See `examples/saved-items/wicket.json`.
-
-`data:` icon paths percent-encode substituted values (except ASCII letters, digits, `-`, `.`, `_`, `~`). Write that literal filename. With `"icon":{"path":"data:bookmarks/{id}.png","refreshOnOpen":"refresh-icon"}` and a successful primary HTTP(S) open, Wicket submits a hidden run with the specified action name and the `url`, `list`, and `id` fields to the enabled program.
-
-### Canvas fields
-
-Declare controls in the view's JSON `fields`. Unplaced controls follow the body in declaration order. Use a card to group controls with rows.
-
-```json
-{"body":"<field name=\"opacity\"/>","fields":[{"name":"opacity","type":"number","min":0,"max":100,"step":5,"value":75,"action":"set-opacity"}]}
-```
-
-Names match `[A-Za-z][A-Za-z0-9_.-]{0,63}`. Wicket drops invalid, duplicate, hidden, and search-field-colliding declarations. A marker places its field once. Controls appear only on command pages.
-
-- `bool` is a switch. A bounded `number` with ≤100 steps and no suggestions is a slider (implicit step 1 with fractional starting values allowed). Other numbers use text entry.
-- `choice` shows segments if up to four labels fit, otherwise a pop-up. `optional:true` adds Unset (`""`).
-- `text` and numeric text entry take `label`, `placeholder` for the hint, and `description` for help. The description or name can label them. Other controls use label, placeholder, description, or name in order.
-
-Return current `value` with each view. Fallback order is `default`, then blank for text entry, false for a switch, minimum for a slider, or first choice (Unset if optional).
-
-Set `action:true` to submit `set-<name>` on commit, or supply an action name. The new value arrives in `fields[name]`. Live slider drags preview unsubmitted and submit on release. Text with an action commits on Return or blur. Clearing sends its default or `""`. Invalid numbers are unsent. Submitted changes run in order, coalesce queued updates to the same field, and preserve local edits and scroll.
-
-Actionless text entry makes a form, hides the search bar, and focuses the first draft. Values from actionless controls stay local until submission. Give Return a default with a view run action. Invalid numeric drafts block submissions carrying them. Outside a form, actionless edits rerun live commands unsubmitted and stay local for submit commands. Invalid run overrides are rejected. Retries keep the last values and valid explicit overrides win.
+- **Page fields.** A named `action` fires on commit. A slider previews using `view`. Outside forms, all actionless edits send `view`. Text commits on Return or blur. Bounded numbers with up to 100 steps and no suggestions draw as sliders. Other numbers use text entry. Choices use segments or a pop-up. `optional:true` adds an Unset choice.
+- **Scalar settings.** Declare them in the manifest. Wicket reads overrides from `config.json` under `extensions.<folder>`, otherwise uses defaults. A choice can use `requiresApp` (bundle ID) to appear only when installed. Saved values remain readable.
+- **List settings.** Declare `type:"list"`, a slash-free `name`, `description`, and scalar `fields`. Reserve `id` for the entry's stable ID. A field can be `optional` or `hidden`. A text field can declare `validation:{pattern,message}`, matched against the entire value. Invalid entries stay in config for repair. `editable:false` hides Add. Programs read valid entries at `settings.<name>`. For local browsing and root indexing provide an `item` template. Wicket expands `{field}` in string values and fills the item ID. See `examples/saved-items`.
+- **List icons.** `data:` filenames percent-encode template values. After a successful primary HTTP(S) open, `"icon":{"path":"data:bookmarks/{id}.png","refreshOnOpen":"refresh-icon"}` sends the named action in the background with `url`, `list`, and `id`.
 
 ## JavaScript and storage
 
 ```js
-function main({ input }) {
-  return { body: input ? `You typed: ${input.replaceAll("<", "&lt;")}` : "Type something." };
+function main({ fields }) {
+  const value = fields.text ?? "";
+  return { items: value ? [{ id: "echo", title: value, actions: [{ type: "copy", text: value }] }] : [] };
 }
 ```
 
-Pass `wicket-js` one relative script path within the extension. Define synchronous `main(request)` in JavaScriptCore. Return a view, Markdown, or `undefined` for silence. Console logs go to stderr. Node, browser, npm, and timer APIs are unavailable.
+`wicket-js` takes one relative script path. Define synchronous `main(request)` in JavaScriptCore and return JSON, Markdown, or `undefined` for silence. Console logs go to stderr. Node, browser, npm, and timer APIs are unavailable.
 
 - `wicket.fetch(url[, {method, headers, body, timeoutMs}])` takes HTTP(S), string headers/body, and defaults to GET and 5,000 ms. Returns `{status, headers, body}` (lowercase headers, UTF-8 body, including HTTP errors). Throws on network failure, timeout, body >1 MiB, or >5 redirects.
-- `wicket.run(argv[, {input, timeoutMs, maxBytes}])` uses literal argv and optional stdin text. Returns `{status, signal, stdout, stderr}`, with either status or signal and the other null. Nonzero status is a result. Defaults are 2,000 ms and 256 KiB combined output, capped at 5,000 ms and 1 MiB. Exceeding either kills the child and throws.
+- `wicket.run(argv[, {input, timeoutMs, maxBytes}])` uses literal argv. Returns `{status, signal, stdout, stderr}`, with either status or signal and the other null. Defaults are 2,000 ms and 256 KiB combined, capped at 5,000 ms and 1 MiB. Exceeding either kills the child and throws.
 
-Both APIs throw on root pattern runs and share the request deadline. Put slow work behind submission. Encode URL query values and validate user-editable URL templates and their parsed destinations.
-
-`WICKET_DATA_DIR` is private writable storage scoped to folder and edition, including isolated scratch runs. Use it for caches or versioned state and handle missing, unreadable, or newer-format files. Keep user-entered settings and lists in config. JS `wicket.read(name)` returns UTF-8 text or null for a missing file. `wicket.write(name, text)` replaces atomically. Both take one filename, files ≤1 MiB, and no symlinks or non-regular files.
-
-Keep API keys in Keychain under a service such as `wicket.<id>`. Have the user add the key and grant access from their terminal. After submission, use `wicket.run(["/usr/bin/security","find-generic-password","-s","wicket.<id>","-w"])` and use trimmed stdout on status 0.
+Both APIs throw on `match` and share the request deadline. `WICKET_DATA_DIR` is private writable storage scoped to folder and edition. JS `wicket.read(name)` returns UTF-8 text or null for a missing file. `wicket.write(name, text)` replaces atomically. Both take one filename, files ≤1 MiB, and no symlinks or special files. Keep settings in config and secrets in Keychain.
 
 ## Hotkeys
 
-In `config.json`, `hotkey` opens the launcher and `hotkeys` binds addresses. Use the same key syntax for both. To change an address's shortcut, update its existing entry. Duplicate addresses make configuration decoding fail. Preserve other bindings.
+In `config.json`, `hotkey` opens Wicket and `hotkeys` binds addresses, for example `{"keys":"ctrl+option+e","address":"wicket://echo?input=hello"}`. Add `?item=<id>` for a manifest item's primary action or `?entry=<list>/<id>` for a saved entry's primary action. These selectors only work in hotkeys. A command hotkey and unnamed item run open a view. Preserve other bindings. Use `--diagnose hotkeys` for conflicts.
 
-```json
-{"hotkeys":[{"keys":"ctrl+option+e","address":"wicket://echo?input=hello"}]}
-```
+## Migration
 
-Bind a directly openable command to open it unsubmitted. Pattern-only commands have no command hotkey. Append `?item=<id>` for a manifest item's primary action or `?entry=<list>/<id>` for a saved entry's primary action. Those selectors resolve only in hotkeys. Item runs submit the action's fields and any item draft, or retain an open form's values with overrides validated. Hidden run, copy, paste, open, and reveal execute without showing the panel. Save opens the prefilled form. Item hotkeys do not record usage. When bindings share a shortcut, the first wins. Use `--diagnose hotkeys` for conflicts and unavailable targets.
+Contract 1 programs and contract 2 manifests need updating before they can run. Items-only contract 1 manifests may omit the version. For an older program, start with typed fields and settings, then migrate to the current wire format.
 
-## Compatibility
+- Set `"contract":3`. Use `mode:"submit"` or `mode:"items"` for former `submit` and `itemList` manifests, and move manifest hiding onto named run actions with `background:true`.
+- Read `event` and `action`. Replace checks for `rootMatch` and `submitted`, and read the first text value from `fields`. Name runs that perform effects, including `submit` where appropriate. Replace action `hidden` with `background`, `promptIfEmpty` with `require`, and `agent` with `ask`.
+- Declare forms explicitly. Replace `back` with a pushed run where the user needs a parent screen. Replace empty-view save actions with `save` responses, `action:true` with named actions, and `run=` tags with placed JSON items. Programs render their own list entries from settings.
 
-Contract changes are additive within a version. Older hosts reject new top-level keys and may ignore newer list or icon features. Breaking changes require a new contract version. To migrate contract 1, use typed fields and settings, read `request.fields` and `request.action`, and emit `items` or `body`. Set `"contract":2` and test headlessly. Unsupported contracts produce a repair row.
-
-Keep folder names, keywords and command addresses, setting names, choice values, accepted ranges, list and field names, and item and entry IDs compatible with existing config and links. Add names or widen ranges. Retire a name by omitting it and reserve it for its original meaning. New list fields must let existing entries remain valid. Wicket preserves saved values for undeclared settings.
+Keep the folder, settings, choice values, and stable item IDs so existing addresses and config keep working. If source is available, ask the agent to migrate it. An official extension can be updated from the catalog. Keep a copy of local edits before restoring an official original.
 
 ## Testing and repair
 
-See `examples/agenda` for details and `examples/canvas-controls` for forms. Copy examples into `extensions/` with `LICENSE-MIT.txt` before editing. Wicket refreshes the contract and examples on launch. Fix failures using the repair message and stderr tail.
+Copy a bundled example from `examples/` into `extensions/` before editing. Set `WICKET_CONFIG_DIR` for scratch state. Test empty, valid and invalid input, using inert fixtures for effects.
 
-To repair or customize an installed official Swift extension, read its installed sources, make the change, then run `swiftc -swift-version 6 -O *.swift -o main` in its folder and verify with `--extension`. Editing the extension marks it **Edited** and stops automatic updates.
+- `Wicket --extension ID [--input TEXT] [--fields JSON_OBJECT] [--action NAME]` runs even if disabled and returns JSON for the view or save, `{}` for silent success, or `{"error":…}` with exit 1. `--action submit` sends the reserved action. The command prints authoring warnings on stderr.
+- `Wicket --query TEXT` returns the root items and whether Ask Agent was offered. `--diagnose extensions` reports discovery and authoring problems.
 
-Use the executable path from your instructions. Set `WICKET_CONFIG_DIR` for scratch state. Test empty, valid, and invalid input, and use inert fixtures for effects.
-
-- `Wicket --extension <folder|extension:name> [--input TEXT] [--fields JSON_OBJECT] [--submitted] [--action NAME]` runs even if disabled. Fields are a string map. Named actions require submission. Returns view JSON without executing its actions, `{}` for silent output, or `{"error":…}` with exit 1. Missing grants include a `permissions` array. Verify that a visible command returns a view.
-- `Wicket --query TEXT` returns root `items` (`{provider,row}`) and `askAgent:{shown,reason}`. Failed patterns appear as error rows.
-
-Finish with a row opening `wicket://<folder>?input=…`, or `wicket://?input=…` for a pattern-only extension.
+To customize an official Swift extension, compile its installed sources with `swiftc -swift-version 6 -O *.swift -o main` and verify with `--extension`. Editing the extension marks it **Edited** and stops automatic updates. Finish with a row opening the extension, or a root query for a pattern-only extension.

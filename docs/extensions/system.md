@@ -12,9 +12,9 @@ Search for a System action in Wicket and press Return to run it. Assign hotkeys 
 
 ## Headless
 
-Use `Wicket --extension system --submitted --action mute` or `--action unmute` with System 1.1 or later. A successful or repeated action returns `{}`. Unsupported outputs return an error row. To inspect the current audio action without changing it, use `Wicket --query audio`.
+Use `Wicket --extension system --action mute` or `--action unmute` with System 1.1 or later. A successful or repeated action returns `{}`. Unsupported outputs return an error row. To inspect the current audio action without changing it, use `Wicket --query audio`.
 
-Other submitted action names are `eject`, `sleep`, `sleep-displays`, `show-hidden-files`, and `hide-hidden-files`. Use the Settings pane links below to open panes.
+Other action names are `eject`, `sleep`, `sleep-displays`, `show-hidden-files`, and `hide-hidden-files`. Use the Settings pane links below to open panes.
 
 ## Package and behavior
 

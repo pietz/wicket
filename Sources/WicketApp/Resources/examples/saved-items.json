@@ -1,4 +1,5 @@
 {
+  "contract": 3,
   "name": "Work Orders",
   "icon": "shippingbox",
   "settings": [

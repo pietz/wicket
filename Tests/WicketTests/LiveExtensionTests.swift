@@ -19,7 +19,7 @@ func realAgentWritesAnExtensionAndItRuns() async throws {
     records.append(.object("event", .string(event), "data", data))
   }
   let prompt =
-    "Read extension-contract.md. Build me an extension for doubling a number: folder extensions/double, keyword double, pattern ^double [0-9]+$. Use /usr/bin/python3 and main.py, output a list row with id result, the doubled integer as title, and a copy action. Only Read and Write tools; no shell or other tools. Write only extensions/double/wicket.json and extensions/double/main.py. Stop after writing."
+    "Read extension-contract.md. Build me an extension for doubling a number: folder extensions/double, keyword double, pattern ^double [0-9]+$. Use /usr/bin/python3 (Python 3.9) and main.py. Use a simple integer conversion. On view and submit, as well as a root match, output a list row with id result, the doubled integer as title, and a copy action. Only Read and Write tools; no shell or other tools. Write only extensions/double/wicket.json and extensions/double/main.py. Stop after writing."
   record("prompt", .string(prompt))
   session.ask(prompt, settings: settings)
   let deadline = ContinuousClock.now + .seconds(120)
@@ -59,7 +59,10 @@ func realAgentWritesAnExtensionAndItRuns() async throws {
     }
     let output = try await cli(folder, ["--extension", "double", "--input", "double 21"])
     record("output", output.1)
-    try #require(output.0 == 0 && output.1["items"].array.first?["title"].string == "42")
+    try #require(output.0 == 0 && output.1["items"].array.first?["title"].string == "42", "\(output.1)")
+    let action = try await cli(
+      folder, ["--extension", "double", "--input", "double 5", "--action", "submit"])
+    try #require(action.0 == 0 && action.1["items"].array.first?["title"].string == "10", "\(action.1)")
     let again = try await cli(folder, ["--query", "double 9"])
     record("root-query", again.1)
     // An editable text field also produces a keyword row, ranked before the pattern's result.

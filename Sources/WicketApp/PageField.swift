@@ -7,7 +7,7 @@ extension Page {
     var name: String { definition.name }
     var label: String { definition.label ?? (isText ? definition.description ?? name : definition.title) }
     var isText: Bool { control == .text }
-    var isDraft: Bool { isText && action == nil }
+    var isDraft = false
     var icon: String?
     var busy = false
     var invalidText: String?
@@ -67,13 +67,8 @@ extension Page {
         declaration.value = nil
       }
       guard declaration.valid, field.hidden != true else { return nil }
-      switch field.action {
-      case nil, .automatic(false): action = nil
-      case .automatic(true): action = "set-" + field.name
-      case .named(let name):
-        guard !name.allSatisfy(\.isWhitespace) else { return nil }
-        action = name
-      }
+      guard field.action?.allSatisfy(\.isWhitespace) != true else { return nil }
+      action = field.action
       let initial: String
       switch field.type {
       case .text:

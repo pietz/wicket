@@ -8,7 +8,7 @@ private func installScript(
 ) throws -> URL {
   let folder = root.appending(path: "extensions/" + name)
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  let fields: [String: Any] = ["contract": 2, "name": name, "command": ["wicket-js", "main.js"]]
+  let fields: [String: Any] = ["contract": 3, "name": name, "command": ["wicket-js", "main.js"]]
   try JSONSerialization.data(withJSONObject: fields.merging(manifest) { _, value in value })
     .write(to: folder.appending(path: "wicket.json"))
   try Data(source.utf8).write(to: folder.appending(path: "main.js"))
@@ -21,8 +21,8 @@ private func installScript(
   _ = try installScript(
     #"""
     function main(request) {
-      const { input, fields, submitted, action, locale, settings } = request;
-      if (!submitted || action !== "confirm" || typeof locale.decimal !== "string")
+      const { input, fields, event, action, locale, settings } = request;
+      if (event !== "action" || action !== "confirm" || typeof locale.decimal !== "string")
         throw new Error("Unexpected request");
       return {
         items: [{ id: "result", title: input + fields.suffix + settings.punctuation,
@@ -37,7 +37,7 @@ private func installScript(
     root,
     [
       "--extension", "javascript", "--input", "Wicket", "--fields", #"{"suffix":" JS"}"#,
-      "--submitted", "--action", "confirm",
+      "--action", "confirm",
     ])
   #expect(status == 0)
   let row = try #require(view["items"].array.first)
@@ -50,12 +50,12 @@ private func installScript(
   defer { removeHeadlessScratch(root) }
   let config = root.appending(path: "config")
   let folder = try installScript(
-    "const main = () => '# Markdown';", in: root, manifest: ["submit": true, "hidden": true])
+    "const main = () => '# Markdown';", in: root)
   let extensions = config.appending(path: "extensions")
   try FileManager.default.createDirectory(at: extensions, withIntermediateDirectories: true)
   try FileManager.default.createSymbolicLink(
     at: extensions.appending(path: "javascript"), withDestinationURL: folder)
-  let args = ["--extension", "javascript", "--submitted"]
+  let args = ["--extension", "javascript", "--action", "submit"]
   let (shown, view) = try await cli(config, args)
   #expect(shown == 0 && view["body"].string == "# Markdown")
 
@@ -70,7 +70,7 @@ private func installScript(
   let source = #"""
     function main(request) {
       const previous = wicket.read("state.json");
-      if (request.submitted)
+      if (request.event === "action")
         wicket.write("state.json", JSON.stringify(request.input));
       return { body: previous === null ? "missing" : JSON.parse(previous) };
     }
@@ -78,10 +78,10 @@ private func installScript(
   _ = try installScript(source, in: root)
   _ = try installScript(source, in: root, name: "peer")
   let (initial, missing) = try await cli(
-    root, ["--extension", "javascript", "--input", "café 🍰", "--submitted"])
+    root, ["--extension", "javascript", "--input", "café 🍰", "--action", "submit"])
   #expect(initial == 0 && missing["body"].string == "missing")
   let (second, previous) = try await cli(
-    root, ["--extension", "javascript", "--input", "updated", "--submitted"])
+    root, ["--extension", "javascript", "--input", "updated", "--action", "submit"])
   #expect(second == 0 && previous["body"].string == "café 🍰")
   let (third, updated) = try await cli(root, ["--extension", "javascript"])
   #expect(third == 0 && updated["body"].string == "updated")
@@ -195,7 +195,7 @@ func javaScriptReportsInvalidMainAndReturnValues(source: String, diagnostic: Str
   _ = try installScript(
     #"""
     function main(request) {
-      if (!request.rootMatch || request.submitted) throw new Error("Expected a root match");
+      if (request.event !== "match") throw new Error("Expected a root match");
       return { items: [{ id: "result", title: "Matched " + request.input, actions: [] }] };
     }
     """#, in: root, manifest: ["match": "^jstest [0-9]+$"])
@@ -281,7 +281,8 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
           post.status, post.headers["x-fixture"], post.body, missing.status, missing.body].join("\\n")};
       }
       """, in: root)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted", "--input", base])
+    let (status, view) = try await cli(
+      root, ["--extension", "javascript", "--action", "submit", "--input", base])
     #expect(status == 0)
     #expect(view["body"].string == "200\npresent\ncafé\n201\nfrom JavaScript\ncafé\n404\nmissing")
   }
@@ -302,7 +303,8 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
         return {body: messages.join("\n")};
       }
       """#, in: root)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted", "--input", base])
+    let (status, view) = try await cli(
+      root, ["--extension", "javascript", "--action", "submit", "--input", base])
     let messages = try #require(view["body"].string).components(separatedBy: "\n")
     #expect(status == 0)
     #expect(messages.count == 3)
@@ -322,7 +324,7 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
         return {body: wicket.fetch(input).body};
       }
       """#, in: root)
-    let args = ["--extension", "javascript", "--submitted", "--input"]
+    let args = ["--extension", "javascript", "--action", "submit", "--input"]
     let (success, view) = try await cli(root, args + [base + "/redirect/5"])
     #expect(success == 0 && view["body"].string == "redirected")
     let (limit, limitRepair) = try await cli(root, args + [base + "/redirect/6"])
@@ -344,7 +346,8 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
           wicket.fetch(input + "/auth-cross-redirect", {headers}).body].join("\n")};
       }
       """#, in: root)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted", "--input", base])
+    let (status, view) = try await cli(
+      root, ["--extension", "javascript", "--action", "submit", "--input", base])
     #expect(status == 0)
     #expect(view["body"].string == "Bearer key\nnone")
   }
@@ -364,8 +367,7 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
       }
       attemptIO();
       function main(request) {
-        request.rootMatch = false;
-        request.submitted = true;
+        request.event = "action";
         attemptIO();
         return {items: [{id: "result", title: messages.join("|"), actions: []}]};
       }
@@ -408,7 +410,7 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
       """#.utf8
     ).write(to: program)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted"])
+    let (status, view) = try await cli(root, ["--extension", "javascript", "--action", "submit"])
     #expect(status == 0)
     #expect(
       view["body"].string == #"[true,0,null,"$(touch started); * \"'","in extension","error",7,null,null,15]"#
@@ -435,7 +437,7 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
         return {body: failures.join("\n")};
       }
       """#, in: root)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted"])
+    let (status, view) = try await cli(root, ["--extension", "javascript", "--action", "submit"])
     #expect(status == 0)
     #expect(
       view["body"].string?.components(separatedBy: "\n") == [
@@ -463,7 +465,8 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
         try { \(call); } catch (error) { return {body: error.message}; }
       }
       """, in: root)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted", "--input", base])
+    let (status, view) = try await cli(
+      root, ["--extension", "javascript", "--action", "submit", "--input", base])
     #expect(status == 0 && view["body"].string == "wicket.\(operation): timed out", "\(view)")
   }
 
@@ -480,7 +483,7 @@ private func serveJavaScriptHTTP(in folder: URL) async throws -> (Process, Strin
         }
       }
       """#, in: root)
-    let (status, view) = try await cli(root, ["--extension", "javascript", "--submitted"])
+    let (status, view) = try await cli(root, ["--extension", "javascript", "--action", "submit"])
     #expect(status == 0 && view["body"].string == "wicket.run: timed out")
     let pid = try #require(
       Int32(

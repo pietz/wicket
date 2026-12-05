@@ -9,7 +9,7 @@ func runWeather() async -> String {
   defer { session.invalidateAndCancel() }
   let cacheDirectory = ProcessInfo.processInfo.environment["WICKET_DATA_DIR"]
     .flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
-  let timeout = request?["rootMatch"]?.isTrue == true ? noWeatherItems : weatherUnavailable
+  let timeout = request?["event"]?.string == "match" ? noWeatherItems : weatherUnavailable
   // Geocoding, its optional retry, and the forecast share one deadline inside Wicket's 10 s budget.
   let deadline = ContinuousClock.now + .seconds(7)
   return await withTaskGroup(of: String.self) { group in

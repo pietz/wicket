@@ -19,10 +19,9 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 - **Calculator input assumes groups of three digits.** It can reject lakh-grouped input such as `1,00,000 + 1`.
 - **Page rows have no right-click menu or hotkey label,** although the contract promises right-click on items; list rows have both. Next: one row view for list and page rows ([ROADMAP](ROADMAP.md#throughout), when that code is next touched).
 - **Dragging a slider in a live command starts and kills a process per tick** (e.g. the `canvas-controls` example): preview reruns cancel the one in flight. Next: keep only the latest pending change while a preview runs, as submissions already coalesce.
-- **A body-tag `run="action?…"` drops everything after an unescaped `#`** and accepts malformed queries instead of refusing them (`Page` action parsing).
-- **`itemList.empty` rows skip ID validation**, and Calendar accepts event URLs only with a lowercase `https` scheme.
+- **Calendar accepts event URLs only with a lowercase `https` scheme.**
 - **Convert's `match` admits trailing arithmetic it never answers** (`10 km + 5`), starting a process on such keystrokes.
-- **Data-folder icon writes outside a submitted run in the panel can leave visible rows stale,** such as a headless run or a later background write. Reopening picks up the new image. Next: watch data-folder assets of visible rows if an extension needs it.
+- **Data-folder icon writes outside an action request in the panel can leave visible rows stale,** such as a headless run or a later background write. Reopening picks up the new image. Next: watch data-folder assets of visible rows if an extension needs it.
 
 ## Files
 

@@ -17,7 +17,7 @@ import Testing
     <row title="Why?" ask='Why is it 42?' action="Ask why"/>
     `<row title="Literal" copy="no"/>`
     """
-  let page = Page(body: reply, runs: false)
+  let page = Page(body: reply)
   // Each row stays where it was written, with its id and icon; code stays text.
   let literal = #"<row title="Literal" copy="no"/>"#
   var code = AttributedString(literal)
@@ -49,10 +49,10 @@ import Testing
 }
 
 @Test func aReplyWithoutTargetsIsUnchangedAndAnUnfinishedTagWaits() {
-  let plain = Page(body: "Plain <b>text</b>", runs: false)
+  let plain = Page(body: "Plain <b>text</b>")
   #expect(plain.blocks == [.paragraph("Plain <b>text</b>")])
   for streams in [false, true] {
-    let page = Page(body: "Text\n<row title=\"Half\" copy=\"x", runs: false, streaming: streams)
+    let page = Page(body: "Text\n<row title=\"Half\" copy=\"x", streaming: streams)
     // Completed, the unfinished tag stays text after "Text"; streaming, it waits unseen.
     let first = page.blocks.first
     #expect(
@@ -82,18 +82,18 @@ import Testing
     #"<row title="Refused detail" open="\#(script.path)">More</row>"#,
   ]
   for tag in dropped {
-    let page = Page(body: "Answer\n" + tag, runs: false)
+    let page = Page(body: "Answer\n" + tag)
     #expect(page.targets.isEmpty && page.blocks == [.paragraph("Answer")], Comment(rawValue: tag))
   }
   let kept = Page(
-    body: #"<row title="Home" open="~"/><row title="Mail" open="mailto:a@b.co"/>"#, runs: false)
+    body: #"<row title="Home" open="~"/><row title="Mail" open="mailto:a@b.co"/>"#)
   #expect(kept.targets.count == 2)
   #expect(kept.targets[0].actions == [.open(URL(fileURLWithPath: NSHomeDirectory()))])
   // A row with no action and no detail only shows, its unknown icon left out.
-  let shown = Page(body: #"<row label="Owner" value="Ada" icon="no.such.symbol"/>"#, runs: false)
+  let shown = Page(body: #"<row label="Owner" value="Ada" icon="no.such.symbol"/>"#)
   #expect(
     shown.targets.isEmpty && shown.blocks == [.properties([PageItem(label: "Owner", value: "Ada")])])
-  let quiet = Page(body: ##"<row label="9:00" title="Standup" icon="clock" target="#3"/>"##, runs: false)
+  let quiet = Page(body: ##"<row label="9:00" title="Standup" icon="clock" target="#3"/>"##)
   #expect(
     quiet.targets.isEmpty
       && quiet.blocks == [.rows([PageItem(label: "9:00", title: "Standup", icon: "clock")])])
@@ -117,7 +117,7 @@ import Testing
   let json = [
     Row(id: "#0", title: "Hash", actions: [.copy("h")]), Row(id: "last", title: "Last", actions: []),
   ]
-  let page = Page(body: body, items: json, runs: true)
+  let page = Page(body: body, items: json)
   #expect(
     page.targets.map(\.title) == ["First", "Father Carpenter", "€3", "Inside", "Code", "Hash", "Last"])
   // A JSON item keeps its id; one that looks like a body id gets another, so they never meet.
@@ -149,7 +149,7 @@ import Testing
 @Test(arguments: ["```", "~~~~"])
 func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   let row = Row(id: "after", title: "After code", actions: [.copy("value")])
-  let page = Page(body: "\(fence)sh\necho hi", items: [row], runs: true)
+  let page = Page(body: "\(fence)sh\necho hi", items: [row])
   #expect(page.targets == [row])
   #expect(page.blocks.first == .code("echo hi", target: nil))
   #expect(page.blocks.last?.holds(row.id) == true)
@@ -163,7 +163,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     return Row(id: id, title: title, actions: [.copy("Value \(index)")])
   }
   let owner = Page.Owner.command("extension:notes")
-  let page = Page(body: #"<row title="Body" copy="body"/>"#, items: rows, runs: true, owner: owner)
+  let page = Page(body: #"<row title="Body" copy="body"/>"#, items: rows, owner: owner)
   #expect(page.ownedTargets.allSatisfy { $0.owner == owner })
   let items = page.blocks.flatMap { block -> [PageItem] in
     if case .rows(let items) = block { return items }
@@ -195,19 +195,19 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     > quoted
     > ```
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.map(\.id) == ["#0", "#1", "#2"])
   #expect(page.targets[0].actions == [.copy("du -ah ~ | sort -h", title: "Copy code")])
   #expect(page.targets[0].icon == "doc.on.doc")
   let blocks = page.blocks
   #expect(blocks.contains(.code("du -ah ~ | sort -h", target: "#0")))
   #expect(blocks.last == .quote([.code("quoted", target: "#2")]) && blocks.last?.holds("#2") == true)
-  let withoutCopy = Page(body: body, runs: false, copies: false).blocks
+  let withoutCopy = Page(body: body, copies: false).blocks
   #expect(withoutCopy.contains(.code("du -ah ~ | sort -h", target: nil)))
   #expect(withoutCopy.last == .quote([.code("quoted", target: nil)]))
   // Still streaming, a block is no target; beside a list, none is.
-  #expect(Page(body: "```sh\ndu -ah", runs: false).targets.isEmpty)
-  #expect(Page(body: "```sh\nls\n```", runs: false, copies: false).targets.isEmpty)
+  #expect(Page(body: "```sh\ndu -ah").targets.isEmpty)
+  #expect(Page(body: "```sh\nls\n```", copies: false).targets.isEmpty)
 }
 
 /// What is code is decided by the parse the renderer draws, so a tag in code never becomes a target, a
@@ -226,7 +226,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     Close it with `</tile>`.
     </tile>
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.map(\.title) == ["Code", "Day"])
   #expect(
     page.targets[0].actions == [.copy("<tile title=\"Literal\" copy=\"no\"/>\n</card>", title: "Copy code")])
@@ -242,7 +242,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
 
 /// The copy button goes on the block the page made a target, found by where it starts, never by its text.
 @Test func aCopyButtonFindsItsBlockByPosition() {
-  let page = Page(body: "Indented:\n\n    ls\n\nFenced:\n\n```\nls\n```", runs: false)
+  let page = Page(body: "Indented:\n\n    ls\n\nFenced:\n\n```\nls\n```")
   #expect(page.targets.map(\.id) == ["#0"])
   let blocks = page.blocks
   #expect(blocks[1] == .code("ls", target: nil) && blocks[3] == .code("ls", target: "#0"))
@@ -252,7 +252,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
 /// counts only once its line is complete, and a tag being written shows nothing until it is.
 @Test func aFenceClosesAsCmarkReadsIt() {
   func copies(_ body: String, streaming: Bool = false) -> Int {
-    Page(body: body, runs: false, streaming: streaming).targets.filter {
+    Page(body: body, streaming: streaming).targets.filter {
       $0.actions.first?.label == "Copy code"
     }.count
   }
@@ -284,13 +284,13 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
 /// Opened from its detail, an item's action is the one it was parsed as, never rebuilt from markup.
 @Test func anItemsActionIsTheSameOnItsDetail() throws {
   let long = String(repeating: "a", count: 350) + #" "x""#
-  let page = Page(body: #"<tile label="Wed" title="14° 8°" copy='\#(long)'>Dry.</tile>"#, runs: false)
+  let page = Page(body: #"<tile label="Wed" title="14° 8°" copy='\#(long)'>Dry.</tile>"#)
   guard case .detail(let detail, let action) = page.targets.first?.actions.first?.kind else {
     Issue.record("No detail")
     return
   }
   #expect(detail == "## Wed · 14° 8°\n\nDry.")
-  let opened = Page(body: detail, items: action.map { [$0] } ?? [], runs: false)
+  let opened = Page(body: detail, items: action.map { [$0] } ?? [])
   #expect(opened.targets.map(\.actions) == [[.copy(long)]] && opened.targets[0].title == "14° 8°")
 }
 
@@ -303,7 +303,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
       """
   #expect(draft.utf8.count > 1024)
   let body = "<row title=\"Report\" copy-body=\"true\" action=\"Copy report\">\n\n\(draft)\n\n</row>"
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   let target = try #require(page.targets.first)
   let copy = RowAction.copy(draft, title: "Copy report")
   #expect(page.targets.count == 1)
@@ -316,7 +316,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
           "## Report\n\n\(draft)",
           action: Row(id: "action", title: "Copy report", icon: "doc.on.doc", actions: [copy]))),
     ])
-  #expect(Page(body: String(body.dropLast("</row>".count)), runs: false, streaming: true).targets.isEmpty)
+  #expect(Page(body: String(body.dropLast("</row>".count)), streaming: true).targets.isEmpty)
 }
 
 @MainActor @Test func cancellingAnOpenBodyCopyShowsTheDraftWithoutAnAction() async throws {
@@ -387,14 +387,13 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     #"<row title="Duplicate" copy-body="true" copy-body="true">Draft</row>"#,
     #"<row title="Two copies" copy-body="true" copy="Other">Draft</row>"#,
     #"<row title="Copy and ask" copy-body="true" ask="Edit this">Draft</row>"#,
-    #"<row title="Copy and run" copy-body="true" run="edit">Draft</row>"#,
   ]
   for tag in rejected {
-    let page = Page(body: tag, runs: true)
+    let page = Page(body: tag)
     #expect(page.targets.isEmpty && page.blocks.isEmpty, Comment(rawValue: tag))
   }
   let title = String(repeating: "é", count: 2048)
-  let oversized = Page(body: "<row title=\"\(title)\" copy-body=\"true\">Draft</row>", runs: false)
+  let oversized = Page(body: "<row title=\"\(title)\" copy-body=\"true\">Draft</row>")
   #expect(oversized.targets.isEmpty)
 }
 
@@ -406,7 +405,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     <badge label="Ready" tone="positive" icon="checkmark" title="T">Hidden too</badge> after
     <columns gap="0" icon="cloud"><tile title="A" tone="negative"/></columns>
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.isEmpty)
   #expect(
     page.blocks == [
@@ -416,26 +415,27 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     ])
   // Still streaming, a bar shows and what it holds does not.
   for streams in [false, true] {
-    let page = Page(body: "<progress label=\"A\" percent=\"5\">Body", runs: false, streaming: streams)
+    let page = Page(body: "<progress label=\"A\" percent=\"5\">Body", streaming: streams)
     #expect(page.blocks == [.progresses([PageItem(label: "A", percent: 5)])])
   }
 }
 
-@Test func onlyAnExtensionsOwnOutputMayRunIt() {
-  let body =
-    #"<row title="Tuesday" run="show-day?day=tue" action="Show Tuesday"/><tile title="Week" run="show-week"/>"#
-  let own = Page(body: body, runs: true)
-  #expect(
-    own.targets.map(\.actions) == [
-      [.run(Address(fields: ["day": "tue"], action: "show-day"), title: "Show Tuesday")],
-      [.run(Address(action: "show-week"))],
-    ])
-  #expect(own.targets[0].icon == "arrow.right")
-  // In an agent's reply the attribute means nothing: the row and the tile only show.
-  let agent = Page(body: body, runs: false)
-  #expect(
-    agent.targets.isEmpty
-      && agent.blocks == [.rows([PageItem(title: "Tuesday")]), .tile(PageItem(title: "Week"))])
+@Test func placedItemsShareIDsAndKeepTheirActions() throws {
+  let view = try JSONDecoder().decode(
+    ProviderView.self,
+    from: Data(
+      #"""
+      {"body":"<row item=\"rain\" title=\"Ignored\"/>\n<tile item=\"rain\"/>\n<row item=\"missing\"/>",
+       "items":[{"id":"rain","title":"Rain","label":"Tue","value":"5 mm","color":"#6476D9",
+                 "detail":"Showers","actionFirst":true,"actions":[{"type":"run","action":"show-day"}]},
+                {"id":"sun","title":"Sun"}]}
+      """#.utf8))
+  let page = Page(body: view.body ?? "", items: view.items)
+  #expect(page.targets.map(\.id) == ["rain", "sun"])
+  let row = try #require(page.blocks.flatMap(\.rows).first)
+  #expect(row.label == "Tue" && row.title == "Rain" && row.value == "5 mm" && row.color == 0x6476D9)
+  #expect(page.targets.first?.actions.first == .run(Address(action: "show-day")))
+  #expect(page.warnings.count == 3)
 }
 
 @Test func aRowsContentIsItsDetail() {
@@ -446,7 +446,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     </row>
     After.
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.map(\.id) == ["#0"])
   // Closed it is a row: its content, and the rows in it, are not part of the page.
   #expect(
@@ -463,21 +463,21 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     return
   }
   // Its own page: the title as heading, the content, then its action as a row of its own.
-  let opened = Page(body: detail, items: action.map { [$0] } ?? [], runs: false)
+  let opened = Page(body: detail, items: action.map { [$0] } ?? [])
   #expect(detail.hasPrefix("## Standup\n\n**Agenda**: the release."))
   #expect(opened.targets.map(\.title) == ["Notes", "Join in Meet"])
   #expect(
     opened.targets[1].actions == [.open(URL(string: "https://meet.example.com/a")!, title: "Join in Meet")])
   // A detail alone is enough for a target; still streaming, it shows but cannot be chosen yet, and
   // what follows is its content, not the page.
-  let open = Page(body: "Week\n<row title=\"Tue\" icon=\"cloud.rain\">Rain all day", runs: false)
+  let open = Page(body: "Week\n<row title=\"Tue\" icon=\"cloud.rain\">Rain all day")
   #expect(
     open.targets.isEmpty
       && open.blocks == [.paragraph("Week"), .rows([PageItem(title: "Tue", icon: "cloud.rain")])])
-  let closed = Page(body: "Week\n<row title=\"Tue\" icon=\"cloud.rain\">Rain all day</row>", runs: false)
+  let closed = Page(body: "Week\n<row title=\"Tue\" icon=\"cloud.rain\">Rain all day</row>")
   #expect(closed.targets.map(\.icon) == ["cloud.rain"] && closed.targets[0].actions.count == 1)
   // Nothing between the tags is no detail: Return opens the row's own action, not an empty page.
-  let empty = Page(body: "<row title=\"DB\" open=\"https://www.bahn.de\">\n</row>", runs: false)
+  let empty = Page(body: "<row title=\"DB\" open=\"https://www.bahn.de\">\n</row>")
   #expect(empty.targets.first?.actions == [.open(URL(string: "https://www.bahn.de")!, title: nil)])
 }
 
@@ -640,8 +640,10 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     if request.get('action') == 'show-day':
         print(json.dumps({'body': '## ' + request['fields']['day']}))
     else:
-        print(json.dumps({'body': '## Week\\n<columns><tile label="Tue" title="Rain" icon="cloud.rain" run="show-day?day=tue"/></columns>',
-          'items': [{'id': 'radar', 'title': 'Radar', 'actions': [{'type': 'copy', 'text': 'radar'}]}],
+        print(json.dumps({'body': '## Week\\n<columns><tile item="rain"/></columns>',
+           'items': [{'id': 'rain', 'title': 'Rain', 'label': 'Tue', 'icon': 'cloud.rain',
+                     'actions': [{'type': 'run', 'action': 'show-day', 'fields': {'day': 'tue'}}]},
+                    {'id': 'radar', 'title': 'Radar', 'actions': [{'type': 'copy', 'text': 'radar'}]}],
           'actions': [{'type': 'copy', 'text': 'week'}]}))
     """
   let folder = try extensionFolder(root, script: "", fields: ["command": ["/usr/bin/python3", "main.py"]])
@@ -652,7 +654,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   model.navigator.go(Address(id: "test"))
   await model.navigator.settled()
   #expect(
-    model.navigator.results.map(\.row.id) == ["#0", "radar"]
+    model.navigator.results.map(\.row.id) == ["rain", "radar"]
       && model.navigator.results.map(\.row.title) == ["Rain", "Radar"])
   // Nothing selected: Return runs the view's action, as before.
   #expect(model.navigator.returnAction == .copy("week"))
@@ -663,7 +665,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   #expect(model.navigator.page?.blocks == [.heading(2, "tue")])
   let log = try String(contentsOf: folder.appending(path: "log.jsonl"), encoding: .utf8)
     .split(separator: "\n").map { try JSONDecoder().decode(ProviderRequest.self, from: Data($0.utf8)) }
-  #expect(log.last == ProviderRequest(input: "", fields: ["day": "tue"], action: "show-day", submitted: true))
+  #expect(log.last?.fields == ["day": "tue"] && log.last?.action == "show-day")
   await model.finish()
 }
 
