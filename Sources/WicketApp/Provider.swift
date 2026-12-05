@@ -412,11 +412,16 @@ struct RowAction: Codable, Sendable, Equatable {
     title = try c.decodeIfPresent(String.self, forKey: .title)
     tone = try c.decodeIfPresent(ActionTone.self, forKey: .tone)
     let type = try c.decode(String.self, forKey: .type)
-    let keys =
-      type == "run"
-      ? Address.CodingKeys.allCases.map(\.stringValue) + ["type", "title", "tone"]
-      : CodingKeys.allCases.map(\.stringValue)
-    ExtensionWarnings.check(decoder, names: Set(keys))
+    let options: [String] =
+      switch type {
+      case "run": Address.CodingKeys.allCases.map(\.stringValue)
+      case "open", "reveal": [CodingKeys.url.stringValue]
+      case "copy", "paste": [CodingKeys.text.stringValue, CodingKeys.concealed.stringValue]
+      case "ask": [CodingKeys.text.stringValue]
+      case "save": [CodingKeys.setting.stringValue, CodingKeys.values.stringValue]
+      default: []
+      }
+    ExtensionWarnings.check(decoder, names: Set(options + ["type", "title", "tone"]))
     switch type {
     case "open":
       let url = try c.decode(URL.self, forKey: .url)

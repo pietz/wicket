@@ -410,8 +410,9 @@ enum CommandOutcome {
     problem = nil
     stop()
     screen.rows = page == nil ? Ranking.order(view.items, provider: id, query: request.input) : []
-    // A rerun, an edit and going back to a parent keep the turn and the user's selection.
-    let focus = pendingFocus ?? (sameTurn || request.cause == .rerun || wasForm ? nil : view.focus)
+    // A rerun, an edit, going back to a parent and a form that stays open keep the user's selection.
+    let keepsSelection = sameTurn || request.cause == .rerun || wasForm && view.form != nil
+    let focus = pendingFocus ?? (keepsSelection ? nil : view.focus)
     let focusedID = focus.flatMap { focus -> String? in
       if page != nil, focus.hasPrefix("field:") { return "#" + focus }
       guard let colon = focus.firstIndex(of: ":"), ["item", "row"].contains(String(focus[..<colon])) else {
