@@ -730,21 +730,18 @@ final class Navigator {
     var changed = false
   }
   private var pageTextEdit: PageTextEdit?
-  /// A problem that blocked leaving the current form takes priority in the footer.
-  var leaveProblem: String? { formAction != nil && command?.refusedFormLeave == true ? actionProblem : nil }
-  private func leaveForm(submitting: Bool) -> Bool {
-    finishPageText()
-    guard let command, let problem = command.behavior.leaveForm(command, submitting: submitting) else {
-      actionProblem = nil
-      return true
-    }
-    if !submitting { self.command?.refusedFormLeave = true }
-    if let name = problem.field { focusPageText(name, turn: pageTurn) }
-    reportActionProblem(problem.message)
-    if !submitting { draw() }
-    return false
-  }
   var focusedPageField: String? { pageTextEdit?.name }
+  private var keepsDraftOnHide: Bool {
+    hasDraftFields || (pageTextEdit != nil && visibleCommand?.behavior is HostScreen)
+  }
+  /// The renderer can recreate the native editor after hiding. Restore what was typed from the draft.
+  var pageForPresentation: Page? {
+    var page = self.page
+    if let edit = pageTextEdit, edit.changed, edit.turn == pageTurn {
+      page?.fill(edit.name, with: edit.text, invalid: nil)
+    }
+    return page
+  }
 
   func focusPageText(_ name: String, turn: String) {
     guard turn == pageTurn, pageFieldNames.contains(name), pageTextEdit?.name != name else { return }
@@ -776,10 +773,10 @@ final class Navigator {
   }
 
   /// The AppKit field holds the live text. Only leaving it updates the page or sends a request.
-  private func finishPageText(cancel: Bool = false) {
+  private func finishPageText() {
     guard let edit = pageTextEdit else { return }
     pageTextEdit = nil
-    if !cancel, edit.changed, edit.turn == pageTurn, let field = page?.fields[edit.name] {
+    if edit.changed, edit.turn == pageTurn, let field = page?.fields[edit.name] {
       if field.canonical(edit.text) == nil {
         command?.markInvalid(edit.name, text: edit.text)
       } else if field.canonical(edit.text) != field.value || field.invalidText != nil {
@@ -1539,7 +1536,13 @@ final class Navigator {
   func activate(_ action: RowAction, from result: Result? = nil) -> Bool {
     actionProblem = nil
     if action == formAction {
-      if leaveForm(submitting: true) { restoreScreen() }
+      finishPageText()
+      if let command, let problem = command.behavior.saveForm(command) {
+        if let name = problem.field { focusPageText(name, turn: pageTurn) }
+        reportActionProblem(problem.message)
+      } else {
+        restoreScreen()
+      }
       return true
     }
     switch action.kind {
@@ -1659,19 +1662,15 @@ final class Navigator {
     history.record(result.id, input: input)
   }
   /// Hides the panel's screens: what was over them, a switch and the work of the screen shown end. A
-  /// conversation stays with its follow-up. A system handoff also keeps the command visit and back stack,
-  /// whose turns identify their scroll positions. Other dismissals leave the root with an empty input.
+  /// conversation stays with its follow-up. Drafts and system handoffs keep the command visit and back
+  /// stack, whose turns identify their scroll positions. Other dismissals return to an empty root.
   func dismiss(now: Date = Date(), keepingCommand: Bool = false) {
     finishFieldStep()
-    finishPageText()
-    if !keepingCommand, formAction != nil, let command {
-      // Hiding has no way to present a validation problem or ask the user to discard an edit.
-      _ = command.behavior.leaveForm(command, submitting: false)
-      actionProblem = nil
-    }
+    let keepsDraft = keepsDraftOnHide
+    if !keepsDraft { finishPageText() }
     overlay = nil
     revealedRootList = false
-    if !keepingCommand {
+    if !keepingCommand, !keepsDraft {
       screen.startSelectionOver()
       base.startSelectionOver()
     }
@@ -1679,12 +1678,11 @@ final class Navigator {
     // question's expiry (`reopen`).
     if !returnsOnEscape { base.fields = [:] }
     focusTarget = nil
-    pageTextEdit = nil
     agent.hidden(now: now)
     stopArriving()
     // Hiding stops a running command, also under a conversation.
     cancelWork()
-    if conversing || keepingCommand { return }
+    if conversing || keepingCommand || keepsDraft { return }
     backSteps.removeAll()
     command = nil
     input = ""
@@ -1723,6 +1721,10 @@ final class Navigator {
       publish()
     }
   }
+  /// Resume a draft on the view it was made on.
+  func refreshOnReopen() {
+    if keepsDraftOnHide { draw() } else { refresh() }
+  }
   /// Quitting: the work of the screens stops, and the agent's screen ends before its session does.
   func finish() {
     cancelWork()
@@ -1736,9 +1738,11 @@ final class Navigator {
       return true
     }
     if formAction != nil, overlay == nil, arriving == nil, !inDetail {
-      guard leaveForm(submitting: false) else { return true }
+      pageTextEdit = nil
+      actionProblem = nil
     } else if pageTextEdit != nil {
-      finishPageText(cancel: true)
+      pageTextEdit = nil
+      draw()
       return true
     }
     focusTarget = nil
@@ -1983,7 +1987,7 @@ final class Navigator {
     else {
       return open(address, from: origin, submitted: true, pressed: hotkey)
     }
-    finishPageText()
+    if !keepsDraftOnHide || id == visibleCommand?.id { finishPageText() }
     if let visibleCommand, visibleCommand.id == id, visibleCommand.visit == calendarPermissionVisit { return }
     var state = commandState(for: behavior, itemHotkey: hotkey?.item != nil && !replacingFields)
     if let invalid = state.enter(address, submitted: true, replacingFields: replacingFields) {

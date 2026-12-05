@@ -98,7 +98,7 @@ final class LauncherModel {
   /// action's in the navigator.
   var installProblem: String?
   var problem: String? {
-    navigator.leaveProblem ?? store.problem ?? store.rejection?.problem
+    store.problem ?? store.rejection?.problem
       ?? store.hotkeyProblem ?? store.bindingProblem ?? store
       .writeProblem ?? installProblem
       ?? navigator.actionProblem

@@ -794,7 +794,21 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   let gap = try #require(navigator.page?.textFields.first)
   navigator.focusPageText(gap.name, turn: extensionTurn)
   navigator.editPageText(gap.name, to: "15.5", turn: extensionTurn)
+  let beforeGap = try Data(contentsOf: file)
+  surface.shown = false
+  navigator.dismiss()
+  #expect(try Data(contentsOf: file) == beforeGap)
+  surface.show { model.reopen() }
+  navigator.refreshOnReopen()
+  #expect(surface.presentation.pageTurn == extensionTurn && surface.presentation.focusedPageField == gap.name)
+  #expect(surface.presentation.page?.fields[gap.name]?.text == "15.5")
   navigator.run()
+  #expect(try Configuration.load(at: file).extensions["window"]?["gap"].string == "15.5")
+
+  navigator.focusPageText(gap.name, turn: extensionTurn)
+  navigator.editPageText(gap.name, to: "20", turn: extensionTurn)
+  #expect(navigator.escape() && navigator.focusedPageField == nil)
+  #expect(surface.presentation.page?.fields[gap.name]?.text == "15.5")
   #expect(try Configuration.load(at: file).extensions["window"]?["gap"].string == "15.5")
 
   try ConfigurationFile(url: file).set("gap", to: "8", forExtension: "window")

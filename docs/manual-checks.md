@@ -3,7 +3,7 @@
 These checks cover macOS and release behavior beyond the headless tests. Use Wicket Dev
 (`Scripts/build-app.sh`, ⌃⌥Space) before a release and published builds for upgrades and updates.
 
-1. **Open:** the shortcut shows the panel under the pointer, also over a full-screen app; clicking outside closes it.
+1. **Open:** the shortcut shows the panel under the pointer, also over a full-screen app. While typing a bookmark in Settings, click outside and reopen with the shortcut. The draft stays editable. Escape goes back without adding the bookmark. Repeat and press Return to save it.
 2. **File search:** find a document via Spotlight in Wicket, open it with Return, then find it again and choose Reveal in Finder from the ⌘K menu.
 3. **Agent:** a question streams its answer and Escape cancels. Set Permissions to Ask in Settings › Agent, then request an edit. It prompts and ⌘Return allows it. With a missing CLI or after Settings detects sign-out, ⌘Return opens Agent settings.
 4. **Glass:** at 0% Opacity, icons, subtitles and inactive tabs read well in light and dark over a busy wallpaper and a same-colour window. In Settings › Appearance over a light window, select Dark and check its label while dragging Opacity and after release. At 100%, the solid panel keeps its shadow. Check Increase Contrast.

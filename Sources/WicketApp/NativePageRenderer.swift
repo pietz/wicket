@@ -15,6 +15,7 @@ final class NativePageRenderer {
   var cap: Double = PaletteLayout.answerMax
   var selected: String?
   var focusedField: String?
+  var textReplacement = 0
   private(set) var width = PaletteLayout.pageWidth
   private(set) var textSize = Configuration.TextSize.medium
   private(set) var tileGrids = PageTileGrids()
@@ -40,7 +41,8 @@ final class NativePageRenderer {
     let turn = renderedTurn
     return PageContext(
       scale: textSize.scale, rowHeight: textSize.rowHeight, width: width, revision: revision, turn: turn,
-      focusedField: focusedField, fields: document.fields, icons: icons, tileGrids: tileGrids,
+      focusedField: focusedField, textReplacement: textReplacement, fields: document.fields,
+      icons: icons, tileGrids: tileGrids,
       text: { [weak self] name, event in self?.onText?(name, event, turn) },
       open: open,
       click: { [weak self] id in

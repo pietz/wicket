@@ -528,13 +528,15 @@ private let linksID = "extension:links-search"
   await model.finish()
 }
 
-@MainActor @Test func leavingAnEditedSettingsFormSavesItAndAnInvalidOneAsksBeforeDiscarding() async throws {
+@MainActor @Test func returnSavesASettingsFormAndEscapeDiscardsItInOneStep() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let model = LauncherModel.testing(in: root, official: true)
   model.store.start(watching: false)
   await model.extensions.reload()
   let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
   func links() -> [JSONValue] { model.configuration.extensions["links-search"]?["links"].array ?? [] }
   func openAddForm() {
     nav.go(SettingsCommand.listAddress("links-search", "links"))
@@ -544,44 +546,47 @@ private let linksID = "extension:links-search"
     #expect(nav.presentation.viewActions.isEmpty)
   }
 
-  // Untouched, or changed back, the form leaves and saves nothing.
   openAddForm()
   #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks" && links().isEmpty)
   openAddForm()
-  let revertTurn = nav.pageTurn
-  for text in ["Draft", ""] {
-    nav.focusPageText("setting-title", turn: revertTurn)
-    nav.editPageText("setting-title", to: text, turn: revertTurn)
-    nav.blurPageText("setting-title", turn: revertTurn)
+  func fillBookmark() {
+    let turn = nav.pageTurn
+    nav.focusPageText("setting-url", turn: turn)
+    nav.editPageText("setting-url", to: "https://example.com/", turn: turn)
+    nav.focusPageText("setting-title", turn: turn)
+    nav.editPageText("setting-title", to: "Example", turn: turn)
+    #expect(surface.presentation.returnLabel == "Save")
   }
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks" && links().isEmpty)
-  #expect(nav.actionProblem == nil)
-
-  // Typed and left mid-field: Escape keeps the text and saves.
-  openAddForm()
-  let turn = nav.pageTurn
-  nav.focusPageText("setting-url", turn: turn)
-  nav.editPageText("setting-url", to: "https://example.com/", turn: turn)
-  nav.focusPageText("setting-title", turn: turn)
-  nav.editPageText("setting-title", to: "Example", turn: turn)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks")
+  fillBookmark()
+  #expect(nav.escape() && surface.presentation.viewTitle == "Extensions › Quicklinks")
   #expect(nav.selected?.row.title == "Add Bookmark")
+  #expect(links().isEmpty)
+
+  openAddForm()
+  #expect(nav.page?.fields["setting-url"]?.text == "")
+  fillBookmark()
+  nav.run()
+  #expect(surface.presentation.viewTitle == "Extensions › Quicklinks")
   #expect(links().map { $0["title"].string } == ["Example"])
 
-  // An entry that can't be saved stays with the reason; a second Escape discards it.
-  nav.select(try #require(nav.results.first { $0.row.title == "Example" }).id)
-  nav.run()
-  let editTurn = nav.pageTurn
-  nav.focusPageText("setting-url", turn: editTurn)
-  nav.editPageText("setting-url", to: "broken", turn: editTurn)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks › Edit Bookmark")
-  #expect(model.problem?.hasSuffix("Press Escape again to discard your changes.") == true)
-  #expect(nav.escape() && nav.viewTitle == "Extensions › Quicklinks" && model.problem == nil)
+  for attemptSave in [false, true] {
+    nav.runRow(try #require(nav.results.first { $0.row.title == "Example" }))
+    let turn = nav.pageTurn
+    nav.focusPageText("setting-url", turn: turn)
+    nav.editPageText("setting-url", to: "broken", turn: turn)
+    if attemptSave {
+      nav.run()
+      #expect(nav.pageTurn == turn && nav.focusedPageField == "setting-url")
+      #expect(model.problem == "Enter a complete URL, including its scheme.")
+    }
+    #expect(nav.escape() && surface.presentation.viewTitle == "Extensions › Quicklinks")
+    #expect(model.problem == nil)
+  }
   #expect(links().map { $0["url"].string } == ["https://example.com/"])
   await model.finish()
 }
 
-@MainActor @Test func escapeSavesAChoiceOnlySettingsEntryAfterItRefreshes() async throws {
+@MainActor @Test func aChoiceInASettingsEntryStaysInTheDraftUntilSave() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let list: [String: Any] = [
@@ -596,21 +601,32 @@ private let linksID = "extension:links-search"
   model.store.load()
   await model.extensions.reload()
   let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  func savedChoice() -> String? {
+    model.configuration.extensions["owner"]?["modes"].array.first?["mode"].string
+  }
   nav.go(SettingsCommand.extensionAddress("extension:owner"))
-  nav.select(try #require(nav.results.first { $0.row.id == "#row:setting-modes/mode" }).id)
-  nav.run()
-  let turn = nav.pageTurn
-  #expect(nav.page?.fields["setting-mode"]?.value == "a")
-  nav.changeField(.init(name: "setting-mode", value: "b", phase: .commit), turn: turn)
-  await nav.settled()
-  #expect(nav.page?.fields["setting-mode"]?.value == "b")
-  #expect(nav.escape())
-  #expect(model.configuration.extensions["owner"]?["modes"].array.first?["mode"].string == "b")
+  for save in [false, true] {
+    nav.runRow(try #require(nav.results.first { $0.row.id == "#row:setting-modes/mode" }))
+    #expect(surface.presentation.page?.fields["setting-mode"]?.value == "a")
+    nav.changeField(.init(name: "setting-mode", value: "b", phase: .commit), turn: nav.pageTurn)
+    await nav.settled()
+    #expect(surface.presentation.page?.fields["setting-mode"]?.value == "b")
+    #expect(savedChoice() == "a")
+    if save {
+      #expect(surface.presentation.returnLabel == "Save")
+      nav.run()
+    } else {
+      #expect(nav.escape())
+    }
+    #expect(savedChoice() == (save ? "b" : "a"))
+  }
   await model.finish()
 }
 
 @MainActor @Test(arguments: ["links-search", "window"], [false, true])
-func dismissingASettingsEntrySavesOnlyValidEdits(owner: String, valid: Bool) async throws {
+func hidingASettingsEntryKeepsItsDraft(owner: String, valid: Bool) async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let model = LauncherModel.testing(in: root, official: true)
@@ -625,19 +641,39 @@ func dismissingASettingsEntrySavesOnlyValidEdits(owner: String, valid: Bool) asy
   model.store.load()
   await model.extensions.reload()
   let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
   nav.go(SettingsCommand.listAddress(owner, list))
   nav.runRow(try #require(nav.results.first { $0.row.title == "Original" }))
   let turn = nav.pageTurn
   let field = valid ? "setting-title" : links ? "setting-url" : "setting-width"
+  let text = valid ? "Changed" : links ? "broken" : "5"
   nav.focusPageText(field, turn: turn)
-  nav.editPageText(field, to: valid ? "Changed" : links ? "broken" : "5", turn: turn)
+  nav.editPageText(field, to: text, turn: turn)
   #expect(nav.presentation.returnLabel == "Save")
 
+  func saved() throws -> JSONValue? {
+    try Configuration.load(at: model.store.url).extensions[owner]?[list].array.first
+  }
+  let original = JSONValue.object(member.mapValues(JSONValue.string))
+  surface.shown = false
   nav.dismiss()
+  #expect(try saved() == original)
 
-  let saved = try Configuration.load(at: model.store.url).extensions[owner]?[list].array.first
-  let expected = valid ? member.merging(["title": "Changed"]) { _, new in new } : member
-  #expect(saved == .object(expected.mapValues(JSONValue.string)))
-  #expect(nav.visibleCommand == nil && nav.actionProblem == nil)
+  surface.show { model.reopen() }
+  nav.refreshOnReopen()
+  #expect(surface.presentation.pageTurn == turn && surface.presentation.focusedPageField == field)
+  #expect(surface.presentation.page?.fields[field]?.text == text)
+  #expect(model.problem == nil)
+  nav.run()
+  if valid {
+    let expected = member.merging(["title": "Changed"]) { _, new in new }
+    #expect(try saved() == .object(expected.mapValues(JSONValue.string)))
+    #expect(nav.pageTurn != turn)
+  } else {
+    #expect(try saved() == original)
+    #expect(nav.pageTurn == turn && model.problem != nil)
+    #expect(nav.escape() && nav.pageTurn != turn)
+  }
   await model.finish()
 }

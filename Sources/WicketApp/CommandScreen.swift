@@ -9,8 +9,8 @@ import Foundation
   /// Nil once the command is gone, such as a removed extension.
   var descriptor: CommandDescriptor? { get }
   var iconScope: ExtensionIcons.Scope? { get }
-  /// A problem that keeps a native form open on Return or Escape.
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem?
+  /// A problem that prevents saving a native form.
+  func saveForm(_ screen: CommandScreen) -> FormProblem?
   func refreshes(after changed: Set<String>?) -> Bool
   /// What answering a request takes. Synchronous, so what needs no process shows before Return returns.
   func work(for request: CommandScreenRequest) -> CommandWork
@@ -20,7 +20,7 @@ import Foundation
 
 extension CommandScreenBehavior {
   var iconScope: ExtensionIcons.Scope? { nil }
-  func leaveForm(_ screen: CommandScreen, submitting: Bool) -> FormProblem? { nil }
+  func saveForm(_ screen: CommandScreen) -> FormProblem? { nil }
   func refreshes(after changed: Set<String>?) -> Bool { changed?.contains(id) == true }
 }
 
@@ -114,7 +114,6 @@ enum CommandOutcome {
     var canvas = false
     var dirty = false
     var invalid: String?
-    var opening: String?  // A Settings refresh can echo an unsaved edit.
   }
   /// Nil is the provider query. A manifest text field mirrors it in the request.
   private var values: [String?: Value] = [:]
@@ -157,10 +156,6 @@ enum CommandOutcome {
     }
     return page
   }
-  var formEdited: Bool {
-    values.values.contains { $0.invalid != nil || $0.opening != nil && $0.opening != $0.text }
-  }
-  var refusedFormLeave = false
   var invalidTextField: Page.Control? { document?.textFields.first { values[$0.name]?.invalid != nil } }
   private(set) var problem: String?
   var hasFormValues: Bool { values.values.contains(where: \.canvas) }
@@ -209,7 +204,7 @@ enum CommandOutcome {
     if replacingFields { values.removeAll() } else if prompts { clearArguments() }
     for (name, text) in overrides where name != inputName {
       if submitting, !replacingFields, let value = document?.fields[name]?.canonical(text) {
-        values[name] = Value(text: value, canvas: true, opening: values[name]?.opening)
+        values[name] = Value(text: value, canvas: true)
       } else {
         fill(name, with: text)
       }
@@ -268,8 +263,7 @@ enum CommandOutcome {
     } else if field.action != nil, let invalid = invalidDraft() {
       return .invalidDraft(invalid)
     }
-    refusedFormLeave = false
-    values[change.name] = Value(text: value, canvas: true, dirty: true, opening: values[change.name]?.opening)
+    values[change.name] = Value(text: value, canvas: true, dirty: true)
     let change = Page.Control.Change(name: change.name, value: value, phase: change.phase)
     if change.phase == .commit, let action = field.action {
       let current = request()
@@ -286,7 +280,6 @@ enum CommandOutcome {
   }
 
   mutating func markInvalid(_ name: String, text: String) {
-    refusedFormLeave = false
     values[name]?.invalid = text
   }
 
@@ -396,8 +389,7 @@ enum CommandOutcome {
       let edit = old?.dirty == true ? old.flatMap { field.canonical($0.text) } : nil
       values[name] = Value(
         text: edit ?? field.value, canvas: true, dirty: edit != nil,
-        invalid: sameTurn && field.isText ? old?.invalid : nil,
-        opening: view.formAction == nil ? nil : old?.opening ?? field.value)
+        invalid: sameTurn && field.isText ? old?.invalid : nil)
     }
     problem = nil
     stop()

@@ -64,14 +64,14 @@ struct SearchField: NSViewRepresentable {
     if field.font?.pointSize != size { field.font = .systemFont(ofSize: size) }
     field.placeholderString = placeholder
     field.setAccessibilityLabel(accessibilityName ?? placeholder)
-    if !preservesEditing || !focused || field.currentEditor() == nil
-      || context.coordinator.replacement != replacement
-    {
+    let replaced = context.coordinator.replacement != replacement
+    if !preservesEditing || !focused || field.currentEditor() == nil || replaced {
       context.coordinator.write(text, to: field)
     }
     context.coordinator.replacement = replacement
     field.canTakeFocus = canTakeFocus
     field.wantsFocus = focused
+    if replaced, focused { field.takeFocus() }
   }
   static func updateText(_ text: String, in field: NSTextField) {
     guard field.stringValue != text else { return }
@@ -191,7 +191,7 @@ final class FocusReportingField: NSTextField {
     // A form can set focus before SwiftUI mounts its fields without updating them again afterward.
     if wantsFocus { takeFocus() }
   }
-  private func takeFocus() {
+  fileprivate func takeFocus() {
     guard canTakeFocus(), let window, currentEditor() == nil, window.makeFirstResponder(self) else { return }
     SearchField.moveCaretToEnd(of: self)
   }
