@@ -5,7 +5,6 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 mode=${1:-extensions}
-app_version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 site=site/extensions/extensions.json
 repo=https://github.com/pietz/wicket
 case "$mode" in
@@ -17,7 +16,7 @@ case "$mode" in
   --release)
     output=build/catalog
     bin=$2 identity=$3
-    tag="v$app_version"
+    tag="v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
     ;;
   extensions)
     if [[ -n $(git status --porcelain --untracked-files=all) ]]; then
@@ -51,7 +50,7 @@ else {
 
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
-typeset -A previous catalog_order=(calculator 0 units 1 links-search 2 caffeinate 3)
+typeset -A previous minimum_app catalog_order=(calculator 0 units 1 links-search 2 caffeinate 3)
 serial=0
 if [[ $mode != --dev ]]; then
   verify_index "$site"
@@ -77,6 +76,17 @@ changed=0
 for manifest in Sources/Extensions/*/wicket.json(N); do
   source=${manifest:h}
   name=${source:t}
+  declaration="$source/.minimum-app-version"
+  minimum=""
+  if [[ -f $declaration ]]; then
+    minimum=$(<"$declaration")
+    if ! swift -e "$(<Sources/WicketApp/ExtensionVersion.swift)
+"'exit(ExtensionVersion(CommandLine.arguments[1]) == nil ? 1 : 0)' "$minimum"; then
+      echo "$declaration must contain a semantic version." >&2
+      exit 1
+    fi
+    minimum_app[$name]=$minimum
+  fi
   old=${previous[$name]:-}
   if [[ -n $old ]]; then
     unset "previous[$name]"
@@ -89,7 +99,16 @@ for manifest in Sources/Extensions/*/wicket.json(N); do
       [[ -L $file ]] && files+=("${${file:A}#$PWD/}")
     done
     git rev-parse --verify "refs/tags/$shipped^{commit}" >/dev/null
-    if git diff --quiet "refs/tags/$shipped" -- "${files[@]}"; then
+    if git diff --quiet "refs/tags/$shipped" -- "${files[@]}" ":(exclude)$declaration"; then
+      old_minimum=$(plutil -extract minimumApp raw -expect string "$old" 2>/dev/null || true)
+      if [[ $minimum != $old_minimum ]]; then
+        if [[ -n $minimum ]]; then
+          plutil -replace minimumApp -string "$minimum" "$old"
+        else
+          plutil -remove minimumApp "$old"
+        fi
+        changed=1
+      fi
       entries+=("$(<"$old")")
       continue
     fi
@@ -126,8 +145,6 @@ timestamp=(--timestamp)
 runtime=(--options runtime)
 [[ $mode == --dev ]] && timestamp=()
 [[ $identity == - ]] && runtime=()
-minimum=""
-[[ $mode == --dev ]] || minimum=",\"minimumApp\":\"$app_version\""
 for manifest in "${manifests[@]}"; do
   source=${manifest:h}
   name=${source:t}
@@ -140,6 +157,8 @@ for manifest in "${manifests[@]}"; do
   ditto -c -k --norsrc --noextattr --noacl "$folder" "$output/$name.zip"
   sha=$(shasum -a 256 "$output/$name.zip" | cut -d' ' -f1)
   order=${catalog_order[$name]:-null}
+  minimum=""
+  [[ -z ${minimum_app[$name]:-} ]] || minimum=",\"minimumApp\":\"${minimum_app[$name]}\""
   entries+=("{\"id\":\"$name\",\"url\":\"$base/$name.zip\",\"sha256\":\"$sha\",\"order\":$order$minimum,\"manifest\":$(<"$manifest")}")
 done
 
@@ -166,6 +185,6 @@ if [[ $mode == extensions ]]; then
     echo "  git push origin $tag"
     echo "  gh release create $tag ${(j: :)zips} --verify-tag --prerelease --title 'Wicket extensions ($serial)'"
   else
-    echo "Commit the staged index and push main to publish catalog removals."
+    echo "Commit the staged index and push main to publish the catalog changes."
   fi
 fi
