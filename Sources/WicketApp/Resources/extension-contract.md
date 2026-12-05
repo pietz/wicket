@@ -170,7 +170,7 @@ Keep folder names, keywords and command addresses, setting names, choice values,
 
 See `examples/agenda` for details and `examples/canvas-controls` for forms. Copy examples into `extensions/` with `LICENSE-MIT.txt` before editing. Wicket refreshes the contract and examples on launch. Fix failures using the repair message and stderr tail.
 
-To repair or customize an installed official Swift extension, read its installed sources, make the change, then run `swiftc -O *.swift -o main` in its folder and verify with `--extension`. Editing the extension marks it **Edited** and stops automatic updates.
+To repair or customize an installed official Swift extension, read its installed sources, make the change, then run `swiftc -swift-version 6 -O *.swift -o main` in its folder and verify with `--extension`. Editing the extension marks it **Edited** and stops automatic updates.
 
 Use the executable path from your instructions. Set `WICKET_CONFIG_DIR` for scratch state. Test empty, valid, and invalid input, and use inert fixtures for effects.
 
