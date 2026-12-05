@@ -6,6 +6,22 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.12.7</title>
+      <pubDate>Sat, 05 Dec 2026 09:37:46 +0000</pubDate>
+      <sparkle:version>74</sparkle:version>
+      <sparkle:shortVersionString>0.12.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Extensions**
+
+- **Settings › Extensions** now lists only the extensions you have. Open one to turn it on or off, see what it adds, update it or remove it.
+- **Get Extensions** is a separate catalog for finding new ones. Each extension has its own page that shows what it adds, with an Install button.
+- Official extensions now update on their own between Wicket releases. Updates are signed, and extensions you edited stay as they are.
+- New **System** extension: sleep your Mac or displays, mute audio, eject disks, show or hide hidden files, and jump to Sound, Wi-Fi, Bluetooth and Accessibility settings.
+- Removing an extension now also turns it off.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.12.7</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.12.7/Wicket-0.12.7.dmg" type="application/octet-stream" sparkle:edSignature="4gRlL6XNxGgNFHH+zd0gKBoPqrSLVuv4Vd181gnI8FRzXw/lKYs7SAcJUMWIHJ9VotqPnpEcW402il6tkX/3Dg==" length="3404480"/>
+    </item>
+    <item>
       <title>Wicket 0.12.6</title>
       <pubDate>Tue, 01 Dec 2026 14:58:27 +0000</pubDate>
       <sparkle:version>73</sparkle:version>
