@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": "audio-mute",
+      "title": "The current audio output does not support mute control.",
+      "icon": "exclamationmark.triangle",
+      "actions": []
+    }
+  ]
+}

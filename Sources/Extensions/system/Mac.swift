@@ -9,7 +9,8 @@ import Synchronization
 extension SystemActions {
   static var live: Self {
     Self(
-      sleep: sleepMac, toggleMute: toggleOutputMute, disks: mountedDisks, eject: ejectDisks,
+      sleep: sleepMac, isMuted: { outputMute()?.muted }, setMuted: setOutputMute,
+      disks: mountedDisks, eject: ejectDisks,
       showsHiddenFiles: finderShowsHiddenFiles, setHiddenFiles: setFinderHiddenFiles)
   }
 }
@@ -119,16 +120,26 @@ private func defaultOutput() -> AudioObjectID? {
     as: AudioObjectID(kAudioObjectUnknown))
 }
 
-private func toggleOutputMute() -> String? {
-  var mute = audioProperty(kAudioDevicePropertyMute)
+private let muteProperty = audioProperty(kAudioDevicePropertyMute)
+
+private func outputMute() -> (device: AudioObjectID, muted: Bool)? {
   guard let device = defaultOutput(), device != kAudioObjectUnknown,
-    settable(device, mute), let muted = readAudio(device, mute, as: UInt32(0))
-  else { return "The current audio output does not support mute control." }
-  guard defaultOutput() == device else { return "The audio output changed. Try Mute Audio again." }
-  var value: UInt32 = muted == 0 ? 1 : 0
-  guard AudioObjectSetPropertyData(device, &mute, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
-  else { return "Could not change mute on the current audio output." }
-  return nil
+    settable(device, muteProperty), let muted = readAudio(device, muteProperty, as: UInt32(0))
+  else { return nil }
+  return (device, muted != 0)
+}
+
+private func setOutputMute(_ mute: Bool) -> MuteChange {
+  guard let output = outputMute() else { return .failed(unsupportedMute) }
+  guard defaultOutput() == output.device else { return .failed("The audio output changed. Try again.") }
+  guard output.muted != mute else { return .unchanged }
+  var property = muteProperty
+  var value: UInt32 = mute ? 1 : 0
+  guard
+    AudioObjectSetPropertyData(
+      output.device, &property, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr
+  else { return .failed("Could not change mute on the current audio output.") }
+  return .changed
 }
 
 // MARK: - Disks

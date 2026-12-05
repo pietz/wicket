@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "audio-mute",
+      "title": "Mute Audio",
+      "icon": "speaker.slash",
+      "actions": [
+        {
+          "type": "run",
+          "title": "Mute Audio",
+          "action": "mute",
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

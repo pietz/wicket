@@ -81,8 +81,8 @@ private let settingsPanelText = [
     "Extensions", "Get Extensions", "Calculator", "Edited", "Update available", "Weather", "Off",
   ],
   "settings-catalog": ["Get Extensions", "Calculator", "Installed", "Quicklinks", "Weather"],
-  "settings-catalog-detail": ["System", "Install", "Mute Audio", "Eject Disks", "Sleep Mac"],
-  "settings-catalog-installing": ["System", "Installing", "Mute Audio"],
+  "settings-catalog-detail": ["System", "Install", "Eject Disks", "Sleep Mac"],
+  "settings-catalog-installing": ["System", "Installing", "Eject Disks"],
   "settings-extensions-back": ["Extensions", "Quicklinks", "Weather"],
   "settings-extensions-filter": ["window", "Windows", "Move and resize the focused window"],
   "settings-extension-window": [
@@ -121,7 +121,11 @@ private let settingsPanelText = [
 ]
 
 private let systemText = [
-  "system-mute": ["Mute Audio"],
+  "system-audio-unmuted": ["Mute Audio"],
+  "system-audio-muted": ["Unmute Audio"],
+  "system-audio-already-muted": ["Audio is already muted"],
+  "system-audio-already-unmuted": ["Audio is already unmuted"],
+  "system-audio-unsupported": ["The current audio output does not support mute control"],
   "system-hidden-hidden": ["Show Hidden Files", "Hidden now", "relaunches Finder"],
   "system-hidden-showing": ["Hide Hidden Files", "Showing now", "relaunches Finder"],
   "system-hidden-already-hidden": ["Hidden files are already hidden"],
@@ -1158,7 +1162,7 @@ private func reportedExtensions() throws -> URL {
     }
   }
 
-  /// Use the real System manifest with recorded preference and eject responses.
+  /// Use the real System manifest with recorded audio, preference and eject responses.
   private static func configureSystem(_ state: String, _ model: LauncherModel) async throws {
     let manifest = try official("system").folder.appending(path: "wicket.json")
     let fields = try #require(
@@ -1166,7 +1170,7 @@ private func reportedExtensions() throws -> URL {
     let script = #"""
       request=$(cat)
       case "$request" in
-      *'"rootMatch":true'*) cat hidden.json ;;
+      *'"rootMatch":true'*) cat root.json ;;
       *'"submitted":true'*) case "$request" in
         *'"action":"eject"'*) cat eject-result.json ;;
         esac ;;
@@ -1176,19 +1180,21 @@ private func reportedExtensions() throws -> URL {
     let folder = try extensionFolder(
       model.agent.folder, name: "system", script: script,
       fields: fields.merging(["command": ["/bin/sh", "main.sh"]]) { _, fixture in fixture })
-    if state.hasPrefix("system-hidden-") {
-      try FileManager.default.copyItem(
-        at: fixtureURL("system/\(state).json"), to: folder.appending(path: "hidden.json"))
-    }
     if state == "system-eject-result" {
       try FileManager.default.copyItem(
         at: fixtureURL("system/system-eject-result.json"), to: folder.appending(path: "eject-result.json"))
+    } else {
+      try FileManager.default.copyItem(
+        at: fixtureURL("system/\(state).json"), to: folder.appending(path: "root.json"))
     }
 
     await model.extensions.reload()
     let nav = model.navigator
     switch state {
-    case "system-mute": nav.input = "mute"
+    case "system-audio-unmuted", "system-audio-muted": nav.input = "mute"
+    case "system-audio-already-muted": nav.input = "mute audio"
+    case "system-audio-already-unmuted": nav.input = "unmute audio"
+    case "system-audio-unsupported": nav.input = "audio"
     case "system-hidden-hidden", "system-hidden-showing": nav.input = "hidden"
     case "system-hidden-already-hidden": nav.input = "hide hidden files"
     case "system-hidden-already-visible": nav.input = "show hidden files"
@@ -1952,7 +1958,8 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     let nav = model.navigator
     #expect(nav.viewTitle == "Get Extensions › System")
     let rows = nav.page?.blocks.flatMap(\.rows) ?? []
-    #expect(rows.contains { $0.title == "Mute Audio" })
+    #expect(rows.contains { $0.title == "Eject Disks" })
+    #expect(!rows.contains { $0.title == "Mute Audio" })
     #expect(rows.contains { $0.title == "Accessibility Settings" })
     if state == "settings-catalog-installing" {
       #expect(nav.returnAction == nil)
@@ -2080,11 +2087,21 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     }
   case "extension-quicklinks-empty":
     #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
-  case "system-mute":
-    let selected = try #require(model.navigator.selected)
-    #expect(model.navigator.command == nil && selected.row.id == "item:mute")
-    #expect(
-      model.navigator.hotkeyTarget(of: selected) == HotkeyTarget(target: "extension:system", item: "mute"))
+  case _ where state.hasPrefix("system-audio-"):
+    let nav = model.navigator
+    let results = nav.results.filter { $0.provider == "extension:system" && model.root.isPatternResult($0) }
+    let result = try #require(results.first)
+    #expect(nav.command == nil && results.map(\.row.id) == ["audio-mute"])
+    let expected = try #require(systemText[state]?.first)
+    #expect(result.row.title.hasPrefix(expected))
+    #expect(nav.hotkeyTarget(of: result) == nil)
+    switch state {
+    case "system-audio-unmuted":
+      #expect(nav.returnAction?.kind == .run(Address(action: "mute", hidden: true)))
+    case "system-audio-muted":
+      #expect(nav.returnAction?.kind == .run(Address(action: "unmute", hidden: true)))
+    default: #expect(result.row.actions.isEmpty)
+    }
   case _ where state.hasPrefix("system-hidden-"):
     let rows = model.navigator.results.filter { $0.provider == "extension:system" }.map(\.row)
     #expect(model.navigator.command == nil && rows.map(\.id) == ["hidden-files"])
