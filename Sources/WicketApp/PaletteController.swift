@@ -113,6 +113,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   /// Opens an application and calls back once Launch Services answered; tests hold the answer.
   @ObservationIgnored private let openApplication: (URL, @escaping @MainActor (Error?) -> Void) -> Void
   @ObservationIgnored private var anchor = NSPoint.zero
+  @ObservationIgnored private var needsInitialLayout = true
   @ObservationIgnored private var previousApp: NSRunningApplication?
   @ObservationIgnored private var visibleStarted: TimeInterval?
   @ObservationIgnored private var footerUpdates: Task<Void, Never>?
@@ -316,6 +317,14 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     if event?.eventID == kAEOpenApplication,
       event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     {
+      // Let the main run loop process any pending launch work and events first.
+      let observer = CFRunLoopObserverCreateWithHandler(
+        nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 0
+      ) {
+        [weak self] _, _ in
+        MainActor.assumeIsolated { self?.prepareInitialLayout() }
+      }
+      CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .defaultMode)
       return
     }
     show(orderFront: orderFront, listen: false)
@@ -332,6 +341,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       panel.makeKey()
       return
     }
+    needsInitialLayout = false
     let returning = handoff
     handoff = nil
     previousApp = NSWorkspace.shared.frontmostApplication
@@ -392,12 +402,20 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     model.store.rejection = nil
     navigator.dismiss(keepingCommand: handoff != nil)
   }
-  private func resize() {
-    guard panel.isVisible || anchor != .zero else { return }
-    let height = PaletteLayout.panelHeight(
+  private var panelHeight: CGFloat {
+    PaletteLayout.panelHeight(
       card: PaletteLayout.cardHeight(presentation, answer: renderer.height, cap: renderer.cap),
       hidesSearch: presentation.hidesSearch)
-    let frame = PaletteLayout.frame(anchor: anchor, height: height)
+  }
+  private func prepareInitialLayout() {
+    guard needsInitialLayout else { return }
+    needsInitialLayout = false
+    panel.setContentSize(NSSize(width: PaletteLayout.width, height: panelHeight))
+    panel.contentView?.layoutSubtreeIfNeeded()
+  }
+  private func resize() {
+    guard panel.isVisible || anchor != .zero else { return }
+    let frame = PaletteLayout.frame(anchor: anchor, height: panelHeight)
     if panel.frame != frame { panel.setFrame(frame, display: false) }
     panel.contentView?.layoutSubtreeIfNeeded()
     panel.invalidateShadow()
