@@ -149,7 +149,7 @@ final class ExtensionHost {
     didSet { onIconChange?() }
   }
   var onIconChange: (() -> Void)?
-  private let runtime: RuntimeRecorder?
+  let runtime: RuntimeRecorder?
   /// What macOS grants Wicket, checked before a program that declares permissions runs; tests replace it.
   var permissions = Permissions.system
   /// Moves an item to the Trash, so it can be put back; tests replace it.
@@ -213,7 +213,7 @@ final class ExtensionHost {
     guard !scanned else { return }
     await withCheckedContinuation { scanWaiters.append($0) }
   }
-  private var running: [UUID: Task<ProviderView, any Error>] = [:]
+  private var running: [UUID: Task<ProviderView?, any Error>] = [:]
 
   init(folder: URL, dataDirectory: URL? = nil, runtime: RuntimeRecorder? = nil) {
     self.folder = folder
@@ -384,7 +384,8 @@ final class ExtensionHost {
     return (commands, problems, locations)
   }
 
-  typealias Work = @MainActor () async throws -> ProviderView
+  /// Answers with the program's view, or nil when an action printed nothing.
+  typealias Work = @MainActor () async throws -> ProviderView?
   enum Dispatch {
     case view(ProviderView)
     case gate(ProviderView)
@@ -397,10 +398,10 @@ final class ExtensionHost {
   ) -> Dispatch {
     var request = request
     if request.event != .match, let field = command.manifest.inputField {
-      var fields = request.fields
-      let input = fields[field.name] ?? request.input
-      if !input.isEmpty || fields[field.name] != nil { fields[field.name] = input }
-      request = ProviderRequest(input: input, fields: fields, action: request.action, locale: request.locale)
+      request.input = request.fields[field.name] ?? request.input
+      if !request.input.isEmpty || request.fields[field.name] != nil {
+        request.fields[field.name] = request.input
+      }
     }
     if browseItems, let view = command.staticView(for: request) { return .view(view) }
     if request.event != .match, command.manifest.inputField != nil { request.omitInput() }
@@ -414,10 +415,9 @@ final class ExtensionHost {
   /// Runs the request selected by dispatch. Cancelling, or `shutdown`, stops the process.
   private func run(
     _ command: ExtensionCommand, request: ProviderRequest, trigger: RuntimeRecord.Trigger
-  ) async throws -> ProviderView {
+  ) async throws -> ProviderView? {
     var request = request
     request.settings = command.settings(settings[command.folder.lastPathComponent])
-    let rootMatch = request.event == .match
     let id = UUID()
     let task = Task { [runner, request] in try await runner.run(command, request: request) }
     running[id] = task
@@ -428,10 +428,10 @@ final class ExtensionHost {
     return try await withTaskCancellationHandler {
       do {
         let view = try await task.value
-        runtime?.extensionWarnings(command.id, view.warnings)
+        runtime?.extensionWarnings(command.id, view?.warnings ?? [])
         return view
       } catch {
-        let trigger = rootMatch ? .rootPattern : trigger
+        let trigger = request.event == .match ? .rootPattern : trigger
         if !Task.isCancelled, !(error is CancellationError) {
           runtime?.extensionFailed(command.id, trigger: trigger, action: request.action, error: error)
         }

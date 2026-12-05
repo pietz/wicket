@@ -37,7 +37,7 @@ private func convert(
   if stale { _ = await exchangeRate(from: pair.0, to: pair.1, in: directory, now: now) { _, _ in nil } }
   var request = ProviderRequest(input: input, locale: locale)
   request.settings = settings.mapValues(JSONValue.string)
-  return try await runner.run(official("units"), request: request).items.first
+  return try await runner.run(official("units"), request: request)?.items.first
 }
 
 @Test func conversionPrecisionAndCopyUnitApplyToUnitsAndCurrencies() async throws {

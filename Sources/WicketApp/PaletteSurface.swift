@@ -5,7 +5,7 @@ import Foundation
 @MainActor protocol PaletteSurface: AnyObject {
   /// Draws `presentation`, which `change` says what changed in.
   func present(_ change: PaletteChange, _ presentation: PalettePresentation)
-  /// Whether the panel is up: a hidden run that finds something to show opens it on that only while not.
+  /// Whether the panel is up: a background run that finds something to show opens it on that only while not.
   var isShown: Bool { get }
   /// The grid the layout placed on this page.
   func tileGrid(containing target: String, turn: String) -> PageTileGrid?
@@ -27,7 +27,7 @@ enum PaletteEffect: Equatable {
   /// What Return, a button or a menu item chose that is not the screens': a copy, paste, open or reveal,
   /// or recording a hotkey (`Navigator.activate`), and the row it came from.
   case run(RowAction, from: Result?)
-  /// A hidden run starts (`Navigator.runHidden`): the panel hides, as the user hiding it would.
+  /// A background run starts (`Navigator.runInBackground`): the panel hides, as the user hiding it would.
   case hide
   /// Return the keyboard to the panel after macOS consent.
   case restoreFocus

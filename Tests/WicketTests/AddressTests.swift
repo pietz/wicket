@@ -274,7 +274,8 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
   defer { try? FileManager.default.removeItem(at: root) }
   func run(_ script: String) async throws -> ProviderView {
     let folder = try extensionFolder(root, name: "plain", script: script)
-    return try await ExtensionRunner(dataDirectory: root).run(command(folder), request: .init(input: ""))
+    return try #require(
+      try await ExtensionRunner(dataDirectory: root).run(command(folder), request: .init(input: "")))
   }
   let markdown = try await run("printf '## Done\\n<row label=\"Total\" value=\"42\"/>\\n'")
   #expect(markdown.body == "## Done\n<row label=\"Total\" value=\"42\"/>" && markdown.items.isEmpty)

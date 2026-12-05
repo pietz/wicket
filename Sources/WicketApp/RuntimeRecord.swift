@@ -15,7 +15,8 @@ struct RuntimeRecord: Codable, Sendable {
   }
   enum Trigger: String, Codable, Sendable {
     case command, hotkey, item
-    case hiddenRun = "hidden run"
+    // Persisted as "hidden run" by earlier versions.
+    case backgroundRun = "hidden run"
     case rootPattern = "root pattern"
   }
   struct ExtensionFailure: Codable, Sendable {

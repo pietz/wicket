@@ -440,7 +440,8 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   await model.navigator.settled()
   model.navigator.go(Address(id: "extension:good"))
   await model.navigator.settled()
-  model.navigator.runHidden(Address(id: "extension:silent", action: "submit", background: true), from: nil)
+  model.navigator.runInBackground(
+    Address(id: "extension:silent", action: "submit", background: true), from: nil)
   await model.navigator.settled()
   #expect(recorder.record.updatedAt == initial)
   #expect(recorder.record.recentFailures.isEmpty)
@@ -451,7 +452,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   await model.navigator.settled()
   model.press(HotkeyTarget(target: "extension:fail", input: sentinel, item: "run"))
   await model.navigator.settled()
-  model.navigator.runHidden(Address(id: "extension:fail", action: "run", background: true), from: nil)
+  model.navigator.runInBackground(Address(id: "extension:fail", action: "run", background: true), from: nil)
   await model.navigator.settled()
   model.navigator.go(Address(extensionName: "", input: "Fail"))
   await model.navigator.settled()
@@ -461,7 +462,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   model.navigator.go(Address(extensionName: "", input: "pattern"))
   await model.navigator.settled()
   let first = recorder.record.recentFailures
-  #expect(first.map(\.trigger) == [.command, .hotkey, .hiddenRun, .item, .rootPattern])
+  #expect(first.map(\.trigger) == [.command, .hotkey, .backgroundRun, .item, .rootPattern])
   #expect(first.first?.action == "run")
   #expect(first.allSatisfy { $0.exitCode == 7 && $0.message == "Extension exited with status 7" })
   let tail = try #require(first.first?.stderrTail)

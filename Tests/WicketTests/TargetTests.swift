@@ -426,15 +426,15 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
     from: Data(
       #"""
       {"body":"<row item=\"rain\" title=\"Ignored\"/>\n<tile item=\"rain\"/>\n<row item=\"missing\"/>",
-       "items":[{"id":"rain","title":"Rain","label":"Tue","value":"5 mm","color":"#6476D9",
-                 "detail":"Showers","actionFirst":true,"actions":[{"type":"run","action":"show-day"}]},
+       "items":[{"id":"rain","title":"Rain","value":"5 mm",
+                 "detail":"Showers","actions":[{"type":"run","action":"show-day"}]},
                 {"id":"sun","title":"Sun"}]}
       """#.utf8))
   let page = Page(body: view.body ?? "", items: view.items)
   #expect(page.targets.map(\.id) == ["rain", "sun"])
   let row = try #require(page.blocks.flatMap(\.rows).first)
-  #expect(row.label == "Tue" && row.title == "Rain" && row.value == "5 mm" && row.color == 0x6476D9)
-  #expect(page.targets.first?.actions.first == .run(Address(action: "show-day")))
+  #expect(row.title == "Rain" && row.value == "5 mm")
+  #expect(page.targets.first?.actions.last == .run(Address(action: "show-day")))
   #expect(page.warnings.count == 3)
 }
 

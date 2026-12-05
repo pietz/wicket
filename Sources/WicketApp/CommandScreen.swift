@@ -9,8 +9,6 @@ import Foundation
   /// Nil once the command is gone, such as a removed extension.
   var descriptor: CommandDescriptor? { get }
   var iconScope: ExtensionIcons.Scope? { get }
-  /// A problem that prevents saving a native form.
-  func saveForm(_ screen: CommandScreen) -> FormProblem?
   func refreshes(after changed: Set<String>?) -> Bool
   /// What answering a request takes. Synchronous, so what needs no process shows before Return returns.
   func work(for request: CommandScreenRequest) -> CommandWork
@@ -20,7 +18,6 @@ import Foundation
 
 extension CommandScreenBehavior {
   var iconScope: ExtensionIcons.Scope? { nil }
-  func saveForm(_ screen: CommandScreen) -> FormProblem? { nil }
   func refreshes(after changed: Set<String>?) -> Bool { changed?.contains(id) == true }
 }
 
@@ -86,6 +83,8 @@ enum CommandOutcome {
   case problem(String, summary: String)
   /// A run from Agent History opens as a conversation over the screen, which Escape returns to.
   case restore(AgentHistory.Run)
+  /// An action that printed nothing is done: the panel closes.
+  case done
 }
 
 /// One visit to a command: its behavior, what is typed and filled in there with its selection and details
@@ -147,7 +146,8 @@ enum CommandOutcome {
   private(set) var context: Shown?
   /// The view's body as a page, with its items after it; nil for a list.
   private var document: Page?
-  private var hasDraftControls: Bool { shown.view.form != nil || shown.view.formAction != nil }
+  /// In a form every control is a draft until its Return.
+  private var hasDraftControls: Bool { shown.view.form != nil }
   var page: Page? {
     guard var page = document else { return nil }
     for name in page.fields.keys {
@@ -228,8 +228,8 @@ enum CommandOutcome {
   }
 
   private func invalidDraft(overriddenBy fields: [String: String] = [:]) -> String? {
-    document?.textFields.first { $0.isDraft && values[$0.name]?.invalid != nil && fields[$0.name] == nil }?
-      .name
+    guard hasDraftControls else { return nil }
+    return document?.textFields.first { values[$0.name]?.invalid != nil && fields[$0.name] == nil }?.name
   }
 
   /// Give the filtered list its own scroll position.
@@ -310,8 +310,8 @@ enum CommandOutcome {
     if !submissions.isEmpty {
       var request = submissions.removeFirst()
       if let change = request.fieldChange {
-        // Drafts belong to the submission that validated them, even if the user edits while it waits.
-        for (name, field) in document?.fields ?? [:] where !field.isDraft {
+        // It sends the page's values as they are when it runs.
+        for name in (document?.fields ?? [:]).keys {
           request.fields[name] = values[name]?.text
         }
         request.fields[change.name] = change.value
@@ -460,13 +460,9 @@ enum CommandOutcome {
   /// The view's own actions, in the header beside the body.
   var headerActions: [RowAction] { problem == nil ? shown.view.actions : [] }
   var formAction: RowAction? {
-    guard body != nil else { return nil }
-    if let form = shown.view.form {
-      return .run(Address(id: id, action: form.action), title: form.title ?? "Submit")
-    }
-    return shown.view.formAction
+    guard body != nil, let form = shown.view.form else { return nil }
+    return .run(Address(id: id, action: form.action), title: form.title ?? "Submit")
   }
-  mutating func resumeParent() { begin() }
 
   /// With nothing selected, Return can submit the current fields when the command owns the input.
   func submission() -> Result? {

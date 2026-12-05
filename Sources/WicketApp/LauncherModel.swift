@@ -114,7 +114,7 @@ final class LauncherModel {
   // MARK: Hotkeys
 
   /// A hotkey bound to `target` was pressed: as Return on what it names, with no usage recorded. A static
-  /// item's first action is done: a hidden run (`Navigator.runHidden`), or a copy, paste, open or reveal,
+  /// item's first action is done: a background run (`Navigator.runInBackground`), or a copy, paste, open or reveal,
   /// without the panel unless it has to say why it could not. Anything else shows the panel on its
   /// address (`Navigator.open`): a command, a host command, or an item's `run` action. Pressed before the
   /// first extension scan, it waits for it, so the item is found.
@@ -132,7 +132,7 @@ final class LauncherModel {
     case .item(let result, let action):
       switch navigator.applyingDraft(to: action, for: target).kind {
       case .run(let address) where address.runsInBackground:
-        navigator.runHidden(address, from: result.provider, pressed: target)
+        navigator.runInBackground(address, from: result.provider, pressed: target)
       case .run(let address):
         navigator.open(address, from: result.provider, submitted: !address.link, pressed: target)
       case .copy, .paste, .open, .reveal: navigator.perform(action, from: result)

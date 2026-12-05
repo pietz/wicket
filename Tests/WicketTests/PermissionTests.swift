@@ -29,7 +29,7 @@ import Testing
 }
 
 /// An extension that declares `permissions` and logs each request it gets to `requests`. Window-style move items are
-/// hidden runs, as the window commands are.
+/// background runs, as the window commands are.
 @MainActor private func gated(
   _ root: URL, _ permissions: [String], fields: [String: Any] = [:]
 ) async throws -> (LauncherModel, FakePermissions, RecordingSurface) {
@@ -283,7 +283,7 @@ func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throw
   await model.finish()
 }
 
-/// A hidden run from a hotkey with the panel hidden, as a window command's: without the permission it does
+/// A background run from a hotkey with the panel hidden, as a window command's: without the permission it does
 /// not run, and the panel opens on Wicket's row instead of nothing happening.
 @MainActor @Test func aHiddenRunMissingAPermissionShowsThePanelOnWicketsRow() async throws {
   let root = try scratch()

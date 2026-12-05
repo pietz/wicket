@@ -75,7 +75,7 @@ final class Navigator {
     case .command(let previous, _):
       // Re-read current settings while keeping the parent’s turn for its selection and scroll.
       command = previous
-      command?.resumeParent()
+      command?.begin()
       if let command {
         var request = command.request()
         request.cause = .address
@@ -531,7 +531,7 @@ final class Navigator {
     }
     let next = rows[min(max(current + delta, 0), rows.count - 1)]
     select(next.id)
-    if case .field(let name)? = next.row.actions.first?.kind, page?.fields[name]?.isDraft == true {
+    if case .field(let name)? = next.row.actions.first?.kind, formAction != nil, page?.fields[name] != nil {
       focusPageText(name, turn: pageTurn)
     }
   }
@@ -565,11 +565,8 @@ final class Navigator {
     guard let title = command?.shown.view.title, !title.allSatisfy(\.isWhitespace) else { return nil }
     return title
   }
-  private var hasDraftFields: Bool {
-    formAction != nil
-  }
   var hidesSearch: Bool {
-    (hasDraftFields || confirming && openDetails.last?.permissionID == nil) && overlay == nil
+    (formAction != nil || confirming && openDetails.last?.permissionID == nil) && overlay == nil
   }
 
   /// The open command's name, for the input placeholder and the footer.
@@ -590,16 +587,14 @@ final class Navigator {
   /// The open command or action prompt waits for Return.
   var submits: Bool { command?.submits == true }
   /// Return runs the selected item. With none selected, a submit command sends what is typed and
-  /// filled in as a submitted request, a page runs the view's own actions, and a conversation sends the
+  /// filled in as its `submit` action, a page runs the view's own actions, and a conversation sends the
   /// follow-up.
   var selected: Result? {
     if overlay == nil, let edit = pageTextEdit, let field = page?.fields[edit.name] {
-      if field.isDraft, !viewActions.isEmpty { return viewRow }
+      if formAction != nil { return viewRow }
       return Result(
         provider: command?.id ?? "",
-        row: Row(
-          id: field.id, title: field.label,
-          actions: [RowAction(.field(field.name), title: field.isDraft ? "Done" : "Save")]))
+        row: Row(id: field.id, title: field.label, actions: [RowAction(.field(field.name), title: "Save")]))
     }
     if overlay == nil, !inDetail {
       if let row = viewRow, formAction != nil { return row }
@@ -735,7 +730,7 @@ final class Navigator {
   private var pageTextEdit: PageTextEdit?
   var focusedPageField: String? { pageTextEdit?.name }
   private var keepsDraftOnHide: Bool {
-    hasDraftFields || (pageTextEdit != nil && visibleCommand?.behavior is HostScreen)
+    formAction != nil || (pageTextEdit != nil && visibleCommand?.behavior is HostScreen)
   }
   /// The renderer can recreate the native editor after hiding. Restore what was typed from the draft.
   var pageForPresentation: Page? {
@@ -767,7 +762,7 @@ final class Navigator {
     guard turn == pageTurn, let field = page?.fields[name], field.isText else { return }
     if focusedPageField == name { pageTextEdit = nil }
     changeField(.init(name: name, value: value, phase: .commit), turn: turn)
-    if field.isDraft { focusPageText(name, turn: turn) }
+    if formAction != nil { focusPageText(name, turn: turn) }
   }
 
   func blurPageText(_ name: String, turn: String) {
@@ -1004,11 +999,10 @@ final class Navigator {
   func run(_ chosen: RowAction? = nil, fromView: Bool = false) {
     var chosen = chosen
     var fromView = fromView
-    if let edit = pageTextEdit {
-      let draft = page?.fields[edit.name]?.isDraft == true
+    if pageTextEdit != nil {
       finishPageText()
       if chosen == nil {
-        guard draft, let submit = viewActions.first else { return }
+        guard formAction != nil, let submit = viewActions.first else { return }
         chosen = submit
         fromView = true
       }
@@ -1095,12 +1089,12 @@ final class Navigator {
     let running = textSave
     tasks.removeAll { $0 == running }
     let id = UUID()
-    hiddenRuns[id] = Task { [weak self] in
+    backgroundRuns[id] = Task { [weak self] in
       await running?.value
       for request in queued {
         if case .deferred(let perform) = state.behavior.work(for: request) { _ = await perform() }
       }
-      self?.hiddenRuns[id] = nil
+      self?.backgroundRuns[id] = nil
     }
   }
   /// Stays on the current screen: a switch still waiting for its content is called off.
@@ -1311,14 +1305,13 @@ final class Navigator {
     _ outcome: CommandOutcome, for request: CommandScreenRequest, turn: String, remembered: Bool
   ) {
     switch outcome {
+    case .done:
+      command = nil
+      pageTextEdit = nil
+      dismiss()
+      surface?.perform(.hide)
+      return
     case .view(let view):
-      if view.completes {
-        command = nil
-        pageTextEdit = nil
-        dismiss()
-        surface?.perform(.hide)
-        return
-      }
       if let save = view.save {
         showArrival()
         saveEntry(save.setting, values: save.values, from: command?.id)
@@ -1331,12 +1324,15 @@ final class Navigator {
       if view.form == nil, hadForm, view.items.first?.permission == nil { _ = backSteps.popLast() }
       showArrival()
       let page = command?.makePage(view)
+      if let page, !page.warnings.isEmpty, let id = command?.id {
+        extensions.runtime?.extensionWarnings(id, view.warnings + page.warnings)
+      }
       let previousTurn = pageTurn
       let turn = view.form != nil && hadForm ? previousTurn : turn
       let focused = command?.show(view, page: page, for: request, turn: turn, remembered: remembered) == true
       if previousTurn != turn {
         pageTextEdit = nil
-        if !focused, let draft = page?.textFields.first(where: \.isDraft) {
+        if !focused, view.form != nil, let draft = page?.textFields.first {
           focusPageText(draft.name, turn: turn)
         }
       } else if let edit = pageTextEdit, page?.fields[edit.name]?.isText != true {
@@ -1364,9 +1360,9 @@ final class Navigator {
     var seen = generation
     repeat {
       seen = generation
-      for task in tasks + hiddenRuns.values { await task.value }
+      for task in tasks + backgroundRuns.values { await task.value }
       await search.settled()
-    } while seen != generation || !hiddenRuns.isEmpty
+    } while seen != generation || !backgroundRuns.isEmpty
   }
   /// The root's list for what is typed.
   private func show(_ output: RootCommand.Output) {
@@ -1578,9 +1574,10 @@ final class Navigator {
   @discardableResult
   func activate(_ action: RowAction, from result: Result? = nil) -> Bool {
     actionProblem = nil
-    if action.kind == .saveSettingsEntry, action == formAction {
+    // A host command's form, Settings' entry editor, saves natively.
+    if action == formAction, let host = (command?.behavior as? HostScreen)?.host {
       finishPageText()
-      if let command, let problem = command.behavior.saveForm(command) {
+      if let command, let problem = host.saveForm(command) {
         if let name = problem.field { focusPageText(name, turn: pageTurn) }
         reportActionProblem(problem.message)
       } else {
@@ -1594,7 +1591,7 @@ final class Navigator {
       // Activating a run action is the user's choice; following a link never is.
       let fromItem = result != nil && result?.rootExtensionRow != .command
       if address.runsInBackground {
-        runHidden(address, from: result?.provider, fromItem: fromItem)
+        runInBackground(address, from: result?.provider, fromItem: fromItem)
       } else {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
       }
@@ -1670,7 +1667,7 @@ final class Navigator {
         return true
       }
       return false
-    case .copy, .paste, .clip, .hotkey, .loginItems, .saveSettingsEntry: return false
+    case .copy, .paste, .clip, .hotkey, .loginItems: return false
     }
     return true
   }
@@ -1942,7 +1939,7 @@ final class Navigator {
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
     guard !confirming else { return }
-    let sends = !hasDraftFields && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let sends = formAction == nil && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let settings = questionSettings(keeping: sends ? agent.reopened : nil)
     guard canAsk(settings.agent) else { return refuseAsk(settings.agent) }
     finishFieldStep()
@@ -2008,13 +2005,13 @@ final class Navigator {
     guard !configuration.hotkeys.isEmpty, let target = hotkeyTarget(of: result) else { return nil }
     return configuration.hotkeys.first { $0.target == target }?.keys
   }
-  /// A background run, from a row or a hotkey: the panel hides at once, then the program
-  /// runs with a submitted request, on its own, so nothing the user does in the panel meanwhile stops it.
+  /// A background run, from a row or a hotkey: the panel hides at once, then the program runs the
+  /// action on its own, so nothing the user does in the panel meanwhile stops it. It never pushes.
   /// A clean exit with nothing to show is the end. A failure or a view with a body or items shows on its
   /// command, as if Return had run it, without running again; while the panel is up, or over a
   /// conversation kept for when it shows, it is one line instead, so the screen the user is on stays. An
   /// address without an enabled program to run is followed as usual, which says why.
-  func runHidden(
+  func runInBackground(
     _ address: Address, from origin: String?, pressed hotkey: HotkeyTarget? = nil, fromItem: Bool = false
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
@@ -2027,11 +2024,7 @@ final class Navigator {
     }
     if !keepsDraftOnHide || id == visibleCommand?.id { finishPageText() }
     if let visibleCommand, visibleCommand.id == id, visibleCommand.visit == calendarPermissionVisit { return }
-    let pushes = address.keepsPreviousScreen && !conversing && surface?.isShown == true
-    var state =
-      pushes
-      ? CommandScreen(behavior)
-      : commandState(for: behavior, itemHotkey: hotkey?.item != nil)
+    var state = commandState(for: behavior, itemHotkey: hotkey?.item != nil)
     if let invalid = state.enter(address, submitted: true) {
       return rejectField(invalid, in: state)
     }
@@ -2040,7 +2033,7 @@ final class Navigator {
     }
     let request = state.request().provider
     let answer: ExtensionHost.Work
-    let trigger: RuntimeRecord.Trigger = hotkey != nil ? .hotkey : fromItem ? .item : .hiddenRun
+    let trigger: RuntimeRecord.Trigger = hotkey != nil ? .hotkey : fromItem ? .item : .backgroundRun
     switch extensions.dispatch(program, request: request, trigger: trigger) {
     case .view(let view): answer = { view }
     case .program(let work): answer = work
@@ -2073,30 +2066,26 @@ final class Navigator {
       if let surface, !surface.isShown { surface.show(arriving: present) } else { present() }
       return
     }
-    var parents: [BackStep] = []
-    if pushes {
-      rememberScreen()
-      parents = backSteps
-      backSteps.removeLast()
-    }
     if surface?.isShown == true { surface?.perform(.hide) }
     let run = UUID()
-    hiddenRuns[run] = Task { [weak self] in
+    backgroundRuns[run] = Task { [weak self] in
       var outcome: CommandOutcome?
       var line = ""
       do {
-        let view = try await answer()
-        if !view.completes { outcome = .view(view) }
-        line =
-          view.items.first.map { [$0.title, $0.subtitle].compactMap { $0 }.joined(separator: ": ") }
-          ?? view.body.map { $0.prefix { $0 != "\n" }.trimmingCharacters(in: ["#", " "]) } ?? ""
+        // Nil: the action printed nothing, which is the end.
+        if let view = try await answer() {
+          outcome = .view(view)
+          line =
+            view.items.first.map { [$0.title, $0.subtitle].compactMap { $0 }.joined(separator: ": ") }
+            ?? view.body.map { $0.prefix { $0 != "\n" }.trimmingCharacters(in: ["#", " "]) } ?? ""
+        }
       } catch is CancellationError {
       } catch {
         outcome = .problem(program.report(request, error: error), summary: error.localizedDescription)
         line = String(error.localizedDescription.prefix { $0 != "\n" })
       }
       guard let self else { return }
-      hiddenRuns[run] = nil
+      backgroundRuns[run] = nil
       guard let outcome else { return }
       if case .view(let view) = outcome, let save = view.save {
         saveEntry(save.setting, values: save.values, from: id)
@@ -2111,8 +2100,7 @@ final class Navigator {
         if conversing {
           actionProblem = problem
         } else {
-          backSteps = parents
-          adopt(program, request: request, outcome: outcome, push: pushes, focus: address.focus)
+          adopt(program, request: request, outcome: outcome, focus: address.focus)
         }
       }
     }
@@ -2132,12 +2120,12 @@ final class Navigator {
     guard let visit = target?.visit else { return }
     target?.requestedCalendarAccess = true
     calendarPermissionVisit = visit
-    hiddenRuns[visit] = Task { [weak self] in
+    backgroundRuns[visit] = Task { [weak self] in
       guard let self else { return }
       @MainActor func stillHere() -> Bool {
         surface?.isShown == true && arriving == nil && visibleCommand?.visit == visit
       }
-      defer { hiddenRuns[visit] = nil }
+      defer { backgroundRuns[visit] = nil }
       let asks = stillHere() && extensions.permissions.status(.calendar) == .askable
       if asks {
         requestingPermission = true
@@ -2162,18 +2150,16 @@ final class Navigator {
       if asks, surface?.isShown == true { surface?.perform(.restoreFocus) }
     }
   }
-  /// Hidden runs and permission requests on their way, which `settled` waits for too.
-  @ObservationIgnored private var hiddenRuns: [UUID: Task<Void, Never>] = [:]
-  /// What a hidden run answered shows on its command as if Return had run it there, and nothing runs again.
+  /// Background runs and permission requests on their way, which `settled` waits for too.
+  @ObservationIgnored private var backgroundRuns: [UUID: Task<Void, Never>] = [:]
+  /// What a background run answered shows on its command as if Return had run it there, and nothing runs again.
   private func adopt(
-    _ program: ExtensionCommand, request: ProviderRequest, outcome: CommandOutcome,
-    push: Bool, focus: String?
+    _ program: ExtensionCommand, request: ProviderRequest, outcome: CommandOutcome, focus: String?
   ) {
     guard let behavior = directory.behavior(of: program.id) else { return }
     stopArriving()
     cancelWork()
     var state = CommandScreen(behavior)
-    state.openingPushed = push
     state.enter(Address(input: request.input, fields: request.fields, focus: focus), submitted: false)
     let shown = CommandScreenRequest(
       input: request.input, fields: request.fields, action: request.action, cause: .submission)

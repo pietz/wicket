@@ -1090,7 +1090,7 @@ private func reportedExtensions() throws -> URL {
         var item = Row(
           id: day.0.lowercased(), title: "\(12 - index % 4)° \(5 + index % 3)°", icon: day.1,
           actions: [.run(Address(fields: ["day": day.0.lowercased()], action: "day"))])
-        item.label = day.0
+        item.subtitle = day.0
         return item
       }
       let tiles = days.map { #"<tile item="\#($0.id)"/>"# }.joined()

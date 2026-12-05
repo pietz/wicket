@@ -85,7 +85,7 @@ final class AgentHistory: HostCommand {
   }
 
   /// The command behind the reserved address `history`, answered like an extension's: the input
-  /// filters, and a submitted `{"delete": id}` deletes that run first. A submitted `{"open": id}` reopens
+  /// filters, and the `delete` action deletes run `id` first. The `open` action reopens
   /// the run as a conversation instead (`reopened`).
   func view(for request: ProviderRequest) -> ProviderView {
     if request.event == .action, request.action == "delete", let id = request.fields["id"] { delete(id) }

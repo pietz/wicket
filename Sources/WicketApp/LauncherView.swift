@@ -590,17 +590,7 @@ struct LauncherView: View {
   /// One row of the native list. A page draws its own rows in the same metrics.
   private func resultRow(_ result: Result) -> some View {
     HStack(spacing: 10) {
-      if let color = Page.color(result.row.color) {
-        Circle().fill(
-          Color(
-            red: Double(color >> 16) / 255, green: Double((color >> 8) & 255) / 255,
-            blue: Double(color & 255) / 255)
-        ).frame(width: 7, height: 7).accessibilityHidden(true)
-      }
       icon(result).frame(width: 26, height: 26)
-      if let label = result.row.label {
-        Text(label).font(.system(size: 12 * textSize.scale)).foregroundStyle(.secondary).lineLimit(1)
-      }
       if result.row.prominent == true, result.id == shown.rows.first?.id {
         VStack(alignment: .leading, spacing: 0) {
           Text(result.row.title).font(
@@ -639,7 +629,7 @@ struct LauncherView: View {
         Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(.tertiary)
           .lineLimit(1)
       }
-      if let status = result.row.status ?? result.row.value {
+      if let status = result.row.status {
         Text(status).font(.system(size: 13 * textSize.scale))
           .foregroundStyle(.secondary).fixedSize()
       }
@@ -876,7 +866,6 @@ extension RowAction {
     case .checkForUpdates: "Show What's New"
     case .dismissNotice: "Dismiss"
     case .save: "Save…"
-    case .saveSettingsEntry: "Save"
     case .removeExtension(_, let trash): trash ? "Move to Trash" : "Remove"
     case .restoreExtension: "Restore Original"
     }
@@ -902,7 +891,6 @@ extension RowAction {
     case .checkForUpdates: "arrow.down.circle"
     case .dismissNotice: "xmark.circle"
     case .save: "square.and.arrow.down"
-    case .saveSettingsEntry: "checkmark"
     case .removeExtension: "trash"
     case .restoreExtension: "arrow.counterclockwise"
     }

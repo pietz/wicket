@@ -361,7 +361,9 @@ private struct Builder {
         ?? (name == "row" && row.map(Page.discloses) == true),
       value: value("value")?.singleLineInput, percent: value("percent").flatMap(Double.init),
       tone: name == "row" && tone.flatMap(ActionTone.init) == nil ? nil : tone,
-      color: Page.color(value("color")),
+      color: value("color").flatMap {
+        $0.wholeMatch(of: /#[0-9a-fA-F]{6}/) == nil ? nil : UInt32($0.dropFirst(), radix: 16)
+      },
       icon: name != "span" || spanAction ? row?.icon ?? icon : icon, file: row.flatMap(Page.file))
   }
 

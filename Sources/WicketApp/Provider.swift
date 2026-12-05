@@ -4,11 +4,14 @@ import Foundation
 /// pattern or fallback) belongs to the host, not the provider or its rows.
 struct ProviderRequest: Codable, Sendable, Equatable {
   enum Event: String, Codable, Sendable { case match, view, action }
-  private(set) var contract = 3
+  private(set) var contract = ExtensionManifest.currentContract
   var event: Event
   var isAction: Bool { event == .action }
   private var text: String?
-  var input: String { text ?? "" }
+  var input: String {
+    get { text ?? "" }
+    set { text = newValue }
+  }
   mutating func omitInput() { text = nil }
   private enum CodingKeys: String, CodingKey {
     case contract, event
@@ -16,7 +19,7 @@ struct ProviderRequest: Codable, Sendable, Equatable {
     case fields, action, locale, settings
   }
   /// Named values: those the user filled into declared fields and those a run action set.
-  let fields: [String: String]
+  var fields: [String: String]
   /// The name of this activation, absent on a rerun.
   let action: String?
   /// The user's number format, so an extension reads and writes numbers as the user does without a
@@ -80,13 +83,10 @@ struct ProviderView: Codable, Sendable, Equatable {
   var form: Form?
   var save: Save?
   var focus: String?
-  var completes = false
   var warnings: [String] = []
   let fields: [Field]?
   /// A host command can supply the native page directly. Never part of the wire format.
   var nativePage: Page?
-  /// A native form's Return action, kept out of the header.
-  var formAction: RowAction?
   var keepsTurnOnRefresh = false
   var surfaceStyle: PaletteSurfaceStyle?
   func pageControls(reservedFields: [Field] = []) -> [Page.Control] {
@@ -100,9 +100,7 @@ struct ProviderView: Codable, Sendable, Equatable {
         field.action = nil
         field.value = form.values?[field.name] ?? field.value
       }
-      guard var control = Page.Control(field) else { return nil }
-      control.isDraft = form != nil
-      return control
+      return Page.Control(field)
     }
   }
   func pageBody(reservedFields: [Field] = []) -> String? {
@@ -160,7 +158,6 @@ struct ProviderView: Codable, Sendable, Equatable {
   func encode(to encoder: any Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     if let save { return try c.encode(save, forKey: .save) }
-    if completes { return }
     try c.encodeIfPresent(body, forKey: .body)
     try c.encode(items, forKey: .items)
     try c.encode(actions, forKey: .actions)
@@ -176,10 +173,6 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var id: String
   let title: String
   var subtitle: String?
-  var label: String?
-  var value: String?
-  var color: String?
-  var actionFirst: Bool?
   var tone: ActionTone?
   /// An SF Symbol name or, for an extension, a PNG or SVG path.
   var icon: String?
@@ -195,13 +188,13 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var picture: URL? = nil
   /// Host only, never decoded: the list owning this indexed entry.
   var entryList: String? = nil
-  /// The list template's submitted icon refresh after a successful web open.
+  /// The list template's action that refreshes the icon in the background after a successful web open.
   var iconRefreshAction: String? = nil
   /// Host only, never decoded: the original ID of an item displayed by the index.
   var indexedItemID: String? = nil
   /// The extension whose assets a host list row can use.
   var iconProvider: String? = nil
-  /// Host only, trailing text on an extension list row.
+  /// Short trailing text: an item's `value`, or the host's status on a list row.
   var status: String? = nil
   /// Host only, set on permission gate rows by extension dispatch.
   var permission: Permission? = nil
@@ -223,8 +216,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     self.picture = picture
   }
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case id, title, subtitle, label, value, color, actionFirst, icon, actions, keywords, prominent, detail,
-      tone
+    case id, title, subtitle, icon, actions, keywords, prominent, detail, tone
+    case status = "value"
   }
   init(from decoder: any Decoder) throws {
     ExtensionWarnings.check(decoder, CodingKeys.self)
@@ -238,10 +231,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
       prominent: try c.decodeIfPresent(Bool.self, forKey: .prominent),
       detail: try c.decodeIfPresent(String.self, forKey: .detail),
       tone: try c.decodeIfPresent(ActionTone.self, forKey: .tone))
-    label = try c.decodeIfPresent(String.self, forKey: .label)
-    value = try c.decodeIfPresent(String.self, forKey: .value)
-    color = try c.decodeIfPresent(String.self, forKey: .color)
-    actionFirst = try c.decodeIfPresent(Bool.self, forKey: .actionFirst)
+    status = try c.decodeIfPresent(String.self, forKey: .status)
   }
   /// The one rule for a list of items, in a view or a manifest: ids nonempty and unique.
   static func validIDs(_ rows: [Row]) -> Bool {
@@ -280,7 +270,7 @@ struct Address: Codable, Sendable, Equatable {
   private var requiredFields: [String]?
   var require: [String] { requiredFields ?? [] }
 
-  private enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case extensionName = "extension"
     case input, fields, action, focus, push
     case hideForRun = "background"
@@ -387,7 +377,6 @@ struct RowAction: Codable, Sendable, Equatable {
     case clearAgentHistory
     case loginItems
     case save(setting: String, values: [String: String])
-    case saveSettingsEntry
     case removeExtension(String, trash: Bool)
     case restoreExtension(String)
     // Host notice actions, never decoded.
@@ -414,7 +403,7 @@ struct RowAction: Codable, Sendable, Equatable {
     .run(Address(extensionName: "agent", input: text), title: title)
   }
 
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case type, url, text, title, paste, concealed, setting, values, tone
     case extensionName = "extension"
   }
@@ -423,17 +412,11 @@ struct RowAction: Codable, Sendable, Equatable {
     title = try c.decodeIfPresent(String.self, forKey: .title)
     tone = try c.decodeIfPresent(ActionTone.self, forKey: .tone)
     let type = try c.decode(String.self, forKey: .type)
-    let common: Set<String> = ["type", "title", "tone"]
-    let options: Set<String> =
-      switch type {
-      case "run": ["extension", "action", "input", "fields", "focus", "background", "push", "require"]
-      case "open", "reveal": ["url"]
-      case "copy", "paste": ["text", "concealed"]
-      case "ask": ["text"]
-      case "save": ["setting", "values"]
-      default: []
-      }
-    ExtensionWarnings.check(decoder, names: common.union(options))
+    let keys =
+      type == "run"
+      ? Address.CodingKeys.allCases.map(\.stringValue) + ["type", "title", "tone"]
+      : CodingKeys.allCases.map(\.stringValue)
+    ExtensionWarnings.check(decoder, names: Set(keys))
     switch type {
     case "open":
       let url = try c.decode(URL.self, forKey: .url)
@@ -527,8 +510,6 @@ struct RowAction: Codable, Sendable, Equatable {
       try c.encode("save", forKey: .type)
       try c.encode(setting, forKey: .setting)
       try c.encode(values, forKey: .values)
-    case .saveSettingsEntry:
-      try c.encode("saveSettingsEntry", forKey: .type)
     case .removeExtension(_, let trash):
       try c.encode(trash ? "trashExtension" : "removeExtension", forKey: .type)
     case .restoreExtension:

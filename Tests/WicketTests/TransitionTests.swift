@@ -605,7 +605,8 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   model.navigator.askAgent()
   // Hidden with the empty question kept: the panel shows it again, with what the run found in one line.
   surface.shown = false
-  model.navigator.runHidden(Address(extensionName: "mover", action: "submit", background: true), from: nil)
+  model.navigator.runInBackground(
+    Address(extensionName: "mover", action: "submit", background: true), from: nil)
   await model.navigator.settled()
   #expect(surface.shows == 1 && model.agent.active && model.navigator.returnsOnEscape)
   #expect(

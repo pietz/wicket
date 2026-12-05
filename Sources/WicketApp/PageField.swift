@@ -7,7 +7,6 @@ extension Page {
     var name: String { definition.name }
     var label: String { definition.label ?? (isText ? definition.description ?? name : definition.title) }
     var isText: Bool { control == .text }
-    var isDraft = false
     var icon: String?
     var busy = false
     var invalidText: String?
