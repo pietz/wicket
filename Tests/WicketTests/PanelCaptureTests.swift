@@ -123,13 +123,9 @@ private let settingsPanelText = [
 private let systemText = [
   "system-audio-unmuted": ["Mute Audio"],
   "system-audio-muted": ["Unmute Audio"],
-  "system-audio-already-muted": ["Audio is already muted"],
-  "system-audio-already-unmuted": ["Audio is already unmuted"],
   "system-audio-unsupported": ["The current audio output does not support mute control"],
   "system-hidden-hidden": ["Show Hidden Files", "Hidden now", "relaunches Finder"],
   "system-hidden-showing": ["Hide Hidden Files", "Showing now", "relaunches Finder"],
-  "system-hidden-already-hidden": ["Hidden files are already hidden"],
-  "system-hidden-already-visible": ["Hidden files are already visible"],
   "system-eject-result": [
     "Archive, Backup", "Could not eject", "Wicket Installer", "Ejected", "Eject not started",
   ],
@@ -1191,13 +1187,11 @@ private func reportedExtensions() throws -> URL {
     await model.extensions.reload()
     let nav = model.navigator
     switch state {
-    case "system-audio-unmuted", "system-audio-muted": nav.input = "mute"
-    case "system-audio-already-muted": nav.input = "mute audio"
-    case "system-audio-already-unmuted": nav.input = "unmute audio"
+    case "system-audio-unmuted": nav.input = "unmute audio"
+    case "system-audio-muted": nav.input = "mute audio"
     case "system-audio-unsupported": nav.input = "audio"
-    case "system-hidden-hidden", "system-hidden-showing": nav.input = "hidden"
-    case "system-hidden-already-hidden": nav.input = "hide hidden files"
-    case "system-hidden-already-visible": nav.input = "show hidden files"
+    case "system-hidden-hidden": nav.input = "hide hidden files"
+    case "system-hidden-showing": nav.input = "show hidden files"
     case "system-eject-result": nav.input = "eject"
     default: break
     }
@@ -2103,10 +2097,12 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     default: #expect(result.row.actions.isEmpty)
     }
   case _ where state.hasPrefix("system-hidden-"):
-    let rows = model.navigator.results.filter { $0.provider == "extension:system" }.map(\.row)
-    #expect(model.navigator.command == nil && rows.map(\.id) == ["hidden-files"])
+    let nav = model.navigator
+    let rows = nav.results.filter { $0.provider == "extension:system" }.map(\.row)
+    #expect(nav.command == nil && rows.map(\.id) == ["hidden-files"])
     #expect(rows.first?.title == systemText[state]?.first)
-    #expect(rows.first?.actions.isEmpty == state.hasPrefix("system-hidden-already-"))
+    let action = state == "system-hidden-hidden" ? "show-hidden-files" : "hide-hidden-files"
+    #expect(nav.returnAction?.kind == .run(Address(action: action, hidden: true)))
   case "system-eject-result":
     #expect(model.navigator.command?.id == "extension:system" && model.navigator.page == nil)
     #expect(model.navigator.results.map(\.row.id) == ["disk4", "disk5", "disk6"])
