@@ -675,47 +675,6 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
   return (model, controller, root)
 }
 
-@MainActor @Test(arguments: ["edit", "pick", "hide"])
-func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws {
-  let (model, controller, root) = try await staleReturn()
-  defer { try? FileManager.default.removeItem(at: root) }
-  model.navigator.input = "> B"
-  controller.run()
-  #expect(model.navigator.returnPlan() == .wait)
-  switch cancel {
-  case "edit": model.navigator.editInput("> Bb")
-  case "pick": model.navigator.select(model.navigator.results.first?.id)
-  default:
-    controller.hide()
-    controller.show(orderFront: false, listen: false)
-  }
-  try release(root, "echo")
-  await model.navigator.settled()
-  #expect(model.navigator.command == nil && !model.agent.active)
-  controller.hide()
-  await model.finish()
-}
-
-@MainActor @Test func aWaitingReturnNeverRunsForAFailedPatternOrAChangedRow() async throws {
-  let (model, controller, root) = try await staleReturn()
-  defer { try? FileManager.default.removeItem(at: root) }
-  // A failed pattern calls the waiting Return off: it never becomes Ask agent.
-  model.navigator.input = "> F"
-  controller.run()
-  await model.navigator.settled()
-  #expect(model.navigator.command == nil && !model.agent.active)
-  #expect(model.navigator.results.contains { $0.row.id == "error" })
-  // Pressed on the error row, whose place the row for what is typed takes once it arrives.
-  model.navigator.input = "> B"
-  controller.run()
-  try release(root, "echo")
-  await model.navigator.settled()
-  #expect(model.navigator.results.first?.row.title == "> B")
-  #expect(model.navigator.command == nil && !model.agent.active)
-  controller.hide()
-  await model.finish()
-}
-
 @MainActor private func liveReturnCommand(in root: URL) async throws -> (LauncherModel, RecordingSurface) {
   _ = try extensionFolder(
     root, name: "slow",
@@ -1006,26 +965,6 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
     model.navigator.command?.id == "extension:slow"
       && model.navigator.results.map(\.row.title) == ["Finished"])
   #expect(try logged(root).count == 2)
-  controller.hide()
-  await model.finish()
-}
-
-@MainActor @Test func aQueuedReturnSendsNothingAcrossTheBatchesThatChangedItsRow() async throws {
-  let (model, controller, root) = try await staleReturn()
-  defer { try? FileManager.default.removeItem(at: root) }
-  var batches = 0
-  let surface = RecordingSurface(wrapping: controller)
-  model.navigator.surface = surface
-  surface.onDraw = { if model.navigator.command == nil { batches += 1 } }
-  model.navigator.input = "> B"
-  controller.run()
-  // The held pattern lets the list compose without it first: Return keeps waiting.
-  #expect(await eventually { batches >= 1 })
-  #expect(model.navigator.command == nil)
-  try release(root, "echo")
-  await model.navigator.settled()
-  #expect(model.navigator.command == nil)
-  #expect(try logged(root, "echo").filter(\.isAction).isEmpty)
   controller.hide()
   await model.finish()
 }

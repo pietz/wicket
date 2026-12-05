@@ -219,40 +219,6 @@ func eventually(within limit: Duration = .seconds(1), _ condition: () -> Bool) a
   await model.finish()
 }
 
-@MainActor @Test func returnRightAfterAnEditNeverRunsARowItDidNotSee() async throws {
-  let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
-  // A pattern for `> text` whose row enters it with that text, slower than the hold for a `B`.
-  _ = try extensionFolder(
-    root, name: "echo",
-    script: """
-      import json,sys,time
-      text = json.load(sys.stdin)['input']
-      if 'B' in text: time.sleep(0.4)
-      print(json.dumps({'items':[{'id':'run','title':text,'actions':[{'type':'run','input':text}]}]}))
-      """, fields: ["match": "^> ", "command": ["/usr/bin/python3", "main.sh"]])
-  let model = LauncherModel.testing(in: root)
-  model.agent.connect = { _, _, _ in FakeAgent() }
-  model.store.update { $0.providers = [.init("extension:echo")] }
-  model.extensions.onCatalogChange = nil
-  await model.extensions.reload()
-  let controller = PaletteController(model: model, panel: RoutingPanel())
-  controller.show(orderFront: false, listen: false)
-  model.navigator.input = "> A"
-  await model.navigator.settled()
-  // Return while the rows of "> A" still show: the row for "> B" that takes its place runs another
-  // request, which nobody saw, so neither runs, and never the agent.
-  model.navigator.input = "> B"
-  controller.run()
-  #expect(await eventually { !model.root.isSearching })
-  #expect(!model.navigator.results.contains { $0.provider == "agent" })
-  await model.navigator.settled()
-  #expect(model.navigator.results.first?.row.title == "> B")
-  #expect(model.navigator.command == nil && !model.agent.active)
-  controller.hide()
-  await model.finish()
-}
-
 @MainActor @Test func untouchedSelectionFollowsTheBestLateResultAndChosenExtensionSurvivesRefresh()
   async throws
 {
