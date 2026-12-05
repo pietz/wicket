@@ -120,3 +120,80 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
   await model.finish()
   _ = surface
 }
+
+@MainActor @Test func aBackgroundRunPromptingForABlankFieldNeverPushes() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root, name: "a",
+    script: #"""
+      cat >/dev/null
+      printf '%s' '{"items":[{"id":"go","title":"Go","actions":[{"type":"run","extension":"b","action":"go","background":true,"push":true,"require":["query"]}]}]}'
+      """#)
+  _ = try extensionFolder(
+    root, name: "b", script: "cat >/dev/null\n" + #"echo '{"body":"B"}'"#,
+    fields: ["fields": [["name": "query", "type": "text", "label": "Query"]]])
+  let (model, surface) = await open(root, "a")
+  let navigator = model.navigator
+  navigator.runRow(try #require(navigator.results.first { $0.row.id == "go" }))
+  await navigator.settled()
+  #expect(navigator.command?.id == "extension:b" && navigator.submits)
+  #expect(navigator.escape())
+  await navigator.settled()
+  #expect(navigator.command?.id != "extension:a")
+  await model.finish()
+  _ = surface
+}
+
+@MainActor @Test func aSavedFormFocusesWhatItsReplacementNames() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root,
+    script: #"""
+      IFS= read -r request
+      case "$request" in
+        *'"action":"save"'*'"name":"Reject"'*|*'"name":"Reject"'*'"action":"save"'*)
+          printf '%s' '{"body":"Use a different name.","form":{"action":"save","title":"Save"},"fields":[{"name":"name","type":"text"}]}' ;;
+        *'"action":"save"'*)
+          printf '%s' '{"focus":"item:new","items":[{"id":"old","title":"Old","actions":[]},{"id":"new","title":"New","actions":[]}]}' ;;
+        *) printf '%s' '{"form":{"action":"save","title":"Save"},"fields":[{"name":"name","type":"text"}]}' ;;
+      esac
+      """#, fields: ["fields": []])
+  let (model, surface) = await open(root)
+  let navigator = model.navigator
+  navigator.editPageText("name", to: "Reject", turn: navigator.pageTurn)
+  navigator.run()
+  await navigator.settled()
+  #expect(navigator.body == "Use a different name.")
+  navigator.focusPageText("name", turn: navigator.pageTurn)
+  navigator.editPageText("name", to: "New", turn: navigator.pageTurn)
+  navigator.run()
+  await navigator.settled()
+  #expect(!navigator.hidesSearch && navigator.selected?.row.id == "new")
+  await model.finish()
+  _ = surface
+}
+
+@MainActor @Test func anActionKeyOfAnotherTypeWarns() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root,
+    script: #"""
+      cat >/dev/null
+      printf '%s' '{"items":[{"id":"copy","title":"Copy","actions":[{"type":"copy","text":"x","paste":true}]}]}'
+      """#)
+  let recorder = RuntimeRecorder()
+  let model = LauncherModel(
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, runtime: recorder)
+  await model.extensions.reload()
+  let surface = RecordingSurface()
+  model.navigator.surface = surface
+  model.navigator.go(Address(id: "test"))
+  await model.navigator.settled()
+  #expect(model.navigator.results.first?.row.id == "copy")
+  #expect(recorder.record.extensionWarnings?["extension:test"]?.contains { $0.contains("paste") } == true)
+  await model.finish()
+  _ = surface
+}

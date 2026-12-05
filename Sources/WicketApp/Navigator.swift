@@ -2029,7 +2029,9 @@ final class Navigator {
       return rejectField(invalid, in: state)
     }
     if state.promptedRun != nil {
-      return open(address, from: origin, submitted: true, pressed: hotkey)
+      var prompted = address
+      prompted.keepsPreviousScreen = false
+      return open(prompted, from: origin, submitted: true, pressed: hotkey)
     }
     let request = state.request().provider
     let answer: ExtensionHost.Work
