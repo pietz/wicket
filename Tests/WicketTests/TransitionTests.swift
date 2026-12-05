@@ -695,7 +695,7 @@ func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws
   await model.finish()
 }
 
-@MainActor @Test func aWaitingReturnRunsOnceAndNeverForAFailedPattern() async throws {
+@MainActor @Test func aWaitingReturnNeverRunsForAFailedPatternOrAChangedRow() async throws {
   let (model, controller, root) = try await staleReturn()
   defer { try? FileManager.default.removeItem(at: root) }
   // A failed pattern calls the waiting Return off: it never becomes Ask agent.
@@ -704,15 +704,13 @@ func aWaitingReturnIsCalledOffByAnEditAPickOrHiding(cancel: String) async throws
   await model.navigator.settled()
   #expect(model.navigator.command == nil && !model.agent.active)
   #expect(model.navigator.results.contains { $0.row.id == "error" })
-  // Replayed once, when the rows for what is typed arrive.
+  // Pressed on the error row, whose place the row for what is typed takes once it arrives.
   model.navigator.input = "> B"
   controller.run()
   try release(root, "echo")
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
-  #expect(
-    model.navigator.command?.id == "extension:echo" && model.navigator.input == "> B")
   await model.navigator.settled()
-  #expect(model.navigator.command?.id == "extension:echo" && !model.agent.active)
+  #expect(model.navigator.results.first?.row.title == "> B")
+  #expect(model.navigator.command == nil && !model.agent.active)
   controller.hide()
   await model.finish()
 }
@@ -1011,7 +1009,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   await model.finish()
 }
 
-@MainActor @Test func aQueuedReturnSendsOneRequestAcrossTheBatchesItWaitsFor() async throws {
+@MainActor @Test func aQueuedReturnSendsNothingAcrossTheBatchesThatChangedItsRow() async throws {
   let (model, controller, root) = try await staleReturn()
   defer { try? FileManager.default.removeItem(at: root) }
   var batches = 0
@@ -1024,10 +1022,9 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   #expect(await eventually { batches >= 1 })
   #expect(model.navigator.command == nil)
   try release(root, "echo")
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
   await model.navigator.settled()
-  let submitted = try logged(root, "echo").filter(\.isAction)
-  #expect(submitted.count == 1 && submitted[0].searchText == "> B")
+  #expect(model.navigator.command == nil)
+  #expect(try logged(root, "echo").filter(\.isAction).isEmpty)
   controller.hide()
   await model.finish()
 }

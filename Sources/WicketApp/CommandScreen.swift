@@ -162,7 +162,8 @@ enum CommandOutcome {
   var hasFormValues: Bool { values.values.contains(where: \.canvas) }
   private var runningCause: Cause?
   var busy: Bool { runningCause != nil }
-  private(set) var runningAction = false
+  /// The action of the running request.
+  private(set) var runningAction: String?
   var runningSubmission: Bool { runningCause == .submission }
   private(set) var turn = UUID().uuidString
   private var submissions: [CommandScreenRequest] = []
@@ -326,6 +327,11 @@ enum CommandOutcome {
     return (request, typed)
   }
 
+  /// The form's own submission is running or queued.
+  var submitsForm: Bool {
+    guard let action = shown.view.form?.action else { return false }
+    return runningAction == action || submissions.contains { $0.action == action && $0.fieldChange == nil }
+  }
   var pendingTextSaves: [CommandScreenRequest] {
     submissions.filter { request in
       guard let name = request.fieldChange?.name else { return false }
@@ -359,12 +365,12 @@ enum CommandOutcome {
     }
     problem = nil
     runningCause = request.cause
-    runningAction = request.action != nil
+    runningAction = request.action
   }
   /// Its request stopped: nothing is running.
   mutating func stop() {
     runningCause = nil
-    runningAction = false
+    runningAction = nil
   }
 
   func makePage(_ view: ProviderView) -> Page? {
@@ -404,8 +410,8 @@ enum CommandOutcome {
     problem = nil
     stop()
     screen.rows = page == nil ? Ranking.order(view.items, provider: id, query: request.input) : []
-    let focus =
-      pendingFocus ?? (request.cause == .rerun || request.fieldChange != nil || wasForm ? nil : view.focus)
+    // A rerun, an edit and going back to a parent keep the turn and the user's selection.
+    let focus = pendingFocus ?? (sameTurn || request.cause == .rerun || wasForm ? nil : view.focus)
     let focusedID = focus.flatMap { focus -> String? in
       if page != nil, focus.hasPrefix("field:") { return "#" + focus }
       guard let colon = focus.firstIndex(of: ":"), ["item", "row"].contains(String(focus[..<colon])) else {

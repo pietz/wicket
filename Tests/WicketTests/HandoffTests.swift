@@ -110,19 +110,40 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
 }
 
 @MainActor @Test func aWaitingReturnStopsDictationStartedMeanwhileBeforeItRuns() async throws {
-  let fake = FakeTranscriber()
-  let (model, controller, root) = try await staleReturn(transcriber: { fake })
+  let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  model.navigator.input = "> B"
+  // A live command whose rerun for `again` waits for `release` and answers the same row.
+  let folder = try extensionFolder(
+    root, name: "slow",
+    script: #"""
+      IFS= read -r request
+      printf '%s\n' "$request" >>log.jsonl
+      row='{"items":[{"id":"go","title":"Go","actions":[{"type":"run","action":"go"}]}]}'
+      case "$request" in
+        *'"action":"go"'*) echo '{"body":"Done"}' ;;
+        *'"query":"again"'*) while [ ! -e release ]; do sleep 0.01; done; printf '%s' "$row" ;;
+        *) printf '%s' "$row" ;;
+      esac
+      """#)
+  let fake = FakeTranscriber()
+  let model = LauncherModel.testing(in: root)
+  await model.extensions.reload()
+  let controller = PaletteController(model: model, panel: RoutingPanel(), transcriber: { fake })
+  controller.show(orderFront: false, listen: false)
+  model.navigator.go(Address(id: "slow"))
+  await model.navigator.settled()
+  model.navigator.editInput("again")
   controller.run()
-  // The mic button, before the row Return waits for arrives.
+  #expect(model.navigator.returnPlan() == .wait)
+  // The mic button, before the rerun Return waits for arrives.
   #expect(await listening(controller, fake))
-  try release(root, "echo")
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
+  try release(root, "slow")
+  #expect(await eventually(within: .seconds(3)) { model.navigator.body == "Done" })
   #expect(controller.input.voice?.active == false && fake.stops == 1)
   fake.feeds.last?.yield(.transcript("spoken later"))
   try await Task.sleep(for: .milliseconds(50))
-  #expect(model.navigator.command?.id == "extension:echo" && model.navigator.input == "> B")
+  #expect(model.navigator.input == "again")
+  #expect(try requests(in: folder).filter(\.isAction).map(\.action) == ["go"])
   await controller.finish()
 }
 
@@ -145,7 +166,7 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   await model.finish()
 }
 
-@MainActor @Test func aPatternStillRunningHoldsAskAgentAndAnUntouchedReturnForItsRows() async throws {
+@MainActor @Test func aPatternStillRunningHoldsAskAgentAndDropsAReturnWithNothingToRun() async throws {
   let (model, controller, root) = try await staleReturn()
   defer { try? FileManager.default.removeItem(at: root) }
   let surface = RecordingSurface(wrapping: controller)
@@ -160,8 +181,9 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   controller.run()
   #expect(model.navigator.command == nil)
   try release(root, "echo")
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
-  #expect(model.navigator.command?.id == "extension:echo" && !model.agent.active)
+  await model.navigator.settled()
+  #expect(model.navigator.results.contains { $0.provider == "extension:echo" })
+  #expect(model.navigator.command == nil && !model.agent.active)
   #expect(lists.allSatisfy { !$0.contains("agent") })
   controller.hide()
   await model.finish()
@@ -228,19 +250,18 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   return (model, controller, root)
 }
 
-@MainActor @Test func aReturnPressedBeforeTheRowsWaitsForAHigherRankedPattern() async throws {
+@MainActor @Test func aReturnPressedBeforeTheRowsOfWhatIsTypedRunsNoRowItDidNotSee() async throws {
   let (model, controller, root) = try await twoPatterns()
   defer { try? FileManager.default.removeItem(at: root) }
   model.navigator.input = "go"
   controller.run()
-  // Zulu's row arrives and is selected, but Alpha, still running, ranks above it: the Return waits.
+  // The rows of the earlier input still showed: once Zulu's row and then Alpha's take their place, the
+  // Return is dropped instead of running either.
   #expect(await eventually { model.navigator.selected?.provider == "extension:zulu" })
-  try await Task.sleep(for: .milliseconds(50))
-  #expect(model.navigator.command == nil)
   try release(root, "alpha")
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
-  #expect(model.navigator.command?.id == "extension:alpha")
   await model.navigator.settled()
+  #expect(model.navigator.results.first?.provider == "extension:alpha")
+  #expect(model.navigator.command == nil && !model.agent.active)
   controller.hide()
   await model.finish()
 }
