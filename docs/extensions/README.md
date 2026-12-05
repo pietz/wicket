@@ -1,6 +1,6 @@
 # Official extensions
 
-Specs, shared decisions, and status for official extensions. Wicket-wide roadmap lives in [ROADMAP.md](../../ROADMAP.md); extension authoring rules live in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md). The individual docs here own official extension behavior and ship as `README.md` in each installed extension folder. The contract owns the extension interface and keeps the recipes agents use to operate installed extensions.
+The individual docs describe each official extension and ship in its catalog zip as `README.md`. They include headless usage. See the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md) for authoring and the [roadmap](../../ROADMAP.md) for Wicket-wide plans.
 
 ## In the catalog
 
@@ -10,12 +10,11 @@ Setup offers the catalog with each extension off until installed. Every folder w
 
 ## Decisions every spec follows
 
-- **User data & settings:** Follow the contract’s compatibility rules for saved data and program state. API keys live in Keychain. [Extension contract](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
-- **Versions.** Bump `version` in `wicket.json` for changes to shipped content, including the README and any shared sources. The release script checks manifest and Swift source changes. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
+- **Versions.** Bump `version` in `wicket.json` for changes to shipped content, including the README and any shared sources. The catalog build checks changes against the shipped asset’s tag. A newer version triggers catalog updates. A breaking contract change replaces the program runtime and ships with a migration checklist. [Release runbook](../release.md#what-a-build-contains)
 - **Builds.** Calculator and Shell avoid Foundation. Quicklinks and Windows use AppKit. Calendar uses EventKit.
 - **Existing mechanisms first:** Prefer static items, `run` (`hidden:true` where appropriate), fields, and pages. Add a core mechanism only when two real users need it.
 - **Inline answers and hotkeys.** Give an extension a keyword and command page when the page adds to the inline answer. Offer hotkeys for openable commands and items with a distinct action.
-- **Compatibility:** Follow the contract’s evolution rules for permanent names, widening accepted values, and keeping existing list entries visible. [Contract evolution policy](../../Sources/WicketApp/Resources/extension-contract.md#contract-evolution)
+- Follow the contract’s rules for evolving saved settings, lists, and state. [Compatibility](../../Sources/WicketApp/Resources/extension-contract.md#compatibility)
 - **Native pages and trusted extensions:** Follow [AGENTS.md](../../AGENTS.md). A confirmation step for new extensions was considered and left out; it stays an option if real use shows a need.
 - **Permissions: Wicket holds them, extensions declare them, nobody asks twice:**
   - Extensions declare `permissions` and never prompt themselves or build helper apps.
@@ -33,7 +32,6 @@ Fixed numbers referenced by the individual specs:
 3. **Untrusted text stays inert:** Shipped (unknown tags render literally; `<context>` marked as data).
 4. **Patterns compile once:** Shipped.
 5. **List settings:** Extensions declare personal lists, Wicket edits them in native Settings, and indexed entries use `?entry=<list>/<id>` hotkeys. Wicket migrates legacy personal items from discovered extensions. Compatible Quicklinks go into their lists, and other items go to My Items. Bindings follow their items and the original files stay on disk. A failed migration can retry when its files change.
-6. **Contract recipes:** Shipped, in the [extension contract](../../Sources/WicketApp/Resources/extension-contract.md#recipes).
 7. **`wicket-js`:** Shipped ([docs/wicket-js.md](../wicket-js.md)).
 8. **Meeting links:** Accept conferencing URL schemes (`zoommtg:`, `msteams:`) in `open` behind an explicit action.
 9. **Saving a page's choices to `config.json`:** Use the shared configuration writer.

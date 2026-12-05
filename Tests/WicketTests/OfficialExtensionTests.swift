@@ -29,6 +29,14 @@ private let officialSources: [URL] = {
   }.sorted { $0.lastPathComponent < $1.lastPathComponent }
 }()
 
+@Test func agentReadmeReferenceHasDocsForEveryOfficialExtension() {
+  for directory in officialSources {
+    let name = directory.lastPathComponent
+    let readme = repository.appending(path: "docs/extensions/\(name).md")
+    #expect((try? readme.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true, "\(name)")
+  }
+}
+
 @Test func siteInstallLinksMatchTheOfficialFolders() throws {
   let html = try String(
     contentsOf: repository.appending(path: "site/extensions/index.html"), encoding: .utf8)

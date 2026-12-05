@@ -2,7 +2,7 @@
 
 Wicket ships a small Swift executable (`Sources/WicketJS/`, bundled at `Contents/MacOS/wicket-js`) linked against system JavaScriptCore so the agent can write and edit extensions without Apple's developer tools. Each request runs in a fresh process and `JSGlobalContext`. Official extensions needing macOS APIs stay compiled Swift.
 
-Author-facing manifest syntax, `main(request)` contract, host function signatures, limits, and recipes live in the [extension contract](../Sources/WicketApp/Resources/extension-contract.md#a-javascript-command). This note covers host internals and non-goals.
+Authoring syntax and host APIs are in the [extension contract](../Sources/WicketApp/Resources/extension-contract.md#javascript-and-storage).
 
 ## Host resolution and execution
 

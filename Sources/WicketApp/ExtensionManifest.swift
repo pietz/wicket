@@ -78,7 +78,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
       case .newer(let contract):
         "This extension \(Self.newerPhrase): it is written for extension contract \(contract), and this Wicket reads contract \(ExtensionManifest.currentContract). Update Wicket to use it."
       case .olderProgram:
-        "This program \(Self.olderProgramPhrase). Update wicket.json and the program to contract 2. Use typed fields and settings, read request.fields and request.action, and return items or body. Then set \"contract\": 2 in wicket.json. See extension-contract.md."
+        "This program \(Self.olderProgramPhrase). Update wicket.json and the program to contract 2. Follow Compatibility in extension-contract.md."
       }
     }
   }
