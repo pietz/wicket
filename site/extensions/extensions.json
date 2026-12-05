@@ -6,7 +6,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Keep your Mac and display awake",
         "fields" : [
           {
@@ -33,11 +33,12 @@
         "icon" : "cup.and.saucer",
         "keyword" : "caff",
         "name" : "Caffeinate",
-        "version" : "1.0.2"
+        "version" : "1.0.3"
       },
+      "minimumApp" : "0.13.0",
       "order" : 3,
-      "sha256" : "b363e2dfb2b5db9cceec5a46bd6e90cfbb0a75aca066d77522d142989e94fe4a",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/caffeinate.zip"
+      "sha256" : "2dd37a3431bba419cb082bc828221da16411d6add93f157400df9d8d2b58b0fb",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/caffeinate.zip"
     },
     {
       "id" : "calculator",
@@ -45,7 +46,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Arithmetic as you type, such as 12 × 4.5",
         "icon" : "equal",
         "match" : "\\A(?:\\s*=[\\s\\S]*|(?=[\\s\\S]*\\p{Nd})(?=[\\s\\S]*[-+−*\/×÷^%])[-+−*\/×÷^%().,\\p{Nd}\\s'’٫٬]+)\\z",
@@ -89,11 +90,12 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.0.2"
+        "version" : "1.0.3"
       },
+      "minimumApp" : "0.13.0",
       "order" : 0,
-      "sha256" : "fd1351d841595e7293d4aab91db37151a8f45675c4e5d00d776d3c4302d4fa61",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/calculator.zip"
+      "sha256" : "4b28767b0e29525c30d4db0c4ecb2c858589e4d7af9783fda2753bf5c290ce3e",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/calculator.zip"
     },
     {
       "id" : "calendar",
@@ -101,7 +103,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Agenda and week view with meeting links",
         "fields" : [
           {
@@ -131,11 +133,12 @@
             "type" : "bool"
           }
         ],
-        "version" : "1.3.1"
+        "version" : "1.3.3"
       },
+      "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "23149589ec9ef5b0a374fa2f4d5548623d04ea9ddbdc3a6819ba962ef4b7eb0b",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/calendar.zip"
+      "sha256" : "9090c9de58264b919ad9e0d05445c2e2d48c9f4c29cb90ca14c177ae1900f196",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/calendar.zip"
     },
     {
       "id" : "links-search",
@@ -143,7 +146,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Open your saved links and site searches",
         "fields" : [
           {
@@ -154,20 +157,8 @@
           }
         ],
         "icon" : "globe",
-        "itemList" : {
-          "empty" : {
-            "actions" : [
-              {
-                "type" : "open",
-                "url" : "wicket:\/\/settings?input=links-search\/links"
-              }
-            ],
-            "icon" : "plus",
-            "id" : "add-quicklink",
-            "title" : "Add a Quicklink…"
-          }
-        },
         "keyword" : "links",
+        "mode" : "items",
         "name" : "Quicklinks",
         "settings" : [
           {
@@ -243,11 +234,13 @@
               "actions" : [
                 {
                   "action" : "open-link",
+                  "background" : true,
                   "fields" : {
                     "template" : "{url}"
                   },
-                  "hidden" : true,
-                  "promptIfEmpty" : true,
+                  "require" : [
+                    "query"
+                  ],
                   "type" : "run"
                 }
               ],
@@ -262,11 +255,12 @@
             "type" : "list"
           }
         ],
-        "version" : "1.0.4"
+        "version" : "1.0.6"
       },
+      "minimumApp" : "0.13.0",
       "order" : 2,
-      "sha256" : "852272a902c436bf559d9ae920c07ad7f10ee0e740e8ea1e488a84064bb33212",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/links-search.zip"
+      "sha256" : "2bfc83a09a0912282ade9b50bd7bf961ca3baa564dc31668a8729fb7a3444bc0",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/links-search.zip"
     },
     {
       "id" : "shell",
@@ -274,7 +268,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Run commands in your chosen terminal",
         "icon" : "terminal",
         "match" : "^>",
@@ -309,11 +303,134 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.0.1"
+        "version" : "1.0.3"
       },
+      "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "963397d808d2fbee3c3e07d3da970b112634c45be731106f4a09f789e2a365ff",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/shell.zip"
+      "sha256" : "9984869708c8396ca5278a2fd05b1df76b1550558f48416032ded2d613bb14e8",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/shell.zip"
+    },
+    {
+      "id" : "system",
+      "manifest" : {
+        "command" : [
+          ".\/main"
+        ],
+        "contract" : 3,
+        "description" : "Open Settings and control sleep, sound, disks and Finder",
+        "icon" : "gearshape",
+        "items" : [
+          {
+            "actions" : [
+              {
+                "action" : "eject",
+                "title" : "Eject Disks",
+                "type" : "run"
+              }
+            ],
+            "icon" : "eject",
+            "id" : "eject",
+            "keywords" : [
+              "drive",
+              "disk image"
+            ],
+            "title" : "Eject Disks"
+          },
+          {
+            "actions" : [
+              {
+                "action" : "sleep",
+                "background" : true,
+                "title" : "Sleep Mac",
+                "type" : "run"
+              }
+            ],
+            "icon" : "moon",
+            "id" : "sleep",
+            "keywords" : [
+              "sleep",
+              "sleep computer"
+            ],
+            "title" : "Sleep Mac"
+          },
+          {
+            "actions" : [
+              {
+                "action" : "sleep-displays",
+                "background" : true,
+                "title" : "Sleep Displays",
+                "type" : "run"
+              }
+            ],
+            "icon" : "display",
+            "id" : "sleep-displays",
+            "keywords" : [
+              "screen",
+              "monitor"
+            ],
+            "title" : "Sleep Displays"
+          },
+          {
+            "actions" : [
+              {
+                "type" : "open",
+                "url" : "x-apple.systempreferences:com.apple.Sound-Settings.extension"
+              }
+            ],
+            "icon" : "waveform",
+            "id" : "sound-settings",
+            "title" : "Sound Settings"
+          },
+          {
+            "actions" : [
+              {
+                "type" : "open",
+                "url" : "x-apple.systempreferences:com.apple.wifi-settings-extension"
+              }
+            ],
+            "icon" : "wifi",
+            "id" : "wifi-settings",
+            "keywords" : [
+              "wifi",
+              "wireless"
+            ],
+            "title" : "Wi-Fi Settings"
+          },
+          {
+            "actions" : [
+              {
+                "type" : "open",
+                "url" : "x-apple.systempreferences:com.apple.BluetoothSettings"
+              }
+            ],
+            "icon" : "antenna.radiowaves.left.and.right",
+            "id" : "bluetooth-settings",
+            "title" : "Bluetooth Settings"
+          },
+          {
+            "actions" : [
+              {
+                "type" : "open",
+                "url" : "x-apple.systempreferences:com.apple.Accessibility-Settings.extension"
+              }
+            ],
+            "icon" : "accessibility",
+            "id" : "accessibility-settings",
+            "title" : "Accessibility Settings"
+          }
+        ],
+        "match" : "(?i)\\A\\s*(?:(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)|mute?|unm(?:u(?:te?)?)?|aud(?:io?)?|sou(?:nd?)?|(?:un)?mute\\s+(?:a(?:u(?:d(?:io?)?)?)?|s(?:o(?:u(?:nd?)?)?)?))\\s*\\z",
+        "mode" : "items",
+        "name" : "System",
+        "permissions" : [
+
+        ],
+        "version" : "1.1.2"
+      },
+      "minimumApp" : "0.13.0",
+      "order" : null,
+      "sha256" : "65b1b69f01d3e11d9924acfa0d9562b748eefdadf2a1c1b66106ca97a2c8b1fd",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/system.zip"
     },
     {
       "id" : "units",
@@ -321,7 +438,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Units and currencies, such as 10 km in mi",
         "icon" : "ruler",
         "match" : "(?i)^\\s*(?:[+−-]?[€$£¥]\\s*[+−-]?(?:[0-9]+(?:[.,٫٬'’\\p{Zs}][0-9]+)*|[.,٫][0-9]+)|[+−-]?(?:[0-9]+(?:[.,٫٬'’\\p{Zs}][0-9]+)*|[.,٫][0-9]+)\\s*(?:[a-z]+(?:\/[a-z]+)?|°[cf]|[€$£¥]))(?:\\s+(?:in|to)\\s+(?:[a-z]+(?:\/[a-z]+)?|°[cf]|[€$£¥]))?(?:\\s*[+−*\/×÷^\\-]\\s*[+−-]?[0-9].*)?\\s*$",
@@ -521,11 +638,12 @@
             "type" : "bool"
           }
         ],
-        "version" : "1.0.2"
+        "version" : "1.0.4"
       },
+      "minimumApp" : "0.13.0",
       "order" : 1,
-      "sha256" : "fb48df7fd0f83915acdb3126bc59fa39d3b9914dc9959a0b9d0b9470d45ec838",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/units.zip"
+      "sha256" : "1e4d0070095db03004518dc253caf00a2af6d65a0d1e90c21065ffee43c949f0",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/units.zip"
     },
     {
       "id" : "weather",
@@ -533,7 +651,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Current weather and five-day forecasts",
         "fields" : [
           {
@@ -546,6 +664,7 @@
         "icon" : "cloud.sun",
         "keyword" : "weather",
         "match" : "(?i)^\\s*weather\\s+(?!in\\s*$)\\S.*$",
+        "mode" : "submit",
         "name" : "Weather",
         "settings" : [
           {
@@ -565,12 +684,12 @@
             "type" : "choice"
           }
         ],
-        "submit" : true,
-        "version" : "1.0.1"
+        "version" : "1.0.2"
       },
+      "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "076208daf14f79648a81d6ecca34c36098884d1494d476d0816a9611c4e0ff42",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/weather.zip"
+      "sha256" : "9c3e5ab215eb58ba53d5959446c046dad3a8e8f2f76dc26d45a96d2dff132d81",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/weather.zip"
     },
     {
       "id" : "window",
@@ -578,7 +697,7 @@
         "command" : [
           ".\/main"
         ],
-        "contract" : 2,
+        "contract" : 3,
         "description" : "Move and resize the focused window",
         "fields" : [
           {
@@ -593,7 +712,7 @@
             "actions" : [
               {
                 "action" : "left",
-                "hidden" : true,
+                "background" : true,
                 "title" : "Move Window",
                 "type" : "run"
               }
@@ -609,7 +728,7 @@
             "actions" : [
               {
                 "action" : "right",
-                "hidden" : true,
+                "background" : true,
                 "title" : "Move Window",
                 "type" : "run"
               }
@@ -625,7 +744,7 @@
             "actions" : [
               {
                 "action" : "maximize",
-                "hidden" : true,
+                "background" : true,
                 "title" : "Move Window",
                 "type" : "run"
               }
@@ -642,7 +761,7 @@
             "actions" : [
               {
                 "action" : "center",
-                "hidden" : true,
+                "background" : true,
                 "title" : "Move Window",
                 "type" : "run"
               }
@@ -659,7 +778,7 @@
             "actions" : [
               {
                 "action" : "next-display",
-                "hidden" : true,
+                "background" : true,
                 "title" : "Move Window",
                 "type" : "run"
               }
@@ -677,7 +796,7 @@
             "actions" : [
               {
                 "action" : "restore",
-                "hidden" : true,
+                "background" : true,
                 "title" : "Restore Window",
                 "type" : "run"
               }
@@ -693,7 +812,7 @@
             "actions" : [
               {
                 "action" : "save-current",
-                "hidden" : true,
+                "background" : true,
                 "type" : "run"
               }
             ],
@@ -703,6 +822,7 @@
           }
         ],
         "keyword" : "window",
+        "mode" : "items",
         "name" : "Windows",
         "permissions" : [
           "accessibility"
@@ -848,12 +968,12 @@
               "actions" : [
                 {
                   "action" : "apply-placement",
+                  "background" : true,
                   "fields" : {
                     "anchor" : "{anchor}",
                     "height" : "{height}",
                     "width" : "{width}"
                   },
-                  "hidden" : true,
                   "title" : "Move Window",
                   "type" : "run"
                 }
@@ -868,133 +988,13 @@
             "type" : "list"
           }
         ],
-        "version" : "1.0.2"
+        "version" : "1.0.4"
       },
+      "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "b08e9eb3be6e3fdc5714b9e575babb958b1570d65ccac8e682e5c0755ecec50d",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.6\/window.zip"
-    },
-    {
-      "id" : "system",
-      "manifest" : {
-        "command" : [
-          ".\/main"
-        ],
-        "contract" : 2,
-        "description" : "Open Settings and control sleep, sound, disks and Finder",
-        "icon" : "gearshape",
-        "items" : [
-          {
-            "actions" : [
-              {
-                "action" : "eject",
-                "title" : "Eject Disks",
-                "type" : "run"
-              }
-            ],
-            "icon" : "eject",
-            "id" : "eject",
-            "keywords" : [
-              "drive",
-              "disk image"
-            ],
-            "title" : "Eject Disks"
-          },
-          {
-            "actions" : [
-              {
-                "action" : "sleep",
-                "hidden" : true,
-                "title" : "Sleep Mac",
-                "type" : "run"
-              }
-            ],
-            "icon" : "moon",
-            "id" : "sleep",
-            "keywords" : [
-              "sleep",
-              "sleep computer"
-            ],
-            "title" : "Sleep Mac"
-          },
-          {
-            "actions" : [
-              {
-                "action" : "sleep-displays",
-                "hidden" : true,
-                "title" : "Sleep Displays",
-                "type" : "run"
-              }
-            ],
-            "icon" : "display",
-            "id" : "sleep-displays",
-            "keywords" : [
-              "screen",
-              "monitor"
-            ],
-            "title" : "Sleep Displays"
-          },
-          {
-            "actions" : [
-              {
-                "type" : "open",
-                "url" : "x-apple.systempreferences:com.apple.Sound-Settings.extension"
-              }
-            ],
-            "icon" : "waveform",
-            "id" : "sound-settings",
-            "title" : "Sound Settings"
-          },
-          {
-            "actions" : [
-              {
-                "type" : "open",
-                "url" : "x-apple.systempreferences:com.apple.wifi-settings-extension"
-              }
-            ],
-            "icon" : "wifi",
-            "id" : "wifi-settings",
-            "keywords" : [
-              "wifi",
-              "wireless"
-            ],
-            "title" : "Wi-Fi Settings"
-          },
-          {
-            "actions" : [
-              {
-                "type" : "open",
-                "url" : "x-apple.systempreferences:com.apple.BluetoothSettings"
-              }
-            ],
-            "icon" : "antenna.radiowaves.left.and.right",
-            "id" : "bluetooth-settings",
-            "title" : "Bluetooth Settings"
-          },
-          {
-            "actions" : [
-              {
-                "type" : "open",
-                "url" : "x-apple.systempreferences:com.apple.Accessibility-Settings.extension"
-              }
-            ],
-            "icon" : "accessibility",
-            "id" : "accessibility-settings",
-            "title" : "Accessibility Settings"
-          }
-        ],
-        "match" : "(?i)\\A\\s*(?:(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)|mute?|unm(?:u(?:te?)?)?|aud(?:io?)?|sou(?:nd?)?|(?:un)?mute\\s+(?:a(?:u(?:d(?:io?)?)?)?|s(?:o(?:u(?:nd?)?)?)?))\\s*\\z",
-        "name" : "System",
-        "permissions" : [
-
-        ],
-        "version" : "1.1.0"
-      },
-      "minimumApp" : "0.12.7",
-      "order" : null,
-      "sha256" : "547e70eba5c92c677e7a23f8acf69baf7758fddc084920b86c10dce51c6ebcac",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/extensions-3\/system.zip"
+      "sha256" : "a9167a0c167de3d0b6e433c179defb791bf1526561b45293766ae6b2f1d86f56",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/window.zip"
     }
   ],
-  "serial" : 3
+  "serial" : 4
 }
