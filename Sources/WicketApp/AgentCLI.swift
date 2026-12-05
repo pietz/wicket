@@ -59,8 +59,8 @@ enum AgentCLI {
   }
 
   /// What the agent is told once per conversation, as system or developer instructions: the bundled
-  /// `agent-instructions.md` with its placeholders filled in, then the owner's `instructions.md`
-  /// if it has any text. The canvas is described as the user sees it: the answer card's width, the
+  /// `agent-instructions.md` with the page reference and placeholders filled in, then the owner's
+  /// `instructions.md` if it has text. The canvas is described as the user sees it: the answer card's width, the
   /// answer area's cap and the page's body size after text-size scaling.
   static func instructions(
     in folder: URL, textSize: Configuration.TextSize = .medium,
@@ -73,7 +73,12 @@ enum AgentCLI {
       ?? (try? String(
         contentsOf: Bundle.wicket.url(forResource: "agent-instructions", withExtension: "md")!,
         encoding: .utf8)) ?? ""
+    let components =
+      (try? String(
+        contentsOf: Bundle.wicket.url(forResource: "page-components", withExtension: "md")!,
+        encoding: .utf8))?.trimmingCharacters(in: .newlines) ?? ""
     for (key, value) in [
+      "{{components}}": components,
       "{{executable}}": executable, "{{folder}}": folder.path,
       "{{config}}": folder.appending(path: "config.json").path,
       "{{contract}}": folder.appending(path: "extension-contract.md").path,
