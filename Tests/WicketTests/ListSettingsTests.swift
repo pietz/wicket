@@ -266,14 +266,14 @@ private let linksID = "extension:links-search"
   await model.extensions.reload()
   let surface = RecordingSurface()
   model.navigator.surface = surface
-  model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
+  model.navigator.runInBackground(Address(extensionName: "owner", action: "capture"), from: nil)
   await model.navigator.settled()
   #expect(model.navigator.viewTitle == "Extensions › owner › Add Entry")
   #expect(model.navigator.page?.fields["setting-title"]?.value == "Captured")
   #expect(model.configuration.extensions["owner"] == nil)
 
   let turn = model.navigator.pageTurn
-  model.navigator.runHidden(Address(extensionName: "other", action: "capture"), from: nil)
+  model.navigator.runInBackground(Address(extensionName: "other", action: "capture"), from: nil)
   await model.navigator.settled()
   #expect(model.navigator.pageTurn == turn)
   #expect(model.navigator.actionProblem?.contains("its own extension") == true)
@@ -500,7 +500,7 @@ private let linksID = "extension:links-search"
   model.navigator.send()
   #expect(await eventually { fake.running })
   // The capture hotkey fires while the agent answers: the answer keeps running.
-  model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
+  model.navigator.runInBackground(Address(extensionName: "owner", action: "capture"), from: nil)
   await model.navigator.settled()
   #expect(model.navigator.answering && model.navigator.command == nil)
   #expect(model.navigator.actionProblem?.contains("still answering") == true)
@@ -509,7 +509,7 @@ private let linksID = "extension:links-search"
   #expect(model.navigator.escape())
 
   // ⌘Return over the capture form asks with the question's input showing; Escape brings the form back.
-  model.navigator.runHidden(Address(extensionName: "owner", action: "capture"), from: nil)
+  model.navigator.runInBackground(Address(extensionName: "owner", action: "capture"), from: nil)
   await model.navigator.settled()
   #expect(model.navigator.hidesSearch)
   model.navigator.askAgent()

@@ -18,7 +18,7 @@ import Foundation
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext?
   /// Whether it is listed at the root and can be opened now.
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool
-  /// The conversation a submitted request reopens instead of answering with a view (Agent History's
+  /// The conversation an action request reopens instead of answering with a view (Agent History's
   /// Reopen); nil for any other request.
   func reopened(_ request: ProviderRequest) -> AgentHistory.Run?
 }
@@ -287,7 +287,7 @@ struct ExtensionScreen: CommandScreenBehavior {
     case .program(let program):
       return .deferred {
         do {
-          return .view(try await program())
+          return try await program().map(CommandOutcome.view) ?? .done
         } catch {
           return .problem(command.report(request.provider, error: error), summary: error.localizedDescription)
         }
@@ -313,9 +313,6 @@ struct HostScreen: CommandScreenBehavior {
       return .immediate(.view(host.preview(change, in: provider)))
     }
     return .immediate(.view(host.view(for: provider)))
-  }
-  func saveForm(_ screen: CommandScreen) -> FormProblem? {
-    host.saveForm(screen)
   }
   func refreshes(after changed: Set<String>?) -> Bool {
     host.refreshesAfterDataChange() || changed?.contains(id) == true

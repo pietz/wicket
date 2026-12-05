@@ -69,7 +69,7 @@ body = f"""{status}
 items = [
     {"id": "name-chart", "title": "Name Chart…", "subtitle": "Set the title and target",
      "actions": [{"type": "run", "action": "edit", "push": True}]},
-    {"id": "reset", "title": "Reset Preview…", "tone": "destructive", "actionFirst": True,
+    {"id": "reset", "title": "Reset Preview…", "tone": "destructive",
      "detail": "Restore the original preview values.",
      "actions": [{"type": "run", "action": "reset-preview", "title": "Reset Preview"}]},
 ]

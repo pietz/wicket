@@ -136,7 +136,7 @@ func official(_ name: String) throws -> ExtensionCommand {
 func runOfficial(_ name: String, request: ProviderRequest) async throws -> ProviderView {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  return try await ExtensionRunner(dataDirectory: root).run(official(name), request: request)
+  return try #require(try await ExtensionRunner(dataDirectory: root).run(official(name), request: request))
 }
 
 private let us = ProviderRequest.NumberMarks(decimal: ".", grouping: ",")

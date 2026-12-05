@@ -312,7 +312,7 @@ final class ClipboardHistory: HostCommand {
   private func save() { writer.submit(clips) }
 
   /// The command behind the reserved address `clipboard`, answered like an extension's: the input
-  /// filters, and a submitted `{"delete": id}` deletes that clip first, as a row's Delete asks.
+  /// filters, and the `delete` action deletes clip `id` first, as a row's Delete asks.
   func view(for request: ProviderRequest) -> ProviderView {
     if request.event == .action, request.action == "delete", let id = request.fields["id"] { delete(id) }
     return ProviderView(items: rows(matching: request.input))

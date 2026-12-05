@@ -1010,7 +1010,6 @@ import ServiceManagement
           action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.detail)))))
     }
     if let command {
-      for warning in command.manifest.warnings { page.paragraph(warning) }
       var controls: [PageBlock?] = []
       let folder = command.folder.lastPathComponent
       for case .field(var field) in command.manifest.settings {
@@ -1201,10 +1200,11 @@ import ServiceManagement
           field.unsetLabel = "Choose…"
         }
         field.value = value.flatMap(field.canonical)
-        return page.field(field, draft: true)
+        return page.field(field)
       })
     var view = page.view
-    view.formAction = .init(.saveSettingsEntry, title: "Save")
+    // Return saves natively (`saveForm`), so the action name never reaches a program.
+    view.form = .init(action: "save-entry", title: "Save", values: nil)
     return view
   }
 
@@ -1363,10 +1363,9 @@ private struct CommandPage {
   }
 
   mutating func field(
-    _ field: Field, draft: Bool = false, icon: String? = nil, busy: Bool = false, extra: [RowAction] = []
+    _ field: Field, icon: String? = nil, busy: Bool = false, extra: [RowAction] = []
   ) -> PageBlock? {
     guard var control = Page.Control(field), page.fields[control.name] == nil else { return nil }
-    control.isDraft = draft
     control.icon = icon
     control.busy = busy
     return page.addField(control, owner: owner, extra: extra)

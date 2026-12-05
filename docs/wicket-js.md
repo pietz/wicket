@@ -10,7 +10,7 @@ Authoring syntax and host APIs are in the [extension contract](../Sources/Wicket
 - Expects exactly one relative script path inside the extension folder (no leading `/`, no `..`, no NUL, resolved path must be a regular file within the folder). No shebang or execute bit needed; the script is read fresh on every request, including through symlinks.
 - `ExtensionRunner` sets `WICKET_JS_DEADLINE_NS` to 100 ms under the 10-second outer deadline so capped host calls throw before the outer timeout kills the runner.
 - `main.swift` parses the stdin JSON object and captures whether `event` equals `match` *before* evaluating the script, so top-level code or mutating `request.event` cannot bypass root-match restrictions.
-- Calling `main(request)` returns a view object (serialized as JSON), a raw string (same Markdown / leading-`{` rules as any program), or `undefined` (silent output, accepted only for hidden runs). Returning a `Promise` fails with `"main must be synchronous; wicket.fetch returns directly"`. Exceptions report script name and line number on stderr.
+- Calling `main(request)` returns a view object (serialized as JSON), a raw string (same Markdown / leading-`{` rules as any program), or `undefined` (silent output, accepted only for an `action` request, where it closes the panel). Returning a `Promise` fails with `"main must be synchronous; wicket.fetch returns directly"`. Exceptions report script name and line number on stderr.
 
 ## Host function internals
 

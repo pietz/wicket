@@ -309,7 +309,7 @@ func command(_ folder: URL) throws -> ExtensionCommand {
     try files.createDirectory(at: folder, withIntermediateDirectories: false)
     try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
   }
-  let view = try await runner.run(command, request: .init(input: ""))
+  let view = try #require(try await runner.run(command, request: .init(input: "")))
   #expect(view.body == "700\n700")
 }
 
@@ -332,7 +332,7 @@ func command(_ folder: URL) throws -> ExtensionCommand {
     "import os,json,sys; json.load(sys.stdin); print(json.dumps({'body':os.getcwd()}))".utf8
   ).write(to: ext.appending(path: "cwd.py"))
   let view = try await ExtensionRunner(dataDirectory: root).run(command(ext), request: .init(input: ""))
-  let cwd = try #require(view.body)
+  let cwd = try #require(view?.body)
   #expect(URL(fileURLWithPath: cwd).resolvingSymlinksInPath() == ext.resolvingSymlinksInPath())
 }
 
@@ -585,13 +585,13 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   model.navigator.surface = surface
   surface.onEffect = { if $0 == .hide { model.navigator.dismiss() } }
   let row = Result(provider: "extension:shut", row: Row(id: "x", title: "x", actions: []))
-  func runHidden(_ input: String) {
+  func runInBackground(_ input: String) {
     model.navigator.activate(.run(Address(input: input, action: "submit", background: true)), from: row)
   }
 
   // Done: the panel hid as Return was pressed and stays hidden.
   for input in ["quiet", "quiet"] {
-    runHidden(input)
+    runInBackground(input)
     #expect(!surface.shown)
     await model.navigator.settled()
     #expect(!surface.shown && surface.shows == 0 && model.navigator.command == nil)
@@ -600,7 +600,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   #expect(sent.count == 2 && sent.allSatisfy(\.isAction))
 
   // A failure with the panel hidden opens it on the report, and nothing runs again.
-  runHidden("fail")
+  runInBackground("fail")
   await model.navigator.settled()
   #expect(surface.shows == 1 && model.navigator.command?.problem?.contains("broke") == true)
   #expect(try requests(in: root.appending(path: "extensions/shut")).count == 3)
@@ -608,7 +608,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   // A view while the user opened the panel again: one line, and the screen stays.
   _ = model.navigator.escape()
   await model.navigator.settled()
-  runHidden("view")
+  runInBackground("view")
   surface.shown = true
   await model.navigator.settled()
   #expect(surface.shows == 1 && model.navigator.command == nil)
@@ -625,7 +625,7 @@ func runnerFailuresAreBoundedAndKeepStderr(_ kind: String) async throws {
   }
 }
 
-/// A hidden run's failure over a kept conversation shows the panel on the conversation with the failure as
+/// A background run's failure over a kept conversation shows the panel on the conversation with the failure as
 /// the footer's line, until the user's next input.
 @MainActor @Test func aHiddenFailureOverAConversationIsItsFooterUntilTheNextInput() async throws {
   let root = try scratch()

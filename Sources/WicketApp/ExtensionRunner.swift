@@ -9,8 +9,9 @@ struct ExtensionRunner: Sendable {
   var stderrLimit = 262_144
 
   /// Runs the program for one request and returns the view it printed once it exited successfully within
-  /// `deadline`, throwing its failure otherwise; cancelling stops the process.
-  func run(_ command: ExtensionCommand, request: ProviderRequest) async throws -> ProviderView {
+  /// `deadline`, nil for an action that printed nothing, and throws its failure otherwise; cancelling stops
+  /// the process.
+  func run(_ command: ExtensionCommand, request: ProviderRequest) async throws -> ProviderView? {
     try Task.checkCancellation()
     // The host answers a command without a program itself and never runs it.
     guard let argv = command.manifest.command else { throw ExtensionFailure("No command to run") }
@@ -77,11 +78,7 @@ struct ExtensionRunner: Sendable {
       guard exit.isClean else { throw failure("Extension \(exit)") }
       // A view is JSON, which starts with `{`, and a broken one stays an error. Anything else is Markdown.
       let text = String(decoding: out.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-      if text.isEmpty, request.event == .action {
-        var view = ProviderView()
-        view.completes = true
-        return view
-      }
+      if text.isEmpty, request.event == .action { return nil }
       guard !text.isEmpty else { throw failure(ExtensionFailure.noView) }
       guard text.hasPrefix("{") else { return ProviderView(body: text) }
       let decoder = JSONDecoder()
@@ -97,9 +94,6 @@ struct ExtensionRunner: Sendable {
       }
       if view.save != nil, request.event != .action { throw failure("A save response needs an action") }
       view.warnings = warnings.messages
-      if let body = view.body, body.contains("item") || !view.items.isEmpty && body.contains("id") {
-        view.warnings += Page(body: body, items: view.items).warnings
-      }
       return view
     } onCancel: {
       stop()

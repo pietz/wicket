@@ -86,9 +86,7 @@ struct Page: Equatable, Sendable {
     var row = item
     if row.id.hasPrefix("#") { row.id = "#" + row.id }
     if let detail = item.detail {
-      row.actions.insert(
-        RowAction(.detail(Self.detailBody(title: item.title, content: detail))),
-        at: item.actionFirst == true ? row.actions.count : 0)
+      row.actions.insert(RowAction(.detail(Self.detailBody(title: item.title, content: detail))), at: 0)
     }
     var symbol = row.icon ?? "app"
     if let iconScope, ExtensionIcons.nativeFile(for: item) == nil {
@@ -98,15 +96,9 @@ struct Page: Equatable, Sendable {
     }
     addTarget(row, owner: owner)
     return PageItem(
-      target: row.id, label: row.label?.singleLineInput, title: row.title.singleLineInput,
-      subtitle: row.subtitle?.singleLineInput, disclosure: Self.discloses(row),
-      value: row.value?.singleLineInput, tone: (row.tone ?? row.actions.first?.tone)?.rawValue,
-      color: Self.color(row.color), icon: symbol, file: Self.file(row))
-  }
-
-  static func color(_ hex: String?) -> UInt32? {
-    guard let hex, hex.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil else { return nil }
-    return UInt32(hex.dropFirst(), radix: 16)
+      target: row.id, title: row.title.singleLineInput, subtitle: row.subtitle?.singleLineInput,
+      disclosure: Self.discloses(row), value: row.status?.singleLineInput,
+      tone: (row.tone ?? row.actions.first?.tone)?.rawValue, icon: symbol, file: Self.file(row))
   }
 
   mutating func addTarget(_ row: Row, owner: Owner) {

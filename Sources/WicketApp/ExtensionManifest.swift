@@ -102,17 +102,8 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     fallback = try c.decodeIfPresent(Bool.self, forKey: .fallback) ?? false
     items = try c.decodeIfPresent([Row].self, forKey: .items)
     fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? []
-    let declaredMode = try c.decodeIfPresent(String.self, forKey: .mode)
-    if let declaredMode {
-      guard let parsed = Mode(rawValue: declaredMode) else {
-        throw DecodingError.dataCorruptedError(
-          forKey: .mode, in: c, debugDescription: "Unknown mode: \(declaredMode)")
-      }
-      mode = parsed
-    } else {
-      mode = command == nil ? .items : .live
-    }
-    if declaredMode != nil, mode != .items, !fields.contains(where: { $0.type == .text }) {
+    mode = try c.decodeIfPresent(Mode.self, forKey: .mode) ?? (command == nil ? .items : .live)
+    if c.contains(.mode), mode != .items, !fields.contains(where: { $0.type == .text }) {
       warnings.append("Mode \(mode.rawValue) needs a text field")
     }
     settings = try c.decodeIfPresent([ExtensionSetting].self, forKey: .settings) ?? []

@@ -9,9 +9,10 @@ public enum Headless {
   static func extensionReply(_ command: ExtensionCommand, request: ProviderRequest, host: ExtensionHost)
     async throws -> (Int32, any Encodable)
   {
-    for warning in command.manifest.warnings {
-      FileHandle.standardError.write(Data((warning + "\n").utf8))
+    func warn(_ warnings: [String]) {
+      for warning in warnings { FileHandle.standardError.write(Data((warning + "\n").utf8)) }
     }
+    warn(command.manifest.warnings)
     switch host.dispatch(command, request: request) {
     case .view(let view): return (0, view)
     case .gate(let view):
@@ -23,10 +24,8 @@ public enum Headless {
       ]
       return (1, reply)
     case .program(let work):
-      let view = try await work()
-      for warning in view.warnings {
-        FileHandle.standardError.write(Data((warning + "\n").utf8))
-      }
+      guard let view = try await work() else { return (0, [String: String]()) }
+      warn(view.warnings + (view.body.map { Page(body: $0, items: view.items).warnings } ?? []))
       return (0, view)
     }
   }
