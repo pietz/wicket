@@ -54,13 +54,15 @@ If notarization fails, `appcast.xml` and `Casks/wicket.rb` stay untouched; rever
 
 Commit the extension changes and start from current `main` with its release tags fetched. Give each changed extension a `version` in `wicket.json` with higher SemVer precedence than the published version. The catalog build checks the shipped manifest, README, Swift sources and license against the tag that supplied the currently pinned zip, including shared Swift sources.
 
+When an extension needs a newer host feature, put the earliest compatible Wicket version on one line in `Sources/Extensions/<id>/.minimum-app-version`. The catalog records it as `minimumApp`. Without this file, the entry has no minimum app version. A change to this file alone updates the signed index and keeps the existing zip.
+
 ```sh
 Scripts/build-catalog.sh
 ```
 
-The script uses the Developer ID and Sparkle key configured above. It writes the changed zips to `build/catalog-extensions/`, sets their `minimumApp` to the version in `Resources/Info.plist`, increments the catalog serial, and stages `site/extensions/extensions.json` and its detached `.sig` file. Unchanged entries keep their existing GitHub Releases URLs and hashes.
+The script uses the Developer ID and Sparkle key configured above. It writes the changed zips to `build/catalog-extensions/`, increments the catalog serial, and stages `site/extensions/extensions.json` and its detached `.sig` file. Entries whose packages are unchanged keep their existing GitHub Releases URLs and hashes.
 
-Commit the staged index, then follow the printed commands to tag that commit and upload the new zips to an `extensions-<serial>` GitHub prerelease. Keep the published assets available at their original URLs. Push `main` after the assets are available so GitHub Pages publishes the index and signature together.
+Commit the staged index. If the build produced new zips, follow the printed commands to tag that commit and upload them to an `extensions-<serial>` GitHub prerelease before pushing `main`. Keep the published assets available at their original URLs. GitHub Pages publishes the index and signature together from `main`.
 
 ## After publishing
 
