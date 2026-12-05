@@ -282,7 +282,9 @@ private func expectedText(_ name: String) -> [String] {
     ]
   }
   if name.contains("actions") { return ["Actions for Settings", "Open", "Set Hotkey", "esc Back"] }
-  if name == "extension-form-error" { return ["Name Chart", "Enter a chart title", "Title", "Save"] }
+  if name == "extension-form-error" {
+    return ["Name Chart", "Title required", "Enter a chart title", "Save"]
+  }
   if name.contains("extension-targets") { return ["Berlin this week", "Wed", "Hourly forecast", "Run"] }
   if name.contains("extension-error") {
     return ["Extension report", "Invalid extension view", "REPAIR", "Ask agent"]

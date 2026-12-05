@@ -11,7 +11,8 @@ if action not in {None, "set-grid", "set-caption", "edit", "save-chart", "reset-
 if action == "edit" or action == "save-chart" and not fields.get("title", "").strip():
     print(json.dumps({
         "title": "Name Chart",
-        "body": "Enter a chart title." if action == "save-chart" else "",
+        "body": '<badge label="Title required" tone="negative"/> Enter a chart title to save.'
+        if action == "save-chart" else "",
         "form": {"action": "save-chart", "title": "Save", "values": {"title": fields.get("title", "")}},
         "fields": [
             {"name": "title", "type": "text", "label": "Title", "placeholder": "Weekly activity"},
