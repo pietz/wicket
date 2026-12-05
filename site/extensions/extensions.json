@@ -887,24 +887,6 @@
           {
             "actions" : [
               {
-                "action" : "toggle-mute",
-                "hidden" : true,
-                "title" : "Mute Audio",
-                "type" : "run"
-              }
-            ],
-            "icon" : "speaker.slash",
-            "id" : "mute",
-            "keywords" : [
-              "unmute",
-              "audio",
-              "sound"
-            ],
-            "title" : "Mute Audio"
-          },
-          {
-            "actions" : [
-              {
                 "action" : "eject",
                 "title" : "Eject Disks",
                 "type" : "run"
@@ -1001,18 +983,18 @@
             "title" : "Accessibility Settings"
           }
         ],
-        "match" : "(?i)\\A\\s*(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)\\s*\\z",
+        "match" : "(?i)\\A\\s*(?:(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)|mute?|unm(?:u(?:te?)?)?|aud(?:io?)?|sou(?:nd?)?|(?:un)?mute\\s+(?:a(?:u(?:d(?:io?)?)?)?|s(?:o(?:u(?:nd?)?)?)?))\\s*\\z",
         "name" : "System",
         "permissions" : [
 
         ],
-        "version" : "1.0.0"
+        "version" : "1.1.0"
       },
       "minimumApp" : "0.12.7",
       "order" : null,
-      "sha256" : "9db63cd820104adee0e1a24fc129db88494b041ac3de33b84f1fc2c90485fddd",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.12.7\/system.zip"
+      "sha256" : "547e70eba5c92c677e7a23f8acf69baf7758fddc084920b86c10dce51c6ebcac",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/extensions-3\/system.zip"
     }
   ],
-  "serial" : 2
+  "serial" : 3
 }
