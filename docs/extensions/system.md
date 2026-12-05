@@ -10,6 +10,12 @@ Search for a System action in Wicket and press Return to run it. Assign hotkeys 
 | **Sleep Mac** and **Sleep Displays** | Hide Wicket and put the Mac or its displays to sleep. |
 | **Sound**, **Wi-Fi**, **Bluetooth**, and **Accessibility Settings** | Open the named pane in System Settings. |
 
+## Headless
+
+Use `Wicket --extension system --submitted --action mute` or `--action unmute` with System 1.1 or later. A successful or repeated action returns `{}`. Unsupported outputs return an error row. To inspect the current audio action without changing it, use `Wicket --query audio`.
+
+Other submitted action names are `eject`, `sleep`, `sleep-displays`, `show-hidden-files`, and `hide-hidden-files`. Use the Settings pane links below to open panes.
+
 ## Package and behavior
 
 System ships as one catalog extension in `Sources/Extensions/system` with no required permissions. The manifest supplies the root-searchable static items and their hotkey targets.

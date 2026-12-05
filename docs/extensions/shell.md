@@ -6,4 +6,10 @@ The command runs in your home folder in an interactive login shell, so your shel
 
 Choose a **Terminal app** in Settings ▸ Extensions ▸ Shell. The choices are System default (the macOS handler for `.command` files), Terminal, iTerm2, and Ghostty. If the chosen app cannot open the script, Shell tries the system handler. The setting is `extensions.shell.terminal` in `config.json`, with `default` or the app’s bundle ID as its value.
 
+For example, set Ghostty with `{"extensions":{"shell":{"terminal":"com.mitchellh.ghostty"}}}`. To run a command headlessly through the chosen terminal:
+
+```sh
+Wicket --extension shell --submitted --action open-terminal --fields '{"command":"ls -la"}'
+```
+
 Only the submitted `open-terminal` action runs a command. It accepts a `command` field containing the command without the launcher prefix. The action hands an owner-only executable `.command` file from the temporary directory to macOS and reports a failure if the handoff fails. Shell removes its older temporary scripts on subsequent runs.
