@@ -131,8 +131,8 @@ private func outputMute() -> (device: AudioObjectID, muted: Bool)? {
 
 private func setOutputMute(_ mute: Bool) -> String? {
   guard let output = outputMute() else { return unsupportedMute }
-  guard output.muted != mute else { return nil }
   guard defaultOutput() == output.device else { return "The audio output changed. Try again." }
+  guard output.muted != mute else { return nil }
   var property = muteProperty
   var value: UInt32 = mute ? 1 : 0
   guard
