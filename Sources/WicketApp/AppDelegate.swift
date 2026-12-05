@@ -167,27 +167,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     for url in urls { palette.open(url) }
   }
 
-  /// The menu bar icon, with a dot at its top right while something waits for the user. Drawn, since
-  /// this symbol has no badged variant; a template, so the menu bar tints the dot with the icon.
-  private static func statusImage(name: String, dot: Bool) -> NSImage? {
-    guard
-      let symbol = NSImage(
-        systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: name)
-    else { return nil }
-    guard dot else { return symbol }
-    let image = NSImage(size: symbol.size, flipped: false) { bounds in
-      symbol.draw(in: bounds)
-      let dot = NSRect(x: bounds.maxX - 6, y: bounds.maxY - 6, width: 6, height: 6)
-      // A clear ring keeps the dot apart from the symbol under it.
+  /// The menu bar icon: the app icon's tile with the bow cut out, and a dot at its top right while
+  /// something waits for the user. A template, so the menu bar tints the dot with the icon.
+  private static func statusImage(name: String, dot: Bool) -> NSImage {
+    let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { bounds in
+      NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 4, yRadius: 4).fill()
+      // The logo's flat lintel: at 8 pt wide a larger shoulder radius turns the bow into a round hoop.
+      let mark = bow(in: NSRect(x: 6, y: 5, width: 6, height: 7), radius: 1.5)
+      mark.lineWidth = 2
       NSGraphicsContext.current?.compositingOperation = .clear
-      NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
-      NSGraphicsContext.current?.compositingOperation = .sourceOver
-      NSBezierPath(ovalIn: dot).fill()
+      mark.stroke()
+      if dot {
+        let dot = NSRect(x: bounds.maxX - 5, y: bounds.maxY - 5, width: 5, height: 5)
+        // A clear ring keeps the dot apart from the tile under it, and stops short of the bow.
+        NSBezierPath(ovalIn: dot.insetBy(dx: -1, dy: -1)).fill()
+        NSGraphicsContext.current?.compositingOperation = .sourceOver
+        NSBezierPath(ovalIn: dot).fill()
+      }
       return true
     }
     image.isTemplate = true
-    image.accessibilityDescription = "\(name), something is waiting"
+    image.accessibilityDescription = dot ? "\(name), something is waiting" : name
     return image
+  }
+
+  /// The bow as the centre line of its stroke: an upside-down U with its feet on `rect`'s bottom edge.
+  nonisolated private static func bow(in rect: NSRect, radius: CGFloat) -> NSBezierPath {
+    let path = NSBezierPath()
+    path.move(to: NSPoint(x: rect.minX, y: rect.minY))
+    path.appendArc(
+      from: NSPoint(x: rect.minX, y: rect.maxY), to: NSPoint(x: rect.midX, y: rect.maxY), radius: radius)
+    path.appendArc(
+      from: NSPoint(x: rect.maxX, y: rect.maxY), to: NSPoint(x: rect.maxX, y: rect.minY), radius: radius)
+    path.line(to: NSPoint(x: rect.maxX, y: rect.minY))
+    return path
   }
 
   @objc private func show() { palette.show() }
