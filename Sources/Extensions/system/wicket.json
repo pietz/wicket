@@ -6,7 +6,7 @@
   "icon": "gearshape",
   "command": ["./main"],
   "permissions": [],
-  "match": "(?i)\\A\\s*(?:(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)|mu(?:te?)?|unm(?:u(?:te?)?)?|aud(?:io?)?|sou(?:nd?)?|(?:un)?mute\\s+(?:audio|sound))\\s*\\z",
+  "match": "(?i)\\A\\s*(?:(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)|mute?|unm(?:u(?:te?)?)?|aud(?:io?)?|sou(?:nd?)?|(?:un)?mute\\s+(?:a(?:u(?:d(?:io?)?)?)?|s(?:o(?:u(?:nd?)?)?)?))\\s*\\z",
   "items": [
     {"id":"eject","title":"Eject Disks","keywords":["drive","disk image"],"icon":"eject","actions":[{"type":"run","title":"Eject Disks","action":"eject"}]},
     {"id":"sleep","title":"Sleep Mac","keywords":["sleep","sleep computer"],"icon":"moon","actions":[{"type":"run","title":"Sleep Mac","action":"sleep","hidden":true}]},

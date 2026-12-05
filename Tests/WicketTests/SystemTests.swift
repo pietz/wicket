@@ -16,7 +16,7 @@ private func fakeSystem() -> SystemActions {
     },
     setMuted: { _ in
       Issue.record("Unexpected mute")
-      return .unchanged
+      return nil
     },
     disks: { _ in
       Issue.record("Unexpected disk scan")
@@ -68,14 +68,14 @@ func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
   var system = fakeSystem()
   system.isMuted = { muted }
   system.setMuted = { requested in
-    guard requested != muted else { return .unchanged }
+    guard requested != muted else { return nil }
     changes.append(requested)
     muted = requested
-    return .changed
+    return nil
   }
-  for (title, action, already) in [
-    ("Mute Audio", "mute", "Audio is already muted"),
-    ("Unmute Audio", "unmute", "Audio is already unmuted"),
+  for (title, action) in [
+    ("Mute Audio", "mute"),
+    ("Unmute Audio", "unmute"),
   ] {
     let view = answer(SystemRequest(input: "mute", rootMatch: true), using: system)
     let rows = try #require(view?["items"] as? [SystemView])
@@ -87,40 +87,28 @@ func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
 
     let submitted = SystemRequest(input: "audio", submitted: true, action: action)
     #expect(answer(submitted, using: system) == nil)
-    let repeated = answer(submitted, using: system)
-    let status = try #require((repeated?["items"] as? [SystemView])?.first)
-    #expect(status["title"] as? String == already)
-    #expect((status["actions"] as? [SystemView])?.isEmpty == true)
+    #expect(answer(submitted, using: system) == nil)
   }
   #expect(changes == [true, false])
 }
 
 @Test(
-  arguments: [
-    (" Mute  Audio ", false, "Mute Audio", "mute"),
-    ("mute audio", true, "Audio is already muted", nil),
-    ("unmute sound", true, "Unmute Audio", "unmute"),
-    ("unmute sound", false, "Audio is already unmuted", nil),
-    ("unm", true, "Unmute Audio", "unmute"),
-    ("sound", false, "Mute Audio", "mute"),
-  ] as [(String, Bool, String, String?)])
-func systemAudioRespectsExplicitDirection(
-  _ query: String, _ muted: Bool, _ title: String, _ action: String?
-) throws {
+  arguments: [" Mute  Audio ", "unmute sound", "mute aud", "unmute so", "unm", "sound"], [false, true])
+func systemAudioOffersTheActionForTheCurrentState(_ query: String, _ muted: Bool) throws {
   var system = fakeSystem()
   system.isMuted = { muted }
   let view = answer(SystemRequest(input: query, rootMatch: true), using: system)
   let row = try #require((view?["items"] as? [SystemView])?.first)
   let actions = try #require(row["actions"] as? [SystemView])
-  #expect(row["title"] as? String == title)
-  #expect(actions.compactMap { $0["action"] as? String } == (action.map { [$0] } ?? []))
-  #expect(actions.count == (action == nil ? 0 : 1))
+  #expect(row["title"] as? String == (muted ? "Unmute Audio" : "Mute Audio"))
+  #expect(actions.count == 1)
+  #expect(actions.first?["action"] as? String == (muted ? "unmute" : "mute"))
 }
 
 @Test func systemAudioReportsUnsupportedOutputs() throws {
   var system = fakeSystem()
   system.isMuted = { nil }
-  system.setMuted = { _ in .failed(unsupportedMute) }
+  system.setMuted = { _ in unsupportedMute }
   for request in [
     SystemRequest(input: "audio", rootMatch: true),
     SystemRequest(submitted: true, action: "mute"),
@@ -147,9 +135,10 @@ func systemAudioRespectsExplicitDirection(
   var changes: [Bool] = []
   var system = fakeSystem()
   system.showsHiddenFiles = { shown }
-  system.setHiddenFiles = {
-    changes.append($0)
-    shown = $0
+  system.setHiddenFiles = { requested in
+    guard requested != shown else { return nil }
+    changes.append(requested)
+    shown = requested
     return nil
   }
   for (title, state, icon, action) in [
@@ -164,30 +153,25 @@ func systemAudioRespectsExplicitDirection(
     #expect(row["title"] as? String == title && row["icon"] as? String == icon)
     #expect(row["subtitle"] as? String == state + " · relaunches Finder")
     #expect(run["action"] as? String == action && run["hidden"] as? Bool == true)
-    #expect(answer(SystemRequest(submitted: true, action: action), using: system) == nil)
+    let submitted = SystemRequest(submitted: true, action: action)
+    #expect(answer(submitted, using: system) == nil)
+    #expect(answer(submitted, using: system) == nil)
   }
   #expect(changes == [true, false])
 }
 
 @Test(
-  arguments: [
-    (" SHOW Hidden Files ", false, "Show Hidden Files", "show-hidden-files"),
-    ("show hidden", true, "Hidden files are already visible", nil),
-    ("hide dotfiles", true, "Hide Hidden Files", "hide-hidden-files"),
-    ("hide hidden files", false, "Hidden files are already hidden", nil),
-    ("dotfiles", false, "Show Hidden Files", "show-hidden-files"),
-  ] as [(String, Bool, String, String?)])
-func systemHiddenFilesRespectsExplicitDirection(
-  _ query: String, _ shown: Bool, _ title: String, _ action: String?
-) throws {
+  arguments: [" SHOW Hidden Files ", "show hidden", "hide dotfiles", "hide hidden files", "dotfiles"],
+  [false, true])
+func systemHiddenFilesOffersTheActionForTheCurrentState(_ query: String, _ shown: Bool) throws {
   var system = fakeSystem()
   system.showsHiddenFiles = { shown }
   let view = answer(SystemRequest(input: query, rootMatch: true), using: system)
   let row = try #require((view?["items"] as? [SystemView])?.first)
   let actions = try #require(row["actions"] as? [SystemView])
-  #expect(row["title"] as? String == title)
-  #expect(actions.compactMap { $0["action"] as? String } == (action.map { [$0] } ?? []))
-  #expect(actions.count == (action == nil ? 0 : 1))
+  #expect(row["title"] as? String == (shown ? "Hide Hidden Files" : "Show Hidden Files"))
+  #expect(actions.count == 1)
+  #expect(actions.first?["action"] as? String == (shown ? "hide-hidden-files" : "show-hidden-files"))
 }
 
 @Test func systemEjectScansOnceAndReportsEachWholeDisk() throws {
@@ -248,15 +232,15 @@ func systemHiddenFilesRespectsExplicitDirection(
       "bluetooth-settings", "accessibility-settings",
     ])
   for query in [
-    "mu", "mut", "mute", "unm", "unmu", "unmut", "unmute", "aud", "audi", "audio", "sou", "soun", "sound",
-    " MUTE Audio ", "unmute audio", "mute sound", "unmute sound",
+    "mut", "mute", "unm", "unmu", "unmut", "unmute", "aud", "audi", "audio", "sou", "soun", "sound",
+    " MUTE Audio ", "unmute audio", "mute sound", "unmute sound", "mute a", "mute aud", "unmute so",
     "hidden", "hidden files", " SHOW Hidden Files ", "hide hidden", "dotfiles",
   ] {
     #expect(command.manifest.matches(query))
     #expect(!command.rootItems(SearchQuery(query)).contains { $0.row.id == "item:hidden-files" })
   }
   for query in [
-    "", "m", "un", "au", "so", "unmt", "music", "audio notes", "sound settings", "commute", "mute this",
+    "", "m", "mu", "un", "au", "so", "unmt", "music", "audio notes", "sound settings", "commute", "mute this",
     "hid", "hidden folders near me", "find hidden files", "eject", "sleep",
   ] {
     #expect(!command.manifest.matches(query))

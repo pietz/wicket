@@ -18,16 +18,11 @@ struct EjectDisk: Equatable {
 struct SystemActions {
   var sleep: (Bool) -> Bool
   var isMuted: () -> Bool?
-  var setMuted: (Bool) -> MuteChange
+  var setMuted: (Bool) -> String?
   var disks: (DispatchTime) -> [EjectDisk]?
   var eject: ([EjectDisk], DispatchTime) -> [String: String]
   var showsHiddenFiles: () -> Bool
   var setHiddenFiles: (Bool) -> String?
-}
-
-enum MuteChange {
-  case changed, unchanged
-  case failed(String)
 }
 
 let unsupportedMute = "The current audio output does not support mute control."
@@ -36,13 +31,13 @@ typealias SystemView = [String: Any]
 
 func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView? {
   if request.rootMatch == true {
-    let words = request.input.lowercased().split(whereSeparator: \.isWhitespace)
-    guard let first = words.first else { return nil }
+    guard let first = request.input.lowercased().split(maxSplits: 1, whereSeparator: \.isWhitespace).first
+    else { return nil }
     switch first {
     case "show", "hide", "hidden", "dotfiles":
-      return ["items": [hiddenFiles(first, using: system)]]
+      return ["items": [hiddenFiles(using: system)]]
     default:
-      return ["items": [audio(words, using: system)]]
+      return ["items": [audio(using: system)]]
     }
   }
   switch request.submitted ? request.action : nil {
@@ -51,12 +46,7 @@ func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView
   case "sleep-displays":
     return system.sleep(true) ? nil : failure("Could not put the displays to sleep.")
   case "mute", "unmute":
-    let mute = request.action == "mute"
-    switch system.setMuted(mute) {
-    case .changed: return nil
-    case .unchanged: return ["items": [alreadyMuted(mute)]]
-    case .failed(let reason): return failure(reason)
-    }
+    return system.setMuted(request.action == "mute").map(failure)
   case "show-hidden-files":
     return system.setHiddenFiles(true).map(failure)
   case "hide-hidden-files":
@@ -68,12 +58,10 @@ func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView
   }
 }
 
-private func audio(_ words: [Substring], using system: SystemActions) -> SystemView {
+private func audio(using system: SystemActions) -> SystemView {
   guard let muted = system.isMuted() else {
     return statusRow("audio-mute", unsupportedMute, icon: "exclamationmark.triangle")
   }
-  let requestedAction = words.count == 2 ? words.first : nil
-  if requestedAction == (muted ? "mute" : "unmute") { return alreadyMuted(muted) }
   let title = muted ? "Unmute Audio" : "Mute Audio"
   return [
     "id": "audio-mute", "title": title, "icon": muted ? "speaker.wave.2" : "speaker.slash",
@@ -83,19 +71,8 @@ private func audio(_ words: [Substring], using system: SystemActions) -> SystemV
   ]
 }
 
-private func alreadyMuted(_ muted: Bool) -> SystemView {
-  statusRow(
-    "audio-mute", muted ? "Audio is already muted" : "Audio is already unmuted",
-    icon: muted ? "speaker.slash" : "speaker.wave.2")
-}
-
-private func hiddenFiles(_ verb: Substring, using system: SystemActions) -> SystemView {
+private func hiddenFiles(using system: SystemActions) -> SystemView {
   let shown = system.showsHiddenFiles()
-  if (verb == "show" && shown) || (verb == "hide" && !shown) {
-    return statusRow(
-      "hidden-files", shown ? "Hidden files are already visible" : "Hidden files are already hidden",
-      icon: shown ? "eye" : "eye.slash")
-  }
   let title = shown ? "Hide Hidden Files" : "Show Hidden Files"
   return [
     "id": "hidden-files", "title": title,
