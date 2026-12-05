@@ -382,10 +382,11 @@ struct Catalog: Sendable {
     }) ?? [:]
   }
 
-  /// A recorded file was removed or edited.
+  /// A recorded file other than the package README or license was removed or edited.
   static func changed(_ folder: URL, from install: Install) -> Bool {
     guard (try? kind(at: folder)) == S_IFDIR else { return true }
     return install.files.contains { path, hash in
+      guard path != "README.md", path != "LICENSE" else { return false }
       guard let data = try? Data(contentsOf: folder.appending(path: path)) else { return true }
       return hex(data) != hash
     }

@@ -1362,7 +1362,8 @@ private func reportedExtensions() throws -> URL {
       }
       if restoring || state == "settings-extensions" {
         let id = restoring ? "weather" : "calculator"
-        try Data("Edited extension".utf8).write(to: folder.appending(path: "extensions/\(id)/README.md"))
+        let source = folder.appending(path: "extensions/\(id)/main.swift")
+        try (Data(contentsOf: source) + Data("\n// Local edit\n".utf8)).write(to: source)
         try Catalog.mutate(in: folder) { lock in
           let install = try #require(lock.installs[id])
           lock.installs[id] = .init(version: "0.0.0", files: install.files)
