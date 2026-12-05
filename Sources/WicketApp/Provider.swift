@@ -149,9 +149,13 @@ struct ProviderView: Codable, Sendable, Equatable {
 
 struct Row: Codable, Sendable, Equatable, Identifiable {
   /// Stable within a provider; the host namespaces this for selection and usage.
-  let id: String
+  var id: String
   let title: String
   var subtitle: String?
+  var label: String?
+  var value: String?
+  var color: String?
+  var actionFirst: Bool?
   var tone: ActionTone?
   /// An SF Symbol name or, for an extension, a PNG or SVG path.
   var icon: String?
@@ -195,7 +199,24 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     self.picture = picture
   }
   private enum CodingKeys: String, CodingKey {
-    case id, title, subtitle, icon, actions, keywords, prominent, detail, tone
+    case id, title, subtitle, label, value, color, actionFirst, icon, actions, keywords, prominent, detail,
+      tone
+  }
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      id: try c.decode(String.self, forKey: .id), title: try c.decode(String.self, forKey: .title),
+      subtitle: try c.decodeIfPresent(String.self, forKey: .subtitle),
+      icon: try c.decodeIfPresent(String.self, forKey: .icon),
+      actions: try c.decodeIfPresent([RowAction].self, forKey: .actions) ?? [],
+      keywords: try c.decodeIfPresent([String].self, forKey: .keywords),
+      prominent: try c.decodeIfPresent(Bool.self, forKey: .prominent),
+      detail: try c.decodeIfPresent(String.self, forKey: .detail),
+      tone: try c.decodeIfPresent(ActionTone.self, forKey: .tone))
+    label = try c.decodeIfPresent(String.self, forKey: .label)
+    value = try c.decodeIfPresent(String.self, forKey: .value)
+    color = try c.decodeIfPresent(String.self, forKey: .color)
+    actionFirst = try c.decodeIfPresent(Bool.self, forKey: .actionFirst)
   }
   /// The one rule for a list of items, in a view or a manifest: ids nonempty and unique.
   static func validIDs(_ rows: [Row]) -> Bool {
