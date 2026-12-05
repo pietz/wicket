@@ -16,12 +16,15 @@
     syncTheme();
   });
 
-  // The newest release, when GitHub answers; the page already links a known one.
-  fetch("https://api.github.com/repos/pietz/wicket/releases?per_page=1")
+  // The newest app release, when GitHub answers; the page already links a known one. Extension-only
+  // releases carry no DMG, so it takes the newest release that has one.
+  fetch("https://api.github.com/repos/pietz/wicket/releases?per_page=10")
     .then((response) => (response.ok ? response.json() : []))
-    .then(([release]) => {
-      const dmg = release?.assets?.find((asset) => asset.name.endsWith(".dmg"));
-      if (!dmg) return;
+    .then((releases) => {
+      const dmgOf = (release) => release.assets?.find((asset) => asset.name.endsWith(".dmg"));
+      const release = releases.find(dmgOf);
+      if (!release) return;
+      const dmg = dmgOf(release);
       for (const link of document.querySelectorAll("[data-dl]")) link.href = dmg.browser_download_url;
       const version = release.tag_name.replace(/^v/, "") + (release.prerelease ? " beta" : "");
       for (const node of document.querySelectorAll("[data-version]")) node.textContent = version;
