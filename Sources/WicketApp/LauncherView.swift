@@ -15,6 +15,7 @@ struct SearchField: NSViewRepresentable {
   /// the first letter. Zero clips at the frame.
   var bleed: CGFloat = 0
   var focused = false
+  var canTakeFocus: () -> Bool = { true }
   var editable = true
   var onFocus: () -> Void = {}
   var onBlur: (() -> Void)?
@@ -69,6 +70,7 @@ struct SearchField: NSViewRepresentable {
       context.coordinator.write(text, to: field)
     }
     context.coordinator.replacement = replacement
+    field.canTakeFocus = canTakeFocus
     field.wantsFocus = focused
   }
   static func updateText(_ text: String, in field: NSTextField) {
@@ -177,6 +179,7 @@ struct SearchField: NSViewRepresentable {
 /// Says when it takes the keys, whether by a click or by the model.
 final class FocusReportingField: NSTextField {
   var onFocus: () -> Void = {}
+  var canTakeFocus: () -> Bool = { true }
   var wantsFocus = false {
     didSet {
       // Only a change takes the keys, so a button that Tab reached keeps them on later updates.
@@ -189,7 +192,7 @@ final class FocusReportingField: NSTextField {
     if wantsFocus { takeFocus() }
   }
   private func takeFocus() {
-    guard let window, currentEditor() == nil, window.makeFirstResponder(self) else { return }
+    guard canTakeFocus(), let window, currentEditor() == nil, window.makeFirstResponder(self) else { return }
     SearchField.moveCaretToEnd(of: self)
   }
   /// Inside the glass AppKit composites the field with plus-lighter, which bleeds its text into the
@@ -510,6 +513,8 @@ struct LauncherView: View {
         SearchField(
           text: text, edit: { input.edit($0) }, placeholder: placeholder, bleed: 6,
           focused: !shown.permissionPending && navigator.focusedField == nil && shown.focusedPageField == nil,
+          // Check at the native focus request so opening can reuse the prepared layout.
+          canTakeFocus: { [weak panel] in panel?.isShown == true },
           editable: !shown.permissionPending,
           onFocus: { if navigator.focusedField != nil { navigator.focusedField = nil } },
           // The native panel, weakly: the controller owns this view, so capturing it would keep both alive.
