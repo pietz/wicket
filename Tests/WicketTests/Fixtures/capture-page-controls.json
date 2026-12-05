@@ -11,7 +11,7 @@
         "placeholder": "example.com",
         "value": "sync.example.com",
         "default": "localhost",
-        "action": true
+        "action": "set-host"
       },
       {
         "name": "port",
@@ -23,7 +23,7 @@
         "max": 65535,
         "value": 8443,
         "default": 443,
-        "action": true
+        "action": "set-port"
       }
     ]
   },
@@ -39,7 +39,7 @@
         "placeholder": "example.com",
         "value": "sync.example.com",
         "default": "localhost",
-        "action": true
+        "action": "set-host"
       },
       {
         "name": "port",
@@ -51,7 +51,7 @@
         "max": 65535,
         "value": 8443,
         "default": 443,
-        "action": true
+        "action": "set-port"
       }
     ]
   },
@@ -102,17 +102,14 @@
         "optional": true
       }
     ],
-    "actions": [
-      {
-        "type": "run",
-        "title": "Save",
-        "action": "save"
-      }
-    ]
+    "form": {
+      "action": "save",
+      "title": "Save"
+    }
   },
   "canvas-control-details": {
     "title": "Display Preferences",
-    "body": "<field name=\"brightness\"/>\n<field name=\"appearance\"/>\n<field name=\"scale\"/>\n\n<row title=\"Reset Display Preferences\u2026\" tone=\"destructive\" run=\"reset\" action=\"Reset Preferences\">Restore the original display preferences.</row>",
+    "body": "<field name=\"brightness\"/>\n<field name=\"appearance\"/>\n<field name=\"scale\"/>\n\n<row title=\"Reset Display Preferences…\" tone=\"destructive\" run=\"reset\" action=\"Reset Preferences\">Restore the original display preferences.</row>",
     "fields": [
       {
         "name": "brightness",
@@ -122,7 +119,7 @@
         "max": 100,
         "step": 5,
         "value": 70,
-        "action": true
+        "action": "set-brightness"
       },
       {
         "name": "appearance",
@@ -134,7 +131,7 @@
           "Auto"
         ],
         "value": "Auto",
-        "action": true
+        "action": "set-appearance"
       },
       {
         "name": "scale",
@@ -146,7 +143,7 @@
           "Larger Text and Controls"
         ],
         "value": "Standard Display Scaling",
-        "action": true
+        "action": "set-scale"
       }
     ]
   },
@@ -162,7 +159,7 @@
         "placeholder": "example.com",
         "value": "sync.example.com",
         "default": "localhost",
-        "action": true
+        "action": "set-host"
       },
       {
         "name": "port",
@@ -174,7 +171,7 @@
         "max": 65535,
         "value": 8443,
         "default": 443,
-        "action": true
+        "action": "set-port"
       }
     ]
   }

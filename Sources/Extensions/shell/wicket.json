@@ -4,8 +4,8 @@
   "icon": "terminal",
   "command": ["./main"],
   "match": "^>",
-  "contract": 2,
-  "version": "1.0.2",
+  "contract": 3,
+  "version": "1.0.3",
   "settings": [
     {
       "name": "terminal",

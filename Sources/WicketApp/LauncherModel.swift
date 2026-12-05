@@ -131,7 +131,7 @@ final class LauncherModel {
     case .problem(let message): navigator.reportActionProblem(message)
     case .item(let result, let action):
       switch navigator.applyingDraft(to: action, for: target).kind {
-      case .run(let address) where address.hidden:
+      case .run(let address) where address.runsInBackground:
         navigator.runHidden(address, from: result.provider, pressed: target)
       case .run(let address):
         navigator.open(address, from: result.provider, submitted: !address.link, pressed: target)

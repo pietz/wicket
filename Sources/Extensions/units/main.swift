@@ -2,6 +2,10 @@
 import Foundation
 
 let request = JSON.standardInput()
+if request?["event"]?.string == "action", request?["action"]?.string != "submit" {
+  print(#"{"body":"Unknown Convert action."}"#)
+  exit(0)
+}
 let marks = NumberMarks(request?["locale"])
 let settings = request?["settings"]
 let input = request?["input"]?.string ?? ""

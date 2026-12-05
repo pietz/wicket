@@ -6,7 +6,10 @@ let noWeatherItems = #"{"items":[]}"#
 func weatherView(
   _ request: JSON?, cacheDirectory: URL? = nil, fetch: @escaping (URL) async throws -> Data
 ) async -> String {
-  let rootMatch = request?["rootMatch"]?.isTrue == true
+  let rootMatch = request?["event"]?.string == "match"
+  if request?["event"]?.string == "action", request?["action"]?.string != "submit" {
+    return message("Unknown Weather action.")
+  }
   let settings = request?["settings"]
   let input = request?["fields"]?["city"]?.string ?? request?["input"]?.string ?? ""
   let typedCity = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -21,7 +24,7 @@ func weatherView(
     let defaultCity = settings?["defaultCity"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     city = typedCity.isEmpty ? defaultCity : typedCity
     guard !city.isEmpty else { return message("Type a city, or set Default city in Settings") }
-    guard typedCity.isEmpty || request?["submitted"]?.isTrue == true else {
+    guard typedCity.isEmpty || request?["event"]?.string == "action" else {
       return message("Press Return for the forecast")
     }
   }
@@ -48,7 +51,7 @@ func weatherView(
       return #"""
         {"items":[{"id":"weather","title":\#(quoted(title)),"subtitle":\#(quoted(range)),
         "icon":\#(quoted(weather.icon)),"prominent":true,"actions":[
-        {"type":"run","title":"Show Forecast","fields":{"city":\#(quoted(typed))}}]}]}
+        {"type":"run","title":"Show Forecast","action":"submit","fields":{"city":\#(quoted(typed))}}]}]}
         """#
     }
     let title = "\(degrees(current.temperature)) \(weather.title)"

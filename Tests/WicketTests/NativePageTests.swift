@@ -69,7 +69,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
     <badge label="v2"/> <badge label="beta" tone="warning"/>
     <chart labels="a,b"><line name="x" values="1,2"/></chart>
     """
-  let document = Page(body: body, runs: false)
+  let document = Page(body: body)
   #expect(
     kinds(document.blocks) == [
       "h1", "p", "ul2", "ol1", "quote", "rule", "table2x2", "code#0", "rows2", "properties1",
@@ -94,9 +94,9 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 }
 
 @MainActor @Test func aStreamedTagWaitsAndAJavaScriptLinkIsText() {
-  let streaming = Page(body: "Before\n<row title=\"Half", runs: false, streaming: true)
+  let streaming = Page(body: "Before\n<row title=\"Half", streaming: true)
   #expect(kinds(streaming.blocks) == ["p"])
-  let link = Page(body: "[x](javascript:alert(1)) <b>raw</b>", runs: false)
+  let link = Page(body: "[x](javascript:alert(1)) <b>raw</b>")
   guard case .paragraph(let text) = link.blocks.first, case .text(let runs) = text.runs.first else {
     return #expect(Bool(false))
   }
@@ -106,16 +106,16 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 @MainActor @Test func theNativeRendererMeasuresAtOnceAndStreamingKeepsItsHeight() {
   let renderer = NativePageRenderer()
   let long = Page(
-    body: (0..<40).map { "Paragraph \($0) of a long reply." }.joined(separator: "\n\n"), runs: false)
+    body: (0..<40).map { "Paragraph \($0) of a long reply." }.joined(separator: "\n\n"))
   renderer.update(long, turn: "a", streaming: false)
   #expect(renderer.height == renderer.cap && renderer.contentHeight > renderer.cap)
   // A short page shrinks; a streamed one only grows.
-  renderer.update(Page(body: "Short", runs: false, streaming: true), turn: "b", streaming: true)
+  renderer.update(Page(body: "Short", streaming: true), turn: "b", streaming: true)
   let short = renderer.height
   renderer.update(
-    Page(body: "Short\n\nLonger\n\nStill", runs: false, streaming: true), turn: "b", streaming: true)
+    Page(body: "Short\n\nLonger\n\nStill", streaming: true), turn: "b", streaming: true)
   #expect(short == PaletteLayout.answerMin && renderer.height >= short)
-  renderer.update(Page(body: "Short", runs: false, streaming: true), turn: "b", streaming: true)
+  renderer.update(Page(body: "Short", streaming: true), turn: "b", streaming: true)
   #expect(renderer.height >= short)
 }
 
@@ -123,7 +123,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   let renderer = NativePageRenderer()
   var clicks: [[String]] = []
   renderer.onTarget = { clicks.append([$0, $1]) }
-  var page = Page(body: "<row title=\"One\" copy=\"1\"/>", runs: false)
+  var page = Page(body: "<row title=\"One\" copy=\"1\"/>")
   page.targetRevision = "r2"
   renderer.update(page, turn: "t", streaming: false)
   renderer.context.click("#0")
@@ -132,7 +132,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 
 /// A run of prose drawn as one text, as the page shows it.
 @MainActor private func prose(_ body: String, streaming: Bool = false) -> NSAttributedString {
-  let document = Page(body: body, runs: false, streaming: streaming)
+  let document = Page(body: body, streaming: streaming)
   var builder = ProseBuilder(context: PageContext(), selection: nil, boxed: false, dark: false)
   builder.add(document.blocks, after: nil)
   return builder.text
@@ -141,7 +141,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 @MainActor @Test func oneDragSelectsAcrossHeadingParagraphTableAndCode() {
   let body =
     "## Plan\nShip it. <badge label=\"Queued\" tone=\"warning\"/>\n\n| Step | When |\n|---|---|\n| Build | Now |\n\n```sh\nswift build\n```\n\n<row title=\"Open\" open=\"https://apple.com\"/>\nAfter"
-  let blocks = Page(body: body, runs: false).blocks
+  let blocks = Page(body: body).blocks
   // The heading, paragraph, table and code are one run; the row stands apart from the paragraph after it.
   #expect(PageBlocks.segments(blocks) == [0..<4, 4..<5, 5..<6])
   let view = ProseTextView()
@@ -171,8 +171,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   let renderer = NativePageRenderer()
   // A card and a tile stretch to line up; measured with room to spare, they stay as tall as they are.
   let page = Page(
-    body: "<columns>\n<tile label=\"Total\" title=\"42\"/>\n<card>\n## Notes\nOne line\n</card>\n</columns>",
-    runs: false)
+    body: "<columns>\n<tile label=\"Total\" title=\"42\"/>\n<card>\n## Notes\nOne line\n</card>\n</columns>")
   renderer.update(page, turn: "t", streaming: false)
   #expect(renderer.contentHeight > 60 && renderer.contentHeight < 160)
 }
@@ -180,7 +179,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 @MainActor @Test func aSplitDetailIsMeasuredAtItsPaneWidth() {
   let renderer = NativePageRenderer()
   let page = Page(
-    body: String(repeating: "A sentence that wraps sooner in a narrow pane. ", count: 8), runs: false)
+    body: String(repeating: "A sentence that wraps sooner in a narrow pane. ", count: 8))
   renderer.update(page, turn: "t", streaming: false)
   let wide = renderer.contentHeight
   let full = renderer.document
@@ -238,7 +237,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   _ = NSApplication.shared
   let renderer = NativePageRenderer()
   let paragraphs = (1...35).map { "Paragraph \($0)" }.joined(separator: "\n\n")
-  let page = Page(body: paragraphs + "\n\n```\nCopy this command\n```", runs: false)
+  let page = Page(body: paragraphs + "\n\n```\nCopy this command\n```")
   renderer.update(page, turn: "code")
   let panel = PalettePanel()
   panel.setContentSize(NSSize(width: 640, height: 250))
@@ -262,7 +261,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   renderer.selected = "#0"
   #expect(await eventually { codeIsVisible() })
   renderer.selected = nil
-  renderer.update(Page(body: "Short detail", runs: false), turn: "detail")
+  renderer.update(Page(body: "Short detail"), turn: "detail")
   #expect(await eventually { !codeIsVisible() })
   renderer.update(page, turn: "code")
   #expect(await eventually { codeIsVisible() })
@@ -282,7 +281,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   // A program dividing by an empty total sends `nan`; measuring the page draws its accessibility label.
   let renderer = NativePageRenderer()
   renderer.update(
-    Page(body: "<progress label=\"Disk\" percent=\"nan\"/>", runs: false), turn: "a", streaming: false)
+    Page(body: "<progress label=\"Disk\" percent=\"nan\"/>"), turn: "a", streaming: false)
   #expect(renderer.height > 0)
 }
 
@@ -331,7 +330,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
       <span lane="Build" from="10:30" to="11:00" title="Package"/>
       <span lane="Ship" from="11:30" to="12:00" title="Publish"/>
       </timeline>
-      """, runs: false)
+      """)
   let document = page
   guard case .timeline(let timeline)? = document.blocks.first else {
     Issue.record("Expected a timeline")
@@ -376,7 +375,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
       <timeline lanes="Batch">
       <span lane="Missing" from="2" to="4" title="Still readable" copy="x"/>
       </timeline>
-      """, runs: false)
+      """)
   let blocks = invalid.blocks
   #expect(kinds(blocks) == ["rows1"])
   #expect(blocks.first?.holds(invalid.targets[0].id) == true)
@@ -439,7 +438,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
 
     \(html) again.
     """
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   let blocks = page.blocks
   #expect(blocks.first?.renderedText == html)
   #expect(blocks.last?.renderedText == html + " again.")
@@ -451,7 +450,7 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   let renderer = NativePageRenderer()
   func height(_ label: String) throws -> CGFloat {
     let field = try #require(Page.Control(Field(name: "grid", type: .bool, description: label)))
-    let page = Page(body: #"<field name="grid"/>"#, runs: true, controls: [field])
+    let page = Page(body: #"<field name="grid"/>"#, controls: [field])
     renderer.update(page, turn: "grid", width: 320)
     return renderer.contentHeight
   }

@@ -62,7 +62,7 @@ enum AnswerMarkdown {
   }
 
   static func withTree<T>(
-    _ source: String, streaming: Bool, copies: Bool, controls: Set<String>, runs: Bool,
+    _ source: String, streaming: Bool, copies: Bool, controls: Set<String>,
     _ body: (Reading, Tree, Set<Int>, NSRegularExpression) -> T
   ) -> T {
     lock.withLock { _ in
@@ -72,7 +72,7 @@ enum AnswerMarkdown {
         source.utf8.contains { $0 == 96 || $0 == 126 || $0 == 9 } || source.contains("    ")
       guard canContainCode else {
         let reading = normalize(
-          source, protected: [], nonce: nonce, streaming: streaming, controls: controls, runs: runs)
+          source, protected: [], nonce: nonce, streaming: streaming, controls: controls)
         return body(reading, Tree(reading.text), [], tokens)
       }
       // A tag can break a Markdown paragraph but must stay literal in code. When the two mix,
@@ -88,7 +88,7 @@ enum AnswerMarkdown {
         var reading = probe
         for _ in 0..<4 {
           reading = normalize(
-            source, protected: protected, nonce: nonce, streaming: streaming, controls: controls, runs: runs,
+            source, protected: protected, nonce: nonce, streaming: streaming, controls: controls,
             keepDetails: keepDetails)
           if reading.text != parsedText {
             parsedText = reading.text
@@ -233,7 +233,7 @@ enum AnswerMarkdown {
   }
   private static func normalize(
     _ source: String, protected: [Range<Int>], nonce: String, streaming: Bool,
-    controls: Set<String> = [], runs: Bool = false, inline: Bool = false, keepDetails: Bool = false,
+    controls: Set<String> = [], inline: Bool = false, keepDetails: Bool = false,
     literalTags: Bool = false
   ) -> Reading {
     let bytes = Array(source.utf8)
@@ -263,7 +263,7 @@ enum AnswerMarkdown {
     func emitItem(_ tag: Tag, detail: String? = nil) {
       let action =
         Page.actionable.contains(tag.name)
-        ? Page.action(tag.values, detail: detail, runs: runs) : Page.Named.none
+        ? Page.action(tag.values, detail: detail) : Page.Named.none
       if case .refused = action { return }
       // An untitled item with something to do is dropped too (`Page.item`): before layout, like a refusal.
       let titled = tag.values.contains { $0.0 == "title" && !$0.1.allSatisfy(\.isWhitespace) }

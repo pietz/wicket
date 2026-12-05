@@ -36,7 +36,7 @@ import Testing
 ])
 func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
   for streaming in [false, true] {
-    let page = Page(body: input, runs: false, streaming: streaming)
+    let page = Page(body: input, streaming: streaming)
     #expect(page.targets.isEmpty)
     let blocks = page.blocks
     let text = blocks.map(\.renderedText).joined(separator: "\n")
@@ -64,7 +64,7 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
     | --- |
     | \\<badge label="Table"/> |
     """#
-  let page = Page(body: input, runs: false)
+  let page = Page(body: input)
   let blocks = page.blocks
   #expect(blocks.map(\.renderedText) == [#"Use <!-- <badge label="Literal"/> --> List"#, "Status\n\\Table"])
 }
@@ -79,7 +79,7 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
   let body =
     Array(repeating: example, count: examples).joined(separator: "\n")
     + "\n<row title=\"Next\" copy=\"next\"/>"
-  let page = Page(body: body, runs: false)
+  let page = Page(body: body)
   #expect(page.targets.map(\.title) == Array(repeating: "Example", count: examples) + ["Next"])
   #expect(page.targets.last?.actions == [.copy("next")])
   for target in page.targets.dropLast() {
@@ -91,7 +91,7 @@ func tagsInLiteralMarkdownContextsStayText(input: String, expected: String) {
 }
 @Test(arguments: [#"<row title="Missing" open="notes.txt"/>"#, #"<row copy="x"/>"#])
 func aDroppedRowPreservesSurroundingEmphasis(row: String) {
-  let page = Page(body: "**Before \(row)after**", runs: false)
+  let page = Page(body: "**Before \(row)after**")
   var bold = AttributedString("Before after")
   bold.inlinePresentationIntent = .stronglyEmphasized
   #expect(page.targets.isEmpty)

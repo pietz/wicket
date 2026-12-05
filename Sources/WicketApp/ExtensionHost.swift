@@ -80,22 +80,19 @@ struct ExtensionCommand: Sendable, Equatable {
       }
     }
   }
-  /// An opted-in program handles named actions and fields beyond the text used to filter the list.
   fileprivate func staticView(for request: ProviderRequest) -> ProviderView? {
-    if manifest.command != nil {
-      guard manifest.itemList != nil, request.rootMatch != true, request.action == nil,
-        request.fields.keys.allSatisfy({ $0 == manifest.inputField?.name })
-      else { return nil }
-    }
-    if items.isEmpty, let empty = manifest.itemList?.empty {
-      return ProviderView(items: [empty])
+    guard request.event == .view, manifest.mode == .items else { return nil }
+    if items.isEmpty, request.input.isEmpty {
+      let add = manifest.settings.compactMap { setting -> Row? in
+        guard let list = setting.list, list.addable else { return nil }
+        return Row(
+          id: "add:" + list.name, title: "Add \(list.entryName)…", icon: "plus",
+          actions: [RowAction(.save(setting: list.name, values: [:]), title: "Add…")])
+      }
+      return ProviderView(items: add)
     }
     return ProviderView(
       items: itemIndex.matches(request.input).map { shown($0, atRoot: false, subtitle: $0.subtitle) })
-  }
-  func listItems(_ input: String) -> [Row] {
-    itemIndex.matches(input).filter { $0.entryList != nil }
-      .map { shown($0, atRoot: false, subtitle: $0.subtitle) }
   }
   private func shown(_ row: Row, atRoot: Bool, subtitle: String?) -> Row {
     // Keep stock IDs inside a command unless they use a prefix reserved for displayed items.
@@ -105,12 +102,10 @@ struct ExtensionCommand: Sendable, Equatable {
     } else if atRoot || id.hasPrefix("item:") || id.hasPrefix("entry:") {
       id = "item:" + id
     }
-    var shown = Row(
-      id: id, title: row.title, subtitle: subtitle, icon: row.icon, actions: row.actions,
-      keywords: row.keywords, prominent: row.prominent, detail: row.detail)
-    shown.entryList = row.entryList
+    var shown = row
+    shown.id = id
+    shown.subtitle = subtitle
     shown.indexedItemID = row.id
-    shown.iconRefreshAction = row.iconRefreshAction
     return shown
   }
 }
@@ -239,8 +234,8 @@ final class ExtensionHost {
     let request = ProviderRequest(
       input: "",
       fields: ["url": url.absoluteString, "list": list, "id": result.row.indexedItemID ?? result.row.id],
-      action: action, submitted: true)
-    if case .program(let work) = dispatch(command, request: request, hidden: true, trigger: .item) {
+      action: action)
+    if case .program(let work) = dispatch(command, request: request, trigger: .item) {
       Task { _ = try? await work() }
     }
   }
@@ -349,9 +344,12 @@ final class ExtensionHost {
       (try? FileManager.default.contentsOfDirectory(
         at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: nil)) ?? []
     let installs = Catalog.installs(in: root.deletingLastPathComponent())
-    let decoder = JSONDecoder()
-    func readManifest<T: Decodable>(_ folder: URL, as type: T.Type) throws -> T {
-      try decoder.decode(type, from: Data(contentsOf: folder.appending(path: "wicket.json")))
+    func readManifest<T: Decodable>(
+      _ folder: URL, as type: T.Type, warnings: ExtensionWarnings? = nil
+    ) throws -> T {
+      let decoder = JSONDecoder()
+      decoder.userInfo[ExtensionWarnings.key] = warnings
+      return try decoder.decode(type, from: Data(contentsOf: folder.appending(path: "wicket.json")))
     }
     for folder in entries {
       var info = stat()
@@ -370,7 +368,9 @@ final class ExtensionHost {
         continue
       }
       do {
-        let manifest = try readManifest(folder, as: ExtensionManifest.self)
+        let warnings = ExtensionWarnings()
+        var manifest = try readManifest(folder, as: ExtensionManifest.self, warnings: warnings)
+        manifest.warnings += warnings.messages
         locations[id]?.version = manifest.version
         commands[id] = ExtensionCommand(id: id, folder: folder, manifest: manifest)
       } catch {
@@ -391,59 +391,48 @@ final class ExtensionHost {
     case program(Work)
   }
   func dispatch(
-    _ command: ExtensionCommand, request: ProviderRequest, rootMatch: Bool = false,
-    hidden: Bool = false, trigger: RuntimeRecord.Trigger = .command,
+    _ command: ExtensionCommand, request: ProviderRequest, trigger: RuntimeRecord.Trigger = .command,
+    browseItems: Bool = true,
     permissionStatus: ((Permission) -> Permission.Status)? = nil
   ) -> Dispatch {
     var request = request
-    if let field = command.manifest.inputField {
+    if request.event != .match, let field = command.manifest.inputField {
       var fields = request.fields
       let input = fields[field.name] ?? request.input
-      fields[field.name] = input.isEmpty ? nil : input
-      request = ProviderRequest(
-        input: input, fields: fields, action: request.action, submitted: request.submitted,
-        locale: request.locale)
+      if !input.isEmpty || fields[field.name] != nil { fields[field.name] = input }
+      request = ProviderRequest(input: input, fields: fields, action: request.action, locale: request.locale)
     }
-    if rootMatch { request.rootMatch = true }
-    if let view = command.staticView(for: request) { return .view(view) }
+    if browseItems, let view = command.staticView(for: request) { return .view(view) }
+    if request.event != .match, command.manifest.inputField != nil { request.omitInput() }
     let status = permissionStatus ?? permissions.status
     let rows = command.manifest.permissions.filter { status($0) != .granted }
       .map { $0.settingsRow(neededBy: command.manifest.name) }
     if !rows.isEmpty { return .gate(ProviderView(items: rows)) }
-    return .program { try await self.run(command, request: request, trigger: trigger, silentSuccess: hidden) }
+    return .program { try await self.run(command, request: request, trigger: trigger) }
   }
 
   /// Runs the request selected by dispatch. Cancelling, or `shutdown`, stops the process.
   private func run(
-    _ command: ExtensionCommand, request: ProviderRequest, trigger: RuntimeRecord.Trigger, silentSuccess: Bool
+    _ command: ExtensionCommand, request: ProviderRequest, trigger: RuntimeRecord.Trigger
   ) async throws -> ProviderView {
     var request = request
     request.settings = command.settings(settings[command.folder.lastPathComponent])
-    let rootMatch = request.rootMatch == true
+    let rootMatch = request.event == .match
     let id = UUID()
     let task = Task { [runner, request] in try await runner.run(command, request: request) }
     running[id] = task
     defer {
       running[id] = nil
-      if request.submitted { iconRevision += 1 }
+      if request.event == .action { iconRevision += 1 }
     }
     return try await withTaskCancellationHandler {
       do {
-        var view = try await task.value
-        if view.pageBody(reservedFields: command.manifest.fields) == nil, request.action == nil, !rootMatch,
-          !request.submitted || view.saveAction(reservedFields: command.manifest.fields) == nil,
-          command.manifest.settings.contains(where: { $0.list?.item != nil }),
-          request.fields.keys.allSatisfy({ $0 == command.manifest.inputField?.name })
-        {
-          let ids = Set(view.items.map(\.id))
-          view.items += command.listItems(request.input).filter { !ids.contains($0.id) }
-        }
+        let view = try await task.value
+        runtime?.extensionWarnings(command.id, view.warnings)
         return view
       } catch {
         let trigger = rootMatch ? .rootPattern : trigger
-        if !Task.isCancelled, !(error is CancellationError),
-          !(silentSuccess && (error as? ExtensionFailure)?.nothingShown == true)
-        {
+        if !Task.isCancelled, !(error is CancellationError) {
           runtime?.extensionFailed(command.id, trigger: trigger, action: request.action, error: error)
         }
         throw error

@@ -111,7 +111,7 @@ private var two: [String: Any] {
   let requests = try String(contentsOf: root.appending(path: "requests"), encoding: .utf8)
     .split(separator: "\n").map { try JSONDecoder().decode(ProviderRequest.self, from: Data($0.utf8)) }
   #expect(
-    requests.last == ProviderRequest(input: "", fields: ["id": "two"], action: "delete", submitted: true))
+    requests.last?.fields == ["id": "two"] && requests.last?.action == "delete")
   await model.finish()
 }
 

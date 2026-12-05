@@ -159,7 +159,7 @@ func serveHTTPFixture(in folder: URL, source: String) async throws -> (Process, 
 }
 
 func document(_ body: String, streaming: Bool = false) -> Page {
-  Page(body: body, runs: false, streaming: streaming)
+  Page(body: body, streaming: streaming)
 }
 
 extension PageBlock {
@@ -224,4 +224,8 @@ extension PageItem {
   fileprivate var renderedText: String {
     [label, title, subtitle, value].compactMap { $0 }.joined(separator: " ")
   }
+}
+
+extension ProviderRequest {
+  var searchText: String { fields["query"] ?? input }
 }

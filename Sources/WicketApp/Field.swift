@@ -73,27 +73,6 @@ struct Field: Codable, Sendable, Equatable {
     }
   }
 
-  enum Action: Codable, Sendable, Equatable {
-    case automatic(Bool)
-    case named(String)
-
-    init(from decoder: any Decoder) throws {
-      let c = try decoder.singleValueContainer()
-      if let enabled = try? c.decode(Bool.self) {
-        self = .automatic(enabled)
-      } else {
-        self = .named(try c.decode(String.self))
-      }
-    }
-    func encode(to encoder: any Encoder) throws {
-      var c = encoder.singleValueContainer()
-      switch self {
-      case .automatic(let enabled): try c.encode(enabled)
-      case .named(let action): try c.encode(action)
-      }
-    }
-  }
-
   var name: String
   let type: Kind
   var label: String?
@@ -108,7 +87,7 @@ struct Field: Codable, Sendable, Equatable {
   var max: Double?
   var step: Double?
   var value: String?
-  var action: Action?
+  var action: String?
   var validation: Validation?
   /// Presentation-only overrides used by host views. The slider increment need not constrain stored values.
   var unsetLabel = "Unset"
@@ -127,7 +106,7 @@ struct Field: Codable, Sendable, Equatable {
     (options ?? []).filter { $0.requiresApp.map(isAppInstalled) ?? true }
   }
 
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case name, type, label, description, placeholder, options, suggestions, `default`, optional, hidden,
       min, max, step, value, action, validation
   }
@@ -135,7 +114,7 @@ struct Field: Codable, Sendable, Equatable {
   init(
     name: String, type: Kind, label: String? = nil, description: String? = nil,
     placeholder: String? = nil, options: [Option]? = nil,
-    min: Double? = nil, max: Double? = nil, step: Double? = nil, value: String? = nil, action: Action? = nil
+    min: Double? = nil, max: Double? = nil, step: Double? = nil, value: String? = nil, action: String? = nil
   ) {
     self.name = name
     self.type = type
@@ -152,6 +131,7 @@ struct Field: Codable, Sendable, Equatable {
 
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
+    ExtensionWarnings.check(decoder, CodingKeys.self)
     name = try c.decode(String.self, forKey: .name)
     type = try c.decode(Kind.self, forKey: .type)
     label = try c.decodeIfPresent(String.self, forKey: .label)
@@ -164,7 +144,7 @@ struct Field: Codable, Sendable, Equatable {
     min = try c.decodeIfPresent(Double.self, forKey: .min)
     max = try c.decodeIfPresent(Double.self, forKey: .max)
     step = try c.decodeIfPresent(Double.self, forKey: .step)
-    action = try c.decodeIfPresent(Action.self, forKey: .action)
+    action = try c.decodeIfPresent(String.self, forKey: .action)
     validation = try c.decodeIfPresent(Validation.self, forKey: .validation)
     self.default = try Self.readValue(.default, type: type, from: c)
     value = try Self.readValue(.value, type: type, from: c)
@@ -185,7 +165,7 @@ struct Field: Codable, Sendable, Equatable {
   }
 
   var validInManifest: Bool {
-    valid && description?.allSatisfy(\.isWhitespace) == false && value == nil && action == nil
+    valid && (label ?? description)?.allSatisfy(\.isWhitespace) == false && value == nil && action == nil
   }
 
   var valid: Bool {

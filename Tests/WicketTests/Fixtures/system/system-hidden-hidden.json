@@ -16,7 +16,7 @@
           "type": "run",
           "title": "Show Hidden Files",
           "action": "show-hidden-files",
-          "hidden": true
+          "background": true
         }
       ]
     }

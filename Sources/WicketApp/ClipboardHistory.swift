@@ -314,7 +314,7 @@ final class ClipboardHistory: HostCommand {
   /// The command behind the reserved address `clipboard`, answered like an extension's: the input
   /// filters, and a submitted `{"delete": id}` deletes that clip first, as a row's Delete asks.
   func view(for request: ProviderRequest) -> ProviderView {
-    if request.submitted, request.action == "delete", let id = request.fields["id"] { delete(id) }
+    if request.event == .action, request.action == "delete", let id = request.fields["id"] { delete(id) }
     return ProviderView(items: rows(matching: request.input))
   }
   /// Available while its source is on.

@@ -68,7 +68,7 @@ private func installDemoStocks(in folder: URL) throws {
   let stocks = folder.appending(path: "extensions/stocks")
   try FileManager.default.createDirectory(at: stocks, withIntermediateDirectories: true)
   let manifest = #"""
-    {"contract":2,"name":"Stocks","keyword":"stocks","icon":"chart.line.uptrend.xyaxis","submit":true,
+    {"contract":3,"name":"Stocks","keyword":"stocks","icon":"chart.line.uptrend.xyaxis","mode":"submit",
      "command":["./main.sh"],
      "fields":[{"name":"ticker","type":"text","description":"Look up a ticker","placeholder":"Ticker"}]}
     """#
@@ -417,7 +417,7 @@ func demoCapture(dark: Bool) async throws {
   try #require(agenda.blocks.contains(.heading(3, "Today")))
   try await shot(2.5)
   model.navigator.changeField(
-    .init(name: "view", value: CalendarLayout.weekFromAgenda, phase: .commit),
+    .init(name: "view", value: "week", phase: .commit),
     turn: model.navigator.pageTurn)
   try #require(await eventually { model.navigator.page?.blocks.contains(where: \.isTimeline) == true })
   try await shot(2.3)

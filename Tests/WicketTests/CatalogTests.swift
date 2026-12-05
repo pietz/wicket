@@ -107,7 +107,7 @@ func catalogReleaseRequiresHigherVersionPrecedence(old: String, new: String, inc
   #expect(try settings.entry("edited").manifest.version?.rawValue == "2.0.0")
   #expect(throws: ExtensionFailure.self) { try settings.entry("new-app") }
   #expect(throws: ExtensionFailure.self) { try settings.entry("future") }
-  #expect(throws: ExtensionFailure.self) { try settings.entry("unknown") }
+  #expect(try settings.entry("unknown").id == "unknown")
   let current = try Catalog(folder: folder, index: bundled, feed: feed, appVersion: "1.1.0")
   #expect(try current.entry("new-app").manifest.version?.rawValue == "2.0.0")
 }
@@ -377,7 +377,7 @@ func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async 
   for status in [404, 503, 200] {
     let entry: [String: Any] = [
       "id": "echo", "url": base + "/\(status)", "sha256": String(repeating: "0", count: 64),
-      "manifest": ["name": "Echo", "command": ["./main"], "contract": 2],
+      "manifest": ["name": "Echo", "command": ["./main"], "contract": 3],
     ]
     try JSONSerialization.data(withJSONObject: ["serial": 0, "entries": [entry]]).write(to: index)
     let catalog = try Catalog(folder: root, index: index)
@@ -871,7 +871,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
     #"""
     {"items":[
       {"id":"docs","title":"Docs","url":"https://example.com/"},
-      {"id":"fixed","title":"Fixed","actions":[{"type":"run","action":"open-link","hidden":true,
+      {"id":"fixed","title":"Fixed","actions":[{"type":"run","action":"open-link","background": true,
         "fields":{"query":"fixed","template":"https://example.com/?q={query}"}}]}]}
     """#.utf8
   )
@@ -917,7 +917,7 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
           extensionName: "links-search",
           fields: [
             "query": "fixed", "template": "https://example.com/?q={query}",
-          ], action: "open-link", hidden: true)))
+          ], action: "open-link", background: true)))
 
   let saved = try Data(contentsOf: file.url)
   await catalog.adoptBundled(existing: true)

@@ -39,8 +39,7 @@ struct CommandDescriptor {
   /// It runs on Return only (`submit` in its manifest): typing, voice and refreshes leave its view alone,
   /// the input has the first say, and Return sends what is typed and filled in.
   let submits: Bool
-  /// What Return sends there is a hidden run (`Address.hidden`).
-  var hidden = false
+  var filtersItems = false
   /// Typing opens a filter over this view, which Escape or clearing the query leaves.
   var restoresUnfilteredView = false
   var stopsAutomaticDictation = false
@@ -62,7 +61,7 @@ struct CommandScreenRequest {
   var trigger: RuntimeRecord.Trigger = .command
   /// The request as an extension's program and a host command receive it.
   var provider: ProviderRequest {
-    ProviderRequest(input: input, fields: fields, action: action, submitted: cause == .submission)
+    ProviderRequest(input: input, fields: fields, action: cause == .submission ? action : nil)
   }
 }
 
@@ -97,9 +96,11 @@ enum CommandOutcome {
   /// This visit: an answer counts only for the visit that asked (`Navigator.answer`).
   let visit = UUID()
   var requestedCalendarAccess = false
+  var openingPushed = false
   var id: String { behavior.id }
   var descriptor: CommandDescriptor? { behavior.descriptor }
-  var submits: Bool { promptedRun != nil || descriptor?.submits == true }
+  var ownsInput: Bool { inputName != nil || descriptor?.filtersItems == true }
+  var submits: Bool { promptedRun != nil || inputName != nil && descriptor?.submits == true }
   var screen = Screen()
   /// What the next request answers. Going to an address runs it even in a submit command, and the
   /// user's activation makes it submitted; every later request is a rerun.
@@ -115,18 +116,18 @@ enum CommandOutcome {
     var dirty = false
     var invalid: String?
   }
-  /// Nil is the provider query. A manifest text field mirrors it in the request.
+  /// Nil is the main search text, kept separately from named slots.
   private var values: [String?: Value] = [:]
   private var inputName: String? { descriptor?.inputField?.name }
   private var query: String { values[nil]?.text ?? "" }
   var input: String {
-    get { inputName == nil ? screen.input : query.singleLineInput }
+    get { ownsInput ? query.singleLineInput : screen.input }
     set {
-      if inputName == nil { screen.input = newValue } else { fill(nil, with: newValue) }
+      if ownsInput { fill(nil, with: newValue) } else { screen.input = newValue }
     }
   }
   mutating func fill(_ name: String?, with text: String) {
-    values[name] = text.isEmpty ? nil : Value(text: text)
+    values[name] = Value(text: text)
   }
   mutating func clearArguments() { values = values.filter { $0.value.canvas } }
   enum Cause { case rerun, address, submission }
@@ -146,7 +147,7 @@ enum CommandOutcome {
   private(set) var context: Shown?
   /// The view's body as a page, with its items after it; nil for a list.
   private var document: Page?
-  private var hasDraftControls: Bool { document?.fields.values.contains(where: \.isDraft) == true }
+  private var hasDraftControls: Bool { shown.view.form != nil || shown.view.formAction != nil }
   var page: Page? {
     guard var page = document else { return nil }
     for name in page.fields.keys {
@@ -175,18 +176,16 @@ enum CommandOutcome {
     self.behavior = behavior
   }
 
-  /// Applies an address to this visit. Links start with the address's fields. Permission replay
-  /// uses `replacingFields` to restore its original request.
+  /// Applies an address to this visit. Links start with the address's fields.
   /// Returns the name of an invalid canvas override, leaving the visit as it was.
   @discardableResult
   mutating func enter(
-    _ address: Address, submitted: Bool, replacingFields: Bool = false,
+    _ address: Address, submitted: Bool,
     trigger: RuntimeRecord.Trigger = .command, draftingRun: Bool = false
   ) -> String? {
-    let submitting = submitted && !address.link
+    let submitting = submitted && !address.link && address.action != nil
     let inputName = self.inputName
-    let prompts = submitting && address.hidden && address.promptIfEmpty && inputName != nil
-    let replacingFields = replacingFields || address.link
+    let replacingFields = address.link
     let overrides = address.fields ?? [:]
     if submitting, !replacingFields, let invalid = invalidDraft(overriddenBy: overrides) { return invalid }
     if submitting, !replacingFields,
@@ -201,7 +200,7 @@ enum CommandOutcome {
     self.trigger = trigger
     pendingFocus = address.focus
     action = next == .submission ? address.action : nil
-    if replacingFields { values.removeAll() } else if prompts { clearArguments() }
+    if replacingFields { values.removeAll() }
     for (name, text) in overrides where name != inputName {
       if submitting, !replacingFields, let value = document?.fields[name]?.canonical(text) {
         values[name] = Value(text: value, canvas: true)
@@ -209,9 +208,17 @@ enum CommandOutcome {
         fill(name, with: text)
       }
     }
-    if let text = inputName.flatMap({ overrides[$0] }) ?? address.input { fill(nil, with: text) }
+    if let text = inputName.flatMap({ overrides[$0] }) {
+      fill(nil, with: text)
+    } else if let input = address.input, !input.isEmpty || values[nil] != nil {
+      fill(nil, with: input)
+    }
     // Tab into a root item keeps its action for Return, even if the user already typed its argument.
-    if draftingRun || (prompts && query.allSatisfy(\.isWhitespace)) {
+    if address.action != nil,
+      draftingRun || submitting && !address.missingFields(in: request().fields).isEmpty
+    {
+      next = .address
+      action = nil
       promptedRun = address
     } else {
       promptedRun = nil
@@ -229,7 +236,7 @@ enum CommandOutcome {
 
   func keepsTurn(for request: CommandScreenRequest) -> Bool {
     request.fieldChange != nil
-      || request.cause == .rerun && (shown.view.keepsTurnOnRefresh || document?.hasTextFields == true)
+      || request.cause == .rerun && (shown.view.keepsTurnOnRefresh || document != nil)
   }
 
   func request(includeDrafts: Bool = true) -> CommandScreenRequest {
@@ -237,7 +244,7 @@ enum CommandOutcome {
     var fields: [String: String] = [:]
     for (name, value) in values {
       guard let name else { continue }
-      if value.canvas, next == .address || omitsDrafts && document?.fields[name]?.action == nil { continue }
+      if value.canvas, next == .address || omitsDrafts { continue }
       fields[name] = value.text
     }
     if let inputName { fields[inputName] = values[nil]?.text }
@@ -273,7 +280,7 @@ enum CommandOutcome {
           fieldChange: change))
       // The submitted value also answers this field's last deferred preview.
       if pendingChange?.name == change.name { pendingChange = nil }
-    } else if descriptor?.submits == false, field.action != nil || !hasDraftControls {
+    } else if !hasDraftControls {
       pendingChange = change
     }
     return .changed
@@ -337,7 +344,7 @@ enum CommandOutcome {
     trigger = .command
     action = nil
     guard let request else { return }
-    let keepsDrafts = request.fieldChange != nil && hasDraftControls
+    let keepsDrafts = hasDraftControls
     for (name, value) in values where value.dirty {
       guard let name, value.text == request.fields[name] else { continue }
       if keepsDrafts, document?.fields[name]?.action == nil { continue }
@@ -366,7 +373,7 @@ enum CommandOutcome {
     var page =
       view.nativePage
       ?? Page(
-        body: view.body ?? "", items: view.items, runs: true, controls: descriptor == nil ? [] : controls,
+        body: view.body ?? "", items: view.items, controls: descriptor == nil ? [] : controls,
         iconScope: view.items.isEmpty ? nil : behavior.iconScope, owner: .command(id))
     page.targetRevision = UUID().uuidString
     return page
@@ -378,6 +385,7 @@ enum CommandOutcome {
     _ view: ProviderView, page: Page?, for request: CommandScreenRequest, turn: String, remembered: Bool
   ) -> Bool {
     let sameTurn = self.turn == turn
+    let wasForm = shown.view.form != nil
     self.turn = turn
     shown = Shown(view: view, input: request.input, fields: request.fields)
     if remembered { context = shown }
@@ -385,8 +393,10 @@ enum CommandOutcome {
     let previous = values
     values = values.filter { !$0.value.canvas }
     for (name, field) in page?.fields ?? [:] {
-      let old = previous[name]
-      let edit = old?.dirty == true ? old.flatMap { field.canonical($0.text) } : nil
+      let old = wasForm == (view.form != nil) ? previous[name] : nil
+      let edit =
+        (wasForm && view.form != nil || old?.dirty == true)
+        ? old.flatMap { field.canonical($0.text) } : nil
       values[name] = Value(
         text: edit ?? field.value, canvas: true, dirty: edit != nil,
         invalid: sameTurn && field.isText ? old?.invalid : nil)
@@ -394,10 +404,15 @@ enum CommandOutcome {
     problem = nil
     stop()
     screen.rows = page == nil ? Ranking.order(view.items, provider: id, query: request.input) : []
-    let focusedID = pendingFocus.flatMap { focus -> String? in
-      if page != nil, focus.hasPrefix("field:") || focus.hasPrefix("row:") { return "#" + focus }
-      guard focus.hasPrefix("item:") else { return nil }
-      let item = String(focus.dropFirst("item:".count))
+    let focus =
+      pendingFocus ?? (request.cause == .rerun || request.fieldChange != nil || wasForm ? nil : view.focus)
+    let focusedID = focus.flatMap { focus -> String? in
+      if page != nil, focus.hasPrefix("field:") { return "#" + focus }
+      guard let colon = focus.firstIndex(of: ":"), ["item", "row"].contains(String(focus[..<colon])) else {
+        return nil
+      }
+      let item = String(focus[focus.index(after: colon)...])
+      if page?.targets.contains(where: { $0.id == "#row:" + item }) == true { return "#row:" + item }
       return page != nil && item.hasPrefix("#") ? "#" + item : item
     }
     if !showsPermissionGate || !requestedCalendarAccess { pendingFocus = nil }
@@ -409,7 +424,7 @@ enum CommandOutcome {
       screen.select(
         Selection(id: Result(provider: id, row: row).id, touched: true, reset: false), over: turn)
       return true
-    } else if request.action != nil, !screen.selection(over: turn).touched,
+    } else if request.action != nil, request.action != "submit", !screen.selection(over: turn).touched,
       case .run(let address)? = screen.rows.first?.row.actions.first?.kind, address.action != nil
     {
       screen.select(Selection(touched: true, reset: false), over: turn)
@@ -437,14 +452,25 @@ enum CommandOutcome {
     problem == nil && document != nil ? shown.view.body ?? "" : nil
   }
   /// The view's own actions, in the header beside the body.
-  var headerActions: [RowAction] { body == nil ? [] : shown.view.actions }
-  var formAction: RowAction? { body == nil ? nil : shown.view.formAction }
+  var headerActions: [RowAction] { problem == nil ? shown.view.actions : [] }
+  var formAction: RowAction? {
+    guard body != nil else { return nil }
+    if let form = shown.view.form {
+      return .run(Address(id: id, action: form.action), title: form.title ?? "Submit")
+    }
+    return shown.view.formAction
+  }
+  mutating func resumeParent() { begin() }
+
   /// With nothing selected, Return can submit the current fields when the command owns the input.
   func submission() -> Result? {
-    guard let descriptor, submits, descriptor.inputField != nil else { return nil }
-    var address = promptedRun ?? Address(hidden: descriptor.hidden)
+    guard let descriptor, submits else { return nil }
+    var address = promptedRun ?? Address(action: "submit")
     address.input = query
-    if promptedRun != nil { address.fields = request().fields }
+    if promptedRun != nil {
+      address.fields = request().fields
+      address.keepsPreviousScreen = false
+    }
     return Result(
       provider: id, row: Row(id: "submit", title: descriptor.name, actions: [.run(address)]))
   }

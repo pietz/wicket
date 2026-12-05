@@ -150,7 +150,7 @@ private func calculatorRow(
   _ input: String, _ locale: ProviderRequest.NumberMarks = us, settings: [String: String]? = nil
 ) async throws -> Row? {
   var request = ProviderRequest(input: input, locale: locale)
-  request.rootMatch = true
+  request.event = .match
   request.settings = try settings?.mapValues(JSONValue.string) ?? official("calculator").settings(nil)
   return try await runOfficial("calculator", request: request).items.first
 }

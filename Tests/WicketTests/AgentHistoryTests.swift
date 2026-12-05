@@ -130,7 +130,7 @@ private func run(
     ])
   // Delete is the row's own run action, answered with the updated list; clear empties it.
   let view = runs.view(
-    for: ProviderRequest(input: "", fields: ["id": "a"], action: "delete", submitted: true))
+    for: ProviderRequest(input: "", fields: ["id": "a"], action: "delete"))
   #expect(view.items.map(\.id) == ["b"] && runs.runs.map(\.id) == ["b"])
   runs.clear()
   #expect(runs.runs.isEmpty && runs.view(for: ProviderRequest(input: "")).items.isEmpty)

@@ -1,19 +1,12 @@
 {
-  "contract": 2,
-  "version": "1.0.5",
+  "contract": 3,
+  "version": "1.0.6",
   "name": "Quicklinks",
   "description": "Open your saved links and site searches",
   "keyword": "links",
   "command": ["./main"],
   "icon": "globe",
-  "itemList": {
-    "empty": {
-      "id": "add-quicklink",
-      "title": "Add a Quicklink…",
-      "icon": "plus",
-      "actions": [{"type":"open","url":"wicket://settings?input=links-search/links"}]
-    }
-  },
+  "mode": "items",
   "fields": [{"name":"query","type":"text","description":"Query","placeholder":"Search query"}],
   "settings": [
     {
@@ -48,7 +41,7 @@
         "icon": "data:searches/{id}.png",
         "keywords": ["{keyword}"],
         "actions": [
-          {"type":"run","action":"open-link","hidden":true,"promptIfEmpty":true,"fields":{"template":"{url}"}}
+          {"type":"run","action":"open-link","background":true,"require":["query"],"fields":{"template":"{url}"}}
         ]
       }
     }

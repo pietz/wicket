@@ -4,20 +4,21 @@ import sys
 
 request = json.load(sys.stdin)
 fields = request.get("fields", {})
-action = request.get("action") if request.get("submitted") else None
+action = request.get("action") if request["event"] == "action" else None
+if action not in {None, "set-grid", "set-caption", "edit", "save-chart", "reset-preview"}:
+    sys.exit("Unknown Canvas Controls action.")
 
-if fields.get("view") == "form" and action != "save-chart":
+if action == "edit" or action == "save-chart" and not fields.get("title", "").strip():
     print(json.dumps({
         "title": "Name Chart",
-        "back": {"view": "preview"},
+        "body": "Enter a chart title." if action == "save-chart" else "",
+        "form": {"action": "save-chart", "title": "Save", "values": {"title": fields.get("title", "")}},
         "fields": [
-            {"name": "title", "type": "text", "label": "Title", "placeholder": "Weekly activity",
-             "value": fields.get("title", "")},
+            {"name": "title", "type": "text", "label": "Title", "placeholder": "Weekly activity"},
             {"name": "goal", "type": "number", "label": "Goal", "description": "Target per period",
              "placeholder": "100", "min": 0, "max": 1000, "value": fields.get("goal", ""),
              "suggestions": [{"value": "100", "label": "Small goal"}, {"value": "500", "label": "Large goal"}]},
         ],
-        "actions": [{"type": "run", "title": "Save", "action": "save-chart", "fields": {"view": "preview"}}],
     }))
     sys.exit(0)
 
@@ -55,7 +56,7 @@ body = f"""{status}
 <field name="opacity"/>
 <field name="period"/>
 
-<row id="name-chart" title="Name Chart…" subtitle="Set the title and target" run="edit?view=form" disclosure="true"/>
+<row item="name-chart"/>
 
 </card>
 
@@ -63,13 +64,18 @@ body = f"""{status}
 <line values="{values}"/>
 </chart>
 
-<row title="Reset Preview…" tone="destructive" run="reset-preview" action="Reset Preview">
-Restore the original preview values.
-</row>"""
-print(json.dumps({"title": "Chart Preview", "body": body, "fields": [
+<row item="reset"/>"""
+items = [
+    {"id": "name-chart", "title": "Name Chart…", "subtitle": "Set the title and target",
+     "actions": [{"type": "run", "action": "edit", "push": True}]},
+    {"id": "reset", "title": "Reset Preview…", "tone": "destructive", "actionFirst": True,
+     "detail": "Restore the original preview values.",
+     "actions": [{"type": "run", "action": "reset-preview", "title": "Reset Preview"}]},
+]
+print(json.dumps({"title": "Chart Preview", "body": body, "items": items, "fields": [
     {"name": "caption", "type": "text", "label": "Caption", "description": "Name shown in exported charts",
-     "placeholder": "Activity", "value": caption, "default": "Activity", "action": True},
-    {"name": "grid", "description": "Grid lines", "type": "bool", "value": grid, "action": True},
+     "placeholder": "Activity", "value": caption, "default": "Activity", "action": "set-caption"},
+    {"name": "grid", "description": "Grid lines", "type": "bool", "value": grid, "action": "set-grid"},
     {"name": "opacity", "description": "Opacity", "type": "number", "min": 0, "max": 100, "step": 5,
      "value": int(opacity)},
     {"name": "period", "description": "Group by", "type": "choice", "value": period,

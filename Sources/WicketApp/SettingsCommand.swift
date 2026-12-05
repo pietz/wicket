@@ -185,7 +185,7 @@ import ServiceManagement
     if let problem = store.problem { return brokenConfig(problem) }
     writing = true
     if config.onboarded == false { store.change { try $0.set("onboarded", to: true) } }
-    if request.submitted, let action = request.action {
+    if request.event == .action, let action = request.action {
       switch action {
       case "agent": apply(action, section: "agent", fields: request.fields)
       case "appearance", "opacity": apply(action, section: "appearance", fields: request.fields)
@@ -244,7 +244,7 @@ import ServiceManagement
   private func makeView(for request: ProviderRequest) -> ProviderView {
     let section = request.fields["section"] ?? ""
     if let problem = store.problem { return brokenConfig(problem) }
-    if request.submitted, let action = request.action {
+    if request.event == .action, let action = request.action {
       writing = true
       defer { writing = false }
       apply(action, section: section, fields: request.fields)
@@ -817,7 +817,7 @@ import ServiceManagement
         page.field(
           .init(
             name: "textSize", type: .choice, label: "Text size", options: sizes,
-            value: config.textSize.rawValue, action: .named("textSize")))
+            value: config.textSize.rawValue, action: "textSize"))
       ])
     var view = page.view
     view.surfaceStyle = preview
@@ -835,7 +835,7 @@ import ServiceManagement
       page.field(
         .init(
           name: "appearance", type: .choice, label: "Appearance", options: modes,
-          value: config.appearance.rawValue, action: .named("appearance"))),
+          value: config.appearance.rawValue, action: "appearance")),
       page.field(opacityField(preview: preview?.opacity)),
     ]
   }
@@ -844,7 +844,7 @@ import ServiceManagement
     var field = Field(
       name: "opacity", type: .number, label: "Opacity", min: Configuration.opacityRange.lowerBound,
       max: Configuration.opacityRange.upperBound,
-      value: Field.wire(preview ?? config.opacity), action: .named("opacity"))
+      value: Field.wire(preview ?? config.opacity), action: "opacity")
     field.sliderStep = 0.1
     field.sliderPercent = true
     field.showsSliderValue = false
@@ -930,7 +930,7 @@ import ServiceManagement
     let options = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
     return .init(
       name: "agent", type: .choice, label: "Agent", description: description, options: options,
-      value: config.agent.agent.rawValue, action: .named("agent"))
+      value: config.agent.agent.rawValue, action: "agent")
   }
 
   private func agentStatus() -> (String, String?, String) {
@@ -953,7 +953,7 @@ import ServiceManagement
       name: "answerRetention", type: .number, label: "Return to search after",
       description: "How long Wicket keeps an idle conversation after you close the launcher.",
       min: 0, max: Double(steps.count - 1), step: 1, value: String(steps.firstIndex(of: retention)!),
-      action: .named("answerRetention"))
+      action: "answerRetention")
     field.sliderLabels = Dictionary(uniqueKeysWithValues: steps.enumerated().map { (String($0), $1.label) })
     return field
   }
@@ -973,7 +973,7 @@ import ServiceManagement
     }
     return Field(
       name: key, type: .choice, label: title, description: description, options: options, value: value,
-      action: .named(key))
+      action: key)
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {
@@ -1010,6 +1010,7 @@ import ServiceManagement
           action: .init(.detail("## Needs repair\n\n" + AnswerMarkdown.literal(problem.detail)))))
     }
     if let command {
+      for warning in command.manifest.warnings { page.paragraph(warning) }
       var controls: [PageBlock?] = []
       let folder = command.folder.lastPathComponent
       for case .field(var field) in command.manifest.settings {
@@ -1024,7 +1025,7 @@ import ServiceManagement
         field.value = saved.flatMap(field.canonical)
         let action = Self.settingID(field.name)
         field.name = action
-        field.action = .named(action)
+        field.action = action
         controls.append(page.field(field))
       }
       if !controls.isEmpty { page.card(controls) }
@@ -1200,7 +1201,7 @@ import ServiceManagement
           field.unsetLabel = "Choose…"
         }
         field.value = value.flatMap(field.canonical)
-        return page.field(field)
+        return page.field(field, draft: true)
       })
     var view = page.view
     view.formAction = .init(.saveSettingsEntry, title: "Save")
@@ -1298,7 +1299,7 @@ import ServiceManagement
   private func toggle(_ name: String, _ label: String, _ value: Bool, description: String? = nil) -> Field {
     Field(
       name: name, type: .bool, label: label, description: description, value: String(value),
-      action: .named(name))
+      action: name)
   }
 
   private func hotkeyProblem(_ target: HotkeyTarget, includingDisabled: Bool = false) -> String? {
@@ -1362,9 +1363,10 @@ private struct CommandPage {
   }
 
   mutating func field(
-    _ field: Field, icon: String? = nil, busy: Bool = false, extra: [RowAction] = []
+    _ field: Field, draft: Bool = false, icon: String? = nil, busy: Bool = false, extra: [RowAction] = []
   ) -> PageBlock? {
     guard var control = Page.Control(field), page.fields[control.name] == nil else { return nil }
+    control.isDraft = draft
     control.icon = icon
     control.busy = busy
     return page.addField(control, owner: owner, extra: extra)

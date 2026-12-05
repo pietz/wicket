@@ -2,17 +2,19 @@
 
 **Items** (`row`, `tile`) show only their attributes in five optional slots: `label` (small grey, first), `icon` (SF Symbol), `title` (primary), `subtitle` (grey), `value` (short trailing figure). Put labels and figures in slots, never sentences (`subtitle="Zoom · 15 min"`, joined by ` · `). Fill the same slots across siblings so they align.
 
-Each item takes at most one action (run on Return, labelled by `action`):
+An inline item takes at most one action (run on Return, labelled by `action`):
 
 - `open` accepts `http`, `https`, `mailto`, `wicket://`, `x-apple.systempreferences:`, and absolute or `~` paths for apps, folders, and nonexecutable documents. Wicket refuses executables, scripts, workflows, and installers, including symlink targets.
-  - Use `wicket://<folder>` for a command, `wicket://?input=…` for the root, or the `agent`, `settings`, `clipboard`, or `history` host. A Wicket link opens unsubmitted with optional `input` and `focus`. It cannot pass `fields` or `action`. Percent-encode query values. Agent links draft the input and open Settings › Agent when the CLI is unavailable or signed out.
-  - `focus=field:<name>`, `item:<id>`, or `row:<id>` selects and reveals a control, JSON item, or body row/tile. If absent or missing, the view uses its usual selection.
+  - Use `wicket://<folder>` for a command, `wicket://?input=…` for the root, or the `agent`, `settings`, `clipboard`, or `history` host. A Wicket link opens with a view request with optional `input` and `focus`. It cannot pass `fields` or `action`. Percent-encode query values. Agent links draft the input and open Settings › Agent when the CLI is unavailable or signed out.
+  - `focus=field:<name>`, or `item:<id>` (`row:<id>` is an alias) selects and reveals a control, JSON item, or body row/tile. If absent or missing, the view uses its usual selection.
   - Settings accepts `input=general`, `appearance`, `voice`, `agent`, `extensions`, `extension-catalog`, `extension-catalog/<id>`, `extensions/<folder>`, or `<folder>/<list>`. For example, `wicket://settings?input=appearance&focus=field:opacity` selects Opacity.
 - `copy`: text to copy.
 - `copy-body="true"` copies the nonempty detail’s trimmed Markdown source on Return. Show details stays in ⌘K. Close the tag to enable the action after streaming.
 - `ask`: draft text placed in the follow-up field without sending. Each run of line breaks becomes one space in the draft. Name the row for the exact action (`Create event`, never `Yes`) and act only once sent.
 
 Content between opening and closing tags becomes the item's detail screen using the same Markdown and tags. Return opens it with any action at the end. Use `action-first="true"` to run a detail item's action on Return while keeping Show details in ⌘K. Items with an action or detail require a title. Two actions or a refused link drops the item. A titled row or tile with `id` is selectable and can be focused by address. IDs are unique per page, 1–64 ASCII letters, digits, periods, underscores, or hyphens.
+
+Extension pages can place declared JSON items with `<row item="standup"/>`, `<tile item="weather"/>`, or `<span item="meeting" lane="Mon" from="09:00" to="09:30"/>`. A placement uses the item's slots, detail and actions. Other tag attributes are ignored. IDs are shared with inline items and each declared item can be placed once. Missing or repeated references are dropped. Unplaced items follow the body. Place a declared control with `<field name="view"/>`. Unplaced controls follow the body before unplaced items.
 
 - **`row`** groups with adjacent rows. With only `label` and `value`, it displays a wrapping, selectable property. A titled row supports a leading dot via `color="#6476D9"` and can use `highlighted="true"` for a decorative selection background.
   `<row label="09:30" title="Standup" subtitle="Zoom" value="15 min" open="https://zoom.us/j/123" action="Join in Zoom"/>`

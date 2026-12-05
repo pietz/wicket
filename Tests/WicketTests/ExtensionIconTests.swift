@@ -110,7 +110,7 @@ import Testing
       Row(id: "note", title: "An appended item", icon: "release.png", actions: []),
       Row(id: "other", title: "Another item with the same icon", icon: "release.png", actions: []),
       Row(id: "gone", title: "Missing icon", icon: "gone.png", actions: []),
-    ], runs: true, iconScope: scope)
+    ], iconScope: scope)
   #expect(page.iconRequests.keys.sorted() == ["gone", "note", "other"])
   let renderer = NativePageRenderer()
   renderer.update(page, turn: "images")
@@ -182,7 +182,7 @@ import Testing
     #expect(fileRows.allSatisfy { $0.icon == nil })
   }
   let scope = ExtensionIcons.Scope(folder: root, data: root, manifest: manifest.icon)
-  let page = Page(body: "", items: view.items, runs: true, iconScope: scope)
+  let page = Page(body: "", items: view.items, iconScope: scope)
   #expect(page.iconRequests.keys.sorted() == ["image"])
 }
 
@@ -210,7 +210,7 @@ import Testing
   #expect(preview == 0 && host.iconRevision == revision)
   try FileManager.default.removeItem(at: path)
   let (status, _) = try await Headless.extensionReply(
-    command, request: .init(input: "", submitted: true), host: host)
+    command, request: .init(input: "", action: "submit"), host: host)
   #expect(status == 0 && host.iconRevision == revision + 1)
   #expect(icon.version != before)
   #expect(await ExtensionIcons.load(icon.version).image != nil)

@@ -19,7 +19,7 @@ Setup offers the catalog with each extension off until installed. Every folder w
 - **Permissions: Wicket holds them, extensions declare them, nobody asks twice:**
   - Extensions declare `permissions` and never prompt themselves or build helper apps.
   - Child processes inherit Wicket's Developer ID–signed grant, so updates never re-prompt (unlike ad-hoc helper apps whose cdhash changes on rebuild).
-  - Wicket asks for missing grants when a command first needs them. When Calendar permission resolves, Wicket retries the original request if its visit is still open. Another visible visit waiting on a newly granted Calendar permission refreshes unsubmitted.
+  - Wicket asks for missing grants when a command first needs them. When Calendar permission resolves, Wicket retries the original request if its visit is still open. Another visible visit waiting on a newly granted Calendar permission refreshes as a view.
   - Three real-Mac checks remain for Calendar: (1) Developer ID update across two releases, (2) agent-written working-folder extension, (3) headless read from inside the agent's sandbox.
 - **JavaScript by default for user extensions:** Wicket bundles [`wicket-js`](../wicket-js.md) so the agent can write extensions without Apple developer tools. Official extensions needing macOS APIs stay compiled Swift.
 

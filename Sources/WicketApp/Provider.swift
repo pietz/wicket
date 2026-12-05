@@ -3,20 +3,27 @@ import Foundation
 /// The same request and view are serializable at the process boundary. Scheduling (name,
 /// pattern or fallback) belongs to the host, not the provider or its rows.
 struct ProviderRequest: Codable, Sendable, Equatable {
-  let input: String
+  enum Event: String, Codable, Sendable { case match, view, action }
+  private(set) var contract = 3
+  var event: Event
+  var isAction: Bool { event == .action }
+  private var text: String?
+  var input: String { text ?? "" }
+  mutating func omitInput() { text = nil }
+  private enum CodingKeys: String, CodingKey {
+    case contract, event
+    case text = "input"
+    case fields, action, locale, settings
+  }
   /// Named values: those the user filled into declared fields and those a run action set.
   let fields: [String: String]
   /// The name of this activation, absent on a rerun.
   let action: String?
-  /// True only on the one request the user's activation caused; reruns, refreshes and links never are.
-  let submitted: Bool
   /// The user's number format, so an extension reads and writes numbers as the user does without a
   /// locale library of its own (the calculator links no Foundation, which costs 10 ms per process).
   let locale: NumberMarks
   /// An extension's settings from config.json over their manifest defaults (`ExtensionHost.run`).
   var settings: [String: JSONValue] = [:]
-  /// True for a root pattern run. Omitted from other requests.
-  var rootMatch: Bool?
   struct NumberMarks: Codable, Sendable, Equatable {
     var decimal: String
     /// Empty where the user's numbers have no grouping.
@@ -42,13 +49,13 @@ struct ProviderRequest: Codable, Sendable, Equatable {
     }
   }
   init(
-    input: String, fields: [String: String] = [:], action: String? = nil, submitted: Bool = false,
+    input: String, fields: [String: String] = [:], action: String? = nil, event: Event? = nil,
     locale: NumberMarks = .current
   ) {
-    self.input = input
+    text = input
     self.fields = fields
-    self.action = submitted ? action : nil
-    self.submitted = submitted
+    self.event = event ?? (action == nil ? .view : .action)
+    self.action = self.event == .action ? action : nil
     self.locale = locale
   }
 }
@@ -61,8 +68,20 @@ struct ProviderView: Codable, Sendable, Equatable {
   var body: String?
   var items: [Row]
   var actions: [RowAction]
-  /// Escape from this page reruns the same command with these field overrides.
-  var back: [String: String]?
+  struct Form: Codable, Sendable, Equatable {
+    let action: String
+    let title: String?
+    let values: [String: String]?
+  }
+  struct Save: Codable, Sendable, Equatable {
+    let setting: String
+    let values: [String: String]
+  }
+  var form: Form?
+  var save: Save?
+  var focus: String?
+  var completes = false
+  var warnings: [String] = []
   let fields: [Field]?
   /// A host command can supply the native page directly. Never part of the wire format.
   var nativePage: Page?
@@ -74,9 +93,16 @@ struct ProviderView: Codable, Sendable, Equatable {
     guard let fields, !fields.isEmpty else { return [] }
     let reserved = Set(reservedFields.map(\.name))
     let declarations = Dictionary(grouping: fields, by: \.name)
-    return fields.compactMap { field in
+    return fields.compactMap { definition in
+      var field = definition
       guard declarations[field.name]?.count == 1, !reserved.contains(field.name) else { return nil }
-      return Page.Control(field)
+      if let form {
+        field.action = nil
+        field.value = form.values?[field.name] ?? field.value
+      }
+      guard var control = Page.Control(field) else { return nil }
+      control.isDraft = form != nil
+      return control
     }
   }
   func pageBody(reservedFields: [Field] = []) -> String? {
@@ -84,7 +110,7 @@ struct ProviderView: Codable, Sendable, Equatable {
   }
 
   init(
-    body: String? = nil, items: [Row] = [], actions: [RowAction] = [], back: [String: String]? = nil,
+    body: String? = nil, items: [Row] = [], actions: [RowAction] = [],
     fields: [Field]? = nil, title: String? = nil
   ) {
     self.title = title
@@ -92,58 +118,56 @@ struct ProviderView: Codable, Sendable, Equatable {
     self.fields = fields
     self.items = items
     self.actions = actions
-    self.back = back
   }
 
-  /// A submitted command can hand off directly to the native editor.
-  func saveAction(reservedFields: [Field] = []) -> RowAction? {
-    guard nativePage == nil, pageBody(reservedFields: reservedFields) == nil, items.isEmpty,
-      actions.count == 1,
-      let action = actions.first, case .save = action.kind
-    else { return nil }
-    return action
-  }
-
-  /// A JSON object without a body, items or fields: nothing to show, which only a hidden run may answer
-  /// (`Address.hidden`).
   struct Empty: Error {}
-  private struct FieldEntry: Decodable {
-    let name: String?
-    let field: Field?
-    private enum NameKey: String, CodingKey { case name }
-    init(from decoder: any Decoder) throws {
-      name = try? decoder.container(keyedBy: NameKey.self).decode(String.self, forKey: .name)
-      field = try? Field(from: decoder)
-    }
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case body, items, actions, fields, title, form, save, focus
   }
-  private enum CodingKeys: String, CodingKey { case body, items, actions, back, fields, title }
   init(from decoder: any Decoder) throws {
+    ExtensionWarnings.check(decoder, CodingKeys.self)
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let body = try c.decodeIfPresent(String.self, forKey: .body)
     let items = try c.decodeIfPresent([Row].self, forKey: .items)
-    var fields: [Field]?
-    if let entries = try c.decodeIfPresent([FieldEntry].self, forKey: .fields) {
-      // A malformed declaration should leave the body and the other controls usable, while still
-      // counting its name so a duplicate valid sibling is dropped too.
-      var nameCounts: [String: Int] = [:]
-      for entry in entries {
-        if let name = entry.name { nameCounts[name, default: 0] += 1 }
-      }
-      fields = entries.compactMap { entry in
-        guard let field = entry.field, nameCounts[field.name] == 1 else { return nil }
-        return field
-      }
+    let fields = try c.decodeIfPresent([Field].self, forKey: .fields)
+    let form = try c.decodeIfPresent(Form.self, forKey: .form)
+    let save = try c.decodeIfPresent(Save.self, forKey: .save)
+    guard save != nil || form != nil || body != nil || items != nil || fields?.isEmpty == false else {
+      throw Empty()
     }
-    guard body != nil || items != nil || fields?.isEmpty == false else { throw Empty() }
+    if let form, form.action.allSatisfy(\.isWhitespace) || fields?.isEmpty != false {
+      throw DecodingError.dataCorruptedError(
+        forKey: .form, in: c, debugDescription: "A form needs an action and fields")
+    }
+    if save != nil, body != nil || items != nil || fields != nil || form != nil || c.contains(.actions) {
+      throw DecodingError.dataCorruptedError(
+        forKey: .save, in: c, debugDescription: "A save response stands alone")
+    }
     guard Row.validIDs(items ?? []) else {
       throw DecodingError.dataCorruptedError(forKey: .items, in: c, debugDescription: Row.invalidIDs)
     }
     self.init(
       body: body, items: items ?? [],
       actions: try c.decodeIfPresent([RowAction].self, forKey: .actions) ?? [],
-      back: try c.decodeIfPresent([String: String].self, forKey: .back), fields: fields,
+      fields: fields,
       title: try c.decodeIfPresent(String.self, forKey: .title)
     )
+    self.form = form
+    self.save = save
+    focus = try c.decodeIfPresent(String.self, forKey: .focus)
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    if let save { return try c.encode(save, forKey: .save) }
+    if completes { return }
+    try c.encodeIfPresent(body, forKey: .body)
+    try c.encode(items, forKey: .items)
+    try c.encode(actions, forKey: .actions)
+    try c.encodeIfPresent(fields, forKey: .fields)
+    try c.encodeIfPresent(title, forKey: .title)
+    try c.encodeIfPresent(form, forKey: .form)
+    try c.encodeIfPresent(focus, forKey: .focus)
   }
 }
 
@@ -198,11 +222,12 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     self.detail = detail
     self.picture = picture
   }
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case id, title, subtitle, label, value, color, actionFirst, icon, actions, keywords, prominent, detail,
       tone
   }
   init(from decoder: any Decoder) throws {
+    ExtensionWarnings.check(decoder, CodingKeys.self)
     let c = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       id: try c.decode(String.self, forKey: .id), title: try c.decode(String.self, forKey: .title),
@@ -243,19 +268,28 @@ struct Address: Codable, Sendable, Equatable {
   var link = false
   /// In-memory actions can request that the current selection survive submission.
   var keepsSelection = false
-  /// A host navigation action keeps the screen it opened from for Escape.
-  var keepsPreviousScreen = false
+  private var push: Bool?
+  var keepsPreviousScreen: Bool {
+    get { push == true }
+    set { push = newValue ? true : nil }
+  }
   /// An item or control to select when opening the destination.
   var focus: String?
-  /// The run's effect is its own feedback, such as a moved window: the panel hides at once and shows
-  /// only for a failure or a view with something in it (`Navigator.runHidden`). A link never is.
-  var hidden = false
-  /// Start a hidden run with only the supplied values and show the command when its text field is blank.
-  var promptIfEmpty = false
+  private var hideForRun: Bool?
+  var background: Bool { hideForRun == true }
+  private var requiredFields: [String]?
+  var require: [String] { requiredFields ?? [] }
 
   private enum CodingKeys: String, CodingKey {
     case extensionName = "extension"
-    case input, fields, action, hidden, promptIfEmpty, focus
+    case input, fields, action, focus, push
+    case hideForRun = "background"
+    case requiredFields = "require"
+  }
+  var runsInBackground: Bool { !link && action != nil && background }
+
+  func missingFields(in fields: [String: String]) -> [String] {
+    require.filter { fields[$0]?.allSatisfy(\.isWhitespace) != false }
   }
   static let schemes = ["wicket", "wicket-dev"]
   static let reserved = ["agent", "settings", "clipboard", "history", "onboarding"]
@@ -264,7 +298,7 @@ struct Address: Codable, Sendable, Equatable {
     extensionName: String? = nil, input: String? = nil, fields: [String: String]? = nil,
     action: String? = nil, focus: String? = nil,
     link: Bool = false,
-    hidden: Bool = false, promptIfEmpty: Bool = false
+    background: Bool = false, require: [String] = [], push: Bool = false
   ) {
     self.extensionName = extensionName
     self.input = input
@@ -272,40 +306,20 @@ struct Address: Codable, Sendable, Equatable {
     self.action = action
     self.focus = focus
     self.link = link
-    self.hidden = hidden
-    self.promptIfEmpty = promptIfEmpty
-  }
-  init(from decoder: any Decoder) throws {
-    let c = try decoder.container(keyedBy: CodingKeys.self)
-    self.init(
-      extensionName: try c.decodeIfPresent(String.self, forKey: .extensionName),
-      input: try c.decodeIfPresent(String.self, forKey: .input),
-      fields: try c.decodeIfPresent([String: String].self, forKey: .fields),
-      action: try c.decodeIfPresent(String.self, forKey: .action),
-      focus: try c.decodeIfPresent(String.self, forKey: .focus),
-      hidden: try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false,
-      promptIfEmpty: try c.decodeIfPresent(Bool.self, forKey: .promptIfEmpty) ?? false)
-  }
-  func encode(to encoder: any Encoder) throws {
-    var c = encoder.container(keyedBy: CodingKeys.self)
-    try c.encodeIfPresent(extensionName, forKey: .extensionName)
-    try c.encodeIfPresent(input, forKey: .input)
-    try c.encodeIfPresent(fields, forKey: .fields)
-    try c.encodeIfPresent(action, forKey: .action)
-    try c.encodeIfPresent(focus, forKey: .focus)
-    if hidden { try c.encode(true, forKey: .hidden) }
-    if promptIfEmpty { try c.encode(true, forKey: .promptIfEmpty) }
+    hideForRun = background ? true : nil
+    requiredFields = require.isEmpty ? nil : require
+    keepsPreviousScreen = push
   }
   /// The address of an extension by its ID, `extension:weather`.
   init(
     id: String, input: String? = nil, fields: [String: String]? = nil, action: String? = nil,
     focus: String? = nil,
     link: Bool = false,
-    hidden: Bool = false
+    background: Bool = false
   ) {
     self.init(
       extensionName: id.hasPrefix("extension:") ? String(id.dropFirst("extension:".count)) : id,
-      input: input, fields: fields, action: action, focus: focus, link: link, hidden: hidden)
+      input: input, fields: fields, action: action, focus: focus, link: link, background: background)
   }
   /// Links may supply input and a selection but cannot set fields or submit an action.
   init?(url: URL) {
@@ -409,6 +423,17 @@ struct RowAction: Codable, Sendable, Equatable {
     title = try c.decodeIfPresent(String.self, forKey: .title)
     tone = try c.decodeIfPresent(ActionTone.self, forKey: .tone)
     let type = try c.decode(String.self, forKey: .type)
+    let common: Set<String> = ["type", "title", "tone"]
+    let options: Set<String> =
+      switch type {
+      case "run": ["extension", "action", "input", "fields", "focus", "background", "push", "require"]
+      case "open", "reveal": ["url"]
+      case "copy", "paste": ["text", "concealed"]
+      case "ask": ["text"]
+      case "save": ["setting", "values"]
+      default: []
+      }
+    ExtensionWarnings.check(decoder, names: common.union(options))
     switch type {
     case "open":
       let url = try c.decode(URL.self, forKey: .url)
@@ -426,11 +451,20 @@ struct RowAction: Codable, Sendable, Equatable {
       kind = .save(
         setting: try c.decode(String.self, forKey: .setting),
         values: try c.decode([String: String].self, forKey: .values))
-    case "run": kind = .run(try Address(from: decoder))
-    case "agent": kind = Self.agent(try c.decode(String.self, forKey: .text)).kind
+    case "run":
+      let address = try Address(from: decoder)
+      if address.action?.allSatisfy(\.isWhitespace) == true {
+        throw DecodingError.dataCorrupted(
+          .init(codingPath: decoder.codingPath, debugDescription: "Expected an action name"))
+      }
+      if address.action == nil, address.background || !address.require.isEmpty {
+        ExtensionWarnings.add("A run needs an action to use background or require", to: decoder)
+      }
+      kind = .run(address)
+    case "ask": kind = Self.agent(try c.decode(String.self, forKey: .text)).kind
     default:
       throw DecodingError.dataCorruptedError(
-        forKey: .type, in: c, debugDescription: "Unknown action type")
+        forKey: .type, in: c, debugDescription: "Unknown action type: \(type)")
     }
   }
   func encode(to encoder: any Encoder) throws {
@@ -452,6 +486,9 @@ struct RowAction: Codable, Sendable, Equatable {
       }
       try c.encode(text, forKey: .text)
       if concealed { try c.encode(true, forKey: .concealed) }
+    case .run(let address) where !address.link && address.targetID == "agent":
+      try c.encode("ask", forKey: .type)
+      try c.encode(address.input ?? "", forKey: .text)
     case .run(let address) where address.link:
       try c.encode("open", forKey: .type)
       try c.encode(address.linkComponents.string ?? "wicket://", forKey: .url)

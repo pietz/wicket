@@ -292,7 +292,7 @@ import Testing
   LauncherModel, RecordingSurface
 ) {
   let item = { (id: String) -> [String: Any] in
-    ["id": id, "title": id, "actions": [["type": "run", "action": id, "hidden": id != "show"]]]
+    ["id": id, "title": id, "actions": [["type": "run", "action": id, "background": id != "show"]]]
   }
   _ = try extensionFolder(
     root, name: "mover",
@@ -303,7 +303,7 @@ import Testing
         *'"action":"left"'*) exit;;
         *'"action":"show"'*) while [ ! -e "\(root.path)/release" ]; do sleep 0.01; done;;
       esac
-      echo '{"items":[{"id":"why","title":"Nothing moved","actions":[]},{"id":"left","title":"left","actions":[{"type":"run","action":"left","hidden":true}]}]}'
+      echo '{"items":[{"id":"why","title":"Nothing moved","actions":[]},{"id":"left","title":"left","actions":[{"type":"run","action":"left","background": true}]}]}'
       """,
     fields: [
       "name": "Mover",
@@ -337,7 +337,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   // Not hidden again either, which would restart a kept conversation's time.
   #expect(surface.effects.isEmpty && model.navigator.command == nil)
   let request = try #require(try runs(root).first)
-  #expect(request.submitted && request.action == "left" && request.input == "")
+  #expect(request.isAction && request.action == "left" && request.input == "")
 }
 
 /// Pressed during the first extension scan, an item's hotkey waits for it and runs the item, not its command.
@@ -400,7 +400,7 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   model.press(HotkeyTarget(target: "extension:mover", item: "page"))
   #expect(model.navigator.command?.id == "extension:mover" && model.navigator.input == "x")
   await model.navigator.settled()
-  #expect(try runs(root).allSatisfy { !$0.submitted })
+  #expect(try runs(root).allSatisfy { !$0.isAction })
   // A host command.
   model.press(HotkeyTarget(target: "settings"))
   #expect(surface.shows == 2 && model.navigator.command?.id == "settings")
@@ -617,7 +617,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
   await model.navigator.settled()
   #expect(model.navigator.results.first?.row.title == "Nothing moved")
   let sent = try runs(root)
-  #expect(sent.count == 1 && sent[0].submitted && sent[0].action == "show")
+  #expect(sent.count == 1 && sent[0].isAction && sent[0].action == "show")
   // Over the open panel it is followed like a link, which holds the screen shown until it answers.
   model.press(show)
   #expect(await eventually { (try? runs(root).count) == 2 })
@@ -642,7 +642,7 @@ func aSystemSettingsHandoffKeepsTheVisitAndRefreshesPermission(reactivate: Bool)
   await model.navigator.settled()
   #expect(model.navigator.results.first?.row.title == "Nothing moved" && voice.feeds.isEmpty)
   let sent = try runs(root)
-  #expect(sent.count == 1 && !sent[0].submitted && sent[0].input == "x")
+  #expect(sent.count == 1 && !sent[0].isAction && sent[0].fields["query"] == "x")
   controller.hide()
   await model.finish()
 }

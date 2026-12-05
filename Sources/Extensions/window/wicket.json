@@ -5,8 +5,9 @@
   "icon": "macwindow",
   "command": ["./main"],
   "permissions": ["accessibility"],
-  "contract": 2,
-  "version": "1.0.3",
+  "contract": 3,
+  "mode": "items",
+  "version": "1.0.4",
   "fields": [{"name": "query", "type": "text", "description": "Filter window moves"}],
   "settings": [
     {"name": "gap", "label": "Gap (points)", "default": 0, "type": "number", "min": 0, "max": 200, "description": "Space at the screen edges and between tiled windows"},
@@ -35,19 +36,19 @@
       "item": {
         "title": "{title}",
         "keywords": ["{keyword}"],
-        "actions": [{"type": "run", "title": "Move Window", "hidden": true, "action": "apply-placement", "fields": {
+        "actions": [{"type": "run", "title": "Move Window", "background": true, "action": "apply-placement", "fields": {
           "anchor": "{anchor}", "width": "{width}", "height": "{height}"
         }}]
       }
     }
   ],
   "items": [
-    {"id": "left", "title": "Left Half", "keywords": ["window"], "icon": "rectangle.lefthalf.filled", "actions": [{"type": "run", "title": "Move Window", "hidden": true, "action": "left"}]},
-    {"id": "right", "title": "Right Half", "keywords": ["window"], "icon": "rectangle.righthalf.filled", "actions": [{"type": "run", "title": "Move Window", "hidden": true, "action": "right"}]},
-    {"id": "maximize", "title": "Maximize", "keywords": ["window", "max"], "icon": "rectangle.inset.filled", "actions": [{"type": "run", "title": "Move Window", "hidden": true, "action": "maximize"}]},
-    {"id": "center", "title": "Center", "keywords": ["window", "centre"], "icon": "rectangle.arrowtriangle.2.inward", "actions": [{"type": "run", "title": "Move Window", "hidden": true, "action": "center"}]},
-    {"id": "next-display", "title": "Next Display", "keywords": ["window", "monitor", "screen"], "icon": "display.2", "actions": [{"type": "run", "title": "Move Window", "hidden": true, "action": "next-display"}]},
-    {"id": "restore", "title": "Restore", "keywords": ["window"], "icon": "arrow.uturn.backward", "actions": [{"type": "run", "title": "Restore Window", "hidden": true, "action": "restore"}]},
-    {"id": "save-current", "title": "Save Current Window…", "icon": "square.and.arrow.down", "actions": [{"type": "run", "action": "save-current", "hidden": true}]}
+    {"id": "left", "title": "Left Half", "keywords": ["window"], "icon": "rectangle.lefthalf.filled", "actions": [{"type": "run", "title": "Move Window", "background": true, "action": "left"}]},
+    {"id": "right", "title": "Right Half", "keywords": ["window"], "icon": "rectangle.righthalf.filled", "actions": [{"type": "run", "title": "Move Window", "background": true, "action": "right"}]},
+    {"id": "maximize", "title": "Maximize", "keywords": ["window", "max"], "icon": "rectangle.inset.filled", "actions": [{"type": "run", "title": "Move Window", "background": true, "action": "maximize"}]},
+    {"id": "center", "title": "Center", "keywords": ["window", "centre"], "icon": "rectangle.arrowtriangle.2.inward", "actions": [{"type": "run", "title": "Move Window", "background": true, "action": "center"}]},
+    {"id": "next-display", "title": "Next Display", "keywords": ["window", "monitor", "screen"], "icon": "display.2", "actions": [{"type": "run", "title": "Move Window", "background": true, "action": "next-display"}]},
+    {"id": "restore", "title": "Restore", "keywords": ["window"], "icon": "arrow.uturn.backward", "actions": [{"type": "run", "title": "Restore Window", "background": true, "action": "restore"}]},
+    {"id": "save-current", "title": "Save Current Window…", "icon": "square.and.arrow.down", "actions": [{"type": "run", "action": "save-current", "background": true}]}
   ]
 }

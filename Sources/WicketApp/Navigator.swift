@@ -80,8 +80,12 @@ final class Navigator {
     case .command(let previous, _):
       // Re-read current settings while keeping the parent’s turn for its selection and scroll.
       command = previous
-      command?.screen.select(previous.screen.selection(over: previous.turn), over: previous.turn)
-      refresh()
+      command?.resumeParent()
+      if let command {
+        var request = command.request()
+        request.cause = .address
+        answer(command.behavior.work(for: request), for: request, typed: false, turn: previous.turn)
+      }
     }
     return true
   }
@@ -262,7 +266,7 @@ final class Navigator {
     {
       page = parsedPreview.page
     } else {
-      page = Page(body: body, runs: true, picture: row?.picture, copies: false, owner: .command(command.id))
+      page = Page(body: body, picture: row?.picture, copies: false, owner: .command(command.id))
       parsedPreview = (turn, body, page)
     }
     let pictures = index.map { [$0 + 1, $0 - 1] } ?? []
@@ -340,7 +344,7 @@ final class Navigator {
     screen.open(
       Detail(
         page: Page(
-          body: markdown, items: action.map { [$0] } ?? [], runs: !conversing,
+          body: markdown, items: action.map { [$0] } ?? [],
           owner: conversing ? .answer : command.map { .command($0.id) } ?? .host),
         base: baseTurn,
         turn: pageTurn + ">" + (result?.row.id ?? "")))
@@ -567,7 +571,7 @@ final class Navigator {
     return title
   }
   private var hasDraftFields: Bool {
-    page?.textFields.contains(where: \.isDraft) == true || formAction != nil
+    formAction != nil
   }
   var hidesSearch: Bool {
     (hasDraftFields || confirming && openDetails.last?.permissionID == nil) && overlay == nil
@@ -576,11 +580,12 @@ final class Navigator {
   /// The open command's name, for the input placeholder and the footer.
   var commandName: String? { command?.descriptor?.name }
   private var agentOwnsCommandInput: Bool {
-    command != nil && !conversing && command?.descriptor?.inputField == nil
+    command != nil && !conversing && command?.ownsInput == false
   }
   var commandPlaceholder: String? {
     guard let descriptor = command?.descriptor else { return nil }
-    if let field = descriptor.inputField { return field.placeholder ?? descriptor.name }
+    if let field = descriptor.inputField { return field.placeholder ?? field.label ?? descriptor.name }
+    if descriptor.filtersItems { return "Filter " + descriptor.name }
     return descriptor.asksAbout ? "Ask about \(descriptor.name)…" : "Ask agent…"
   }
   var returnAsksAgent: Bool {
@@ -601,10 +606,13 @@ final class Navigator {
           id: field.id, title: field.label,
           actions: [RowAction(.field(field.name), title: field.isDraft ? "Done" : "Save")]))
     }
+    if overlay == nil, !inDetail {
+      if let row = viewRow, formAction != nil { return row }
+      if command?.promptedRun != nil { return command?.submission() }
+    }
     if let row = selectedRow { return row }
     if confirming { return nil }
     if returnAsksAgent || !conversing && command?.runningAction == true { return nil }
-    if hasDraftFields, viewActions.count > 0 { return viewRow }
     guard !conversing, let submission = command?.submission() else { return viewRow }
     return submission
   }
@@ -698,7 +706,7 @@ final class Navigator {
     command?.fill(name, with: value)
     pendingReturn = nil
     resetSelection()
-    refresh()
+    refresh(typed: true)
   }
   /// A canvas event counts only on the command page that declared the control.
   func changeField(_ change: Page.Control.Change, turn: String) {
@@ -977,7 +985,7 @@ final class Navigator {
   var awaitsPattern: Bool { command == nil && !conversing && !search.runningPatterns.isEmpty }
   private enum PendingReturn {
     case automatic
-    case picked(Result, positional: Bool)
+    case picked(String, RowAction)
   }
   private var pendingReturn: PendingReturn?
 
@@ -1012,12 +1020,8 @@ final class Navigator {
     speech?.stop(.run)
     let plan = chosen == nil ? returnPlan() : .run
     if plan == .wait {
-      if command != nil, current.picked, let row = selectedRow {
-        // Markdown targets have positional IDs that a new page can give to another row.
-        let positional =
-          page != nil && row.row.id.hasPrefix("#") && !row.row.id.hasPrefix("##")
-          && !row.row.id.hasPrefix("#row:")
-        pendingReturn = .picked(row, positional: positional)
+      if command != nil, let row = selected ?? viewRow, let action = row.row.actions.first {
+        pendingReturn = .picked(row.id, applyingDraft(to: action))
       } else {
         pendingReturn = .automatic
       }
@@ -1195,7 +1199,7 @@ final class Navigator {
         request.cause = .address
         request.action = nil
       }
-      if state.runningSubmission, state.page?.fields.isEmpty == false, state.descriptor?.submits == false {
+      if state.runningSubmission, state.page?.fields.isEmpty == false {
         target?.refreshAfterSubmission(typed: typed)
         return publish()
       }
@@ -1225,12 +1229,14 @@ final class Navigator {
   /// Answers a command's request as `work` says: what fails or is answered at once shows now, and a
   /// process's answer once it is there, unless another request or visit replaced it meanwhile.
   private func answer(
-    _ work: CommandWork, for request: CommandScreenRequest, typed: Bool, canPrompt: Bool = false
+    _ work: CommandWork, for request: CommandScreenRequest, typed: Bool, canPrompt: Bool = false,
+    turn restoredTurn: String? = nil
   ) {
     let speaking = speech?.speaking == true
     cancelWork(preservingPending: true)
     target?.begin(request)
-    let turn = target.flatMap { $0.keepsTurn(for: request) ? $0.turn : nil } ?? UUID().uuidString
+    let turn =
+      restoredTurn ?? target.flatMap { $0.keepsTurn(for: request) ? $0.turn : nil } ?? UUID().uuidString
     // The user did not cause it by typing, so what it shows becomes its context.
     let remembered = !typed || request.cause != .rerun
     switch work {
@@ -1246,8 +1252,11 @@ final class Navigator {
       accept(outcome, for: request, turn: turn, remembered: remembered)
     case .gate(let gate):
       if canPrompt, let state = target, shouldRequestCalendarAccess(for: gate, in: state) {
+        var retry = request
+        retry.action = nil
+        retry.cause = .address
         requestCalendarAccess { navigator in
-          navigator.answer(state.behavior.work(for: request), for: request, typed: typed)
+          navigator.answer(state.behavior.work(for: retry), for: retry, typed: typed)
         }
       }
       accept(.view(gate), for: request, turn: turn, remembered: remembered)
@@ -1304,29 +1313,45 @@ final class Navigator {
   ) {
     switch outcome {
     case .view(let view):
+      if view.completes {
+        command = nil
+        pageTextEdit = nil
+        dismiss()
+        surface?.perform(.hide)
+        return
+      }
+      if let save = view.save {
+        showArrival()
+        saveEntry(save.setting, values: save.values, from: command?.id)
+        return
+      }
+      let hadForm = target?.shown.view.form != nil
+      let pushed = target?.openingPushed == true
+      target?.openingPushed = false
+      if view.form != nil, !hadForm, !pushed, arriving == nil, target?.context != nil { rememberScreen() }
+      if view.form == nil, hadForm, view.items.first?.permission == nil { _ = backSteps.popLast() }
       showArrival()
       let page = command?.makePage(view)
       let previousTurn = pageTurn
+      let turn = view.form != nil && hadForm ? previousTurn : turn
       let focused = command?.show(view, page: page, for: request, turn: turn, remembered: remembered) == true
       if previousTurn != turn {
         pageTextEdit = nil
-        // A form starts in its first draft, unless a link put the selection on something else.
         if !focused, let draft = page?.textFields.first(where: \.isDraft) {
           focusPageText(draft.name, turn: turn)
         }
       } else if let edit = pageTextEdit, page?.fields[edit.name]?.isText != true {
         pageTextEdit = nil
       }
-      if request.cause == .submission,
-        let action = view.saveAction(reservedFields: command?.descriptor?.fields ?? []),
-        case .save(let setting, let values) = action.kind
-      {
-        saveEntry(setting, values: values, from: command?.id)
-      }
-    case .problem(let problem, _):
+    case .problem(let problem, let summary):
       showArrival()
-      pageTextEdit = nil
-      command?.fail(problem, remembered: remembered)
+      if command?.shown.view.form != nil {
+        command?.stop()
+        actionProblem = summary
+      } else {
+        pageTextEdit = nil
+        command?.fail(problem, remembered: remembered)
+      }
     case .restore(let run):
       restore(run)
       return
@@ -1371,11 +1396,13 @@ final class Navigator {
     case .refuse: self.pendingReturn = nil
     case .run:
       self.pendingReturn = nil
-      if case .picked(let picked, let positional) = pendingReturn {
-        guard let row = results.first(where: { $0.id == picked.id }), !positional || row == picked else {
-          return
+      if case .picked(let id, let action) = pendingReturn {
+        if let row = results.first(where: { $0.id == id }) {
+          guard row.row.actions.first == action else { return }
+          select(row.id)
+        } else {
+          guard selected?.id == id, returnAction == action else { return }
         }
-        select(row.id)
       }
       run()
     }
@@ -1450,8 +1477,19 @@ final class Navigator {
       }
       if keepsPrevious {
         rememberScreen()
+        state.openingPushed = true
       } else if address.link || state.visit != command?.visit {
         backSteps.removeAll()
+      }
+      if let required = state.promptedRun?.missingFields(in: state.request().fields).first {
+        if trigger != .hotkey, command?.promptedRun != nil, submitted {
+          focusedField = required == behavior.descriptor?.inputField?.name ? nil : required
+          return reportActionProblem("Missing required field: " + required)
+        }
+        if behavior.descriptor?.fields.contains(where: { $0.name == required }) != true {
+          return reportActionProblem("Missing required field: " + required)
+        }
+        focusTarget = required == behavior.descriptor?.inputField?.name ? nil : required
       }
       guard state.visit == command?.visit, !conversing else {
         return arrive(state, holding: holding)
@@ -1537,7 +1575,7 @@ final class Navigator {
   @discardableResult
   func activate(_ action: RowAction, from result: Result? = nil) -> Bool {
     actionProblem = nil
-    if action == formAction {
+    if action.kind == .saveSettingsEntry, action == formAction {
       finishPageText()
       if let command, let problem = command.behavior.saveForm(command) {
         if let name = problem.field { focusPageText(name, turn: pageTurn) }
@@ -1552,7 +1590,7 @@ final class Navigator {
       if let result { record(result) }
       // Activating a run action is the user's choice; following a link never is.
       let fromItem = result != nil && result?.rootExtensionRow != .command
-      if address.hidden {
+      if address.runsInBackground {
         runHidden(address, from: result?.provider, fromItem: fromItem)
       } else {
         go(address, from: result?.provider, submitted: !address.link, trigger: fromItem ? .item : .command)
@@ -1635,7 +1673,7 @@ final class Navigator {
   }
   private func saveEntry(_ setting: String, values: [String: String], from id: String?) {
     guard let owner = id.flatMap({ extensions.commands[$0] }),
-      owner.manifest.command != nil, directory.isAvailable(owner.id, in: configuration),
+      directory.isAvailable(owner.id, in: configuration),
       let list = owner.manifest.settings.lazy.compactMap(\.list).first(where: { $0.name == setting })
     else {
       reportActionProblem("Save must name a list declared by its own extension.")
@@ -1782,10 +1820,6 @@ final class Navigator {
     // A pending arrow-key step saves before the page it belongs to goes away.
     finishFieldStep()
     if restoreScreen() { return true }
-    if let command, let fields = command.shown.view.back {
-      go(Address(fields: fields), from: command.id)
-      return true
-    }
     if command != nil {
       arrive(nil, input: "", back: true)
       return true
@@ -1971,15 +2005,14 @@ final class Navigator {
     guard !configuration.hotkeys.isEmpty, let target = hotkeyTarget(of: result) else { return nil }
     return configuration.hotkeys.first { $0.target == target }?.keys
   }
-  /// A hidden run (`Address.hidden`), from a row or a hotkey: the panel hides at once, then the program
+  /// A background run, from a row or a hotkey: the panel hides at once, then the program
   /// runs with a submitted request, on its own, so nothing the user does in the panel meanwhile stops it.
   /// A clean exit with nothing to show is the end. A failure or a view with a body or items shows on its
   /// command, as if Return had run it, without running again; while the panel is up, or over a
   /// conversation kept for when it shows, it is one line instead, so the screen the user is on stays. An
   /// address without an enabled program to run is followed as usual, which says why.
   func runHidden(
-    _ address: Address, from origin: String?, pressed hotkey: HotkeyTarget? = nil,
-    replacingFields: Bool = false, fromItem: Bool = false
+    _ address: Address, from origin: String?, pressed hotkey: HotkeyTarget? = nil, fromItem: Bool = false
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     guard let id = address.extensionName == nil ? own : address.targetID,
@@ -1991,8 +2024,12 @@ final class Navigator {
     }
     if !keepsDraftOnHide || id == visibleCommand?.id { finishPageText() }
     if let visibleCommand, visibleCommand.id == id, visibleCommand.visit == calendarPermissionVisit { return }
-    var state = commandState(for: behavior, itemHotkey: hotkey?.item != nil && !replacingFields)
-    if let invalid = state.enter(address, submitted: true, replacingFields: replacingFields) {
+    let pushes = address.keepsPreviousScreen && !conversing && surface?.isShown == true
+    var state =
+      pushes
+      ? CommandScreen(behavior)
+      : commandState(for: behavior, itemHotkey: hotkey?.item != nil)
+    if let invalid = state.enter(address, submitted: true) {
       return rejectField(invalid, in: state)
     }
     if state.promptedRun != nil {
@@ -2001,7 +2038,7 @@ final class Navigator {
     let request = state.request().provider
     let answer: ExtensionHost.Work
     let trigger: RuntimeRecord.Trigger = hotkey != nil ? .hotkey : fromItem ? .item : .hiddenRun
-    switch extensions.dispatch(program, request: request, hidden: true, trigger: trigger) {
+    switch extensions.dispatch(program, request: request, trigger: trigger) {
     case .view(let view): answer = { view }
     case .program(let work): answer = work
     case .gate(let gate):
@@ -2022,11 +2059,9 @@ final class Navigator {
           let submitted = state.request()
           target?.begin(submitted)
           if ask {
-            let retry = Address(
-              id: id, input: request.input, fields: request.fields, action: request.action, hidden: true)
+            let retry = Address(id: id, input: request.input, fields: request.fields)
             requestCalendarAccess { navigator in
-              navigator.runHidden(
-                retry, from: nil, pressed: hotkey, replacingFields: true, fromItem: fromItem)
+              navigator.go(retry)
             }
           }
           accept(.view(gate), for: submitted, turn: UUID().uuidString, remembered: true)
@@ -2035,6 +2070,12 @@ final class Navigator {
       if let surface, !surface.isShown { surface.show(arriving: present) } else { present() }
       return
     }
+    var parents: [BackStep] = []
+    if pushes {
+      rememberScreen()
+      parents = backSteps
+      backSteps.removeLast()
+    }
     if surface?.isShown == true { surface?.perform(.hide) }
     let run = UUID()
     hiddenRuns[run] = Task { [weak self] in
@@ -2042,11 +2083,10 @@ final class Navigator {
       var line = ""
       do {
         let view = try await answer()
-        outcome = .view(view)
+        if !view.completes { outcome = .view(view) }
         line =
           view.items.first.map { [$0.title, $0.subtitle].compactMap { $0 }.joined(separator: ": ") }
           ?? view.body.map { $0.prefix { $0 != "\n" }.trimmingCharacters(in: ["#", " "]) } ?? ""
-      } catch let failure as ExtensionFailure where failure.nothingShown {
       } catch is CancellationError {
       } catch {
         outcome = .problem(program.report(request, error: error), summary: error.localizedDescription)
@@ -2055,11 +2095,8 @@ final class Navigator {
       guard let self else { return }
       hiddenRuns[run] = nil
       guard let outcome else { return }
-      if case .view(let view) = outcome,
-        let action = view.saveAction(reservedFields: program.manifest.fields),
-        case .save(let setting, let values) = action.kind
-      {
-        saveEntry(setting, values: values, from: id)
+      if case .view(let view) = outcome, let save = view.save {
+        saveEntry(save.setting, values: save.values, from: id)
         return
       }
       let problem = "\(program.manifest.name): \(line)"
@@ -2068,7 +2105,12 @@ final class Navigator {
         return
       }
       surface?.show { [self] in
-        if conversing { actionProblem = problem } else { adopt(program, request: request, outcome: outcome) }
+        if conversing {
+          actionProblem = problem
+        } else {
+          backSteps = parents
+          adopt(program, request: request, outcome: outcome, push: pushes, focus: address.focus)
+        }
       }
     }
   }
@@ -2120,12 +2162,16 @@ final class Navigator {
   /// Hidden runs and permission requests on their way, which `settled` waits for too.
   @ObservationIgnored private var hiddenRuns: [UUID: Task<Void, Never>] = [:]
   /// What a hidden run answered shows on its command as if Return had run it there, and nothing runs again.
-  private func adopt(_ program: ExtensionCommand, request: ProviderRequest, outcome: CommandOutcome) {
+  private func adopt(
+    _ program: ExtensionCommand, request: ProviderRequest, outcome: CommandOutcome,
+    push: Bool, focus: String?
+  ) {
     guard let behavior = directory.behavior(of: program.id) else { return }
     stopArriving()
     cancelWork()
     var state = CommandScreen(behavior)
-    state.enter(Address(input: request.input, fields: request.fields), submitted: false)
+    state.openingPushed = push
+    state.enter(Address(input: request.input, fields: request.fields, focus: focus), submitted: false)
     let shown = CommandScreenRequest(
       input: request.input, fields: request.fields, action: request.action, cause: .submission)
     state.begin(shown)

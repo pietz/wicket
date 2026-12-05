@@ -113,7 +113,7 @@ func saveCurrentWindow<AX: WindowAccessibility>(
   let width = percent(frame.width, span: visible.width, alignment: anchor.position.x)
   let height = percent(frame.height, span: visible.height, alignment: anchor.position.y)
   let values = #"{"anchor":"\#(anchor.rawValue)","width":"\#(width)","height":"\#(height)"}"#
-  return #"{"items":[],"actions":[{"type":"save","setting":"moves","values":\#(values)}]}"#
+  return #"{"save":{"setting":"moves","values":\#(values)}}"#
 }
 
 @MainActor func captureWindows(commandName: String, saving: Bool, layout: Layout) -> String {

@@ -147,7 +147,7 @@ private let states =
     "caffeinate-started", "caffeinate-refreshed",
     "calendar-agenda", "calendar-clock-change", "calendar-week", "calendar-empty-day", "calendar-detail",
     "calendar-waiting", "calendar-denied",
-    "extension-targets", "extension-detail-larger", "asking", "asking-extension",
+    "extension-targets", "extension-form-error", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
@@ -210,7 +210,7 @@ private func expectedText(_ name: String) -> [String] {
     return ["Team Release Notes", "Team Tools", "Team Home", "Team Search", "Quicklinks"]
   }
   if name == "extension-quicklinks-icons" { return ["Quicklinks", "Team Home", "Team Search"] }
-  if name == "extension-quicklinks-empty" { return ["Quicklinks", "Add a Quicklink"] }
+  if name == "extension-quicklinks-empty" { return ["Quicklinks", "Add Bookmark", "Add Site Search"] }
   if name.contains("clipboard-image") {
     // Text recognition reads × as x, now and then.
     return ["Clipboard", "Image 1200", "Dimensions", "File size", "Copied", "50m ago"]
@@ -282,6 +282,7 @@ private func expectedText(_ name: String) -> [String] {
     ]
   }
   if name.contains("actions") { return ["Actions for Settings", "Open", "Set Hotkey", "esc Back"] }
+  if name == "extension-form-error" { return ["Name Chart", "Enter a chart title", "Title", "Save"] }
   if name.contains("extension-targets") { return ["Berlin this week", "Wed", "Hourly forecast", "Run"] }
   if name.contains("extension-error") {
     return ["Extension report", "Invalid extension view", "REPAIR", "Ask agent"]
@@ -411,7 +412,7 @@ private func reportedExtensions() throws -> URL {
   try install(
     "demo",
     [
-      "contract": 2, "name": "Extension report", "keyword": "demo",
+      "contract": 3, "name": "Extension report", "keyword": "demo",
       "command": ["/usr/bin/python3", "main.py"],
       "icon": "doc.text",
     ],
@@ -421,12 +422,12 @@ private func reportedExtensions() throws -> URL {
   try install(
     "mover",
     [
-      "contract": 2, "name": "Mover", "keyword": "mover", "icon": "macwindow",
+      "contract": 3, "name": "Mover", "keyword": "mover", "icon": "macwindow",
       "command": ["/bin/sh", "main.sh"],
       "items": [
         [
           "id": "left", "title": "Left half",
-          "actions": [["type": "run", "action": "left", "hidden": true]],
+          "actions": [["type": "run", "action": "left", "background": true]],
         ]
       ],
     ], program: Scenario.moverProgram)
@@ -571,10 +572,10 @@ private func reportedExtensions() throws -> URL {
       let views = try recordedCaffeinateViews()
       let script = """
         case "$(cat)" in
-          *'"submitted":true'*'"action":"stop"'*|*'"action":"stop"'*'"submitted":true'*)
+          *'"event":"action"'*'"action":"stop"'*|*'"action":"stop"'*'"event":"action"'*)
             echo '{"items":[{"id":"stopped","title":"Timer stopped","actions":[]}]}'
             ;;
-          *'"submitted":true'*) cat <<'CONFIRMATION'
+          *'"event":"action"'*) cat <<'CONFIRMATION'
         \(views.confirmation)
         CONFIRMATION
             ;;
@@ -703,7 +704,9 @@ private func reportedExtensions() throws -> URL {
           field.value = field.name == "width" ? "66.67" : codingMove[field.name]
           return field
         }
-        recorded = ProviderView(actions: recorded.actions, fields: fields, title: recorded.title)
+        let form = recorded.form
+        recorded = ProviderView(fields: fields, title: recorded.title)
+        recorded.form = form
       }
       let wire = String(decoding: try JSONEncoder().encode(recorded), as: UTF8.self)
       _ = try extensionFolder(
@@ -987,7 +990,7 @@ private func reportedExtensions() throws -> URL {
       try FileManager.default.createDirectory(at: extensionFolder, withIntermediateDirectories: true)
       var manifest = manifest
       if script != nil || view != nil {
-        manifest["contract"] = 2
+        manifest["contract"] = 3
         manifest["command"] = ["/bin/sh", "main.sh"]
       }
       try JSONSerialization.data(withJSONObject: manifest, options: .sortedKeys).write(
@@ -1032,7 +1035,7 @@ private func reportedExtensions() throws -> URL {
         "items": [
           [
             "id": "left", "title": "Left half",
-            "actions": [["type": "run", "action": "left", "hidden": true]],
+            "actions": [["type": "run", "action": "left", "background": true]],
           ]
         ],
       ],
@@ -1074,18 +1077,24 @@ private func reportedExtensions() throws -> URL {
       let demo = folder.appending(path: "extensions/demo")
       try FileManager.default.createDirectory(at: demo, withIntermediateDirectories: true)
       try JSONSerialization.data(withJSONObject: [
-        "contract": 2, "name": "Weather", "keyword": "demo", "command": ["/usr/bin/python3", "main.py"],
+        "contract": 3, "name": "Weather", "keyword": "demo", "command": ["/usr/bin/python3", "main.py"],
         "icon": "cloud.sun",
       ]).write(to: demo.appending(path: "wicket.json"))
-      let days = zip(
-        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-        ["cloud", "cloud.rain", "cloud.heavyrain", "cloud.sun.rain", "cloud.sun", "sun.max", "sun.max"]
-      ).enumerated().map { index, day in
-        "<tile label=\"\(day.0)\" icon=\"\(day.1)\" title=\"\(12 - index % 4)° \(5 + index % 3)°\" run=\"view=day&day=\(day.0.lowercased())\"/>"
+      let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+      let icons = [
+        "cloud", "cloud.rain", "cloud.heavyrain", "cloud.sun.rain", "cloud.sun", "sun.max", "sun.max",
+      ]
+      let days = zip(labels, icons).enumerated().map { index, day in
+        var item = Row(
+          id: day.0.lowercased(), title: "\(12 - index % 4)° \(5 + index % 3)°", icon: day.1,
+          actions: [.run(Address(fields: ["day": day.0.lowercased()], action: "day"))])
+        item.label = day.0
+        return item
       }
+      let tiles = days.map { #"<tile item="\#($0.id)"/>"# }.joined()
       let view = ProviderView(
-        body: "## Berlin this week\nMild and wet, dry at the weekend.\n<columns>\(days.joined())</columns>",
-        items: [
+        body: "## Berlin this week\nMild and wet, dry at the weekend.\n<columns>\(tiles)</columns>",
+        items: days + [
           Row(
             id: "hourly", title: "Hourly forecast", subtitle: "Next 24 hours", icon: "clock",
             actions: [.run(Address(fields: ["view": "hourly"]))]),
@@ -1103,6 +1112,17 @@ private func reportedExtensions() throws -> URL {
       _ = model.activateReturn()
       await model.navigator.settled()
       for _ in 0..<3 { model.navigator.move(1) }
+    } else if state == "extension-form-error" {
+      let demo = folder.appending(path: "extensions/canvas-controls")
+      try FileManager.default.copyItem(at: folder.appending(path: "examples/canvas-controls"), to: demo)
+      await host.reload()
+      model.navigator.go(Address(id: "canvas-controls"))
+      await model.navigator.settled()
+      let edit = try #require(model.navigator.results.first { $0.row.id == "name-chart" })
+      model.navigator.runRow(edit)
+      await model.navigator.settled()
+      model.navigator.run()
+      await model.navigator.settled()
     } else if state == "extension-error" {
       // Its extension is in `reportedExtensions`.
       await host.reload()
@@ -1114,7 +1134,7 @@ private func reportedExtensions() throws -> URL {
       let demo = folder.appending(path: "extensions/demo")
       try FileManager.default.createDirectory(at: demo, withIntermediateDirectories: true)
       try JSONSerialization.data(withJSONObject: [
-        "contract": 2, "name": "Extension report", "keyword": "demo",
+        "contract": 3, "name": "Extension report", "keyword": "demo",
         "command": ["/usr/bin/python3", "main.py"],
         "icon": "doc.text",
         "fields": [["name": "query", "type": "text", "description": "Search"]],
@@ -1167,8 +1187,8 @@ private func reportedExtensions() throws -> URL {
     let script = #"""
       request=$(cat)
       case "$request" in
-      *'"rootMatch":true'*) cat root.json ;;
-      *'"submitted":true'*) case "$request" in
+      *'"event":"match"'*) cat root.json ;;
+      *'"event":"action"'*) case "$request" in
         *'"action":"eject"'*) cat eject-result.json ;;
         esac ;;
       *) exit 1 ;;
@@ -1205,8 +1225,7 @@ private func reportedExtensions() throws -> URL {
     let fixture = state == "calendar-clock-change" ? "calendar-clock-change.json" : "calendar-week.json"
     try installCalendarFixture(
       CalendarWeek.recorded(fixture), in: model.agent.folder,
-      minutes: state == "calendar-empty-day" ? 4 * 60 : 0,
-      view: state == "calendar-week" ? "week" : nil)
+      minutes: state == "calendar-empty-day" ? 4 * 60 : 0)
     let address = Address(id: "extension:calendar", link: true)
     if state == "calendar-waiting" {
       let (dialog, answer) = AsyncStream<Void>.makeStream()
@@ -1226,6 +1245,11 @@ private func reportedExtensions() throws -> URL {
     await model.extensions.reload()
     model.navigator.go(address)
     await model.navigator.settled()
+    if state == "calendar-week" {
+      model.navigator.changeField(
+        .init(name: "view", value: "week", phase: .commit), turn: model.navigator.pageTurn)
+      await model.navigator.settled()
+    }
   }
 
   /// Opens the live call's detail, once the panel shows the agenda.
@@ -1247,7 +1271,7 @@ private func reportedExtensions() throws -> URL {
     try? FileManager.default.removeItem(at: folder)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try JSONSerialization.data(withJSONObject: [
-      "contract": 2, "name": "Caffeinate", "command": ["/usr/bin/python3", "main.py"],
+      "contract": 3, "name": "Caffeinate", "command": ["/usr/bin/python3", "main.py"],
       "icon": "cup.and.saucer",
       "fields": [
         ["name": "hours", "type": "number", "description": "Hours", "placeholder": "hours"],
@@ -1419,7 +1443,7 @@ private func reportedExtensions() throws -> URL {
     if state == "settings-extension-broken" {
       let local = try extensionFolder(folder, name: "site-status")
       let manifest = """
-        {"name":"Site Status","contract":2,"command":["./main"],"unrecognized":true}
+        {"name":"Site Status","contract":3,"command":[]}
         """
       try Data(manifest.utf8).write(to: local.appending(path: "wicket.json"))
     }
@@ -1735,7 +1759,7 @@ func panelCapture(_ state: String) async throws {
       JSON
           ;;
         *)
-          printf '%s' '{"body":"## Report\n<row title=\"Stop\" run=\"stop\"/>"}'
+          printf '%s' '{"body":"## Report\n<row item=\"stop\"/>","items":[{"id":"stop","title":"Stop","actions":[{"type":"run","action":"stop"}]}]}'
           ;;
       esac
       """#)
@@ -1769,7 +1793,7 @@ func panelCapture(_ state: String) async throws {
       && surface.presentation.page?.blocks.contains(.heading(2, "Report")) == true)
 
   let reportRevision = try #require(surface.presentation.page?.targetRevision)
-  try #require(navigator.clickTarget("#0", revision: reportRevision))
+  try #require(navigator.clickTarget("stop", revision: reportRevision))
   await navigator.settled()
   try #require(surface.presentation.preview != nil)
   navigator.move(1)
@@ -2043,7 +2067,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "extension-targets":
     #expect(
       model.navigator.results.count == 9 && model.navigator.selected?.row.title == "10° 7°"
-        && model.navigator.selectedTarget == "#2")
+        && model.navigator.selectedTarget == "wed")
   case "fields-empty":
     #expect(model.navigator.fieldSlots.count == 2 && model.navigator.fieldValues.isEmpty)
   case "fields-filled":
@@ -2101,7 +2125,9 @@ func scenariosSetUpTheirState(_ state: String) async throws {
       #expect(navigator.command?.id == "extension:links-search")
     }
   case "extension-quicklinks-empty":
-    #expect(model.navigator.results.map(\.row.title) == ["Add a Quicklink…"])
+    #expect(model.navigator.results.map(\.row.title) == ["Add Bookmark…", "Add Site Search…"])
+  case "extension-form-error":
+    #expect(model.navigator.hidesSearch && model.navigator.viewActions.first?.title == "Save")
   case _ where state.hasPrefix("system-audio-"):
     let nav = model.navigator
     let results = nav.results.filter { $0.provider == "extension:system" && model.root.isPatternResult($0) }
@@ -2112,9 +2138,9 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(nav.hotkeyTarget(of: result) == nil)
     switch state {
     case "system-audio-unmuted":
-      #expect(nav.returnAction?.kind == .run(Address(action: "mute", hidden: true)))
+      #expect(nav.returnAction?.kind == .run(Address(action: "mute", background: true)))
     case "system-audio-muted":
-      #expect(nav.returnAction?.kind == .run(Address(action: "unmute", hidden: true)))
+      #expect(nav.returnAction?.kind == .run(Address(action: "unmute", background: true)))
     default: #expect(result.row.actions.isEmpty)
     }
   case _ where state.hasPrefix("system-hidden-"):
@@ -2123,7 +2149,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(nav.command == nil && rows.map(\.id) == ["hidden-files"])
     #expect(rows.first?.title == systemText[state]?.first)
     let action = state == "system-hidden-hidden" ? "show-hidden-files" : "hide-hidden-files"
-    #expect(nav.returnAction?.kind == .run(Address(action: action, hidden: true)))
+    #expect(nav.returnAction?.kind == .run(Address(action: action, background: true)))
   case "system-eject-result":
     #expect(model.navigator.command?.id == "extension:system" && model.navigator.page == nil)
     #expect(model.navigator.results.map(\.row.id) == ["disk4", "disk5", "disk6"])

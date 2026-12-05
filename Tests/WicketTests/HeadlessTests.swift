@@ -199,8 +199,29 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   #expect(missing.0 == 1 && missing.1["error"].string != nil && missing.1["needsApproval"] == .null)
   // A run that prints nothing, a hidden run's success, is an empty object.
   _ = try extensionFolder(root, name: "quiet", script: "cat >/dev/null")
-  let quiet = try await cli(root, ["--extension", "quiet", "--submitted"])
+  let quiet = try await cli(root, ["--extension", "quiet", "--action", "submit"])
   #expect(quiet.0 == 0 && quiet.1 == .object([:]))
+}
+
+@Test func headlessActionReportsMissingDeclaredFields() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  _ = try extensionFolder(
+    root, name: "search",
+    fields: [
+      "items": [
+        [
+          "id": "site", "title": "Search Site",
+          "actions": [
+            ["type": "run", "action": "search", "require": ["query"]]
+          ],
+        ]
+      ]
+    ])
+  let missing = try await cli(root, ["--extension", "search", "--action", "search"])
+  #expect(missing.0 == 1 && missing.1["fields"] == .array([.string("query")]))
+  let complete = try await cli(root, ["--extension", "search", "--action", "search", "--input", "cats"])
+  #expect(complete.0 == 0 && complete.1["items"] == .array([]))
 }
 
 @Test func headlessFallbackRunsOnlyWhenChosenAndDisappearsForStrongMatches() async throws {

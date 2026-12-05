@@ -12,7 +12,7 @@ private func request(
   command: String? = nil
 ) -> JSON {
   var request: [String: JSON] = [
-    "input": .string(input), "submitted": .bool(submitted), "action": .string(action),
+    "input": .string(input), "event": .string(submitted ? "action" : "view"), "action": .string(action),
   ]
   if let terminal { request["settings"] = .object(["terminal": .string(terminal)]) }
   if let command { request["fields"] = .object(["command": .string(command)]) }
@@ -38,10 +38,10 @@ private func request(
   #expect(row.title == "git status" && row.subtitle == "Open in Terminal")
   #expect(
     row.actions.map(\.kind) == [
-      .run(Address(fields: ["command": "git status"], action: "open-terminal", hidden: true))
+      .run(Address(fields: ["command": "git status"], action: "open-terminal", background: true))
     ])
   // Nothing typed is a hint; chosen with nothing typed it still runs nothing.
-  #expect(answered(">", submitted: true).contains("Type a command after >") && opened.isEmpty)
+  #expect(answered(">").contains("Type a command after >") && opened.isEmpty)
   #expect(!answered("echo hi", submitted: true).isEmpty && opened.isEmpty)
   #expect(!answered("echo hi", action: "open-terminal").isEmpty && opened.isEmpty)
   // Chosen: written as the user's own executable file and opened, with nothing to show.

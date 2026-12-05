@@ -103,9 +103,9 @@ private let deniedPermissions = Permissions(
   #expect(entries["extension:broken"]?["version"] == .string("1.2.0"))
   #expect(entries["extension:broken"]?["contract"] == .number(1))
   #expect(
-    entries["extension:broken"]?["discoveryProblem"].string?.contains("uses extension contract 1") == true)
+    entries["extension:broken"]?["discoveryProblem"].string?.contains("uses contract 1") == true)
   #expect(entries["extension:stranded"]?["contract"] == .number(1))
-  #expect(entries["extension:typo"]?["discoveryProblem"].string?.contains("Unknown key `keywrod`") == true)
+  #expect(entries["extension:typo"]?["warnings"].array.contains(.string("Unknown key: keywrod")) == true)
 
   #expect(report["config"]["resultsOnlyWhenTyping"].bool)
   #expect(report["config"]["agentLogPath"] == .string(root.appending(path: "agent.log").path))
@@ -417,9 +417,9 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   _ = try extensionFolder(
     root, name: "fail", script: script,
     fields: [
-      "submit": true,
+      "mode": "submit",
       "items": [
-        ["id": "run", "title": "Fail", "actions": [["type": "run", "action": "run", "hidden": true]]]
+        ["id": "run", "title": "Fail", "actions": [["type": "run", "action": "run", "background": true]]]
       ],
     ])
   _ = try extensionFolder(root, name: "pattern", script: script, fields: ["match": "^pattern$"])
@@ -440,7 +440,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   await model.navigator.settled()
   model.navigator.go(Address(id: "extension:good"))
   await model.navigator.settled()
-  model.navigator.runHidden(Address(id: "extension:silent", hidden: true), from: nil)
+  model.navigator.runHidden(Address(id: "extension:silent", action: "submit", background: true), from: nil)
   await model.navigator.settled()
   #expect(recorder.record.updatedAt == initial)
   #expect(recorder.record.recentFailures.isEmpty)
@@ -451,7 +451,7 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   await model.navigator.settled()
   model.press(HotkeyTarget(target: "extension:fail", input: sentinel, item: "run"))
   await model.navigator.settled()
-  model.navigator.runHidden(Address(id: "extension:fail", action: "run", hidden: true), from: nil)
+  model.navigator.runHidden(Address(id: "extension:fail", action: "run", background: true), from: nil)
   await model.navigator.settled()
   model.navigator.go(Address(extensionName: "", input: "Fail"))
   await model.navigator.settled()

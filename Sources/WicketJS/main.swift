@@ -139,7 +139,7 @@ private func run(_ path: String) throws {
   else { throw Failure("expected a UTF-8 JSON request object on stdin") }
   JSValueProtect(context, request)
   defer { JSValueUnprotect(context, request) }
-  let rootMatch = property(context, request, "rootMatch").map { JSValueToBoolean(context, $0) } ?? false
+  let matching = property(context, request, "event").flatMap { text(context, $0) } == "match"
 
   let promise = property(context, JSContextGetGlobalObject(context), "Promise")!
   JSValueProtect(context, promise)
@@ -150,8 +150,8 @@ private func run(_ path: String) throws {
     [
       ("read", { context, _, _, count, args, error in storage(context!, "read", count, args, error) }),
       ("write", { context, _, _, count, args, error in storage(context!, "write", count, args, error) }),
-      ("fetch", rootMatch ? blockedFetch : fetchCallback),
-      ("run", rootMatch ? blockedRun : runCallback),
+      ("fetch", matching ? blockedFetch : fetchCallback),
+      ("run", matching ? blockedRun : runCallback),
     ])
 
   let script = try scriptURL(path)

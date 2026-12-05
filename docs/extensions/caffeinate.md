@@ -10,4 +10,4 @@ Caffeinate is the official extension that deliberately starts a detached process
 
 Hours are a text field so the keyword's argument fills them, because only a text field takes one. Minutes and seconds are number fields. Without a `match` pattern, the root row stays the plain command, and typing starts no process until you open Caffeinate.
 
-For headless use, run `Wicket --extension caffeinate --submitted --fields '{"hours":"2"}'` to start a timer. Use `--submitted --action start` with no fields to keep the Mac awake until you turn it off, and `--submitted --action stop` to turn it off. A submitted request with a duration starts the timer without an explicit action. Opening with an empty duration only shows the controls and current state. Preview requests without `--submitted` leave the timer alone.
+For headless use, run `Wicket --extension caffeinate --action submit --fields '{"hours":"2"}'` to start a timer. Use `--action start` with no fields to keep the Mac awake until you turn it off, and `--action stop` to turn it off. Opening the command or editing a duration previews the controls and current state.

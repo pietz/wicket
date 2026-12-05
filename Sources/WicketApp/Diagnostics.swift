@@ -91,6 +91,7 @@ enum Diagnostics {
     let contract: Int?
     let permissions: [Permission]
     let missingPermissions: [Permission]
+    let warnings: [String]?
     let discoveryProblem: String?
     let settingsProblem: String?
   }
@@ -244,7 +245,9 @@ enum Diagnostics {
         }, agentLogPath: log.file.path),
       extensions: host.locations.sorted { $0.key < $1.key }.map { id, location in
         extensionReport(
-          id, location: location, host: host, configuration: configuration, permissionStatus: permissionStatus
+          id, location: location, host: host, configuration: configuration,
+          permissionStatus: permissionStatus,
+          observedWarnings: matchesCopy ? runtime?.extensionWarnings?[id] : nil
         )
       },
       hotkeys: hotkeyReport(
@@ -295,7 +298,7 @@ enum Diagnostics {
 
   private static func extensionReport(
     _ id: String, location: ExtensionHost.Location, host: ExtensionHost, configuration: Configuration?,
-    permissionStatus: (Permission) -> Permission.Status
+    permissionStatus: (Permission) -> Permission.Status, observedWarnings: [String]?
   ) -> Extension {
     let name = String(id.dropFirst("extension:".count))
     let command = host.commands[id]
@@ -308,6 +311,7 @@ enum Diagnostics {
       contract: command?.manifest.contract ?? problem?.contract,
       permissions: command?.manifest.permissions ?? [],
       missingPermissions: command?.manifest.permissions.filter { permissionStatus($0) != .granted } ?? [],
+      warnings: command.map { $0.manifest.warnings + (observedWarnings ?? []) },
       discoveryProblem: problem?.manifest,
       settingsProblem: problem?.settings)
   }

@@ -58,6 +58,7 @@ struct RuntimeRecord: Codable, Sendable {
   var bindingProblem: String?
   var lastVoiceFailure: VoiceFailure?
   var recentFailures: [ExtensionFailure] = []
+  var extensionWarnings: [String: [String]]?
 
   func isLive(process: (Int32) -> ProcessIdentity?) -> Bool {
     guard let executablePath, let processStartTimeMicroseconds else { return false }
@@ -146,6 +147,15 @@ final class RuntimeRecorder {
       osDomain: domain.map { String(decoding: $0.utf8.prefix(256), as: UTF8.self) },
       osCode: system?.code ?? os?.code,
       stopReason: reason.rawValue)
+    save()
+  }
+
+  func extensionWarnings(_ id: String, _ warnings: [String]) {
+    let messages = warnings.prefix(20).map { String($0.prefix(256)) }
+    guard record.extensionWarnings?[id] ?? [] != messages else { return }
+    var recorded = record.extensionWarnings ?? [:]
+    recorded[id] = messages.isEmpty ? nil : messages
+    record.extensionWarnings = recorded
     save()
   }
 

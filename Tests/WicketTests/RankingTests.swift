@@ -8,10 +8,9 @@ private func app(_ title: String, keywords: [String]? = nil) -> Row {
     id: "/Applications/\(title).app", title: title, subtitle: "Application", actions: [], keywords: keywords)
 }
 private func manifest(
-  _ name: String, keyword: String? = nil, match: String? = nil, fallback: Bool = false, hidden: Bool = false
+  _ name: String, keyword: String? = nil, match: String? = nil, fallback: Bool = false
 ) -> ExtensionManifest {
-  var object: [String: Any] = ["contract": 2, "name": name, "command": ["/bin/echo"], "fallback": fallback]
-  if hidden { object.merge(["submit": true, "hidden": true]) { $1 } }
+  var object: [String: Any] = ["contract": 3, "name": name, "command": ["/bin/echo"], "fallback": fallback]
   if let keyword { object["keyword"] = keyword }
   if let match { object["match"] = match }
   return try! JSONDecoder().decode(
@@ -174,9 +173,9 @@ private func titles(_ output: Ranking.Output) -> [String] { output.results.map(\
   #expect(hasFallback(compose("zzz", patterns: ["extension:web": .items([])], extensions: extensions)))
 }
 
-/// A submit command marked hidden is a hidden run from the root too: its command row and its fallback.
-@Test func aHiddenCommandsRootRowsAreHiddenRuns() {
-  let extensions = ["extension:term": manifest("Terminal", fallback: true, hidden: true)]
+/// Fallback sends a named action; opening the command sends a view.
+@Test func rootCommandOpensAndFallbackSubmits() {
+  let extensions = ["extension:term": manifest("Terminal", fallback: true)]
   func run(_ query: String, _ id: String) -> Address? {
     guard
       case .run(let address)? = compose(query, extensions: extensions).results
@@ -184,7 +183,7 @@ private func titles(_ output: Ranking.Output) -> [String] { output.results.map(\
     else { return nil }
     return address
   }
-  #expect(run("term", "command")?.hidden == true && run("zzz", "fallback")?.hidden == true)
+  #expect(run("term", "command")?.action == nil && run("zzz", "fallback")?.action == "submit")
   #expect(run("zzz", "fallback")?.input == "zzz")
 }
 

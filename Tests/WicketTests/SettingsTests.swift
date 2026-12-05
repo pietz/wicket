@@ -457,7 +457,7 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
     try JSONDecoder().decode(ExtensionManifest.self, from: Data(json.utf8))
   }
   let window = try manifest(
-    #"{"contract":2,"name":"W","description":"Moves windows.","command":["./main"],"settings":[{"name":"gap","type":"number","description":"Window margin","placeholder":"Gap","default":"0"},{"name":"note","type":"text","description":"Note"}]}"#
+    #"{"contract":3,"name":"W","description":"Moves windows.","command":["./main"],"settings":[{"name":"gap","type":"number","description":"Window margin","placeholder":"Gap","default":"0"},{"name":"note","type":"text","description":"Note"}]}"#
   )
   #expect(window.description == "Moves windows." && window.settings.map(\.name) == ["gap", "note"])
   guard case .field(let gap) = window.settings[0], case .field(let note) = window.settings[1] else {
@@ -466,10 +466,10 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   }
   #expect(gap.default == "0" && note.placeholder == nil)
   for invalid in [
-    #"{"contract":2,"name":"W","command":["x"],"settings":[{"name":"a","type":"text","description":"A"},{"name":"a","type":"text","description":"A"}]}"#,
-    #"{"contract":2,"name":"W","command":["x"],"settings":[{"name":"","type":"text","description":"A"}]}"#,
+    #"{"contract":3,"name":"W","command":["x"],"settings":[{"name":"a","type":"text","description":"A"},{"name":"a","type":"text","description":"A"}]}"#,
+    #"{"contract":3,"name":"W","command":["x"],"settings":[{"name":"","type":"text","description":"A"}]}"#,
     #"{"name":"W","items":[],"settings":[{"name":"a","type":"text","description":"A"}]}"#,
-    #"{"contract":2,"name":"W","command":["x"],"fields":[{"name":"a","type":"text","description":"A","default":"1"}]}"#,
+    #"{"contract":3,"name":"W","command":["x"],"fields":[{"name":"a","type":"text","description":"A","default":"1"}]}"#,
   ] {
     #expect(throws: (any Error).self) { try manifest(invalid) }
   }
