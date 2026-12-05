@@ -502,7 +502,7 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
   await model.finish()
 }
 
-@MainActor @Test func catalogUpdateReplacesUnmodifiedInstallsAndKeepsChangedOnes() async throws {
+@MainActor @Test func catalogUpdateReplacesEditedDocsAndKeepsEditedCode() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let sources = root.appending(path: "source")
@@ -511,6 +511,7 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
       let source = try extensionFolder(
         sources, name: $0, script: "echo \(version)", fields: ["version": version])
       try Data("README \(version)".utf8).write(to: source.appending(path: "README.md"))
+      try Data("LICENSE \(version)".utf8).write(to: source.appending(path: "LICENSE"))
       return source
     }
   }
@@ -523,10 +524,20 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
   try Data("old asset".utf8).write(to: obsolete)
   try writeCatalog(original, to: first)
   for id in ["same", "mine"] { try await Catalog(folder: folder, index: first).install(id) }
-  let mine = folder.appending(path: "extensions/mine/README.md")
-  try Data("My notes".utf8).write(to: mine)
-  let personal = folder.appending(path: "extensions/same/assets/user.json")
+  let stock = folder.appending(path: "extensions/same")
+  let readme = stock.appending(path: "README.md")
+  let license = stock.appending(path: "LICENSE")
+  try Data("My notes".utf8).write(to: readme)
+  try Data("My license".utf8).write(to: license)
+  let mine = folder.appending(path: "extensions/mine/main.sh")
+  try Data("echo mine".utf8).write(to: mine)
+  let personal = stock.appending(path: "assets/user.json")
   try Data("saved data".utf8).write(to: personal)
+
+  let host = ExtensionHost(folder: folder)
+  await host.reload()
+  #expect(host.locations["extension:same"]?.changed == false)
+  #expect(host.locations["extension:mine"]?.changed == true)
 
   let second = root.appending(path: "second.json")
   try FileManager.default.removeItem(at: obsolete.deletingLastPathComponent())
@@ -537,22 +548,19 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
   let installs = Catalog.installs(in: folder)
   #expect(installs["same"]?.version == "1.1.0")
   #expect(try String(contentsOf: personal, encoding: .utf8) == "saved data")
-  #expect(!exists(folder.appending(path: "extensions/same/assets/obsolete.txt")))
-  #expect(
-    try String(contentsOf: folder.appending(path: "extensions/same/main.sh"), encoding: .utf8) == "echo 1.1.0"
-  )
+  #expect(!exists(stock.appending(path: "assets/obsolete.txt")))
+  let same = stock.appending(path: "main.sh")
+  #expect(try String(contentsOf: same, encoding: .utf8) == "echo 1.1.0")
   #expect(installs["mine"]?.version == "1.0.0")
-  #expect(try String(contentsOf: mine, encoding: .utf8) == "My notes")
-  let readme = folder.appending(path: "extensions/same/README.md")
+  #expect(try String(contentsOf: mine, encoding: .utf8) == "echo mine")
   #expect(try String(contentsOf: readme, encoding: .utf8) == "README 1.1.0")
-  let host = ExtensionHost(folder: folder)
+  #expect(try String(contentsOf: license, encoding: .utf8) == "LICENSE 1.1.0")
   await host.reload()
   #expect(host.locations["extension:same"]?.changed == false)
   #expect(host.locations["extension:mine"]?.changed == true)
   #expect(host.locations["extension:mine"]?.source == .installed)
 
   // A rebuild of the same version has a new zip but is not an update.
-  let same = folder.appending(path: "extensions/same/main.sh")
   let rebuilt = sources.appending(path: "extensions/same")
   try Data("echo rebuilt".utf8).write(to: rebuilt.appending(path: "main.sh"))
   try writeCatalog([rebuilt], to: second)
@@ -965,7 +973,7 @@ let testCatalog: Void = {
   let (editedStatus, editedList) = try await cli(root, ["--catalog"], official: false)
   let edited = try #require(editedList.array.first { $0["id"] == .string("calculator") })
   #expect(editedStatus == 0)
-  #expect(edited["changed"] == .bool(true) && edited["updateAvailable"] == .bool(true))
+  #expect(edited["changed"] == .bool(false) && edited["updateAvailable"] == .bool(true))
   try saveProviders([.init("extension:calculator", enabled: false)], in: root)
   let (restoreStatus, restored) = try await cli(root, ["--restore-original", "calculator"], official: false)
   #expect(restoreStatus == 0)
