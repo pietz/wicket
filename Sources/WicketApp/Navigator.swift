@@ -1395,12 +1395,11 @@ final class Navigator {
   func go(
     _ address: Address, from origin: String? = nil, submitted: Bool = false, holding: Bool = true,
     itemHotkey: Bool = false,
-    trigger: RuntimeRecord.Trigger = .command, draftingRun: Bool = false
+    trigger: RuntimeRecord.Trigger = .command, draftingRun: Bool = false, discardingPageText: Bool = false
   ) {
     let own = origin.flatMap { directory.isCommand($0) ? $0 : nil }
     let target = address.extensionName == nil ? own : address.targetID
     let destination = directory.destination(target)
-    if case .agent = destination, !agentConnected { return openAgentSettings(holding: holding) }
     if answering {
       // A draft only fills the follow-up input. Other hotkeys must leave the answer alone.
       switch destination {
@@ -1432,9 +1431,11 @@ final class Navigator {
       return
     }
     finishFieldStep()
-    finishPageText()
+    if discardingPageText { pageTextEdit = nil } else { finishPageText() }
     switch destination {
-    case .agent: fill(address.input ?? (address.link ? "" : input))
+    case .agent:
+      guard agentConnected else { return openAgentSettings(holding: holding) }
+      fill(address.input ?? (address.link ? "" : input))
     case .root:
       backSteps.removeAll()
       arrive(nil, input: address.input ?? "", holding: holding)
@@ -1500,7 +1501,8 @@ final class Navigator {
     func arrive() {
       go(
         address, from: origin, submitted: submitted, holding: shown,
-        itemHotkey: submitted && hotkey?.item != nil, trigger: hotkey == nil ? .command : .hotkey)
+        itemHotkey: submitted && hotkey?.item != nil, trigger: hotkey == nil ? .command : .hotkey,
+        discardingPageText: !shown)
       pressed = hotkey.map { ($0, generation) }
     }
     if let surface, !shown { surface.show(arriving: arrive) } else { arrive() }

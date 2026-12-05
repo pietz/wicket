@@ -830,6 +830,43 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   await model.finish()
 }
 
+@MainActor @Test func aLinkThatReplacesHiddenSettingsDiscardsTheDraft() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder, official: true)
+  let file = ConfigurationFile(url: model.store.url)
+  try Configuration().save(at: file.url)
+  try file.set("gap", to: "8", forExtension: "window")
+  model.store.load()
+  _ = try extensionFolder(folder, name: "notes", script: answering("Notes opened"))
+  await model.extensions.reload()
+  let navigator = model.navigator
+  let surface = RecordingSurface()
+  navigator.surface = surface
+  surface.showing = { arrival in
+    model.reopen()
+    arrival()
+  }
+  navigator.go(SettingsCommand.extensionAddress("extension:window"))
+  let gap = try #require(navigator.page?.textFields.first)
+  let turn = navigator.pageTurn
+  navigator.focusPageText(gap.name, turn: turn)
+  navigator.editPageText(gap.name, to: "20", turn: turn)
+  surface.shown = false
+  navigator.dismiss()
+
+  try file.set("gap", to: "12", forExtension: "window")
+  model.store.load()
+  #expect(navigator.presentation.page?.fields[gap.name]?.text == "20")
+  navigator.open(try #require(Address(url: URL(string: "wicket://notes")!)))
+  await navigator.settled()
+
+  #expect(surface.presentation.rows.map(\.row.title) == ["Notes opened"])
+  #expect(surface.presentation.focusedPageField == nil)
+  #expect(try Configuration.load(at: file.url).extensions["window"]?["gap"].string == "12")
+  await model.finish()
+}
+
 @MainActor @Test func panelSettingsKeepAnEditWithItsManifestKeyAcrossReloads() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
