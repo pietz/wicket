@@ -754,21 +754,22 @@ func onlyThePermissionDialogBorrowsFocusDuringStartup(_ permission: Bool) async 
   defer { try? FileManager.default.removeItem(at: root) }
   let fake = FakeTranscriber()
   let panel = FrontRecordingPanel()
-  panel.onFront = { Issue.record("The login launch tried to show the panel") }
+  var fronts = 0
+  panel.onFront = { fronts += 1 }
   let (_, controller) = voicedPanel(in: root, panel: panel, transcriber: { fake })
   let responder = panel.firstResponder
   let event = NSAppleEventDescriptor(
     eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication), targetDescriptor: nil,
     returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
   event.setParam(NSAppleEventDescriptor(enumCode: keyAELaunchedAsLogInItem), forKeyword: keyAEPropData)
-  controller.showOnLaunch(event, orderFront: false)
+  controller.showOnLaunch(event)
   #expect(panel.frame == .zero)
   try #require(await eventually { panel.frame.width == PaletteLayout.width && panel.field != nil })
   #expect(!controller.isShown && !panel.isVisible)
   #expect(panel.firstResponder === responder)
-  #expect(controller.input.voice == nil && fake.feeds.isEmpty)
-  controller.showOnLaunch(nil, orderFront: false)
-  #expect(controller.panel.frame != .zero && controller.input.voice == nil && fake.feeds.isEmpty)
+  #expect(controller.input.voice == nil && fake.feeds.isEmpty && fronts == 0)
+  controller.showOnLaunch(nil)
+  #expect(fronts > 0 && controller.input.voice == nil && fake.feeds.isEmpty)
   controller.hide()
   controller.show(orderFront: false)
   #expect(controller.input.voice?.active == true && fake.feeds.count == 1)
