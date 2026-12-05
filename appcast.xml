@@ -6,6 +6,32 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.13.0</title>
+      <pubDate>Sat, 05 Dec 2026 18:45:42 +0000</pubDate>
+      <sparkle:version>75</sparkle:version>
+      <sparkle:shortVersionString>0.13.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Extensions**
+
+- Extensions now use a simpler, stricter interface (contract 3). Opening an extension never changes anything, and Return or a named action is always what makes it act.
+- All official extensions are rebuilt for it and update automatically.
+- Extensions you or your agent wrote for the old interface show a repair row. Ask your agent to update them; it knows the steps.
+- Extension pages can show rows with several actions and a ⌘K menu, and Escape returns to the screen you came from with your place kept.
+- Forms show what's missing without closing.
+
+**Settings**
+
+- Return saves an edited value, and Escape discards it.
+
+**Other**
+
+- New menu bar icon, drawn after the app icon.
+- The first open after login is faster.
+- Editing an official extension's README or license no longer stops it from updating.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.13.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.13.0/Wicket-0.13.0.dmg" type="application/octet-stream" sparkle:edSignature="CXIKbW0xX8aFonJvAIvTnYQxhl8J3szHnIu+ZqQ1XislVMrqR+rrhgAQtcqqHLuZSdQ7nP5BDXZSPJV3GHpVDg==" length="3354816"/>
+    </item>
+    <item>
       <title>Wicket 0.12.7</title>
       <pubDate>Sat, 05 Dec 2026 09:37:46 +0000</pubDate>
       <sparkle:version>74</sparkle:version>
