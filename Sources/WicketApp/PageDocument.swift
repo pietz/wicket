@@ -130,19 +130,30 @@ struct PageTable: Equatable, Sendable {
 
 extension Page {
   static func parse(
-    _ source: String, owner: Owner, runs: Bool, streaming: Bool, copies: Bool, controls: [Control]
+    _ source: String, owner: Owner, runs: Bool, streaming: Bool, copies: Bool, controls: [Control],
+    items: [Row], iconScope: ExtensionIcons.Scope?
   ) -> Page {
-    guard !source.isEmpty else { return Page() }
     let declared = Dictionary(controls.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
     return AnswerMarkdown.withTree(
       source, streaming: streaming, copies: copies, controls: Set(declared.keys), runs: runs
     ) {
       reading, tree, fences, tokens in
       var builder = Builder(
-        reading: reading, tree: tree, tokens: tokens, copies: fences, owner: owner, controls: declared)
+        reading: reading, tree: tree, tokens: tokens, copies: fences, owner: owner, controls: declared,
+        items: Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+        iconScope: iconScope)
       let blocks = builder.blocks(in: tree.root)
-      builder.page.blocks = blocks
-      return builder.page
+      var page = builder.page
+      page.blocks = blocks
+      for field in controls where page.fields[field.name] == nil {
+        let block = page.addField(field, owner: owner)
+        PageBlock.append(block, to: &page.blocks)
+      }
+      for item in items where !builder.placed.contains(item.id) {
+        let shown = page.addItem(item, owner: owner, iconScope: iconScope)
+        PageBlock.append(.rows([shown]), to: &page.blocks)
+      }
+      return page
     }
   }
 }
@@ -159,7 +170,10 @@ private struct Builder {
   let owner: Page.Owner
   let controls: [String: Page.Control]
   var page = Page()
+  let items: [String: Row]
+  let iconScope: ExtensionIcons.Scope?
   var namedRows: Set<String> = []
+  var placed: Set<String> = []
   var position = 0
 
   mutating func nextID() -> String {
@@ -303,8 +317,23 @@ private struct Builder {
       guard Page.slots[name]?.contains(key) == true || key == "icon" else { return nil }
       return Self.value(key, tag.values).flatMap { $0.isEmpty ? nil : $0 }
     }
+    if Page.actionable.contains(name), let id = Self.value("item", tag.values) {
+      let allowed: Set<String> = name == "span" ? ["item", "lane", "from", "to"] : ["item"]
+      if tag.values.contains(where: { !allowed.contains($0.0) }) || detail != nil {
+        page.warnings.append("Ignored slots on <\(name) item=\"\(id)\">")
+      }
+      guard let item = items[id], placed.insert(id).inserted else {
+        page.warnings.append("Unresolved or duplicate item reference: \(id)")
+        return nil
+      }
+      return page.addItem(item, owner: owner, iconScope: iconScope)
+    }
     var row: Row?
     if let action, Page.actionable.contains(name) {
+      if let id = Self.value("id", tag.values), items[id] != nil {
+        page.warnings.append("Inline item ID duplicates a declared item: \(id)")
+        return nil
+      }
       let named = Self.value("id", tag.values).flatMap { id in
         id.wholeMatch(of: /[A-Za-z0-9_.-]{1,64}/) != nil ? "#row:" + id : nil
       }.flatMap { namedRows.contains($0) ? nil : $0 }
@@ -332,9 +361,7 @@ private struct Builder {
         ?? (name == "row" && row.map(Page.discloses) == true),
       value: value("value")?.singleLineInput, percent: value("percent").flatMap(Double.init),
       tone: name == "row" && tone.flatMap(ActionTone.init) == nil ? nil : tone,
-      color: value("color").flatMap {
-        $0.wholeMatch(of: /#[0-9a-fA-F]{6}/) == nil ? nil : UInt32($0.dropFirst(), radix: 16)
-      },
+      color: Page.color(value("color")),
       icon: name != "span" || spanAction ? row?.icon ?? icon : icon, file: row.flatMap(Page.file))
   }
 
