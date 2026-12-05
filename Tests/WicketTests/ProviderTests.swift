@@ -219,7 +219,7 @@ func eventually(within limit: Duration = .seconds(1), _ condition: () -> Bool) a
   await model.finish()
 }
 
-@MainActor @Test func returnRightAfterAnEditWaitsForTheRowsOfWhatIsTyped() async throws {
+@MainActor @Test func returnRightAfterAnEditNeverRunsARowItDidNotSee() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   // A pattern for `> text` whose row enters it with that text, slower than the hold for a `B`.
@@ -240,16 +240,15 @@ func eventually(within limit: Duration = .seconds(1), _ condition: () -> Bool) a
   controller.show(orderFront: false, listen: false)
   model.navigator.input = "> A"
   await model.navigator.settled()
-  // Return while the rows of "> A" still show, then while the list waits for the slow pattern without
-  // Ask agent: it runs "> B" once that answers, never A and never the agent.
+  // Return while the rows of "> A" still show: the row for "> B" that takes its place runs another
+  // request, which nobody saw, so neither runs, and never the agent.
   model.navigator.input = "> B"
   controller.run()
   #expect(await eventually { !model.root.isSearching })
   #expect(!model.navigator.results.contains { $0.provider == "agent" })
+  await model.navigator.settled()
+  #expect(model.navigator.results.first?.row.title == "> B")
   #expect(model.navigator.command == nil && !model.agent.active)
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
-  #expect(
-    model.navigator.command?.id == "extension:echo" && model.navigator.input == "> B" && !model.agent.active)
   controller.hide()
   await model.finish()
 }

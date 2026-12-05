@@ -45,9 +45,7 @@ final class Navigator {
 
   /// The root's screen. The command's is in `command`, the agent's in `conversation`.
   private var base = Screen()
-  private(set) var command: CommandScreen? {
-    didSet { if command?.id != oldValue?.id { command?.screen.startSelectionOver() } }
-  }
+  private(set) var command: CommandScreen?
   var visibleCommand: CommandScreen? { conversing ? nil : command }
   private enum BackStep {
     case root(Screen, revealed: Bool)
@@ -57,11 +55,8 @@ final class Navigator {
 
   private func rememberScreen(filtering: Bool = false) {
     if !filtering, let id = selection { current.pick(id) }
-    if let command {
-      backSteps.append(.command(command, filtering: filtering))
-    } else {
-      backSteps.append(.root(base, revealed: revealedRootList))
-    }
+    backSteps.append(
+      command.map { .command($0, filtering: filtering) } ?? .root(base, revealed: revealedRootList))
   }
 
   @discardableResult private func restoreScreen() -> Bool {
@@ -590,7 +585,7 @@ final class Navigator {
   }
   var returnAsksAgent: Bool {
     agentConnected && !hidesSearch && agentOwnsCommandInput && overlay == nil
-      && selectedRow?.row.actions.first == nil
+      && selectedRow?.row.actions.first == nil && command?.promptedRun == nil
   }
   /// The open command or action prompt waits for Return.
   var submits: Bool { command?.submits == true }
@@ -612,14 +607,14 @@ final class Navigator {
     }
     if let row = selectedRow { return row }
     if confirming { return nil }
-    if returnAsksAgent || !conversing && command?.runningAction == true { return nil }
+    if returnAsksAgent || !conversing && command?.runningAction != nil { return nil }
     guard !conversing, let submission = command?.submission() else { return viewRow }
     return submission
   }
   /// What Return does: the selected row's first action, or in a conversation with nothing selected,
   /// sending the follow-up. At the root it includes the filled fields for the selected row.
   var returnAction: RowAction? {
-    if arriving?.command?.runningAction == true { return nil }
+    if arriving?.command?.runningAction != nil { return nil }
     if returnAsksAgent { return RowAction(.ask) }
     guard let action = selected?.row.actions.first else {
       return conversing && !confirming ? .send(input) : nil
@@ -939,7 +934,8 @@ final class Navigator {
   private var composedInput = ""
   /// What keyboard Return does with the selected row. At the root:
   ///
-  /// 1. It waits for the rows composed for what is typed, so it never runs a row made for an earlier input.
+  /// 1. It waits for the rows composed for what is typed. It then runs only the row and action it would
+  ///    have run when pressed, so it never runs a row the user did not see.
   /// 2. A row the user picked runs at once; focusing or filling a row's field picks it. The
   ///    row that takes the place of a picked one that went away (its own pattern answered) is not picked.
   /// 3. A keyword with an argument runs at once. A pattern's result on screen when Return is
@@ -953,10 +949,10 @@ final class Navigator {
   /// 6. Else the selected row runs.
   ///
   /// A live command also waits for a pending rerun. If the rerun fails, shows a permission gate, or
-  /// removes the picked item, the queued Return is dropped. Clicks on items and Return that sends an
-  /// agent draft run at once, as do submit commands, conversations, switches and overlays.
-  /// A waiting Return is decided again when results arrive, as a `replay`: rules 3 and 5 tell it from a
-  /// press, since nobody saw the row it would run. An edit, a pick, a switch or hiding calls it off.
+  /// changes the selected item or its action, the queued Return is dropped. Clicks on items and Return
+  /// that sends an agent draft run at once, as do submit commands, conversations, switches and overlays.
+  /// A Return with nothing to run does not wait. A waiting Return is decided again when results arrive,
+  /// as a `replay`: rules 3 and 5 tell it from a press. An edit, a pick, a switch or hiding calls it off.
   /// ⌘↩ never waits: it asks the agent with what is typed.
   enum ReturnPlan { case run, wait, refuse }
   func returnPlan(replay: Bool = false) -> ReturnPlan {
@@ -983,11 +979,12 @@ final class Navigator {
   /// A pattern that matched what is typed is still running at the root, so the list has no Ask agent yet
   /// and an empty list is not "No results".
   var awaitsPattern: Bool { command == nil && !conversing && !search.runningPatterns.isEmpty }
-  private enum PendingReturn {
-    case automatic
-    case picked(String, RowAction)
+  /// A waiting Return holds the row and action it would have run when pressed (`replayReturn`).
+  private var pendingReturn: (id: String, action: RowAction)?
+  private var returnTarget: (id: String, action: RowAction)? {
+    guard let row = selected ?? viewRow, let action = row.row.actions.first else { return nil }
+    return (row.id, applyingDraft(to: action))
   }
-  private var pendingReturn: PendingReturn?
 
   /// A click runs the row and action the user saw, even if a replacement view is on its way.
   func runRow(_ result: Result, action chosen: RowAction? = nil) {
@@ -998,7 +995,7 @@ final class Navigator {
     if chosen != nil {
       guard actions(of: row).contains(action) else { return }
     } else {
-      guard row.row.actions.first == action, arriving?.command?.runningAction != true else { return }
+      guard row.row.actions.first == action, arriving?.command?.runningAction == nil else { return }
     }
     run(chosen ?? applyingDraft(to: action))
   }
@@ -1020,11 +1017,7 @@ final class Navigator {
     speech?.stop(.run)
     let plan = chosen == nil ? returnPlan() : .run
     if plan == .wait {
-      if command != nil, let row = selected ?? viewRow, let action = row.row.actions.first {
-        pendingReturn = .picked(row.id, applyingDraft(to: action))
-      } else {
-        pendingReturn = .automatic
-      }
+      pendingReturn = returnTarget
       return
     }
     pendingReturn = nil
@@ -1045,12 +1038,16 @@ final class Navigator {
     var input: String { command?.input ?? rootInput }
     /// Going back (Escape): a second Escape waits for it instead of calling it off.
     var back = false
+    /// A pushed screen remembers the screen it leaves only once it shows, so a push called off leaves
+    /// no step back behind.
+    var pushes = false
 
-    init(command: CommandScreen?, input: String?, back: Bool = false) {
+    init(command: CommandScreen?, input: String?, back: Bool = false, pushes: Bool = false) {
       self.command = command
       if let input { self.command?.input = input }
       rootInput = input?.singleLineInput ?? ""
       self.back = back
+      self.pushes = pushes
     }
   }
   private var arriving: Arrival?
@@ -1118,11 +1115,12 @@ final class Navigator {
   /// answered without a process switches at once. Ending a conversation waits the same way. Not
   /// `holding`, it shows at once: the panel just showed, and there is no screen worth keeping.
   private func arrive(
-    _ command: CommandScreen?, input: String? = nil, back: Bool = false, holding: Bool = true
+    _ command: CommandScreen?, input: String? = nil, back: Bool = false, holding: Bool = true,
+    pushes: Bool = false
   ) {
     stopArriving()
     cancelWork()
-    arriving = Arrival(command: command, input: input, back: back)
+    arriving = Arrival(command: command, input: input, back: back, pushes: pushes)
     refresh(opening: command != nil && !back)
     guard arriving != nil else { return }
     guard holding else { return passDeadline() }
@@ -1144,6 +1142,7 @@ final class Navigator {
   private func showArrival() {
     guard let arrival = arriving else { return }
     overlay = nil
+    if arrival.pushes { rememberScreen() }
     let conversed = conversing
     if conversed {
       closeConversation()
@@ -1389,19 +1388,22 @@ final class Navigator {
     publish(resizing: true)
     replayReturn()
   }
+  /// Runs the row and action the user pressed Return on, still there after the results arrived. Results
+  /// that removed the row or changed its action drop it: nobody saw the new target.
   private func replayReturn() {
-    guard let pendingReturn else { return }
+    guard let pending = pendingReturn else { return }
     switch returnPlan(replay: true) {
     case .wait: break
-    case .refuse: self.pendingReturn = nil
+    case .refuse: pendingReturn = nil
     case .run:
-      self.pendingReturn = nil
-      if case .picked(let id, let action) = pendingReturn {
-        if let row = results.first(where: { $0.id == id }) {
-          guard row.row.actions.first == action else { return }
-          select(row.id)
-        } else {
-          guard selected?.id == id, returnAction == action else { return }
+      pendingReturn = nil
+      if let row = results.first(where: { $0.id == pending.id }) {
+        guard row.row.actions.first.map({ applyingDraft(to: $0) }) == pending.action else { return }
+        select(row.id)
+      } else {
+        // The view's own Return, such as a submission, is not a row.
+        guard let target = returnTarget, target.id == pending.id, target.action == pending.action else {
+          return
         }
       }
       run()
@@ -1476,7 +1478,6 @@ final class Navigator {
         return rejectField(invalid, in: state)
       }
       if keepsPrevious {
-        rememberScreen()
         state.openingPushed = true
       } else if address.link || state.visit != command?.visit {
         backSteps.removeAll()
@@ -1492,12 +1493,14 @@ final class Navigator {
         focusTarget = required == behavior.descriptor?.inputField?.name ? nil : required
       }
       guard state.visit == command?.visit, !conversing else {
-        return arrive(state, holding: holding)
+        return arrive(state, holding: holding, pushes: keepsPrevious)
       }
       if arriving == nil, state.runningSubmission, state.page?.fields.isEmpty == false,
         state.next == .submission
       {
         pendingReturn = nil
+        // The form's drafts are on their way already; sending them again would save twice.
+        if state.submitsForm, address.action == state.shown.view.form?.action { return }
         state.enqueue(state.request())
         state.begin()
         command = state
