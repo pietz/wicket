@@ -10,9 +10,13 @@ private func fakeSystem() -> SystemActions {
       Issue.record("Unexpected sleep")
       return false
     },
-    toggleMute: {
-      Issue.record("Unexpected mute")
+    isMuted: {
+      Issue.record("Unexpected audio state read")
       return nil
+    },
+    setMuted: { _ in
+      Issue.record("Unexpected mute")
+      return .unchanged
     },
     disks: { _ in
       Issue.record("Unexpected disk scan")
@@ -30,39 +34,102 @@ private func fakeSystem() -> SystemActions {
 }
 
 @Test(arguments: [
-  "sleep", "sleep-displays", "toggle-mute", "eject", "show-hidden-files", "hide-hidden-files",
+  "sleep", "sleep-displays", "mute", "unmute", "eject", "show-hidden-files", "hide-hidden-files",
 ])
 func systemEffectsRequireSubmissionAndTheExactAction(_ action: String) {
+  var system = fakeSystem()
+  system.isMuted = { false }
   for request in [
     SystemRequest(action: action),
-    SystemRequest(submitted: true, action: action, rootMatch: true),
+    SystemRequest(input: "hidden", submitted: true, action: action, rootMatch: true),
+    SystemRequest(input: "audio", submitted: true, action: action, rootMatch: true),
     SystemRequest(submitted: true, action: action + "-unknown"),
     SystemRequest(submitted: true),
   ] {
-    _ = answer(request, using: fakeSystem())
+    _ = answer(request, using: system)
   }
 }
 
-@Test func systemSleepAndMuteDispatchDirectly() {
+@Test func systemSleepDispatchesDirectly() {
   var system = fakeSystem()
   var requests: [Bool] = []
   system.sleep = {
     requests.append($0)
     return true
   }
-  var toggles = 0
-  system.toggleMute = {
-    toggles += 1
-    return toggles == 1 ? nil : "The current audio output does not support mute control."
-  }
   #expect(answer(SystemRequest(submitted: true, action: "sleep"), using: system) == nil)
   #expect(answer(SystemRequest(submitted: true, action: "sleep-displays"), using: system) == nil)
-  #expect(answer(SystemRequest(submitted: true, action: "toggle-mute"), using: system) == nil)
-  let unsupported = answer(SystemRequest(submitted: true, action: "toggle-mute"), using: system)
-  #expect(
-    (unsupported?["items"] as? [SystemView])?.first?["title"] as? String
-      == "The current audio output does not support mute control.")
-  #expect(requests == [false, true] && toggles == 2)
+  #expect(requests == [false, true])
+}
+
+@Test func systemAudioShowsLiveStateAndSubmitsExplicitActions() throws {
+  var muted = false
+  var changes: [Bool] = []
+  var system = fakeSystem()
+  system.isMuted = { muted }
+  system.setMuted = { requested in
+    guard requested != muted else { return .unchanged }
+    changes.append(requested)
+    muted = requested
+    return .changed
+  }
+  for (title, action, already) in [
+    ("Mute Audio", "mute", "Audio is already muted"),
+    ("Unmute Audio", "unmute", "Audio is already unmuted"),
+  ] {
+    let view = answer(SystemRequest(input: "mute", rootMatch: true), using: system)
+    let rows = try #require(view?["items"] as? [SystemView])
+    let row = try #require(rows.first)
+    let run = try #require((row["actions"] as? [SystemView])?.first)
+    #expect(rows.count == 1 && row["id"] as? String == "audio-mute")
+    #expect(row["title"] as? String == title)
+    #expect(run["action"] as? String == action && run["hidden"] as? Bool == true)
+
+    let submitted = SystemRequest(input: "audio", submitted: true, action: action)
+    #expect(answer(submitted, using: system) == nil)
+    let repeated = answer(submitted, using: system)
+    let status = try #require((repeated?["items"] as? [SystemView])?.first)
+    #expect(status["title"] as? String == already)
+    #expect((status["actions"] as? [SystemView])?.isEmpty == true)
+  }
+  #expect(changes == [true, false])
+}
+
+@Test(
+  arguments: [
+    (" Mute  Audio ", false, "Mute Audio", "mute"),
+    ("mute audio", true, "Audio is already muted", nil),
+    ("unmute sound", true, "Unmute Audio", "unmute"),
+    ("unmute sound", false, "Audio is already unmuted", nil),
+    ("unm", true, "Unmute Audio", "unmute"),
+    ("sound", false, "Mute Audio", "mute"),
+  ] as [(String, Bool, String, String?)])
+func systemAudioRespectsExplicitDirection(
+  _ query: String, _ muted: Bool, _ title: String, _ action: String?
+) throws {
+  var system = fakeSystem()
+  system.isMuted = { muted }
+  let view = answer(SystemRequest(input: query, rootMatch: true), using: system)
+  let row = try #require((view?["items"] as? [SystemView])?.first)
+  let actions = try #require(row["actions"] as? [SystemView])
+  #expect(row["title"] as? String == title)
+  #expect(actions.compactMap { $0["action"] as? String } == (action.map { [$0] } ?? []))
+  #expect(actions.count == (action == nil ? 0 : 1))
+}
+
+@Test func systemAudioReportsUnsupportedOutputs() throws {
+  var system = fakeSystem()
+  system.isMuted = { nil }
+  system.setMuted = { _ in .failed(unsupportedMute) }
+  for request in [
+    SystemRequest(input: "audio", rootMatch: true),
+    SystemRequest(submitted: true, action: "mute"),
+  ] {
+    let view = answer(request, using: system)
+    let status = try #require((view?["items"] as? [SystemView])?.first)
+    #expect(status["title"] as? String == "The current audio output does not support mute control.")
+    #expect((status["actions"] as? [SystemView])?.isEmpty == true)
+  }
 }
 
 @Test func systemHiddenFilesReadsLegacyValues() {
@@ -171,24 +238,27 @@ func systemHiddenFilesRespectsExplicitDirection(
   #expect(errors == [disk.device: "Eject not started. Time ran out."])
 }
 
-@MainActor @Test func systemRootSearchUsesStaticItemsAndNarrowHiddenFilesMatch() throws {
+@MainActor @Test func systemRootSearchUsesStaticItemsAndNarrowLiveMatches() throws {
   let command = try official("system")
   #expect(!command.manifest.hasCommandPage && command.manifest.fields.isEmpty)
   #expect(command.commandHotkeyTarget == nil)
   #expect(
     Set(command.items.map(\.id)) == [
-      "mute", "eject", "sleep", "sleep-displays", "sound-settings", "wifi-settings",
+      "eject", "sleep", "sleep-displays", "sound-settings", "wifi-settings",
       "bluetooth-settings", "accessibility-settings",
     ])
-  for query in ["mute", "unmute", "audio", "sound"] {
-    #expect(command.rootItems(SearchQuery(query)).contains { $0.row.id == "item:mute" })
-    #expect(!command.manifest.matches(query))
-  }
-  for query in ["hidden", "hidden files", " SHOW Hidden Files ", "hide hidden", "dotfiles"] {
+  for query in [
+    "mu", "mut", "mute", "unm", "unmu", "unmut", "unmute", "aud", "audi", "audio", "sou", "soun", "sound",
+    " MUTE Audio ", "unmute audio", "mute sound", "unmute sound",
+    "hidden", "hidden files", " SHOW Hidden Files ", "hide hidden", "dotfiles",
+  ] {
     #expect(command.manifest.matches(query))
     #expect(!command.rootItems(SearchQuery(query)).contains { $0.row.id == "item:hidden-files" })
   }
-  for query in ["", "hid", "hidden folders near me", "find hidden files", "eject", "sleep"] {
+  for query in [
+    "", "m", "un", "au", "so", "unmt", "music", "audio notes", "sound settings", "commute", "mute this",
+    "hid", "hidden folders near me", "find hidden files", "eject", "sleep",
+  ] {
     #expect(!command.manifest.matches(query))
   }
 }

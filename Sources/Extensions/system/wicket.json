@@ -1,14 +1,13 @@
 {
   "contract": 2,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "System",
   "description": "Open Settings and control sleep, sound, disks and Finder",
   "icon": "gearshape",
   "command": ["./main"],
   "permissions": [],
-  "match": "(?i)\\A\\s*(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)\\s*\\z",
+  "match": "(?i)\\A\\s*(?:(?:(?:show|hide)\\s+)?(?:hidden(?:\\s+files?)?|dotfiles)|mu(?:te?)?|unm(?:u(?:te?)?)?|aud(?:io?)?|sou(?:nd?)?|(?:un)?mute\\s+(?:audio|sound))\\s*\\z",
   "items": [
-    {"id":"mute","title":"Mute Audio","keywords":["unmute","audio","sound"],"icon":"speaker.slash","actions":[{"type":"run","title":"Mute Audio","action":"toggle-mute","hidden":true}]},
     {"id":"eject","title":"Eject Disks","keywords":["drive","disk image"],"icon":"eject","actions":[{"type":"run","title":"Eject Disks","action":"eject"}]},
     {"id":"sleep","title":"Sleep Mac","keywords":["sleep","sleep computer"],"icon":"moon","actions":[{"type":"run","title":"Sleep Mac","action":"sleep","hidden":true}]},
     {"id":"sleep-displays","title":"Sleep Displays","keywords":["screen","monitor"],"icon":"display","actions":[{"type":"run","title":"Sleep Displays","action":"sleep-displays","hidden":true}]},

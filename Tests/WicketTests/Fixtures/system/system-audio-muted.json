@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "audio-mute",
+      "title": "Unmute Audio",
+      "icon": "speaker.wave.2",
+      "actions": [
+        {
+          "type": "run",
+          "title": "Unmute Audio",
+          "action": "unmute",
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}
