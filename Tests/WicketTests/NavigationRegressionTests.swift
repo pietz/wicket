@@ -181,6 +181,7 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
       case "$request" in
         *'"action":"save"'*'"name":"Reject"'*|*'"name":"Reject"'*'"action":"save"'*)
           printf '%s' '{"body":"Use a different name.","form":{"action":"save","title":"Save"},"fields":[{"name":"note","type":"text"},{"name":"name","type":"text"}]}' ;;
+        *'"name":"Crash"'*) echo 'Name taken' >&2; exit 1 ;;
         *'"action":"save"'*)
           printf '%s' '{"focus":"item:new","items":[{"id":"old","title":"Old","actions":[]},{"id":"new","title":"New","actions":[]}]}' ;;
         *) printf '%s' '{"form":{"action":"save","title":"Save"},"fields":[{"name":"note","type":"text"},{"name":"name","type":"text"}]}' ;;
@@ -195,6 +196,11 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
   await navigator.settled()
   // The rejection keeps the form, and the field the user was on stays selected.
   #expect(navigator.body == "Use a different name." && navigator.selection == field)
+  // A failed save keeps the form and the field too.
+  navigator.editPageText("name", to: "Crash", turn: navigator.pageTurn)
+  navigator.run()
+  await navigator.settled()
+  #expect(navigator.hidesSearch && navigator.selection == field)
   navigator.focusPageText("name", turn: navigator.pageTurn)
   navigator.editPageText("name", to: "New", turn: navigator.pageTurn)
   navigator.run()
