@@ -197,3 +197,49 @@ private func pushingParent(_ root: URL, slow: Bool = false) throws {
   await model.finish()
   _ = surface
 }
+
+/// Return at the root runs the row on screen at once, a keyword with its argument too; a pattern still
+/// running never holds it, and its later rows only update the list.
+@MainActor @Test func returnAtTheRootRunsTheShownRowWhileAMatchIsPending() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  _ = try extensionFolder(
+    root, name: "golf", fields: ["fields": [["name": "query", "type": "text", "label": "Query"]]])
+  let alpha = try extensionFolder(
+    root, name: "alpha",
+    script: #"""
+      IFS= read -r request
+      printf '%s\n' "$request" >>log.jsonl
+      while [ ! -e release ]; do sleep 0.01; done
+      echo '{"items":[{"id":"r","title":"Alpha","actions":[{"type":"run","action":"go"}]}]}'
+      """#, fields: ["match": "^go"])
+  let model = LauncherModel.testing(in: root)
+  model.store.update { $0.providers = [.init("extension:golf"), .init("extension:alpha")] }
+  await model.extensions.reload()
+  let surface = RecordingSurface()
+  model.navigator.surface = surface
+  let navigator = model.navigator
+  navigator.input = "go"
+  #expect(await eventually { navigator.selected?.provider == "extension:golf" })
+  #expect(navigator.awaitsPattern)
+  navigator.run()
+  #expect(await eventually { navigator.command?.id == "extension:golf" })
+  try release(root, "alpha")
+  await navigator.settled()
+  #expect(navigator.command?.id == "extension:golf" && !model.agent.active)
+  #expect(try requests(in: alpha).allSatisfy { !$0.isAction })
+
+  try FileManager.default.removeItem(at: alpha.appending(path: "release"))
+  #expect(navigator.escape())
+  await navigator.settled()
+  navigator.input = "golf links"
+  #expect(await eventually { navigator.selected?.keywordArgument?.text == "links" })
+  #expect(navigator.awaitsPattern)
+  navigator.run()
+  #expect(await eventually { navigator.command?.id == "extension:golf" })
+  #expect(navigator.input == "links")
+  try release(root, "alpha")
+  await navigator.settled()
+  await model.finish()
+  _ = surface
+}

@@ -250,22 +250,6 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   return (model, controller, root)
 }
 
-@MainActor @Test func aReturnPressedBeforeTheRowsOfWhatIsTypedRunsNoRowItDidNotSee() async throws {
-  let (model, controller, root) = try await twoPatterns()
-  defer { try? FileManager.default.removeItem(at: root) }
-  model.navigator.input = "go"
-  controller.run()
-  // The rows of the earlier input still showed: once Zulu's row and then Alpha's take their place, the
-  // Return is dropped instead of running either.
-  #expect(await eventually { model.navigator.selected?.provider == "extension:zulu" })
-  try release(root, "alpha")
-  await model.navigator.settled()
-  #expect(model.navigator.results.first?.provider == "extension:alpha")
-  #expect(model.navigator.command == nil && !model.agent.active)
-  controller.hide()
-  await model.finish()
-}
-
 @MainActor @Test func aReturnOnAVisiblePatternResultRunsItThoughAHigherRankedOneIsRunning() async throws {
   let (model, controller, root) = try await twoPatterns()
   defer { try? FileManager.default.removeItem(at: root) }
@@ -276,122 +260,6 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   try release(root, "alpha")
   await model.navigator.settled()
   controller.hide()
-  await model.finish()
-}
-
-@MainActor @Test func aCommandRowOfAPatternThatAnsweredNothingWaitsForAnotherPattern() async throws {
-  let (model, controller, root) = try await staleReturn()
-  defer { try? FileManager.default.removeItem(at: root) }
-  _ = try extensionFolder(root, name: "needle", fields: ["match": "^needle"])
-  _ = try extensionFolder(
-    root, name: "held",
-    script: "cat >/dev/null\nwhile [ ! -e release ]; do sleep 0.01; done\necho '{\"items\":[]}'",
-    fields: ["match": "^needle"])
-  model.store.update { $0.providers = [.init("extension:needle"), .init("extension:held")] }
-  await model.extensions.reload()
-  model.navigator.input = "needle"
-  // Needle answered nothing, so its row is its command's, not a result: Return waits for Held.
-  #expect(await eventually { model.navigator.selected?.row.id == "command" })
-  #expect(model.navigator.selected?.provider == "extension:needle" && model.navigator.awaitsPattern)
-  controller.run()
-  #expect(model.navigator.command == nil)
-  try release(root, "held")
-  #expect(await eventually(within: .seconds(3)) { model.navigator.command != nil })
-  #expect(model.navigator.command?.id == "extension:needle")
-  await model.navigator.settled()
-  controller.hide()
-  await model.finish()
-}
-
-/// Spotlight that delivers one batch only when the test sends it.
-private final class HeldFiles: @unchecked Sendable {
-  private let lock = NSLock()
-  private var continuation: AsyncStream<[FileHit]>.Continuation?
-  private let home: String
-  init(home: String = "/Users/me") { self.home = home }
-  var provider: FilesProvider {
-    FilesProvider(
-      search: { _, _, _ in
-        AsyncStream { continuation in self.lock.withLock { self.continuation = continuation } }
-      }, home: home, scopes: { [self.home] }, debounce: .zero)
-  }
-  var started: Bool { lock.withLock { continuation != nil } }
-  func send(_ path: String) {
-    lock.withLock { continuation }?.yield([FileHit(path: path, isFolder: false)])
-  }
-}
-
-@MainActor @Test func returnAfterAFailedPatternDoesNothingAndALateFileNeverRuns() async throws {
-  let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
-  let files = HeldFiles()
-  _ = try extensionFolder(root, name: "broken", script: "exit 1", fields: ["match": "^needle"])
-  let model = LauncherModel(
-    files: files.provider, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
-  model.agent.connect = { _, _, _ in FakeAgent() }
-  model.store.update { $0.providers = [.init("extension:broken"), .init("files")] }
-  await model.extensions.reload()
-  let surface = RecordingSurface()
-  model.navigator.surface = surface
-  model.navigator.input = "needle"
-  #expect(await eventually { model.navigator.results.contains { $0.row.id == "error" } })
-  #expect(model.navigator.selected?.provider == "agent" && files.started)
-  // Return twice on Ask agent after the failure: neither asks nor waits for anything.
-  model.navigator.run()
-  model.navigator.run()
-  #expect(!model.agent.active)
-  // The footer offers ⌘↩ alone, not a Return that does nothing.
-  #expect(model.navigator.presentation.returnLabel == nil)
-  files.send("/Users/me/needle.txt")
-  #expect(await eventually { model.navigator.selected?.provider == "files" })
-  try await Task.sleep(for: .milliseconds(50))
-  #expect(surface.effects.isEmpty && !model.agent.active)
-  // A pick still runs, and ⌘↩ still asks.
-  model.navigator.askAgent()
-  #expect(model.agent.active && model.agent.question == "needle")
-  await model.finish()
-}
-
-/// A Return pressed before the rows waits for the pattern; once the pattern fails, the file Spotlight
-/// delivered, before or after the failure, is not what the Return was for: nothing runs. A fresh press on
-/// the file, now seen, opens it.
-@MainActor @Test(arguments: [true, false])
-func anEarlyReturnHeldForAPatternThatFailsOpensNoFile(fileFirst: Bool) async throws {
-  let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
-  let file = root.appending(path: "needle.txt")
-  try Data("x".utf8).write(to: file)
-  let files = HeldFiles(home: root.path)
-  _ = try extensionFolder(
-    root, name: "broken", script: "cat >/dev/null\nwhile [ ! -e release ]; do sleep 0.01; done\nexit 1",
-    fields: ["match": "^needle"])
-  let model = LauncherModel(
-    files: files.provider, history: UsageHistory(url: root.appending(path: "usage.json")), folder: root)
-  model.agent.connect = { _, _, _ in FakeAgent() }
-  model.store.update { $0.providers = [.init("extension:broken"), .init("files")] }
-  await model.extensions.reload()
-  let surface = RecordingSurface()
-  model.navigator.surface = surface
-  model.navigator.input = "needle"
-  model.navigator.run()
-  #expect(await eventually { files.started })
-  let fileShown = { model.navigator.results.first?.provider == "files" }
-  if fileFirst {
-    files.send(file.path)
-    #expect(await eventually { fileShown() })
-    #expect(surface.effects.isEmpty)
-  }
-  try release(root, "broken")
-  #expect(await eventually { model.navigator.results.contains { $0.row.id == "error" } })
-  if !fileFirst {
-    files.send(file.path)
-    #expect(await eventually { fileShown() })
-  }
-  try await Task.sleep(for: .milliseconds(50))
-  #expect(surface.effects.isEmpty && !model.agent.active)
-  model.navigator.select(model.navigator.results.first?.id)
-  model.navigator.run()
-  #expect(surface.effects.count == 1 && !model.agent.active)
   await model.finish()
 }
 
@@ -429,17 +297,13 @@ func anEarlyReturnHeldForAPatternThatFailsOpensNoFile(fileFirst: Bool) async thr
 }
 
 /// A pick belongs to the row the user chose. Weather's field picks its command row while its own
-/// pattern runs; the answer replaces that row, so Return no longer runs whatever took its place unpicked:
-/// after a failure, Ask agent standing in for it is refused; after a success, the result the user now
-/// sees runs.
-@MainActor @Test(arguments: [false, true])
-func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async throws {
+/// pattern runs; the answer replaces that row, and Return runs the result the user now sees.
+@MainActor @Test func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
-  let answer = succeeds ? answering("Sunny") : "cat >/dev/null\nexit 1"
   _ = try extensionFolder(
     root, name: "weather",
-    script: "while [ ! -e release ]; do sleep 0.01; done\n" + answer,
+    script: "while [ ! -e release ]; do sleep 0.01; done\n" + answering("Sunny"),
     fields: [
       "match": "^weather$",
       "fields": [
@@ -460,24 +324,13 @@ func aPickedCommandRowReplacedByItsOwnPatternLeavesNoPick(succeeds: Bool) async 
   #expect(await eventually { model.navigator.results.map(\.row.id) == ["command"] })
   #expect(model.navigator.selected?.provider == "extension:weather" && model.navigator.awaitsPattern)
   #expect(model.navigator.moveFocus(1) && model.navigator.focusedField == "units")
-  if !succeeds { model.navigator.setField("units", to: "Celsius") }
   try release(root, "weather")
   #expect(
     await eventually { !model.navigator.awaitsPattern && model.navigator.selected?.row.id != "command" })
-  #expect(model.navigator.selected?.provider == (succeeds ? "extension:weather" : "agent"))
+  #expect(model.navigator.selected?.provider == "extension:weather")
   model.navigator.run()
-  if succeeds {
-    #expect(await eventually { !surface.effects.isEmpty })
-    #expect(!model.agent.active)
-  } else {
-    #expect(model.navigator.presentation.returnLabel == nil)
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(!model.agent.active && surface.effects.isEmpty)
-    // Picking the highlighted Ask agent lets Return ask, and the footer is drawn again with its hint.
-    let drawn = surface.changes.count
-    model.navigator.select(model.navigator.selection)
-    #expect(model.navigator.presentation.returnLabel != nil && surface.changes.count == drawn + 1)
-  }
+  #expect(await eventually { !surface.effects.isEmpty })
+  #expect(!model.agent.active)
   await model.finish()
 }
 

@@ -54,8 +54,8 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   }
 
   /// The pattern extensions that matched the input and have not answered yet. What is typed was meant
-  /// for them: Ask agent and fallbacks wait for them (`Ranking.compose`), and so may Return
-  /// (`Navigator.returnPlan`). The list itself waits only `patternHold`.
+  /// for them: Ask agent and fallbacks wait for them (`Ranking.compose`). The list itself waits only
+  /// `patternHold`, and Return never does.
   var runningPatterns: Set<String> { matchedPatterns.filter { patterns[$0] == nil } }
   /// Whether `result` is one of the rows a pattern extension answered this input with, rather than, say,
   /// the command row of a pattern that answered nothing.
@@ -63,23 +63,6 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     guard let result, case .items(let rows) = patterns[result.provider] else { return false }
     return rows.contains(result.row)
   }
-  /// Whether a pattern still running would list its rows above `result` (`Ranking.compose`).
-  func outranked(_ result: Result?) -> Bool {
-    let running = runningPatterns
-    guard !running.isEmpty, result?.keywordArgument == nil else { return false }
-    guard let result, isPatternResult(result) else { return true }
-    let ids = running.union([result.provider])
-    let manifests = ids.reduce(into: [String: ExtensionManifest]()) {
-      $0[$1] = extensions.commands[$1]?.manifest
-    }
-    return Ranking.byName(ids, manifests).first != result.provider
-  }
-  /// Whether a pattern extension that matched the input failed: Return never asks the agent in its place,
-  /// though Ask agent shows again, with the failure, for ⌘↩ and a click.
-  var failedPattern: Bool {
-    matchedPatterns.contains { if case .failed = patterns[$0] { true } else { false } }
-  }
-
   /// Searches for `input`, replacing any search before it. `speaking`: voice is writing the input, so
   /// pattern extensions wait a moment before running. `deliver` gets each list.
   func search(_ input: String, speaking: Bool, deliver: @escaping (Output) -> Void) {

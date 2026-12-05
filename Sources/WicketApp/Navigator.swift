@@ -665,15 +665,13 @@ final class Navigator {
     let layout = rootFieldLayout
     return !layout.slots.isEmpty || layout.entry != nil
   }
-  private var keywordArgument: KeywordQuery.Argument? {
-    composedInput == input ? selectedRow?.keywordArgument : nil
-  }
   /// Values filled in at the root for the selected row; dropped when the selection moves or
   /// the panel is dismissed. Only the row itself takes them: an action chosen in ⌘K runs as captured.
   private var drafted: [String: String] {
     guard command == nil, !conversing, overlay == nil else { return [:] }
     var fields = base.fields
-    if let keywordArgument { fields[keywordArgument.field] = keywordArgument.text }
+    // As shown, even before the rows of a newer keystroke arrive: Return runs what is on screen.
+    if let argument = selectedRow?.keywordArgument { fields[argument.field] = argument.text }
     return fields
   }
   /// The current values by name: the open command's fields, or the root draft. Unfilled is absent.
@@ -861,9 +859,8 @@ final class Navigator {
     }
   }
   private var focusTarget: String?
-  /// Focusing or filling a slot at the root picks the row it belongs to (`returnPlan` rule 2):
-  /// a pattern arriving no longer takes the selection and the draft with it, and a Return waiting from
-  /// before is called off.
+  /// Focusing or filling a slot at the root picks the row it belongs to, so a pattern arriving no longer
+  /// takes the selection and the draft with it.
   private func pickFieldRow() {
     guard command == nil, let selection else { return }
     current.reset = false
@@ -927,28 +924,16 @@ final class Navigator {
   /// The input the root's rows were composed for. Until the rows of an edit are there (normally after
   /// `RootCommand.patternHold`), the previous ones still show.
   private var composedInput = ""
-  /// What keyboard Return does with the selected row. At the root:
+  /// What keyboard Return does with the selected row. At the root it runs the row on screen at once, as
+  /// shown, and a pending `match` never holds it: rows that arrive later only update the list for the
+  /// next press.
   ///
-  /// 1. It waits for the rows composed for what is typed. It then runs only the row and action it would
-  ///    have run when pressed, so it never runs a row the user did not see.
-  /// 2. A row the user picked runs at once; focusing or filling a row's field picks it. The
-  ///    row that takes the place of a picked one that went away (its own pattern answered) is not picked.
-  /// 3. A keyword with an argument runs at once. A pattern's result on screen when Return is
-  ///    pressed runs at once too: the user sees what it runs.
-  /// 4. Otherwise it waits while a pattern still running would list its rows above the selected row
-  ///    (`RootCommand.outranked`): what is typed was meant for it.
-  /// 5. After a pattern that matched failed, Return is refused (nothing runs, nothing waits) on Ask agent
-  ///    standing in for it, and, in a replay, on anything but a pattern's result: what is typed was meant
-  ///    for the pattern, not for the file or row that took its place unseen. A fresh press on that row
-  ///    runs it; ⌘↩, or picking Ask agent or the error row, still acts.
-  /// 6. Else the selected row runs.
-  ///
-  /// A live command also waits for a pending rerun. If the rerun fails, shows a permission gate, or
-  /// changes the selected item or its action, the queued Return is dropped. Clicks on items and Return
-  /// that sends an agent draft run at once, as do submit commands, conversations, switches and overlays.
-  /// A Return with nothing to run does not wait. A waiting Return is decided again when results arrive,
-  /// as a `replay`: rules 3 and 5 tell it from a press. An edit, a pick, a switch or hiding calls it off.
-  /// ⌘↩ never waits: it asks the agent with what is typed.
+  /// A live command waits for a pending rerun. If the rerun fails, shows a permission gate, or changes
+  /// the selected item or its action, the queued Return is dropped. Clicks on items and Return that sends
+  /// an agent draft run at once, as do submit commands, conversations, switches and overlays. A Return
+  /// with nothing to run does not wait. A waiting Return is decided again when the rerun answers, as a
+  /// `replay`. An edit, a pick, a switch or hiding calls it off. ⌘↩ never waits: it asks the agent with
+  /// what is typed.
   enum ReturnPlan { case run, wait, refuse }
   func returnPlan(replay: Bool = false) -> ReturnPlan {
     if permissionReturnBlocked, openDetails.last?.permissionID != nil { return .refuse }
@@ -959,17 +944,8 @@ final class Navigator {
       if !replay, returnAsksAgent { return .run }
       if command.awaitsRerun { return .wait }
       if replay, command.problem != nil || command.showsPermissionGate { return .refuse }
-      return .run
     }
-    if input.isEmpty, let selection, selection == rootNotice?.id || selection == rootSetup?.id {
-      return replay ? .refuse : .run
-    }
-    if composedInput != input { return .wait }
-    if current.picked || keywordArgument != nil || !replay && search.isPatternResult(selected) { return .run }
-    if search.outranked(selected) { return .wait }
-    guard search.failedPattern else { return .run }
-    let standIn = replay ? !search.isPatternResult(selected) : selected?.provider == "agent"
-    return standIn ? .refuse : .run
+    return .run
   }
   /// A pattern that matched what is typed is still running at the root, so the list has no Ask agent yet
   /// and an empty list is not "No results".
@@ -1382,7 +1358,6 @@ final class Navigator {
     composedInput = output.input
     rootListProblem = output.firstProblem
     publish(resizing: true)
-    replayReturn()
   }
   /// Runs the row and action the user pressed Return on, still there after the results arrived. Results
   /// that removed the row or changed its action drop it: nobody saw the new target.
