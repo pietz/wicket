@@ -44,7 +44,7 @@ Wicket runs one process in the extension folder per request and sends one UTF-8 
 - `submitted:true` comes from command or fallback activation, a run action, Return in a submit command, a named canvas commit, or headless `--submitted`. Typing, refreshes, pattern runs, and links are unsubmitted. Live commands rerun on edits. Return waits for a pending rerun and is dropped if it fails or the item disappears. With `submit:true`, edits wait for Return or an action. Return with no selection submits current values, silently if `hidden:true` and there is nothing to show.
 - `action` is the optional one-shot name from a run, canvas commit, or headless `--action`. Command activation and plain search-bar submission omit it.
 
-Gate user-visible effects on `submitted:true`. Bounded local caches can update on any request. Show effects that need review (delete, deploy, send) on entry with a labelled action. Require submission and the exact action name, and validate the values used, including headless and action-supplied values.
+Gate user-visible effects on `submitted:true`. Bounded local caches can update on any request. Show proposed effects that need review (delete, deploy, send) on entry. Put each effect on a labelled target the user must explicitly choose. Keep these effects out of the page's default Return action. Require submission and the exact action name, and validate the values used, including headless and action-supplied values.
 
 Exit 0 within 10 seconds. Wicket stops the process tree on completion, cancellation, timeout, or quit. Stdout limit is 1 MiB. Stderr limit is 256 KiB (last 4 KiB can appear on error). Send diagnostics to stderr without secrets or user input. Stdout starting with `{` after whitespace must be a JSON view. Other nonempty output is a Markdown body. In the panel, only hidden runs may succeed silently.
 
@@ -68,13 +68,13 @@ Each action has a `type`, optional display `title` (defaults to the kind), and o
   - `hidden:true` closes the panel and keeps focus in the previous app. A failure or a view with content is shown. Return no view for silent success.
   - `promptIfEmpty:true` opens a prompt for a hidden run if its first text field is blank after supplied fields and any item draft. Return in the prompt submits that hidden run.
 - **`save`** takes `setting` (a list in this extension) and `values` (string map). Attach it to a row or use a submitted response such as `{"items":[],"actions":[{"type":"save","setting":"links","values":{"title":"Example","url":"https://example.com"}}]}`. The user reviews the prefilled form before writing to config.
-- **`open`** takes `url` under the link rules in the agent instructions. JSON uses existing `file://` URLs for local targets. Opening an app closes Wicket. **`reveal`** takes a local `url`, selects it in Finder, and closes Wicket. Both validate at activation. Headless JSON represents navigation as `open`.
+- **`open`** takes `url` under the link rules in the [page component reference](page-components.md). JSON uses existing `file://` URLs for local targets. Opening an app closes Wicket. **`reveal`** takes a local `url`, selects it in Finder, and closes Wicket. Both validate at activation. Headless JSON represents navigation as `open`.
 - **`copy`** and **`paste`** take verbatim `text`. Copy closes the panel. Paste restores the previous app and sends ⌘V with Accessibility access. Trailing newlines can execute commands when pasted into a terminal. `concealed:true` keeps text on this Mac and out of Clipboard.
 - **`agent`** takes `text` and opens a draft like `wicket://agent`.
 
 ### Extension body tags
 
-Use the Markdown and tag reference under **Components** in Wicket's agent instructions for `body` and `detail`. Pages fetch no remote resources. Extension-specific additions:
+Use the [page component reference](page-components.md) for Markdown and tags in `body` and `detail`. Pages fetch no remote resources. Extension-specific additions:
 
 - `run="action-name?k=v"` supplies a same-extension action and string fields. Percent-encode names and values. The same one-action limit applies. Use `disclosure="true"` for a named run that opens a subview.
 - `<field name="…"/>` places a [canvas field](#canvas-fields) declared in the view JSON.
@@ -152,13 +152,13 @@ Keep API keys in Keychain under a service such as `wicket.<id>`. Have the user a
 
 ## Hotkeys
 
-In `config.json`, `hotkey` opens the launcher and `hotkeys` binds addresses. Use the same key syntax for both. Preserve other bindings.
+In `config.json`, `hotkey` opens the launcher and `hotkeys` binds addresses. Use the same key syntax for both. To change an address's shortcut, update its existing entry. Duplicate addresses make configuration decoding fail. Preserve other bindings.
 
 ```json
 {"hotkeys":[{"keys":"ctrl+option+e","address":"wicket://echo?input=hello"}]}
 ```
 
-Bind a directly openable command to open it unsubmitted. Pattern-only commands have no command hotkey. Append `?item=<id>` for a manifest item's primary action or `?entry=<list>/<id>` for a saved entry's primary action. Those selectors resolve only in hotkeys. Item runs submit the action's fields and any item draft, or retain an open form's values with overrides validated. Hidden run, copy, paste, open, and reveal execute without showing the panel. Save opens the prefilled form. Item hotkeys do not record usage. The first binding wins conflicts. Use `--diagnose hotkeys` for conflicts and unavailable targets.
+Bind a directly openable command to open it unsubmitted. Pattern-only commands have no command hotkey. Append `?item=<id>` for a manifest item's primary action or `?entry=<list>/<id>` for a saved entry's primary action. Those selectors resolve only in hotkeys. Item runs submit the action's fields and any item draft, or retain an open form's values with overrides validated. Hidden run, copy, paste, open, and reveal execute without showing the panel. Save opens the prefilled form. Item hotkeys do not record usage. When bindings share a shortcut, the first wins. Use `--diagnose hotkeys` for conflicts and unavailable targets.
 
 ## Compatibility
 
@@ -169,6 +169,8 @@ Keep folder names, keywords and command addresses, setting names, choice values,
 ## Testing and repair
 
 See `examples/agenda` for details and `examples/canvas-controls` for forms. Copy examples into `extensions/` with `LICENSE-MIT.txt` before editing. Wicket refreshes the contract and examples on launch. Fix failures using the repair message and stderr tail.
+
+To repair or customize an installed official Swift extension, read its installed sources, make the change, then run `swiftc -O *.swift -o main` in its folder and verify with `--extension`. Editing the extension marks it **Edited** and stops automatic updates.
 
 Use the executable path from your instructions. Set `WICKET_CONFIG_DIR` for scratch state. Test empty, valid, and invalid input, and use inert fixtures for effects.
 
