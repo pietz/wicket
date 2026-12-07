@@ -75,6 +75,10 @@ import Testing
     #expect(existing.navigator.visibleCommand == nil)
     #expect(!existing.navigator.results.contains { $0.provider == "onboarding" })
     #expect(existing.configuration.voice.listenOnOpen)
+    // A config from before Setup existed has no `onboarded` and counts as set up.
+    existing.navigator.input = "setup"
+    await existing.navigator.settled()
+    #expect(!existing.navigator.results.contains { $0.provider == "onboarding" })
     await existing.finish()
   }
 }

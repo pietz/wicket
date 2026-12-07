@@ -486,10 +486,14 @@ func anAgentLinkDraftsOnlyItsInput(link: String, expected: String) async throws 
     directory.isAvailable("history", in: configuration)
       && !directory.isAvailable("clipboard", in: configuration))
   #expect(directory.isAvailable("extension:weather", in: configuration))
-  #expect(directory.rootRows(configuration).map(\.provider) == ["settings", "history", "onboarding"])
+  #expect(directory.rootRows(configuration).map(\.provider) == ["settings", "history"])
   configuration.providers = [.init("clipboard"), .init("extension:weather", enabled: false)]
   #expect(directory.isAvailable("clipboard", in: configuration))
   #expect(!directory.isAvailable("extension:weather", in: configuration))
+  #expect(
+    directory.rootRows(configuration).map(\.provider) == ["settings", "history", "clipboard"])
+  // Setup is listed only until it has been opened.
+  configuration.onboarded = false
   #expect(
     directory.rootRows(configuration).map(\.provider) == ["settings", "history", "clipboard", "onboarding"])
   // Only a submitted Reopen of a run that exists opens a conversation.

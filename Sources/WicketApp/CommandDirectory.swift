@@ -246,7 +246,7 @@ extension HostCommand {
   /// The host's rows at the root, before ranking.
   func rootRows(_ configuration: Configuration) -> [Result] {
     Self.registered.filter {
-      (configuration.onboarded != true || $0.row.provider != OnboardingCommand.commandID)
+      (configuration.onboarded == false || $0.row.provider != OnboardingCommand.commandID)
         && $0.isAvailable(in: configuration, extensions: extensions.ids)
     }.map { $0.row }
   }
