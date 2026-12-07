@@ -40,7 +40,7 @@ struct Permissions: Sendable {
   var status: @Sendable (Permission) -> Permission.Status
   /// Asks macOS from Wicket's own process, so the prompt names Wicket; returns once the user answered.
   var request: @MainActor @Sendable (Permission) async -> Void
-  /// Ask macOS to list Wicket in Accessibility before opening the pane.
+  /// Asks macOS to list Wicket in Accessibility and lets it show the native alert.
   var prepareAccessibility: @MainActor @Sendable () -> Void = {}
 
   static let system = Permissions(

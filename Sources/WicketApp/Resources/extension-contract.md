@@ -18,7 +18,7 @@ Require a nonempty `name` and a `command`, `items`, or list setting with an `ite
 - A pattern-only command has no named command row. An exact keyword with an argument sends `submit` for programs with a text field. Indexed item keywords fill the first editable text field of the item's run.
 - `match` is an ICU regex on raw root text and the only trigger that starts a process during root typing. Use anchored patterns. Limits are 512 UTF-8 bytes for the pattern, 4,096 for the text, and 5 ms at progress callbacks. New typing cancels the last run. Items appear directly. Return runs the row on screen and never waits for a pending match. A body shows one Show Details row that opens a view. A prominent pattern item can take the keyword row's place if both run the same action and fields.
 - `fallback:true` offers a `submit` row for a nonempty root query with no strong or pending pattern match.
-- Declare `permissions:["accessibility"]` or `["calendar"]` for grants Wicket holds. Wicket checks before a program runs. Missing grants skip root matches and leave indexed browsing available.
+- Declare `permissions:["accessibility"]` or `["calendar"]` for grants Wicket holds. Wicket asks for these when you turn on or install the extension in the panel and checks again before a program runs. Missing grants skip root matches and leave indexed browsing available.
 
 Wicket discovers new folders and symlinks live. Replace manifests atomically. Icons are SF Symbols or readable PNG/SVG files up to 256 KiB inside the extension or its data directory (use `data:` for the latter). Wicket resolves symlinks before checking boundaries.
 

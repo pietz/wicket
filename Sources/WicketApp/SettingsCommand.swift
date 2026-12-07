@@ -35,6 +35,7 @@ import ServiceManagement
   var catalog: Catalog?
   private var catalogProgress: [String: String] = [:]
   var catalogChangeFinished: (String, String?) -> Void = { _, _ in }
+  var extensionEnabled: ([Permission]) -> Void = { _ in }
   struct Recording {
     let target: HotkeyTarget?
     let rejected: Bool
@@ -195,7 +196,7 @@ import ServiceManagement
         {
           let id = "extension:" + entry.id
           if extensions.locations[id] != nil {
-            store.change { try $0.setProvider(id, enabled: enabled) }
+            setEnabled(id, to: enabled)
           } else if enabled {
             install(entry, from: OnboardingCommand.commandID)
           }
@@ -318,7 +319,7 @@ import ServiceManagement
       sources.contains(where: { $0.id == id }),
       let value = fields["enabled"], let enabled = Bool(value)
     {
-      store.change { try $0.setProvider(id, enabled: enabled) }
+      setEnabled(id, to: enabled)
       return
     }
     if action == "delete-entry", let command, let entry = fields["entry"],
@@ -376,6 +377,21 @@ import ServiceManagement
           field.name, to: value.isEmpty || value == field.default ? nil : value,
           forExtension: command.folder.lastPathComponent)
       }
+    }
+  }
+
+  private func setEnabled(_ id: String, to enabled: Bool) {
+    guard config.isEnabled(id, extensions: extensions.ids) != enabled else { return }
+    if store.change({ try $0.setProvider(id, enabled: enabled) }), enabled {
+      notifyExtensionEnabled(id)
+    }
+  }
+
+  private func notifyExtensionEnabled(_ id: String) {
+    if let permissions = extensions.commands[id]?.manifest.permissions, !permissions.isEmpty,
+      config.isEnabled(id, extensions: extensions.ids)
+    {
+      extensionEnabled(permissions)
     }
   }
 
@@ -729,13 +745,13 @@ import ServiceManagement
 
   private func install(_ entry: Catalog.Entry, from section: String) {
     guard let catalog else { return }
-    changeCatalog(entry.id, in: section, progress: "Installing…") {
+    changeCatalog(entry.id, in: section, progress: "Installing…", enablesExtension: true) {
       try await catalog.install(entry.id)
     }
   }
 
   private func changeCatalog(
-    _ name: String, in section: String, progress: String,
+    _ name: String, in section: String, progress: String, enablesExtension: Bool = false,
     _ operation: @escaping @Sendable () async throws -> Void
   ) {
     guard catalogProgress[name] == nil else { return }
@@ -749,7 +765,9 @@ import ServiceManagement
       }
       catalogProgress[name] = nil
       switch result {
-      case .success: catalogChangeFinished(section, nil)
+      case .success:
+        catalogChangeFinished(section, nil)
+        if enablesExtension { notifyExtensionEnabled("extension:" + name) }
       case .failure(let error): catalogChangeFinished(section, error.localizedDescription)
       }
     }

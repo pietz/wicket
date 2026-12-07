@@ -16,10 +16,10 @@ The Featured Extensions section in Setup offers the catalog with each extension 
 - **Inline answers and hotkeys.** Give an extension a keyword and command page when the page adds to the inline answer. Offer hotkeys for openable commands and items with a distinct action.
 - Follow the contract’s rules for evolving saved settings, lists, and state. [Compatibility](../../Sources/WicketApp/Resources/extension-contract.md#compatibility)
 - **Native pages and trusted extensions:** Follow [AGENTS.md](../../AGENTS.md). A confirmation step for new extensions was considered and left out; it stays an option if real use shows a need.
-- **Permissions: Wicket holds them, extensions declare them, nobody asks twice:**
+- **Permissions:**
   - Extensions declare `permissions` and never prompt themselves or build helper apps.
   - Child processes inherit Wicket's Developer ID–signed grant, so updates never re-prompt (unlike ad-hoc helper apps whose cdhash changes on rebuild).
-  - Wicket asks for missing grants when a command first needs them. When Calendar permission resolves, Wicket retries the original request if its visit is still open. Another visible visit waiting on a newly granted Calendar permission refreshes as a view.
+  - Wicket asks for declared grants when you turn on or install an extension in the panel. If a grant is still missing when a command needs it, Wicket shows its permission gate and asks for Calendar access if macOS can still prompt. When Calendar permission resolves, Wicket retries the original request if its visit is still open. Another visible visit waiting on a newly granted Calendar permission refreshes as a view.
   - Three real-Mac checks remain for Calendar: (1) Developer ID update across two releases, (2) agent-written working-folder extension, (3) headless read from inside the agent's sandbox.
 - **JavaScript by default for user extensions:** Wicket bundles [`wicket-js`](../wicket-js.md) so the agent can write extensions without Apple developer tools. Official extensions needing macOS APIs stay compiled Swift.
 

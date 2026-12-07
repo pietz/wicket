@@ -264,15 +264,22 @@ func catalogReleaseRequiresHigherVersionPrecedence(old: String, new: String, inc
   await model.finish()
 }
 
-@MainActor @Test(arguments: [(true, false), (false, false), (false, true)])
-func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async throws {
+@MainActor
+@Test(arguments: [(true, false, false), (true, false, true), (false, false, false), (false, true, false)])
+func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool, granted: Bool) async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let folder = root.appending(path: "config")
   let index = root.appending(path: "extensions.json")
-  let source = try extensionFolder(root, name: "echo", fields: ["version": "1.0.0"])
+  let source = try extensionFolder(
+    root, name: "echo", fields: ["version": "1.0.0", "permissions": ["accessibility"]])
   try writeCatalog([source], to: index, sha256: succeeds ? nil : String(repeating: "0", count: 64))
   let model = LauncherModel.testing(in: folder)
+  var prepared = 0
+  model.extensions.permissions = Permissions(
+    status: { _ in granted ? .granted : .denied },
+    request: { _ in Issue.record("Catalog install requested Calendar access") },
+    prepareAccessibility: { prepared += 1 })
   model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
   try saveProviders([.init("extension:echo", enabled: false)], in: folder)
   model.store.load()
@@ -296,6 +303,9 @@ func catalogDetailInstallsAndReportsFailure(succeeds: Bool, leaves: Bool) async 
 
   let title = succeeds ? "Open in Extensions" : "Install"
   #expect(await eventually(within: .seconds(5)) { nav.selected?.row.title == title })
+  await nav.settled()
+  #expect(prepared == (succeeds && !granted ? 1 : 0))
+  #expect(surface.effects.isEmpty)
   #expect((Catalog.installs(in: folder)["echo"]?.version == "1.0.0") == succeeds)
   #expect(model.configuration.isEnabled("extension:echo", extensions: model.extensions.ids) == succeeds)
   if succeeds {

@@ -139,8 +139,9 @@ import Testing
   try writeCatalog([calendar, calculator], to: index)
   let model = setupModel(in: folder)
   let nav = model.navigator
+  var asked: [Permission] = []
   model.extensions.permissions = Permissions(
-    status: { _ in .askable }, request: { _ in Issue.record("Setup requested a permission") })
+    status: { _ in .askable }, request: { asked.append($0) })
   model.settingsCommand.catalog = try Catalog(folder: folder, index: index)
 
   nav.run()
@@ -160,6 +161,8 @@ import Testing
       let field = nav.page?.fields["setting-calendar"]
       return field?.value == "true" && field?.busy == false
     })
+  await nav.settled()
+  #expect(asked == [.calendar])
   #expect(Catalog.installs(in: folder).keys.sorted() == ["calendar"])
   let installed = try #require(nav.results.first { $0.id == target.id })
   let settings = try #require(installed.row.actions.first { $0.label == "Settings…" })
@@ -169,6 +172,12 @@ import Testing
   #expect(nav.page?.fields["setting-calendar"]?.value == "true")
   nav.runRow(try #require(nav.results.first { $0.row.id == target.row.id }))
   #expect(nav.page?.fields["setting-calendar"]?.value == "false")
+  await nav.settled()
+  #expect(asked == [.calendar])
+  nav.runRow(try #require(nav.results.first { $0.row.id == target.row.id }))
+  #expect(nav.page?.fields["setting-calendar"]?.value == "true")
+  await nav.settled()
+  #expect(asked == [.calendar, .calendar])
   #expect(Catalog.installs(in: folder).keys.sorted() == ["calendar"])
   await model.finish()
 }

@@ -1350,8 +1350,9 @@ final class Navigator {
     repeat {
       seen = generation
       for task in tasks + backgroundRuns.values { await task.value }
+      await permissionTask?.value
       await search.settled()
-    } while seen != generation || !backgroundRuns.isEmpty
+    } while seen != generation || !backgroundRuns.isEmpty || permissionTask != nil
   }
   /// The root's list for what is typed.
   private func show(_ output: RootCommand.Output) {
@@ -2102,52 +2103,109 @@ final class Navigator {
       }
     }
   }
-  /// macOS can borrow key focus while asking for Calendar access.
+  /// macOS can borrow key focus while asking for access.
   private(set) var requestingPermission = false
-  private var calendarPermissionVisit: UUID?
+  private struct CalendarPermissionRequest {
+    let visit: UUID
+    let retry: (Navigator) -> Void
+  }
+  private var calendarPermissionRequest: CalendarPermissionRequest?
+  private var calendarPermissionVisit: UUID? { calendarPermissionRequest?.visit }
+  private var enabledPermissions: Set<Permission> = []
+  @ObservationIgnored private var permissionTask: Task<Void, Never>?
 
   private func shouldRequestCalendarAccess(for gate: ProviderView, in state: CommandScreen) -> Bool {
     surface?.isShown == true && calendarPermissionVisit == nil && !state.requestedCalendarAccess
+      && !enabledPermissions.contains(.calendar)
       && gate.items.contains { $0.permission == .calendar }
       && extensions.permissions.status(.calendar) == .askable
   }
 
-  /// Run after the gate's visit is presented and any synchronous panel arrival has ordered it front.
   private func requestCalendarAccess(then retry: @escaping (Navigator) -> Void) {
     guard let visit = target?.visit else { return }
     target?.requestedCalendarAccess = true
-    calendarPermissionVisit = visit
-    backgroundRuns[visit] = Task { [weak self] in
+    calendarPermissionRequest = .init(visit: visit, retry: retry)
+    schedulePermissionRequests()
+  }
+
+  func requestPermissionsOnEnable(_ permissions: [Permission]) {
+    enabledPermissions.formUnion(permissions)
+    schedulePermissionRequests()
+  }
+
+  /// Let the panel commit the action or present the gate before macOS can take focus.
+  private func schedulePermissionRequests() {
+    guard permissionTask == nil else { return }
+    permissionTask = Task { [weak self] in
       guard let self else { return }
-      @MainActor func stillHere() -> Bool {
-        surface?.isShown == true && arriving == nil && visibleCommand?.visit == visit
-      }
-      defer { backgroundRuns[visit] = nil }
-      let asks = stillHere() && extensions.permissions.status(.calendar) == .askable
-      if asks {
-        requestingPermission = true
-        await extensions.permissions.request(.calendar)
-        requestingPermission = false
-      }
-      calendarPermissionVisit = nil
-      // Only the visit that asked can retry its original request.
-      guard stillHere() else {
-        guard surface?.isShown == true, let state = visibleCommand else { return }
-        if state.visit == visit {
-          draw()
-        } else if arriving == nil, state.showsPermissionGate,
-          state.shown.view.items.contains(where: { $0.permission == .calendar }),
-          extensions.permissions.status(.calendar) == .granted
-        {
-          refresh(grantedPermission: true)
+      defer { permissionTask = nil }
+      // Calendar has a completion. Ask for it before the Accessibility prompt, which returns immediately.
+      let order: [Permission] = [.calendar, .accessibility]
+      while true {
+        if let request = calendarPermissionRequest {
+          await completeCalendarPermissionRequest(request)
+        } else if let permission = order.first(where: enabledPermissions.contains) {
+          let status = extensions.permissions.status(permission)
+          if permission == .calendar, status == .askable {
+            let visit = visibleCommand?.visit
+            await askForPermission(.calendar)
+            refreshGrantedCalendarGate()
+            if surface?.isShown == true, visibleCommand?.visit == visit { surface?.perform(.restoreFocus) }
+          } else if permission == .accessibility, status != .granted {
+            await askForPermission(.accessibility)
+          }
+          enabledPermissions.remove(permission)
+        } else {
+          return
         }
-        return
       }
-      retry(self)
-      if asks, surface?.isShown == true { surface?.perform(.restoreFocus) }
     }
   }
-  /// Background runs and permission requests on their way, which `settled` waits for too.
+
+  private func askForPermission(_ permission: Permission) async {
+    requestingPermission = true
+    defer { requestingPermission = false }
+    switch permission {
+    case .calendar:
+      await extensions.permissions.request(.calendar)
+      extensions.runtime?.refreshPermissions(extensions.permissions)
+    case .accessibility:
+      extensions.permissions.prepareAccessibility()
+      // The AX API returns before the system has had a chance to move focus to its prompt.
+      try? await Task.sleep(for: .milliseconds(500))
+    }
+  }
+
+  private func completeCalendarPermissionRequest(_ request: CalendarPermissionRequest) async {
+    func stillHere() -> Bool {
+      surface?.isShown == true && arriving == nil && visibleCommand?.visit == request.visit
+    }
+    let asks = stillHere() && extensions.permissions.status(.calendar) == .askable
+    if asks {
+      await askForPermission(.calendar)
+      enabledPermissions.remove(.calendar)
+    }
+    calendarPermissionRequest = nil
+    // Only the visit that asked can retry its original request.
+    if stillHere() {
+      request.retry(self)
+      if asks, surface?.isShown == true { surface?.perform(.restoreFocus) }
+    } else if surface?.isShown == true, visibleCommand?.visit == request.visit {
+      draw()
+    } else {
+      refreshGrantedCalendarGate()
+    }
+  }
+
+  private func refreshGrantedCalendarGate() {
+    if surface?.isShown == true, arriving == nil, let state = visibleCommand, state.showsPermissionGate,
+      state.shown.view.items.contains(where: { $0.permission == .calendar }),
+      extensions.permissions.status(.calendar) == .granted
+    {
+      refresh(grantedPermission: true)
+    }
+  }
+
   @ObservationIgnored private var backgroundRuns: [UUID: Task<Void, Never>] = [:]
   /// What a background run answered shows on its command as if Return had run it there, and nothing runs again.
   private func adopt(

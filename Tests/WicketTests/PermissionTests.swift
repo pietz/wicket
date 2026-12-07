@@ -159,6 +159,78 @@ func anUnresolvedHotkeyShowsItsOwnProblem(compact: Bool, hasRepair: Bool) async 
 
 enum CalendarEntry: Sendable { case row, hotkey, url }
 
+@MainActor @Test(arguments: [Permission.Status.askable, .denied, .granted])
+func settingsPromptsOnlyWhenALocalExtensionTurnsOn(status: Permission.Status) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, fake, _) = try await gated(root, ["calendar"])
+  let id = "extension:gated"
+  let nav = model.navigator
+  model.extensions.permissions.status = { _ in status }
+  model.extensions.permissions.request = { fake.asked.append($0) }
+  nav.go(SettingsCommand.extensionAddress(id))
+
+  func setEnabled(_ enabled: Bool) {
+    nav.changeField(.init(name: "enabled", value: String(enabled), phase: .commit), turn: nav.pageTurn)
+    #expect(nav.page?.fields["enabled"]?.value == String(enabled))
+    #expect(model.configuration.isEnabled(id, extensions: model.extensions.ids) == enabled)
+  }
+
+  setEnabled(false)
+  await nav.settled()
+  #expect(fake.asked.isEmpty)
+  setEnabled(true)
+  await nav.settled()
+  let expected: [Permission] = status == .askable ? [.calendar] : []
+  #expect(fake.asked == expected)
+  setEnabled(false)
+  await nav.settled()
+  #expect(fake.asked == expected)
+
+  nav.go(SettingsCommand.address("extensions"))
+  let row = try #require(nav.results.first { $0.row.id == id })
+  let turnOn = try #require(row.row.actions.first { $0.label == "Turn On" })
+  nav.runRow(row, action: turnOn)
+  await nav.settled()
+  #expect(model.configuration.isEnabled(id, extensions: model.extensions.ids))
+  #expect(fake.asked == expected + expected)
+  nav.run(turnOn)
+  await nav.settled()
+  #expect(fake.asked == expected + expected)
+  await model.finish()
+}
+
+@MainActor @Test func enablingCalendarGuardsFocusAndSharesTheRequestWithFirstUse() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, fake, _) = try await gated(root, ["calendar"])
+  let id = "extension:gated"
+  try #require(model.store.change { try $0.setProvider(id, enabled: false) })
+  let nav = model.navigator
+  let controller = PaletteController(model: model, drawsGlass: false, panel: FrontRecordingPanel())
+  let request = model.extensions.permissions.request
+  let lostFocus = Notification(name: NSWindow.didResignKeyNotification)
+  model.extensions.permissions.request = { [weak controller] permission in
+    #expect(nav.requestingPermission && nav.page?.fields["enabled"]?.value == "true")
+    controller?.windowDidResignKey(lostFocus)
+    #expect(controller?.isShown == true)
+    nav.go(Address(id: id))
+    await Task.yield()
+    #expect(nav.requestingPermission && nav.visibleCommand?.showsPermissionGate == true)
+    #expect(requests(root).isEmpty)
+    await request(permission)
+  }
+  controller.show(orderFront: false, listen: false) { nav.go(SettingsCommand.extensionAddress(id)) }
+  nav.changeField(.init(name: "enabled", value: "true", phase: .commit), turn: nav.pageTurn)
+  await nav.settled()
+
+  #expect(!nav.requestingPermission && controller.isShown)
+  #expect(fake.asked == [.calendar] && requests(root).map(\.event) == [.view])
+  controller.windowDidResignKey(lostFocus)
+  #expect(!controller.isShown)
+  await model.finish()
+}
+
 @MainActor @Test(arguments: [CalendarEntry.row, .hotkey, .url])
 func openingCalendarAsksAfterThePanelIsFronted(entry: CalendarEntry) async throws {
   let root = try scratch()

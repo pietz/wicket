@@ -246,7 +246,11 @@ final class ExtensionHost {
   }
   func reload() async {
     rescan()
-    await scan?.value
+    // A watcher or a second install can replace this scan while an install waits for discovery.
+    while let scan, !Task.isCancelled {
+      await scan.value
+      if !scan.isCancelled { return }
+    }
   }
   func rescan() {
     let root = folder.appending(path: "extensions")
@@ -445,6 +449,7 @@ final class ExtensionHost {
     watcher = nil
     watchRoots = nil
     scan?.cancel()
+    scan = nil
     let tasks = Array(running.values)
     for task in tasks { task.cancel() }
     for task in tasks { _ = await task.result }

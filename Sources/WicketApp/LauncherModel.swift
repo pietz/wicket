@@ -61,6 +61,7 @@ final class LauncherModel {
     }
     self.history = history
     navigator.footerProblem = { [weak self] in self?.problem }
+    settingsCommand.extensionEnabled = { [weak navigator] in navigator?.requestPermissionsOnEnable($0) }
     settingsCommand.catalogChangeFinished = { [weak navigator] section, problem in
       guard let navigator else { return }
       let command = navigator.visibleCommand
