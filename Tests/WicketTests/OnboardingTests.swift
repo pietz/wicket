@@ -12,7 +12,7 @@ import Testing
   return model
 }
 
-@MainActor @Test func setupIsPinnedUntilOpenedAndStaysSearchable() async throws {
+@MainActor @Test func setupLeavesRootSearchAfterOpeningAndRemainsAccessible() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   // A headless command can initialize the file before the app ever shows it.
@@ -55,8 +55,7 @@ import Testing
 
   nav.input = "setup"
   await nav.settled()
-  nav.run()
-  #expect(nav.viewTitle == "Setup")
+  #expect(!nav.results.contains { $0.provider == OnboardingCommand.commandID })
   nav.dismiss()
   model.reopen()
   #expect(nav.visibleCommand == nil && !nav.results.contains { $0.provider == "onboarding" })
@@ -65,6 +64,8 @@ import Testing
   nav.runRow(try #require(nav.results.first { $0.row.title == "Setup" }))
   #expect(nav.viewTitle == "Setup")
   #expect(nav.escape() && nav.viewTitle == "Settings")
+  nav.go(try #require(Address(url: URL(string: "wicket://onboarding")!)))
+  #expect(nav.viewTitle == "Setup")
   await model.finish()
 
   for content in ["{\"onboarded\":true}", "{}"] {
@@ -93,7 +94,7 @@ import Testing
   let headings = nav.page?.blocks.compactMap {
     if case .heading(_, let text) = $0 { text.plain } else { nil }
   }
-  #expect(headings == ["Shortcut", "Appearance", "Agent", "Extensions"])
+  #expect(headings == ["Shortcut", "Appearance", "Agent", "Featured Extensions"])
   let shortcut = try #require(nav.results.first { $0.row.id == "#row:launcher-hotkey" })
   nav.runRow(shortcut)
   #expect(surface.effects.last == .run(.init(.hotkey(nil, record: true), title: "Record"), from: shortcut))

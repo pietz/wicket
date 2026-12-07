@@ -5,7 +5,7 @@
 An inline item takes at most one action (run on Return, labelled by `action`):
 
 - `open` accepts `http`, `https`, `mailto`, `wicket://`, `x-apple.systempreferences:`, and absolute or `~` paths for apps, folders, and nonexecutable documents. Wicket refuses executables, scripts, workflows, and installers, including symlink targets.
-  - Use `wicket://<folder>` for a command, `wicket://?input=…` for the root, or the `agent`, `settings`, `clipboard`, or `history` host. A Wicket link opens with a view request with optional `input` and `focus`. It cannot pass `fields` or `action`. Percent-encode query values. Agent links draft the input and open Settings › Agent when the CLI is unavailable or signed out.
+  - Use `wicket://<folder>` for a command, `wicket://?input=…` for the root, or the `agent`, `settings`, `onboarding` (Setup), `clipboard`, or `history` host. A Wicket link opens with a view request with optional `input` and `focus`. It cannot pass `fields` or `action`. Percent-encode query values. Agent links draft the input and open Settings › Agent when the CLI is unavailable or signed out.
   - `focus=field:<name>`, or `item:<id>` (`row:<id>` is an alias) selects and reveals a control, JSON item, or body row/tile. If absent or missing, the view uses its usual selection.
   - Settings accepts `input=general`, `appearance`, `voice`, `agent`, `extensions`, `extension-catalog`, `extension-catalog/<id>`, `extensions/<folder>`, or `<folder>/<list>`. For example, `wicket://settings?input=appearance&focus=field:opacity` selects Opacity.
 - `copy`: text to copy.

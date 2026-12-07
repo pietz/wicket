@@ -16,7 +16,7 @@ import Foundation
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match]
   func rootActions(for result: Result) -> [RowAction]
   func agentContext(from shown: CommandScreen.Shown) -> AgentContext?
-  /// Whether it is listed at the root and can be opened now.
+  /// Whether it can be opened now.
   nonisolated static func isAvailable(in configuration: Configuration, extensions: [String]) -> Bool
   /// The conversation an action request reopens instead of answering with a view (Agent History's
   /// Reopen); nil for any other request.
@@ -243,10 +243,12 @@ extension HostCommand {
     else { return nil }
     return itemHotkeyTarget(item, in: owner.id)
   }
-  /// The host's rows at the root, before ranking: Settings and the host commands available now.
+  /// The host's rows at the root, before ranking.
   func rootRows(_ configuration: Configuration) -> [Result] {
-    let available = Self.registered.filter { $0.isAvailable(in: configuration, extensions: extensions.ids) }
-    return available.map { $0.row }
+    Self.registered.filter {
+      (configuration.onboarded != true || $0.row.provider != OnboardingCommand.commandID)
+        && $0.isAvailable(in: configuration, extensions: extensions.ids)
+    }.map { $0.row }
   }
   /// Whether a root row is the host's own (Settings or a host command's), which a hotkey can open.
   nonisolated static func isRootRow(_ result: Result) -> Bool {

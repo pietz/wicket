@@ -4,7 +4,7 @@ The individual docs describe each official extension and ship in its catalog zip
 
 ## In the catalog
 
-Setup offers the catalog with each extension off until installed. Every folder with a `wicket.json` under [Sources/Extensions](../../Sources/Extensions) ships in the catalog and has a matching SwiftPM executable target. Its manifest supplies the display name and one-line description. Its doc here carries the folder’s name and ships in the zip as `README.md`. See [Convert](units.md), [Quicklinks](links-search.md), [System](system.md), and [Windows](window.md) for examples.
+The Featured Extensions section in Setup offers the catalog with each extension off until installed. Every folder with a `wicket.json` under [Sources/Extensions](../../Sources/Extensions) ships in the catalog and has a matching SwiftPM executable target. Its manifest supplies the display name and one-line description. Its doc here carries the folder’s name and ships in the zip as `README.md`. See [Convert](units.md), [Quicklinks](links-search.md), [System](system.md), and [Windows](window.md) for examples.
 
 **Tier 2 (not yet specified):** Snippets, Capture, Processes & Ports, Monitor. Clipboard stays in core because it polls the pasteboard continuously.
 

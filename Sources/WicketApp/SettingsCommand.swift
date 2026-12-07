@@ -212,7 +212,7 @@ import ServiceManagement
     page.heading("Agent")
     let (status, hint, _) = agentStatus()
     page.card(page.field(agentField(description: hint.map { status + ". " + $0 } ?? status)))
-    page.heading("Extensions")
+    page.heading("Featured Extensions")
     if catalog?.entries.isEmpty == false {
       setupCatalogRows(in: &page)
     } else {
