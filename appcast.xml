@@ -6,6 +6,27 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.13.1</title>
+      <pubDate>Mon, 07 Dec 2026 09:58:36 +0000</pubDate>
+      <sparkle:version>76</sparkle:version>
+      <sparkle:shortVersionString>0.13.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Setup & permissions**
+
+- Turning on or installing an extension that needs macOS Calendar or Accessibility access now asks for it right away, instead of waiting until first use.
+- Once you open Setup on a fresh install, it leaves launcher search (and stays hidden on existing installs). You can still reopen it from Settings › Setup.
+
+**Settings**
+
+- Settings › Agent no longer truncates or stretches option controls when switching models. Unavailable options stay dimmed cleanly, with a short note when your saved choice isn't supported by the selected model.
+
+**Agent**
+
+- Faster answers on quick lookups: the agent now prefers bounded checks and short timeouts for everyday questions while still taking its time to test extensions and settings changes.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.13.1</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.13.1/Wicket-0.13.1.dmg" type="application/octet-stream" sparkle:edSignature="77Pvaq1wGF1jAGWD/we7NSC2B+2PBf+mfeNRzd7bbyETSFHY2CxQ8JZEjG3D+Q/tP6SvAkYwEPelkVk8PxTjBQ==" length="3359936"/>
+    </item>
+    <item>
       <title>Wicket 0.13.0</title>
       <pubDate>Sat, 05 Dec 2026 18:45:42 +0000</pubDate>
       <sparkle:version>75</sparkle:version>

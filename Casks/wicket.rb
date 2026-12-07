@@ -1,6 +1,6 @@
 cask "wicket" do
-  version "0.13.0"
-  sha256 "5c302d5a75f6b8581fe69e861f654f712184012303659f3cb32dc97e4e3af867"
+  version "0.13.1"
+  sha256 "18a0795aa298a6b657dac51897ff6812aa34dc8f5a9a953e176478cdd551016a"
 
   url "https://github.com/pietz/wicket/releases/download/v#{version}/Wicket-#{version}.dmg"
   name "Wicket"
