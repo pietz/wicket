@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy &amp; Terms · Wicket</title>
+<meta name="description" content="Wicket collects no data and has no accounts or servers of its own. Free and open source under GPL-3.0.">
+<meta property="og:title" content="Privacy &amp; Terms · Wicket">
+<meta property="og:description" content="No telemetry, no accounts, no Wicket servers. Free and open source.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+<style>
+.updated { margin-top: 14px; font-size: 13px; color: var(--fg-3); }
+/* One frosted card keeps the prose readable over the glow. */
+.legal { max-width: 720px; margin: clamp(32px, 5vw, 56px) auto clamp(64px, 8vw, 108px); }
+.legal.cell { gap: 32px; padding: clamp(24px, 4vw, 44px); }
+.legal section { display: grid; gap: 10px; }
+.legal.cell p { font-size: 15.5px; line-height: 1.55; }
+.legal a { color: var(--fg); text-underline-offset: 3px; }
+.legal code { font: 500 0.9em var(--mono); color: var(--fg); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.200A8.300 8.300 0 0 1 9.800 4a8.300 8.300 0 1 0 10.200 10.200Z"/></symbol>
+</svg>
+
+<header class="nav">
+  <nav class="wrap" aria-label="Main">
+    <a class="brand" href="../index.html" aria-label="Wicket"><img src="../assets/icon.webp" alt="" width="26" height="26"><span>Wicket</span></a>
+    <button class="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode" hidden><span class="knob"><svg class="ic i-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="ic fill i-moon" aria-hidden="true"><use href="#i-moon"/></svg></span></button>
+    <a class="link" href="../extensions/index.html">Extensions</a>
+    <a class="btn small" data-dl href="https://github.com/pietz/wicket/releases/download/v0.12.7/Wicket-0.12.7.dmg">Download</a>
+  </nav>
+</header>
+
+<div class="glow-bg" aria-hidden="true"></div>
+<main>
+  <div class="hero wrap">
+    <h1><b>Privacy &amp; Terms</b></h1>
+    <p class="lede">Wicket is a free, open-source app that runs on your Mac. It has no accounts, no analytics and no servers of its own.</p>
+    <p class="updated">Updated December 2026</p>
+  </div>
+
+  <div class="wrap">
+    <article class="legal cell">
+      <section>
+        <h2>Your data stays on your Mac</h2>
+        <p>Wicket collects no usage data, crash reports or personal information. Your settings and extensions live in <code>~/.config/wicket/</code>. Clipboard history, if you turn it on, and Agent History stay in Wicket’s private folder on your Mac. Voice input is transcribed on-device, and no audio is saved.</p>
+      </section>
+      <section>
+        <h2>What Wicket connects to</h2>
+        <p>Wicket itself contacts only GitHub: to check for updates, and to download the official extensions you choose to install. As with any web request, GitHub sees your IP address and the app version.</p>
+      </section>
+      <section>
+        <h2>Your agent and extensions</h2>
+        <p>Wicket stores no API keys. When you ask the agent, Wicket runs the Claude Code (<code>claude</code>) or Codex (<code>codex</code>) CLI on your Mac, signed in to your own account. Your question and what the agent reads to answer it go to Anthropic or OpenAI—and any tools or MCP servers you’ve configured in that CLI—under their terms and privacy policies. Nothing is sent until you ask.</p>
+        <p>Official extensions make only the requests their job needs, such as Weather asking Open-Meteo for a forecast. Each one’s network use is listed on the <a href="../extensions/index.html">Extensions page</a>. Extensions you or your agent write run with your access and do what their code says.</p>
+      </section>
+      <section>
+        <h2>This website</h2>
+        <p>This site is hosted on GitHub Pages and sets no cookies and runs no analytics. It asks GitHub’s public API for the latest release and loads the Inter font stylesheet from Google Fonts, used only where Apple’s system font isn’t available. GitHub may log visits as described in its <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">Privacy Statement</a>.</p>
+      </section>
+      <section>
+        <h2>Terms</h2>
+        <p>Wicket and its official extensions are free and open source under <a href="https://github.com/pietz/wicket/blob/main/LICENSE">GPL-3.0-only</a>. The extension contract and examples use the <a href="https://github.com/pietz/wicket/blob/main/Sources/WicketApp/Resources/LICENSE-MIT.txt">MIT License</a>. The Wicket name and icon are excluded from both licenses. Wicket is provided as is, without warranty of any kind, as those licenses state.</p>
+      </section>
+      <section>
+        <h2>Contact</h2>
+        <p>Questions or concerns? Open an <a href="https://github.com/pietz/wicket/issues">issue on GitHub</a>.</p>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <nav aria-label="Project">
+      <a href="https://github.com/pietz/wicket">GitHub</a>
+      <a href="https://github.com/pietz/wicket#readme">Guide</a>
+      <a href="https://github.com/pietz/wicket/releases">Releases</a>
+      <a href="https://github.com/pietz/wicket/issues">Issues</a>
+      <a href="index.html" aria-current="page">Privacy &amp; Terms</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="../site.js"></script>
+</body>
+</html>
