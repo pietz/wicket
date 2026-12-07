@@ -77,7 +77,7 @@ Install official extensions from **Settings › Extensions › Get Extensions…
 
 Your extensions live in `~/.config/wicket/extensions/`, one folder each. Usually you just ask the agent to write one; to write it yourself, see the [extension contract](Sources/WicketApp/Resources/extension-contract.md), which covers manifests, pages, actions, the bundled `wicket-js` runner, and headless testing.
 
-An enabled extension runs with your access, with no sandbox and no approval step, like any script you run yourself. Official extensions come from a signed catalog; read anything else before you enable it. [SECURITY.md](SECURITY.md) has the full trust model and how to report a vulnerability.
+An enabled extension runs with your access, with no sandbox and no approval step, like any script you run yourself. Official extensions come from a signed catalog. A folder placed in `~/.config/wicket/extensions/` is enabled at once, so read anything else before you put it there. [SECURITY.md](SECURITY.md) has the full trust model and how to report a vulnerability.
 
 ## Build from source
 

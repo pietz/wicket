@@ -103,8 +103,8 @@ sed -i '' -e "s/^  version \".*\"/  version \"$version\"/" \
   -e "s/^  sha256 .*/  sha256 \"$sha\"/" Casks/wicket.rb
 
 # The download the pages link before site.js asks GitHub for the newest one: all a visitor gets without
-# JavaScript or past GitHub's API limit.
-size=$(printf '%.1f MB' $(( $(stat -f %z "$dmg") / 1e6 )))
+# JavaScript or past GitHub's API limit. LC_ALL=C: a decimal-comma locale would write "3,4 MB".
+size=$(LC_ALL=C printf '%.1f MB' $(( $(stat -f %z "$dmg") / 1e6 )))
 sed -i '' -E -e "s|releases/download/v[0-9.]+/Wicket-[0-9.]+\.dmg|releases/download/v$version/Wicket-$version.dmg|g" \
   -e "s|(data-version>)[0-9.]+ beta|\1$version beta|g" -e "s|(data-size>)[0-9.]+ MB|\1$size|g" $pages
 
