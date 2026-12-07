@@ -188,6 +188,52 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   #expect(renderer.context.width == PaletteLayout.splitDetail && renderer.contentHeight > wide * 1.4)
 }
 
+@MainActor @Test func segmentedChoiceResizesWhenOptionsChange() throws {
+  _ = NSApplication.shared
+  let short: [Field.Option] = [.init("off", label: "Regular"), .init("on", label: "Fast", enabled: false)]
+  let long: [Field.Option] = [short[0], .init("on", label: "A much longer title", enabled: false)]
+  func content(_ options: [Field.Option]) throws -> some View {
+    let field = Field(name: "speed", type: .choice, label: "Speed", options: options, value: "on")
+    let control = try #require(Page.Control(field))
+    var page = Page()
+    page.blocks = [page.addField(control, owner: .host)]
+    return PageBody(document: page)
+      .environment(\.page, PageContext(fields: page.fields))
+      .frame(width: PaletteLayout.pageWidth)
+  }
+  let host = NSHostingView(rootView: try content(short))
+  host.frame.size = CGSize(width: PaletteLayout.pageWidth, height: 100)
+  func segmented(in view: NSView) -> NSSegmentedControl? {
+    (view as? NSSegmentedControl) ?? view.subviews.lazy.compactMap { segmented(in: $0) }.first
+  }
+  func measure() throws -> NSSegmentedControl {
+    host.layoutSubtreeIfNeeded()
+    return try #require(segmented(in: host))
+  }
+
+  var control = try measure()
+  let initialWidth = control.frame.width
+  #expect(initialWidth > 0)
+  #expect(control.selectedSegment == 1 && !control.isEnabled(forSegment: 1))
+
+  host.rootView = try content(long)
+  control = try measure()
+  #expect(control.frame.width > initialWidth)
+  #expect(control.frame.width == control.fittingSize.width)
+  #expect(control.selectedSegment == 1 && !control.isEnabled(forSegment: 1))
+
+  host.rootView = try content(short)
+  #expect(try measure().frame.width == initialWidth)
+
+  host.rootView = try content(short + [.init("auto", label: "Auto")])
+  control = try measure()
+  #expect(control.segmentCount == 3 && control.frame.width > initialWidth)
+
+  host.rootView = try content(short)
+  control = try measure()
+  #expect(control.segmentCount == 2 && control.frame.width == initialWidth)
+}
+
 @MainActor @Test func proseKeepsItsLineHeightAndMarkers() {
   let text = prose("Body text\n\n- item\n\n```\ncode\n```")
   func style(_ fragment: String) -> NSParagraphStyle? {

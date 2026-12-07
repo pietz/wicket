@@ -713,7 +713,10 @@ private struct PageControl: View {
       }.labelsHidden()
       ViewThatFits(in: .horizontal) {
         if options.count <= 4 {
-          SegmentedChoice(label: control.label, options: options, selection: selection).fixedSize()
+          SegmentedChoice(label: control.label, options: options, selection: selection)
+            .fixedSize()
+            // AppKit can report the previous labels’ size during the first layout after an update.
+            .id(options.map(\.label))
         }
         picker.pickerStyle(.menu).frame(maxWidth: context.width * 0.52, alignment: .trailing)
       }
@@ -737,12 +740,15 @@ private struct SegmentedChoice: NSViewRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeNSView(context: Context) -> NSSegmentedControl {
-    let control = NSSegmentedControl()
+    let control = NSSegmentedControl(
+      labels: options.map(\.label), trackingMode: .selectOne, target: context.coordinator,
+      action: #selector(Coordinator.choose(_:)))
     control.role = .valueSelection
-    control.trackingMode = .selectOne
-    control.target = context.coordinator
-    control.action = #selector(Coordinator.choose(_:))
     return control
+  }
+
+  func sizeThatFits(_: ProposedViewSize, nsView control: NSSegmentedControl, context _: Context) -> CGSize? {
+    control.fittingSize
   }
 
   func updateNSView(_ control: NSSegmentedControl, context: Context) {
@@ -756,11 +762,7 @@ private struct SegmentedChoice: NSViewRepresentable {
     if control.appearance?.name != appearance { control.appearance = NSAppearance(named: appearance) }
     control.setAccessibilityLabel(label)
     control.isEnabled = context.environment.isEnabled
-    if control.segmentCount != options.count { control.segmentCount = options.count }
     for (index, option) in options.enumerated() {
-      if control.label(forSegment: index) != option.label {
-        control.setLabel(option.label, forSegment: index)
-      }
       if control.isEnabled(forSegment: index) != option.enabled {
         control.setEnabled(option.enabled, forSegment: index)
       }

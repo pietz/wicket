@@ -963,16 +963,34 @@ import ServiceManagement
   private func agentOption(_ title: String, key: String, description: String? = nil) -> Field {
     let settings = config.agent
     var options = AgentOptions.choices(store.models, key: key, for: settings).map { item in
-      Field.Option(
-        item.value, label: item.title + (item.available ? "" : " (unavailable)"), enabled: item.available)
+      Field.Option(item.value, label: item.title, enabled: item.available)
     }
     var value = AgentOptions.resolved(settings, key: key, models: store.models)
     if key == "model", let tier = AgentOptions.tier(of: value, agent: settings.agent) { value = tier }
-    if !options.contains(where: { $0.value == value }) {
-      options.append(.init(value, label: "Saved: " + value.singleLineInput, enabled: false))
+    let detail: String?
+    if let selected = options.first(where: { $0.value == value }) {
+      if selected.enabled {
+        detail = description
+      } else if key == "model"
+        ? !store.models.isEmpty
+        : AgentOptions.model(settings, in: store.models) != nil
+      {
+        let model = settings.model ?? AgentOptions.defaultModel(agent: settings.agent)
+        let target =
+          key == "model"
+          ? settings.agent.title
+          : AgentOptions.tier(of: model, agent: settings.agent)?.capitalized ?? model.singleLineInput
+        detail = "\(selected.label) isn’t available for \(target)."
+      } else {
+        detail = description
+      }
+    } else {
+      let saved = value.singleLineInput
+      options.append(.init(value, label: "Saved: " + saved, enabled: false))
+      detail = "“\(saved)” isn’t offered in Settings."
     }
     return Field(
-      name: key, type: .choice, label: title, description: description, options: options, value: value,
+      name: key, type: .choice, label: title, description: detail, options: options, value: value,
       action: key)
   }
 

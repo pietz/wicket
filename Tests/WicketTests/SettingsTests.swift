@@ -1030,19 +1030,31 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
 
   let modelField = try #require(navigator.page?.fields["model"])
   #expect(modelField.value == "saved-model")
+  #expect(modelField.definition.description == "“saved-model” isn’t offered in Settings.")
   #expect(
     modelField.control
       == .choice([
-        .init("fable", label: "Fable (unavailable)", enabled: false),
-        .init("opus", label: "Opus (unavailable)", enabled: false), .init("sonnet", label: "Sonnet"),
-        .init("haiku", label: "Haiku (unavailable)", enabled: false),
+        .init("fable", label: "Fable", enabled: false),
+        .init("opus", label: "Opus", enabled: false), .init("sonnet", label: "Sonnet"),
+        .init("haiku", label: "Haiku", enabled: false),
         .init("saved-model", label: "Saved: saved-model", enabled: false),
       ]))
   #expect(
     navigator.page?.blocks.flatMap(\.rows).first { $0.target == "#row:cli-sign-in" }?
       .subtitle?.contains("claude auth login") == true)
   #expect(navigator.page?.fields["speed"]?.value == "on")
+  #expect(navigator.page?.fields["speed"]?.definition.description == nil)
   #expect(navigator.page?.fields["effort"]?.value == "xhigh")
+  #expect(navigator.page?.fields["effort"]?.definition.description == nil)
+  #expect(
+    navigator.page?.fields["speed"]?.control
+      == .choice([.init("off", label: "Regular"), .init("on", label: "Fast", enabled: false)]))
+  #expect(
+    navigator.page?.fields["effort"]?.control
+      == .choice([
+        .init("low", label: "Low"), .init("medium", label: "Medium", enabled: false),
+        .init("high", label: "High"), .init("xhigh", label: "X high", enabled: false),
+      ]))
   #expect(navigator.page?.fields["effort"]?.steppedValue() == "low")
   #expect(navigator.page?.fields["model"]?.steppedValue(-1, wrapping: false) == "sonnet")
 
@@ -1053,6 +1065,11 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(model.configuration.agent.model == "saved-model")
   set("model", "sonnet")
   #expect(try Configuration.load(at: model.store.url).agent.model == "sonnet")
+  #expect(navigator.page?.fields["model"]?.definition.description == nil)
+  #expect(navigator.page?.fields["speed"]?.value == "on")
+  #expect(navigator.page?.fields["speed"]?.definition.description == "Fast isn’t available for Sonnet.")
+  #expect(navigator.page?.fields["effort"]?.value == "xhigh")
+  #expect(navigator.page?.fields["effort"]?.definition.description == "X high isn’t available for Sonnet.")
   // Unsaved choices show what a turn uses, never an empty "Default".
   #expect(navigator.page?.fields["mode"]?.value == "auto")
   #expect(
@@ -1062,6 +1079,9 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
     navigator.page?.fields["mode"]?.definition.description
       == "Allows edits and common file commands.")
   set("effort", "high")
+  set("speed", "off")
+  #expect(navigator.page?.fields["effort"]?.definition.description == nil)
+  #expect(navigator.page?.fields["speed"]?.definition.description == nil)
   set("streamAnswers", "false")
   let retention = try #require(navigator.page?.fields["answerRetention"])
   #expect(retention.sliderLabel(retention.value) == "1 min")
@@ -1078,6 +1098,7 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(saved.effort == nil && saved.speed == nil)
   #expect(!saved.streamAnswers && saved.answerRetention == .fiveMinutes)
   #expect(navigator.page?.fields["speed"] == nil)
+  #expect(navigator.page?.fields["effort"]?.definition.description == nil)
   #expect(navigator.page?.fields["mode"]?.value == "agent")
   #expect(
     navigator.page?.fields["mode"]?.definition.description
@@ -1106,7 +1127,8 @@ func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async 
   await model.navigator.settled()
   let field = try #require(model.navigator.page?.fields["mode"])
   #expect(model.navigator.selectedTarget == "#field:mode")
-  #expect(field.label == "Permissions" && field.value == mode && field.definition.description == nil)
+  #expect(field.label == "Permissions" && field.value == mode)
+  #expect(field.definition.description == "“\(mode)” isn’t offered in Settings.")
   #expect(field.definition.options?.last == .init(mode, label: "Saved: " + mode, enabled: false))
   #expect(try Configuration.load(at: model.store.url).agent.mode == mode)
   await model.finish()
