@@ -23,6 +23,7 @@ dmg="build/Wicket-$version.dmg"
 key_file=${SPARKLE_KEY_FILE:-}
 [[ -z $key_file || -r $key_file ]] || { echo "SPARKLE_KEY_FILE is not a readable file: $key_file" >&2; exit 2; }
 url="$repo/releases/download/v$version/Wicket-$version.dmg"
+pages=(site/index.html site/extensions/index.html site/privacy/index.html)
 
 # The build is of the working tree and the tag of the commit: any change, tracked or untracked, would be
 # shipped without being in the tag.
@@ -101,16 +102,23 @@ sha=$(shasum -a 256 "$dmg" | cut -d' ' -f1)
 sed -i '' -e "s/^  version \".*\"/  version \"$version\"/" \
   -e "s/^  sha256 .*/  sha256 \"$sha\"/" Casks/wicket.rb
 
+# The download the pages link before site.js asks GitHub for the newest one: all a visitor gets without
+# JavaScript or past GitHub's API limit.
+size=$(printf '%.1f MB' $(( $(stat -f %z "$dmg") / 1e6 )))
+sed -i '' -E -e "s|releases/download/v[0-9.]+/Wicket-[0-9.]+\.dmg|releases/download/v$version/Wicket-$version.dmg|g" \
+  -e "s|(data-version>)[0-9.]+ beta|\1$version beta|g" -e "s|(data-size>)[0-9.]+ MB|\1$size|g" $pages
+
 cp build/catalog/extensions.json{,.sig} site/extensions/
 zips=(build/catalog/*.zip(N))
 
 cat <<EOF
 
 Built, notarized and stapled: $dmg
-Updated Resources/Info.plist ($version, build $build), appcast.xml, Casks/wicket.rb and the signed catalog.
+Updated Resources/Info.plist ($version, build $build), appcast.xml, Casks/wicket.rb, the site's download
+links and the signed catalog.
 Nothing is published yet. To publish, in this order (the appcast goes live last, once the DMG exists):
 
-  git add Resources/Info.plist appcast.xml Casks/wicket.rb site/extensions/extensions.json site/extensions/extensions.json.sig
+  git add Resources/Info.plist appcast.xml Casks/wicket.rb $pages site/extensions/extensions.json site/extensions/extensions.json.sig
   git commit -m "Release $version"
   git tag v$version
   git push origin v$version

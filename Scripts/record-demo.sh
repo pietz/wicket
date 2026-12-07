@@ -1,8 +1,8 @@
 #!/bin/sh
 # Records the landing page from the real panel: site/assets/demo-{light,dark}.mp4, the stills shown before
-# they play, the grid's answer picture (answer-*), and the README's animation (readme-*.gif). Needs
-# ffmpeg and cwebp, and Screen Recording allowed for the terminal. It shows two windows on the main
-# display, which `caffeinate -u` wakes even under a closed lid.
+# they play, the picture shared links show (og.jpg), the grid's answer picture (answer-*), and the
+# README's animation (readme-*.gif). Needs ffmpeg and cwebp, and Screen Recording allowed for the
+# terminal. It shows two windows on the main display, which `caffeinate -u` wakes even under a closed lid.
 set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -23,6 +23,9 @@ for theme in light dark; do
 split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
     -loop 0 "$root/site/assets/readme-$theme.gif"
   cwebp -quiet -q 84 still.png -o "$root/site/assets/demo-$theme.webp"
+  # The picture a shared link shows (og:image), cut to the 1200×630 link cards use.
+  [ "$theme" = light ] && ffmpeg -loglevel error -y -i still.png \
+    -vf "crop=2080:1092:0:0,scale=1200:630:flags=lanczos" -q:v 3 "$root/site/assets/og.jpg"
   # The grid's answer picture, cut to the panel.
   cwebp -quiet -q 96 -crop 340 44 1400 1170 answer.png -o "$root/site/assets/answer-$theme.webp"
 done

@@ -55,7 +55,7 @@ Bring your own agent (BYOA): Wicket runs the Claude Code or Codex you already us
 
 About 3 MB of native Swift, no Electron, light on memory. Typing never starts a model, so search keeps up with you.
 
-Apps and Files work out of the box, Clipboard history is opt-in, and Setup offers the [official extension catalog](docs/extensions/README.md#in-the-catalog). Once you open Setup on a fresh install, it disappears from launcher search. You can reopen it from Settings › Setup.
+Apps and Files work out of the box, Clipboard history is opt-in, and Setup offers the [official extension catalog](docs/extensions/README.md#in-the-catalog). You can reopen Setup from Settings › Setup.
 
 ## Keys
 
@@ -77,6 +77,8 @@ Install official extensions from **Settings › Extensions › Get Extensions…
 
 Your extensions live in `~/.config/wicket/extensions/`, one folder each. Usually you just ask the agent to write one; to write it yourself, see the [extension contract](Sources/WicketApp/Resources/extension-contract.md), which covers manifests, pages, actions, the bundled `wicket-js` runner, and headless testing.
 
+An enabled extension runs with your access, with no sandbox and no approval step, like any script you run yourself. Official extensions come from a signed catalog; read anything else before you enable it. [SECURITY.md](SECURITY.md) has the full trust model and how to report a vulnerability.
+
 ## Build from source
 
 Requires Xcode with Swift 6.4 and the macOS 27 SDK.
@@ -88,8 +90,8 @@ Scripts/build-app.sh          # builds build/Wicket Dev.app
 open "build/Wicket Dev.app"
 ```
 
-Wicket Dev runs beside an installed Wicket using ⌃⌥Space, `~/.config/wicket-dev`, and no updater. Contributors: see [AGENTS.md](AGENTS.md) and [docs/release.md](docs/release.md).
+Wicket Dev runs beside an installed Wicket using ⌃⌥Space, `~/.config/wicket-dev`, and no updater. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Wicket and its official extensions are licensed under [GPL-3.0-only](LICENSE). The extension contract and examples use the [MIT License](Sources/WicketApp/Resources/LICENSE-MIT.txt), so you can choose the license for extensions you or your agent write. The Wicket name and icon are excluded from these licenses, so forks should use their own.
+Copyright © 2026 Paul-Louis Pröve. Wicket and its official extensions are licensed under [GPL-3.0-only](LICENSE). The extension contract and examples use the [MIT License](Sources/WicketApp/Resources/LICENSE-MIT.txt), so you can choose the license for extensions you or your agent write. The Wicket name and icon are excluded from these licenses, so forks should use their own.

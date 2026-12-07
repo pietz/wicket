@@ -45,7 +45,7 @@ The release script then runs these steps.
 3. Creates and signs `build/Wicket-<version>.dmg` (app + `/Applications` symlink).
 4. Notarizes (`notarytool` profile `wicket-notary`), staples, and assesses with `spctl`.
 5. Signs for Sparkle (`wicket` key) and prepends the item to `appcast.xml`, with the notes as its Markdown `<description>` (what Sparkle's update window shows).
-6. Updates the version and SHA-256 in `Casks/wicket.rb` and copies the signed catalog to the site.
+6. Updates the version and SHA-256 in `Casks/wicket.rb`, points the site's download links at the new DMG, and copies the signed catalog to the site.
 7. Prints commands to commit the version, push the tag, publish the GitHub prerelease with the DMG, new extension zips and notes, push `main` to publish the appcast and catalog, and publish the cask from `../homebrew-wicket`.
 
 If notarization fails, `appcast.xml` and `Casks/wicket.rb` stay untouched; revert `Resources/Info.plist` with `git checkout Resources/Info.plist`. Sparkle shows the notes embedded in `appcast.xml`; editing the GitHub release later does not change them.

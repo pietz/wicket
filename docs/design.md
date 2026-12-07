@@ -32,5 +32,3 @@ The app checks the signed official extension index in the background on launch a
 3. Can the agent do it through files or headless commands?
 4. What does it delete?
 5. What does a command page or keyword add to the inline answer?
-
-## Where the map doesn't fit yet
