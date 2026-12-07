@@ -11,6 +11,11 @@ struct AgentTurnTiming: Equatable {
     case done(Date)
     case cancelled(Date)
   }
+
+  static func formatElapsed(_ elapsed: TimeInterval) -> String {
+    let seconds = max(0, Int(elapsed))
+    return seconds < 60 ? "\(seconds)s" : String(format: "%d:%02d", seconds / 60, seconds % 60)
+  }
 }
 
 /// Owns a conversation: one CLI process per question, which ends with the turn, and the session ID
@@ -26,6 +31,7 @@ final class AgentSession {
   private(set) var busy = false
   private(set) var turnID = UUID().uuidString
   private(set) var turnTiming: AgentTurnTiming?
+  @ObservationIgnored var turnNow: () -> Date = Date.init
   private(set) var question = ""
   /// The command the question was asked from, whose context went with it; nil for a follow-up.
   private(set) var source: String?
@@ -141,7 +147,7 @@ final class AgentSession {
     continuing = false
     cancelDeadline?.cancel()
     turnID = UUID().uuidString
-    turnTiming = AgentTurnTiming(start: Date())
+    turnTiming = AgentTurnTiming(start: turnNow())
     problem = nil
     chosen = settings
     active = true
@@ -246,7 +252,7 @@ final class AgentSession {
       }
       if answer.utf8.count + pendingAnswer.utf8.count + text.utf8.count <= 1_048_576 {
         if streaming {
-          if turnTiming?.streamingAt == nil { turnTiming?.streamingAt = Date() }
+          if turnTiming?.streamingAt == nil { turnTiming?.streamingAt = turnNow() }
           answer += text
           return drawSoon()
         } else {
@@ -321,7 +327,7 @@ final class AgentSession {
   func cancel() {
     guard busy, !cancelling else { return }
     cancelling = true
-    turnTiming?.ending = .cancelled(Date())
+    turnTiming?.ending = .cancelled(turnNow())
     declineAll()
     status = "Cancelling…"
     task?.cancel()
@@ -343,10 +349,14 @@ final class AgentSession {
   private func finishTurn(_ outcome: String = "turn ended", cancelled: Bool? = nil) {
     // A CLI can report a completed turn after the user cancelled it; the user's cancel wins.
     let cancelled = cancelled.map { $0 || cancelling }
-    if let cancelled { status = cancelled ? "Cancelled" : "Ready for a follow-up" }
     if turnTiming?.ending == nil {
-      let now = Date()
+      let now = turnNow()
       turnTiming?.ending = cancelled == true ? .cancelled(now) : .done(now)
+    }
+    if cancelled == true {
+      status = "Cancelled"
+    } else if cancelled == false, let timing = turnTiming, case .done(let end) = timing.ending {
+      status = "Done in \(AgentTurnTiming.formatElapsed(end.timeIntervalSince(timing.start)))"
     }
     // A turn the user cancelled has nothing to come back for; one cut off at the size limit does.
     waiting = hiddenAt != nil && (!cancelling || problem != nil)
@@ -443,7 +453,6 @@ final class AgentSession {
     source = run.turns.count == 1 ? run.source : nil
     answer = last.answer
     turnID = UUID().uuidString
-    status = "Ready for a follow-up"
     active = true
     continuing = true
     onChange?()

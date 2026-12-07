@@ -55,12 +55,19 @@ func requests(in folder: URL) throws -> [ProviderRequest] {
 
 /// A turn asked as the user would, from the screen shown, and answered.
 @MainActor @discardableResult
-func finishTurn(_ model: LauncherModel, _ question: String, _ answer: String) async throws -> FakeAgent {
+func finishTurn(
+  _ model: LauncherModel, _ question: String, _ answer: String, elapsed: TimeInterval = 0
+) async throws -> FakeAgent {
   let fake = FakeAgent()
   model.agent.connect = { _, _, _ in fake }
+  let turnNow = model.agent.turnNow
+  var now = turnNow()
+  model.agent.turnNow = { now }
+  defer { model.agent.turnNow = turnNow }
   model.navigator.send(question)
   #expect(await eventually { fake.running })
   fake.text(answer)
+  now += elapsed
   fake.end()
   #expect(await eventually { !model.agent.busy && fake.stopped })
   return fake

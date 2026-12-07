@@ -300,7 +300,7 @@ private func expectedText(_ name: String) -> [String] {
   }
   if name.contains("extension-list") { return ["Quicklinks", "Search YouTube", "Search Wikipedia"] }
   if name.contains("answer") {
-    return ["Ask a follow-up", "A good start", "Extensions", "Ready for a follow-up"]
+    return ["Ask a follow-up", "A good start", "Extensions", "Done in 12s"]
   }
   if name.contains("math") { return ["200", "28", "Ask agent"] }
   if name.contains("ask") { return ["rainbows", "Ask agent"] }
@@ -529,7 +529,7 @@ private func reportedExtensions() throws -> URL {
     if name == "answer-badges" {
       try await finishTurn(model, "What is the release status?", badgeAnswer)
     } else if name.hasPrefix("answer") || (name.hasPrefix("conversation") && !transitions.contains(name)) {
-      try await finishTurn(model, turn.question, turn.reply)
+      try await finishTurn(model, turn.question, turn.reply, elapsed: 12.75)
     }
     if transitions.contains(name) {
       try await transition(name, scenario, apps: apps, transcriber: transcriber, runs: runs)
@@ -2051,7 +2051,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case _ where state.hasPrefix("answer"):
     #expect(
       model.agent.active && model.agent.answer.contains("A good start")
-        && model.agent.status == "Ready for a follow-up")
+        && model.navigator.presentation.agent?.footer == "Done in 12s")
   case "extension-detail", "extension-detail-larger":
     #expect(
       model.navigator.command != nil

@@ -931,7 +931,7 @@ func sessionStreamsMergesPermissionsAndEveryQuestionStartsItsOwnProcessThatResum
   #expect(session.permissions.isEmpty)
   first.end()
   #expect(await eventually { !session.busy })
-  #expect(session.answer == "Hello world" && session.status == "Ready for a follow-up")
+  #expect(session.answer == "Hello world" && session.status.hasPrefix("Done in "))
   #expect(await eventually { first.stopped })
   // The turn ended its process: a follow-up starts a new one that resumes the session.
   session.ask("What was it?", settings: settings)
@@ -1024,7 +1024,7 @@ func sessionStreamsMergesPermissionsAndEveryQuestionStartsItsOwnProcessThatResum
   #expect(await eventually { !session.busy })
   // A process that ends after its turn is not an error.
   slow.onEvent(.failed("Claude Code exited with status 1."))
-  #expect(session.problem == nil && session.status == "Ready for a follow-up")
+  #expect(session.problem == nil && session.status.hasPrefix("Done in "))
   #expect(await eventually { slow.stopped })
   // A CLI waiting on a permission is silent for the user, not hung: no limit runs until it is answered.
   let endless = FakeAgent()
@@ -1045,6 +1045,36 @@ func sessionStreamsMergesPermissionsAndEveryQuestionStartsItsOwnProcessThatResum
     endless.decisions.count == 1 && endless.decisions[0].id == .number(9) && endless.decisions[0].allow)
   #expect(await eventually { endless.stopped })
   await session.shutdown()
+}
+
+@MainActor @Test(arguments: [(12.75, "Done in 12s"), (65.75, "Done in 1:05")])
+func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: String) async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = LauncherModel.testing(in: folder)
+  let navigator = model.navigator
+  let surface = RecordingSurface()
+  navigator.surface = surface
+
+  try await finishTurn(model, "What should I build?", "Build a calculator.", elapsed: elapsed)
+  #expect(surface.presentation.agent?.footer == footer)
+
+  let cancelled = FakeAgent()
+  model.agent.connect = { _, _, _ in cancelled }
+  navigator.send("What else?")
+  try #require(await eventually { cancelled.running })
+  #expect(surface.presentation.agent?.footer == "")
+  navigator.cancelTurn()
+  #expect(surface.presentation.agent?.footer == "Cancelled")
+
+  let failed = FakeAgent()
+  model.agent.connect = { _, _, _ in failed }
+  navigator.send("Any other ideas?")
+  try #require(await eventually { failed.running })
+  let message = "The selected model is unavailable."
+  failed.onEvent(.failed(message))
+  #expect(surface.presentation.agent?.footer == message)
+  await model.finish()
 }
 
 @MainActor @Test func escapeCancelsTheTurnThenLeavesTheConversation() async throws {

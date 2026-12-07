@@ -169,8 +169,8 @@ struct AgentPresentation: Equatable {
   let streaming: Bool
   let turnTiming: AgentTurnTiming?
   let expanded: Bool
-  /// The footer's line: what the last action could not do (`Navigator.actionProblem`), else that a kept or
-  /// reopened conversation is ready for a follow-up, else the turn's status once it ends.
+  /// The footer's line: what the last action could not do (`Navigator.actionProblem`), else "Continuing
+  /// conversation" for a kept or reopened conversation, else the turn's status once it ends.
   let footer: String
   @MainActor init(_ session: AgentSession, _ screen: AgentScreen, actionProblem: String?) {
     question = session.question

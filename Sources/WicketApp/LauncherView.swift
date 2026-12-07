@@ -487,8 +487,7 @@ struct LauncherView: View {
   }
 
   private func elapsedLabel(_ elapsed: TimeInterval) -> some View {
-    let seconds = max(0, Int(elapsed))
-    return Text(seconds < 60 ? "\(seconds)s" : String(format: "%d:%02d", seconds / 60, seconds % 60))
+    Text(AgentTurnTiming.formatElapsed(elapsed))
       .monospacedDigit().foregroundStyle(.tertiary).accessibilityHidden(elapsed < 3)
       .opacity(elapsed >= 3 ? 1 : 0).animation(.easeInOut(duration: 0.45), value: elapsed >= 3)
   }
