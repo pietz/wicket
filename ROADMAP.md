@@ -67,6 +67,7 @@ Unordered; scheduled after the steps above:
 - Add a theme option to join the search pill and card into one glass shape; separate stays default.
 - Add a Weather **Source** setting (Open-Meteo by default; MET Norway as the first alternative) so users can switch forecast providers.
 - Add **Current location** to Weather: Wicket holds the macOS location permission (asked once when the user picks it) and passes a city-level location with Weather requests; the default city stays as the fallback. Generalize Calendar's ask-in-place permission flow in `Navigator` for it instead of adding a second copy.
+- Localize Wicket beyond English: the app, Settings, first-run setup and official extensions in the system language, using String Catalogs. Voice input already follows the system languages.
 - Add an inline rich root-row primitive (a bounded native strip of labeled values + SF Symbols inside a `prominent: true` root item, inspired by Raycast macOS v2.12's inline Weather card) to unlock glanceable inline Weather, Time Zones, and System Monitor results in the root list.
 
 ## Throughout
