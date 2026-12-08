@@ -1,8 +1,8 @@
 import Foundation
 
 /// What each agent offers, saved per agent: a direct CLI's models, asked without a model call, or the
-/// options an ACP agent reported in a session (`ConfigurationStore.recordCatalog`) or when the user loaded
-/// them (`probeACP`).
+/// options an ACP agent reported in a session (`ConfigurationStore.recordCatalog`) or to Settings
+/// (`probeACP`).
 @MainActor
 enum AgentDiscovery {
   static func url(_ agent: AgentID, in folder: URL) -> URL {
@@ -40,12 +40,14 @@ enum AgentDiscovery {
     )
   }
 
-  /// What an ACP agent offers, asked only when the user loads its options in Settings: `initialize`, its
-  /// own sign-in status if it reports one, then a session in an empty temporary folder, which is closed or
-  /// deleted where the agent can. No prompt is sent and the process always stops. An agent that requires
-  /// a sign-in is `signedOut`, with no options.
+  /// What an ACP agent offers, asked only by Settings ▸ Agent: `initialize`, its own sign-in status if it
+  /// reports one, then a session in an empty temporary folder with the `saved` choices applied, so options
+  /// that depend on others (such as thinking levels on the model) list what the user's choices offer. The
+  /// session is closed or deleted where the agent can. No prompt is sent and the process always stops. An
+  /// agent that requires a sign-in is `signedOut`, with no options.
   static func probeACP(
-    _ descriptor: AgentDescriptor, timeout: Duration = .seconds(15), environment: [String: String]? = nil
+    _ descriptor: AgentDescriptor, options saved: [String: String] = [:], timeout: Duration = .seconds(15),
+    environment: [String: String]? = nil
   ) async throws -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn) {
     guard case .acp(let arguments) = descriptor.kind else {
       throw AgentFailure("\(descriptor.title) doesn’t use the Agent Client Protocol.")
@@ -63,7 +65,7 @@ enum AgentDiscovery {
     }
     defer { deadline.cancel() }
     do {
-      let result = try await probe(rpc, descriptor, folder: folder)
+      let result = try await probe(rpc, descriptor, saved: saved, folder: folder)
       await lines.stop()
       return result
     } catch {
@@ -72,9 +74,9 @@ enum AgentDiscovery {
     }
   }
 
-  private static func probe(_ rpc: RPC, _ descriptor: AgentDescriptor, folder: URL) async throws
-    -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn)
-  {
+  private static func probe(
+    _ rpc: RPC, _ descriptor: AgentDescriptor, saved: [String: String], folder: URL
+  ) async throws -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn) {
     let signedOut = (AgentCatalog(), AgentCLI.SignIn.signedOut)
     let started = try await rpc.call("initialize", ACPTranslator.handshake)
     if RPC.requiresSignIn(started) { return signedOut }
@@ -95,14 +97,49 @@ enum AgentDiscovery {
       throw AgentFailure(
         created["error"]["message"].string ?? "\(descriptor.product) could not start a session")
     }
-    // The agent may keep sessions in its own history: this one held no conversation.
     let sessions = capabilities["sessionCapabilities"]
-    if let method = sessions["close"] != .null
-      ? "session/close" : sessions["delete"] != .null ? "session/delete" : nil
-    {
-      _ = try await rpc.call(method, ["sessionId": .string(session)])
+    func closeSession() async {
+      guard
+        let method = sessions["close"] != .null
+          ? "session/close" : sessions["delete"] != .null ? "session/delete" : nil
+      else { return }
+      _ = try? await rpc.call(method, ["sessionId": .string(session)])
     }
-    return (AgentCatalog(configOptions: ACPTranslator.options(created["result"])), .signedIn)
+    var current = ACPTranslator.options(created["result"])
+    // In the agent's order, consuming pending keys by ID so a reordered configOptions response never skips
+    // a saved choice. A choice it refuses is skipped, not fatal: Settings then shows what is offered, and
+    // a turn still fails on it rather than run on another choice.
+    var pending = saved
+    while let option = current.first(where: { pending[$0.id] != nil }),
+      let wanted = pending.removeValue(forKey: option.id)
+    {
+      guard wanted != option.currentValue,
+        option.choices.contains(where: { $0.value == wanted })
+      else { continue }
+      if option.isLegacyMode {
+        let set = try await rpc.call(
+          "session/set_mode", ["sessionId": .string(session), "modeId": .string(wanted)])
+        if RPC.requiresSignIn(set) {
+          await closeSession()
+          return signedOut
+        }
+        if set["error"] == .null, let index = current.firstIndex(where: { $0.id == option.id }) {
+          current[index].currentValue = wanted
+        }
+      } else {
+        let set = try await rpc.call(
+          "session/set_config_option",
+          ["sessionId": .string(session), "configId": .string(option.id), "value": .string(wanted)])
+        if RPC.requiresSignIn(set) {
+          await closeSession()
+          return signedOut
+        }
+        if set["result"]["configOptions"] != .null { current = ACPTranslator.options(set["result"]) }
+      }
+    }
+    // The agent may keep sessions in its own history: this one held no conversation.
+    await closeSession()
+    return (AgentCatalog(configOptions: current), .signedIn)
   }
 
   /// JSON-RPC calls that wait for their response. A request from the agent is refused, and the process

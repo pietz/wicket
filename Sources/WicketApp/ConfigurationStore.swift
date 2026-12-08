@@ -26,11 +26,11 @@ final class ConfigurationStore {
   var catalog: AgentCatalog? { catalogs[configuration.agent.agent] }
   var models: [AgentModel] { catalog?.models ?? [] }
   var discover: (AgentID) async throws -> AgentCatalog = { try await AgentDiscovery.discover($0) }
-  var probeACP: (AgentDescriptor) async throws -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn) = {
-    try await AgentDiscovery.probeACP($0)
-  }
-  /// ACP agents whose options are loading, at the user's request (`probeSelectedAgentOptions`).
-  private(set) var probing: Set<AgentID> = []
+  /// Asks an ACP agent with the user's saved choices for it.
+  var probeACP:
+    (AgentDescriptor, [String: String]) async throws -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn) = {
+      try await AgentDiscovery.probeACP($0, options: $1)
+    }
   /// Each agent's last sign-in check, kept while another check runs.
   private(set) var signIn: [AgentID: AgentCLI.SignIn] = [:]
   var agentInstalled: (AgentID) -> Bool {
@@ -45,6 +45,12 @@ final class ConfigurationStore {
   private(set) var discovery: Task<Void, Never>?
   /// The agent `discovery` lists, so selecting another one while it runs lists that one next.
   private var discovering: AgentID?
+  /// Identifies the latest queued discovery task so an earlier run never clears a newer one.
+  private var discoveryGeneration = 0
+  /// Agents whose choices changed while their discovery ran, so it runs once more with the latest.
+  private var rediscover: Set<AgentID> = []
+  /// Agents whose forced discovery failed, so reopening Settings retries even while the old cache is fresh.
+  private var staleDiscovery: Set<AgentID> = []
   var onAgentOptionsChange: (_ connectionChanged: Bool) -> Void = { _ in }
   /// After each load, with `configuration`: what was read, or when the file could not be read the
   /// stand-in (see `load`), so a broken file at launch still registers the launcher hotkey.
@@ -96,23 +102,38 @@ final class ConfigurationStore {
     catalogs = options
     return true
   }
-  /// Checks the selected agent's sign-in and, if it lists its models without a session and the list is
-  /// stale, lists them. Other agents are asked once selected; an ACP agent reports its options during a
-  /// turn (`recordCatalog`), so opening Settings never starts one.
-  func discoverOptions() {
+  /// Checks the selected agent's sign-in and, when what it offers is stale or `force`d, asks it in the
+  /// background: a direct CLI lists its models, and an installed ACP agent starts a session that sends no
+  /// prompt (`AgentDiscovery.probeACP`), again while it is signed out. Only Settings ▸ Agent asks an ACP
+  /// agent, forcing a new probe when a choice changes because one option's choices can depend on
+  /// another's. Other agents are asked once selected.
+  func discoverOptions(force: Bool = false) {
     let agent = configuration.agent.agent
     refreshSignIn()
-    guard discovering != agent, AgentDiscovery.listing(agent) != nil, catalogs[agent]?.isFresh != true else {
+    let acp = if case .acp = AgentDescriptor.find(agent)?.kind { agentIsInstalled } else { false }
+    guard acp || AgentDiscovery.listing(agent) != nil else { return }
+    if force { staleDiscovery.insert(agent) }
+    if discovering == agent {
+      if force { rediscover.insert(agent) }
       return
     }
+    guard
+      force || staleDiscovery.contains(agent) || catalogs[agent]?.isFresh != true
+        || acp && signIn[agent] == .signedOut
+    else { return }
     discovering = agent
+    discoveryGeneration += 1
+    let run = discoveryGeneration
     let before = discovery
     discovery = Task { [weak self] in
       await before?.value
       guard let self else { return }
-      await discoverOptions(agent)
-      await signInChecks[agent]?.value
-      guard discovering == agent else { return }
+      repeat {
+        rediscover.remove(agent)
+        await discoverOptions(agent)
+        await signInChecks[agent]?.value
+      } while rediscover.contains(agent)
+      guard discoveryGeneration == run else { return }
       discovering = nil
       discovery = nil
     }
@@ -137,34 +158,6 @@ final class ConfigurationStore {
     }
     return true
   }
-  /// Loads the selected ACP agent's options and sign-in without a prompt. Only the user's Load Options
-  /// starts it: the agent starts a session to report them, which opening Settings never should.
-  func probeSelectedAgentOptions() {
-    let agent = configuration.agent.agent
-    guard !probing.contains(agent), let descriptor = AgentDescriptor.find(agent), case .acp = descriptor.kind
-    else {
-      return
-    }
-    discoveryStatus[agent] = nil
-    probing.insert(agent)
-    onAgentOptionsChange(false)
-    Task { [weak self] in
-      guard let self else { return }
-      defer {
-        probing.remove(agent)
-        onAgentOptionsChange(false)
-      }
-      do {
-        let (catalog, signIn) = try await probeACP(descriptor)
-        // A signed-out agent reports no options: the ones it reported before stay.
-        if signIn != .signedOut { recordCatalog(catalog, for: agent) }
-        recordSignIn(signIn, for: agent)
-      } catch {
-        discoveryStatus[agent] =
-          "Couldn't load \(agent.title) options: \(error.localizedDescription) Saved choices are kept."
-      }
-    }
-  }
   /// What a check or a turn found out about the agent's sign-in.
   func recordSignIn(_ status: AgentCLI.SignIn, for agent: AgentID) {
     if signIn[agent] != status { changeAgentOptions { signIn[agent] = status } }
@@ -184,7 +177,29 @@ final class ConfigurationStore {
     discoveryStatus[agent] = "Loading settings…"
     onAgentOptionsChange(false)
     do {
-      try AgentDiscovery.save(try await discover(agent), agent: agent, in: url.deletingLastPathComponent())
+      let catalog: AgentCatalog
+      if let descriptor = AgentDescriptor.find(agent), case .acp = descriptor.kind {
+        let probedOptions = configuration.agent.options[agent] ?? [:]
+        let (found, status) = try await probeACP(descriptor, probedOptions)
+        recordSignIn(status, for: agent)
+        // A signed-out agent reports no options: the ones it reported before stay.
+        guard status != .signedOut else {
+          discoveryStatus[agent] = nil
+          return
+        }
+        // If config.json changed while probing (e.g. an external edit), re-probe with the latest choices
+        // rather than saving options from an earlier model as fresh.
+        if (configuration.agent.options[agent] ?? [:]) != probedOptions {
+          rediscover.insert(agent)
+          return
+        }
+        catalog = found
+      } else {
+        catalog = try await discover(agent)
+      }
+      // Saved even without options, so an agent that offers none isn't asked on every visit.
+      try AgentDiscovery.save(catalog, agent: agent, in: url.deletingLastPathComponent())
+      staleDiscovery.remove(agent)
       loadOptions()
       discoveryStatus[agent] = nil
     } catch {

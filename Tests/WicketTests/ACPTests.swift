@@ -450,7 +450,7 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
     model.agent.connect = {
       try AgentCLI.connect($0, folder: $1, resume: $2, log: log, environment: environment)
     }
-    model.store.probeACP = { try await AgentDiscovery.probeACP($0, environment: environment) }
+    model.store.probeACP = { try await AgentDiscovery.probeACP($0, options: $1, environment: environment) }
     model.store.update {
       $0.agent.agent = .opencode
       $0.agent.options[.opencode] = options.isEmpty ? nil : options
@@ -588,55 +588,121 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
   await peer.finish()
 }
 
-@MainActor @Test func acpLoadOptionsReadsThemWithoutAPromptAndRecoversFromSignOut() async throws {
+@MainActor @Test func acpSettingsLoadsOptionsInTheBackgroundWithoutAPromptAndRecoversFromSignOut()
+  async throws
+{
   let peer = try Peer(["--options", "config", "--caps", "close,auth-status"])
   try Data().write(to: peer.state.appending(path: "signed-out"))
   let nav = peer.model.navigator
-  nav.go(SettingsCommand.address("agent"))
-  // Opening Settings starts nothing.
-  #expect(peer.received.isEmpty && nav.page?.fields["option.model"] == nil)
-  func load(_ title: String) async throws {
-    let row = try #require(nav.results.first { $0.row.id == "#row:load-options" })
-    #expect(row.row.title == title)
-    nav.select(row.id)
-    nav.run()
-    #expect(await eventually(within: .seconds(10)) { peer.model.store.probing.isEmpty })
+  func open() async {
+    nav.go(SettingsCommand.address("agent"))
+    await peer.model.store.discovery?.value
   }
-  try await load("Load Options")
+  nav.go(SettingsCommand.address("agent"))
+  #expect(await eventually { peer.model.store.discoveryStatus[.opencode] == "Loading settings…" })
+  await peer.model.store.discovery?.value
   #expect(peer.model.store.signIn[.opencode] == .signedOut && peer.model.store.catalog == nil)
-  #expect(peer.methods() == ["initialize", "auth/status"])
-  try await load("Check Sign-in and Load Options")
-
+  #expect(
+    peer.methods() == ["initialize", "auth/status"] && peer.model.store.discoveryStatus[.opencode] == nil)
+  #expect(nav.results.first { $0.row.id == "#row:cli-sign-in" }?.row.icon == "exclamationmark.triangle")
+  // Signed in elsewhere: opening Settings again checks again.
   try FileManager.default.removeItem(at: peer.state.appending(path: "signed-out"))
-  try await load("Check Sign-in and Load Options")
+  await open()
   #expect(
     peer.model.store.signIn[.opencode] == .signedIn && peer.model.store.discoveryStatus[.opencode] == nil)
   #expect(nav.page?.fields["option.model"]?.value == "small")
   #expect(nav.page?.fields["option.mode"]?.definition.options?.map(\.value) == ["ask", "auto"])
   let methods = peer.methods()
   #expect(
-    !methods.contains("session/prompt")
+    !methods.contains("session/prompt") && !methods.contains("session/set_config_option")
       && methods.suffix(4) == ["initialize", "auth/status", "session/new", "session/close"])
   let new = try #require(peer.received.last { $0["method"] == .string("session/new") })
   #expect(new["params"]["cwd"].string?.contains("wicket-options-") == true)
-  try await load("Refresh Options")
+  // Fresh options are not asked again.
+  let asked = peer.received.count
+  await open()
+  #expect(peer.received.count == asked)
   await peer.finish()
 }
 
-@MainActor @Test func acpLoadOptionsShowsWhyItFailedAndKeepsSavedOptions() async throws {
+@MainActor @Test func acpChangingAModelInSettingsReloadsTheThinkingLevelsItOffers() async throws {
+  let peer = try Peer(["--options", "config", "--caps", "delete"])
+  let nav = peer.model.navigator
+  nav.go(SettingsCommand.address("agent"))
+  await peer.model.store.discovery?.value
+  #expect(nav.page?.fields["option.thought_level"]?.definition.options?.map(\.value) == ["low"])
+  nav.changeField(.init(name: "option.model", value: "large", phase: .commit), turn: nav.pageTurn)
+  #expect(await eventually { peer.model.store.discoveryStatus[.opencode] == "Loading settings…" })
+  await peer.model.store.discovery?.value
+  #expect(nav.page?.fields["option.thought_level"]?.definition.options?.map(\.value) == ["low", "high"])
+  #expect(nav.page?.fields["option.model"]?.value == "large")
+  // Thinking's new choice is applied after the model it depends on.
+  nav.changeField(.init(name: "option.thought_level", value: "high", phase: .commit), turn: nav.pageTurn)
+  await peer.model.store.discovery?.value
+  #expect(
+    peer.model.store.configuration.agent.options[.opencode] == ["model": "large", "thought_level": "high"])
+  #expect(peer.model.store.catalog?.configOptions.map(\.currentValue) == ["large", "high", "ask"])
+  let sets = peer.received.filter { $0["method"] == .string("session/set_config_option") }.map {
+    [$0["params"]["configId"].string, $0["params"]["value"].string]
+  }
+  #expect(sets == [["model", "large"], ["model", "large"], ["thought_level", "high"]])
+  let methods = peer.methods()
+  #expect(!methods.contains("session/prompt") && methods.filter { $0 == "session/delete" }.count == 3)
+  await peer.finish()
+}
+
+@MainActor @Test func acpChoicesChangedWhileOptionsLoadLoadThemOnceMoreAndAnUninstalledAgentIsNotAsked()
+  async throws
+{
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  var installed = false
+  let store = ConfigurationStore(url: root.appending(path: "config.json"), agentInstalled: { _ in installed })
+  store.start(watching: false)
+  store.update { $0.agent.agent = .opencode }
+  store.checkSignIn = { _ in .notChecked }
+  let (blocked, release) = AsyncStream.makeStream(of: Void.self)
+  var probed: [[String: String]] = []
+  store.probeACP = { _, options in
+    probed.append(options)
+    if probed.count == 1 { for await _ in blocked {} }
+    return (AgentCatalog(), .signedIn)
+  }
+  store.discoverOptions(force: true)
+  #expect(store.discovery == nil)
+  installed = true
+  store.refreshAgentInstallation()
+  store.discoverOptions()
+  #expect(await eventually { probed.count == 1 })
+  for (key, value) in [("model", "large"), ("mode", "auto")] {
+    #expect(store.change { try $0.setAgentOption(key, to: value, for: .opencode) })
+    store.discoverOptions(force: true)
+  }
+  release.finish()
+  await store.discovery?.value
+  #expect(probed == [[:], ["model": "large", "mode": "auto"]])
+  // Saved without options, so the next visit asks nothing.
+  #expect(store.catalogs[.opencode]?.configOptions == [] && store.signIn[.opencode] == .signedIn)
+  store.discoverOptions()
+  #expect(store.discovery == nil && probed.count == 2)
+}
+
+@MainActor @Test func acpSettingsShowsWhyOptionsFailedToLoadAndKeepsSavedOnes() async throws {
   let peer = try Peer(["--protocol", "2"])
-  let saved = AgentCatalog(configOptions: [
-    AgentConfigOption(
-      id: "model", name: "Model", category: "model", currentValue: "a",
-      choices: [.init(value: "a", name: "A")])
-  ])
+  let saved = AgentCatalog(
+    configOptions: [
+      AgentConfigOption(
+        id: "model", name: "Model", category: "model", currentValue: "a",
+        choices: [.init(value: "a", name: "A")])
+    ], updated: 0)
   peer.model.store.recordCatalog(saved, for: .opencode)
-  peer.model.store.probeSelectedAgentOptions()
-  #expect(await eventually(within: .seconds(10)) { peer.model.store.probing.isEmpty })
+  peer.model.navigator.go(SettingsCommand.address("agent"))
+  await peer.model.store.discovery?.value
   #expect(
     peer.model.store.discoveryStatus[.opencode]
-      == "Couldn't load OpenCode options: OpenCode uses an unsupported ACP version. Saved choices are kept.")
+      == "Couldn't load OpenCode settings: OpenCode uses an unsupported ACP version. Saved choices are kept.")
   #expect(peer.model.store.catalog == saved)
+  #expect(peer.model.navigator.page?.fields["option.model"]?.value == "a")
   await peer.finish()
 }
 

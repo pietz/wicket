@@ -409,8 +409,6 @@ import ServiceManagement
       if let enabled = fields[action].flatMap(Bool.init) {
         store.change { try $0.set(action, to: enabled, in: "agent") }
       }
-    case "load-options":
-      store.probeSelectedAgentOptions()
     case "clear-stale-options":
       let stale = AgentOptions.staleKeys(config.agent, catalog: store.catalog)
       if !stale.isEmpty { store.change { try $0.clearAgentOptions(stale, for: config.agent.agent) } }
@@ -429,7 +427,12 @@ import ServiceManagement
         field.options?.contains(where: { $0.value == value && $0.enabled }) == true
       else { return }
       let key = String(action.dropFirst(AgentOptions.actionPrefix.count))
-      store.change { try $0.setAgentOption(key, to: value, for: config.agent.agent) }
+      // One ACP option's choices can depend on another's, such as thinking levels on the model.
+      if store.change({ try $0.setAgentOption(key, to: value, for: config.agent.agent) }),
+        case .acp = AgentDescriptor.find(config.agent.agent)?.kind
+      {
+        store.discoverOptions(force: true)
+      }
     }
   }
 
@@ -953,7 +956,6 @@ import ServiceManagement
         + AgentOptions.fields(settings, catalog: store.catalog).map { page.field($0) }
         + [
           clearStaleOptions(in: &page),
-          loadOptions(in: &page),
           page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)),
         ])
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
@@ -991,24 +993,6 @@ import ServiceManagement
       "Clear Unavailable Options", id: "clear-stale-options",
       subtitle: "Clears \(names) so \(config.agent.agent.title) uses its defaults.",
       icon: "arrow.counterclockwise", action: .run(reset, title: "Clear"))
-  }
-
-  /// An installed ACP agent reports its options in a session, so Settings asks for them only on request.
-  private func loadOptions(in page: inout CommandPage) -> PageBlock? {
-    let agent = config.agent.agent
-    guard store.agentIsInstalled, case .acp = AgentDescriptor.find(agent)?.kind else { return nil }
-    if store.probing.contains(agent) {
-      return page.row("Loading Options…", id: "load-options", icon: "arrow.clockwise")
-    }
-    let title =
-      store.signIn[agent] == .signedOut
-      ? "Check Sign-in and Load Options"
-      : store.catalog?.configOptions.isEmpty == false ? "Refresh Options" : "Load Options"
-    var load = Address(id: id, action: "load-options")
-    load.keepsSelection = true
-    return page.row(
-      title, id: "load-options", subtitle: "Starts \(agent.title) briefly. Sends no prompt.",
-      icon: "arrow.clockwise", action: .run(load, title: title))
   }
 
   /// Every agent Wicket knows, and an unknown one the file names, so Settings never drops it.

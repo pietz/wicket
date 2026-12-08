@@ -73,11 +73,12 @@ private let settingsPanelText = [
     "Agent", "ChatGPT uses the Codex CLI", "installed", "codex login", "Copy Sign-in Command",
   ],
   "settings-agent-acp": [
-    "Agent", "OpenCode", "Load Options", "Sends no prompt", "Stream answers",
+    "Agent", "OpenCode", "Stream answers", "Loading settings",
     "OpenCode uses the OpenCode CLI, which is installed",
   ],
   "settings-agent-acp-options": [
-    "Agent", "OpenCode", "Model", "Thinking", "Mode", "Refresh Options", "Stream answers",
+    "Agent", "OpenCode", "Model", "Claude Opus 5.5", "Thinking", "Medium", "Mode", "Ask", "Auto",
+    "Stream answers",
   ],
   "settings-agent-history": ["Agent History", "Saved runs", "Clear History"],
   "settings-agent-confirm": [
@@ -1370,19 +1371,28 @@ private func reportedExtensions() throws -> URL {
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
       history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
+    let (probeGate, releaseProbe) = AsyncStream.makeStream(of: Void.self)
     if state.hasPrefix("settings-agent") {
       runs.save(
         .init(
           id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
           turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
       if state == "settings-agent-acp-options" {
+        // Five models make a menu; Thinking's and Mode's few choices stay tabs.
+        let models = [
+          ("opus", "Claude Opus 5.5"), ("sonnet", "Claude Sonnet 5.5"), ("sol", "GPT-6.2 Sol"),
+          ("neon", "Gemini 4 Neon"), ("qwen", "Local Qwen"),
+        ]
         let catalog = AgentCatalog(configOptions: [
           AgentConfigOption(
-            id: "model", name: "Model", category: "model", currentValue: "large",
-            choices: [.init(value: "small", name: "Small"), .init(value: "large", name: "Large")]),
+            id: "model", name: "Model", category: "model", currentValue: "opus",
+            choices: models.map { .init(value: $0, name: $1) }),
           AgentConfigOption(
-            id: "thought_level", name: "Thinking", category: "thought_level", currentValue: "high",
-            choices: [.init(value: "low", name: "Low"), .init(value: "high", name: "High")]),
+            id: "thought_level", name: "Thinking", category: "thought_level", currentValue: "medium",
+            choices: [
+              .init(value: "low", name: "Low"), .init(value: "medium", name: "Medium"),
+              .init(value: "high", name: "High"),
+            ]),
           AgentConfigOption(
             id: "mode", name: "Mode", category: "mode", currentValue: "ask",
             choices: [
@@ -1397,6 +1407,11 @@ private func reportedExtensions() throws -> URL {
       model.store.agentInstalled = { state != "settings-agent-not-installed" && $0 == selectedAgent }
       model.store.discover = { _ in AgentCatalog() }
       model.store.checkSignIn = { isACPState ? .notChecked : ($0 == .claude ? .signedOut : .unknown) }
+      // Opening Settings asks an ACP agent without saved options for them: drawn while that runs.
+      model.store.probeACP = { _, _ in
+        for await _ in probeGate {}
+        return (AgentCatalog(), .signedIn)
+      }
     }
     model.settingsCommand.microphoneStatus = { state == "settings-voice-returned" ? .denied : .authorized }
     model.settingsCommand.loginStatus = { .enabled }
@@ -1612,9 +1627,11 @@ private func reportedExtensions() throws -> URL {
     case "settings-agent", "settings-agent-codex", "settings-agent-not-installed":
       await model.store.discovery?.value
       navigator.select(try #require(navigator.results.first { $0.row.id == "#row:cli-sign-in" }).id)
-    case "settings-agent-acp", "settings-agent-acp-options":
+    case "settings-agent-acp":
       for check in model.store.signInChecks.values { await check.value }
-      navigator.select(try #require(navigator.results.first { $0.row.id == "#row:load-options" }).id)
+    case "settings-agent-acp-options":
+      for check in model.store.signInChecks.values { await check.value }
+      navigator.select(try #require(navigator.results.first { $0.row.id == "#field:option.model" }).id)
     case "settings-agent-history", "settings-agent-confirm":
       await model.store.discovery?.value
       let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
@@ -1678,6 +1695,12 @@ private func reportedExtensions() throws -> URL {
       model: model, controller: controller, view: controller?.panel.contentView ?? NSView(),
       folder: folder
     )
+    if isACPState {
+      scenario.finishWork = {
+        releaseProbe.finish()
+        await model.store.discovery?.value
+      }
+    }
     if let installGate {
       scenario.finishWork = {
         installGate.signal()
@@ -1992,16 +2015,18 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.page?.fields["answerRetention"]?.label == "Return to search after")
     let mode = try #require(model.navigator.page?.fields["mode"])
     #expect(mode.label == "Permissions" && mode.value == (state == "settings-agent" ? "auto" : "agent"))
-  case "settings-agent-acp", "settings-agent-acp-options":
+  case "settings-agent-acp":
     #expect(model.navigator.viewTitle == "Agent")
-    #expect(model.navigator.selectedTarget == "#row:load-options")
+    #expect(model.store.discoveryStatus[.opencode] == "Loading settings…")
+    #expect(!model.navigator.results.contains { $0.row.id.hasPrefix("#field:option.") })
+  case "settings-agent-acp-options":
+    #expect(model.navigator.viewTitle == "Agent")
+    #expect(model.navigator.selectedTarget == "#field:option.model")
+    #expect(model.store.discovery == nil, "fresh options are not asked again")
+    let fields = model.navigator.page?.fields
     #expect(
-      model.navigator.presentation.returnLabel
-        == (state == "settings-agent-acp" ? "Load Options" : "Refresh Options"))
-    if state == "settings-agent-acp-options" {
-      #expect(model.navigator.page?.fields["option.model"]?.value == "large")
-      #expect(model.navigator.page?.fields["option.mode"]?.value == "ask")
-    }
+      fields?["option.model"]?.value == "opus" && fields?["option.model"]?.definition.options?.count == 5)
+    #expect(fields?["option.thought_level"]?.value == "medium" && fields?["option.mode"]?.value == "ask")
   case "settings-agent-history":
     #expect(model.navigator.selected?.row.title == "Clear History…")
   case "settings-agent-confirm":

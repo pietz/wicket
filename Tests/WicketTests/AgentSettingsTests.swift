@@ -285,15 +285,15 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   #expect(agents == [.claude, .codex, .codex])
 }
 
-/// An ACP agent reports its options in a session, so opening Settings starts nothing for it; what a turn
-/// reports is saved and shown, each option acting in its own namespace.
-@MainActor @Test func anACPAgentIsNeverListedOnOpenAndShowsWhatATurnReported() async throws {
+/// What an ACP agent's turn reports is saved and shown, each option acting in its own namespace, and
+/// asked again with a changed choice since others can depend on it.
+@MainActor @Test func anACPAgentShowsWhatATurnReportedAndAsksAgainWhenAChoiceChanges() async throws {
   let folder = try scratch()
   defer { removeHeadlessScratch(folder) }
   let model = LauncherModel.testing(in: folder)
   model.store.update { $0.agent.agent = .opencode }
   model.store.discover = {
-    if $0 != .claude { Issue.record("An ACP agent was listed when Settings opened") }
+    if $0 != .claude { Issue.record("An ACP agent was listed as a direct CLI") }
     return AgentCatalog()
   }
   var checked: [AgentID] = []
@@ -301,8 +301,23 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
     checked.append($0)
     return .notChecked
   }
+  // A turn's report: options in the categories Settings shows, under names no Settings action uses.
+  let agent = AgentConfigOption(
+    id: "agent", name: "Agent", category: "mode", currentValue: "build",
+    choices: [
+      .init(value: "build", name: "Build", description: "Edits files."), .init(value: "plan", name: "Plan"),
+    ])
+  let hidden = AgentConfigOption(
+    id: "theme", name: "Theme", category: "other", choices: [.init(value: "x", name: "X")])
+  var probed: [[String: String]] = []
+  model.store.probeACP = {
+    probed.append($1)
+    return (AgentCatalog(configOptions: [agent, hidden]), .signedIn)
+  }
+  model.agent.onCatalog?(.opencode, AgentCatalog(configOptions: [agent, hidden]))
   let nav = model.navigator
   nav.go(SettingsCommand.address("agent"))
+  // Fresh from the turn: opening Settings asks nothing.
   #expect(model.store.discovery == nil)
   #expect(await eventually { model.store.signIn[.opencode] == .notChecked })
   #expect(checked == [.opencode] && model.store.agentConnected)
@@ -315,15 +330,6 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   #expect(nav.results.first { $0.row.id == "agent" }?.row.subtitle == "OpenCode")
   #expect(!nav.results.contains { $0.row.title == "Agent needs attention" })
 
-  // A turn's report: options in the categories Settings shows, under names no Settings action uses.
-  let agent = AgentConfigOption(
-    id: "agent", name: "Agent", category: "mode", currentValue: "build",
-    choices: [
-      .init(value: "build", name: "Build", description: "Edits files."), .init(value: "plan", name: "Plan"),
-    ])
-  let hidden = AgentConfigOption(
-    id: "theme", name: "Theme", category: "other", choices: [.init(value: "x", name: "X")])
-  model.agent.onCatalog?(.opencode, AgentCatalog(configOptions: [agent, hidden]))
   nav.go(SettingsCommand.address("agent"))
   let field = try #require(nav.page?.fields["option.agent"])
   #expect(field.value == "build" && field.definition.description == "Edits files.")
@@ -333,6 +339,8 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   let saved = try Configuration.load(at: model.store.url).agent
   #expect(saved.agent == .opencode && saved.options == [.opencode: ["agent": "plan"]])
   #expect(nav.page?.fields["option.agent"]?.value == "plan")
+  await model.store.discovery?.value
+  #expect(probed == [["agent": "plan"]])
   // Switching agents keeps it for when OpenCode is selected again.
   nav.changeField(.init(name: "agent", value: "claude", phase: .commit), turn: nav.pageTurn)
   #expect(try Configuration.load(at: model.store.url).agent.options == [.opencode: ["agent": "plan"]])
