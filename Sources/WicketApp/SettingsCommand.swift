@@ -211,8 +211,11 @@ import ServiceManagement
     page.heading("Appearance")
     page.card(appearanceFields(in: &page, preview: preview))
     page.heading("Agent")
-    let (status, hint, _) = agentStatus()
-    page.card(page.field(agentField(description: hint.map { status + ". " + $0 } ?? status)))
+    let (status, icon, tone) = setupAgentStatus()
+    var agent = agentField(label: "Agent harness", description: status)
+    agent.descriptionIcon = icon
+    agent.descriptionTone = tone
+    page.card(page.field(agent))
     page.heading("Featured Extensions")
     if catalog?.entries.isEmpty == false {
       setupCatalogRows(in: &page)
@@ -1006,20 +1009,48 @@ import ServiceManagement
   }
 
   /// Every agent Wicket knows, and an unknown one the file names, so Settings never drops it.
-  private func agentField(description: String? = nil) -> Field {
+  private func agentField(label: String = "Agent", description: String? = nil) -> Field {
     let current = config.agent.agent
-    var options = AgentDescriptor.all.map { descriptor in
-      let installed =
-        descriptor.id == current ? store.agentIsInstalled : store.agentInstalled(descriptor.id)
-      let label = installed ? descriptor.title : "\(descriptor.title) — Not installed"
-      return Field.Option(descriptor.id.rawValue, label: label)
-    }
+    var options = AgentDescriptor.all.map { Field.Option($0.id.rawValue, label: $0.title) }
     if AgentDescriptor.find(current) == nil {
       options.append(.init(current.rawValue, label: current.rawValue.singleLineInput, enabled: false))
     }
     return .init(
-      name: "agent", type: .choice, label: "Agent", description: description, options: options,
+      name: "agent", type: .choice, label: label, description: description, options: options,
       value: current.rawValue, action: "agent")
+  }
+
+  /// Concise single-line status for the Setup card, paired with an SF Symbol and semantic tone.
+  private func setupAgentStatus() -> (text: String, icon: String?, tone: String?) {
+    let agent = config.agent.agent
+    guard let descriptor = AgentDescriptor.find(agent) else {
+      return (
+        "Unknown agent “\(agent.rawValue.singleLineInput)” — choose another.",
+        "exclamationmark.triangle.fill", "warning"
+      )
+    }
+    guard store.agentIsInstalled else {
+      let hint =
+        descriptor.product == descriptor.executable
+        ? "Not installed — install \(descriptor.signIn) and \(descriptor.executable)."
+        : "Not installed — install \(descriptor.product) (\(descriptor.executable))."
+      return (hint, "exclamationmark.triangle.fill", "warning")
+    }
+    return switch store.signIn[agent] {
+    case .signedIn:
+      ("\(descriptor.product) is installed and signed in.", "checkmark.circle.fill", "positive")
+    case .signedOut:
+      ("Not signed in — run \(descriptor.signIn) in Terminal.", "exclamationmark.triangle.fill", "warning")
+    case .notChecked:
+      ("\(descriptor.product) is installed.", "checkmark.circle.fill", "positive")
+    case .unknown:
+      (
+        "Couldn’t check sign-in — run \(descriptor.signIn) if needed.",
+        "exclamationmark.triangle.fill", "warning"
+      )
+    case nil:
+      ("Checking \(descriptor.product) sign-in…", nil, nil)
+    }
   }
 
   private func agentStatus() -> (String, String?, String) {

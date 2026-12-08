@@ -35,8 +35,8 @@ private let controlStates = [
 
 private let setupText = [
   "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
-  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Claude Code"],
-  "setup-agent-not-installed": ["Setup", "Agent", "ChatGPT uses the Codex CLI", "installed", "Terminal"],
+  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Agent harness", "Claude Code"],
+  "setup-agent-not-installed": ["Setup", "Agent", "Agent harness", "Not installed", "Codex"],
   "setup-extensions": ["Calendar", "Agenda and week view with meeting links", "Turn On"],
 ]
 
@@ -1940,7 +1940,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
         == ["Calculator", "Convert", "Quicklinks", "Caffeinate"])
     if state == "setup-agent-not-installed" {
       #expect(
-        nav.page?.fields["agent"]?.definition.description?.contains("ChatGPT uses the Codex CLI") == true)
+        nav.page?.fields["agent"]?.definition.description == "Not installed — install Codex (codex).")
     }
     if state == "setup-extensions" { #expect(nav.selectedTarget == "#field:setting-calendar") }
   case "arrival-root-held":

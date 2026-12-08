@@ -91,6 +91,8 @@ struct Field: Codable, Sendable, Equatable {
   var validation: Validation?
   /// Presentation-only overrides used by host views. The slider increment need not constrain stored values.
   var unsetLabel = "Unset"
+  var descriptionIcon: String?
+  var descriptionTone: String?
   var sliderLabels: [String: String]?
   var sliderStep: Double?
   var sliderPercent = false

@@ -530,7 +530,7 @@ func anUnreadyAgentShowsItsSignInCommandFirst(installed: Bool, status: AgentCLI.
   await model.finish()
 }
 
-@MainActor @Test func agentPickerMarksUninstalledCLIsAndModeLessACPAgentsNotePermissions() async throws {
+@MainActor @Test func agentPickerKeepsCleanNamesAndModeLessACPAgentsNotePermissions() async throws {
   let folder = try scratch()
   defer { removeHeadlessScratch(folder) }
   let model = LauncherModel.testing(in: folder)
@@ -555,11 +555,7 @@ func anUnreadyAgentShowsItsSignInCommandFirst(installed: Bool, status: AgentCLI.
   nav.go(SettingsCommand.address("agent"))
   #expect(
     nav.page?.fields["agent"]?.control
-      == .choice(
-        AgentDescriptor.all.map {
-          let installed = $0.id == .claude || $0.id == .pi
-          return .init($0.id.rawValue, label: installed ? $0.title : "\($0.title) — Not installed")
-        }))
+      == .choice(AgentDescriptor.all.map { .init($0.id.rawValue, label: $0.title) }))
   func paragraphs() -> [String] {
     nav.page?.blocks.compactMap {
       if case .paragraph(let text) = $0 { text.plain } else { nil }
