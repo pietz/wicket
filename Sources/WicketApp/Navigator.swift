@@ -1883,21 +1883,23 @@ final class Navigator {
   func send(_ text: String? = nil) {
     let text = text ?? input
     guard !agent.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-    let settings = questionSettings(keeping: agent.reopened)
-    guard canAsk(settings.agent) else { return refuseAsk(settings.agent) }
-    send(text, settings: settings)
+    guard canFollowUp() else { return }
+    send(text, settings: questionSettings())
   }
 
-  private func canAsk(_ agent: AgentConfiguration.Agent) -> Bool {
-    if agent == configuration.agent.agent { return agentConnected }
-    return store.agentInstalled(agent) && store.signIn[agent] != .signedOut
+  /// A follow-up goes to the agent configured now. A run of another agent reopened from Agent History is
+  /// only shown, since no other agent can resume its session: the attempt says so and keeps the draft.
+  /// An agent that isn't ready opens its settings.
+  private func canFollowUp() -> Bool {
+    if let reopened = agent.reopened, reopened != configuration.agent.agent {
+      reportActionProblem(Self.viewOnly(reopened))
+      return false
+    }
+    if !agentConnected { openAgentSettings() }
+    return agentConnected
   }
-  /// Settings shows the selected agent, so a reopened run of the other one says in place what it needs
-  /// and keeps the draft.
-  private func refuseAsk(_ agent: AgentConfiguration.Agent) {
-    guard agent != configuration.agent.agent else { return openAgentSettings() }
-    reportActionProblem(
-      store.agentInstalled(agent) ? agent.signedOut : "\(agent.notInstalled). \(agent.installHint)")
+  private static func viewOnly(_ agent: AgentID) -> String {
+    "View only. Switch to \(agent.title) in Settings to follow up."
   }
 
   private func send(_ text: String, settings: AgentConfiguration) {
@@ -1910,39 +1912,32 @@ final class Navigator {
       agent.ask(text, context: context?.text, from: context?.name, settings: settings)
     }
   }
-  /// What a question goes with: the agent settings at the Text size. A run reopened from Agent History
-  /// keeps its agent, with that agent's defaults when another one is configured now, read-only
-  /// (`AgentOptions.readOnly`).
-  private func questionSettings(keeping kept: AgentConfiguration.Agent?) -> AgentConfiguration {
+  /// What a question goes with: the agent settings at the Text size.
+  private func questionSettings() -> AgentConfiguration {
     var settings = configuration.agent
-    if let kept, kept != settings.agent {
-      settings = AgentConfiguration()
-      settings.agent = kept
-      settings.mode = AgentOptions.readOnly[kept]
-      settings.streamAnswers = configuration.agent.streamAnswers
-    }
     settings.textSize = configuration.textSize
     return settings
   }
   private func restore(_ run: AgentHistory.Run) {
-    let notice =
-      run.agent == configuration.agent.agent
-      ? nil : "Limited access. Switch to \(run.agent.title) in Settings."
-    converse { agent.restore(run, settings: questionSettings(keeping: run.agent), notice: notice) }
+    let notice = run.agent == configuration.agent.agent ? nil : Self.viewOnly(run.agent)
+    converse { agent.restore(run, settings: questionSettings(), notice: notice) }
   }
   /// Cmd+Return: asks what is typed. With nothing typed it opens an empty question about what is on
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
     guard !confirming else { return }
     let sends = formAction == nil && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    let settings = questionSettings(keeping: sends ? agent.reopened : nil)
-    guard canAsk(settings.agent) else { return refuseAsk(settings.agent) }
+    if sends {
+      guard canFollowUp() else { return }
+    } else if !agentConnected {
+      return openAgentSettings()
+    }
     finishFieldStep()
     finishPageText()
     closeActions()
     if sends {
       guard !agent.busy else { return }
-      return send(input, settings: settings)
+      return send(input, settings: questionSettings())
     }
     guard !conversing else { return }
     // A switch still on its way is called off with its request, which would otherwise answer into the

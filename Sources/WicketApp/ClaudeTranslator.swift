@@ -7,22 +7,24 @@ import Foundation
 /// Wicket's instructions are appended to the system prompt on every turn, so compaction keeps them.
 /// The user's own Claude Code setup (rules, hooks, MCP servers, CLAUDE.md) applies.
 struct ClaudeTranslator: Translator {
-  static let name = "Claude Code"
   /// Open permission questions by request ID, with the tool input an allow must echo back.
   private var pending: [JSONValue: JSONValue] = [:]
   private var cancelling = false
   /// The CLI answered that it is not signed in; the turn's result says so in its own words.
   private var signedOut = false
 
+  /// The CLI's arguments for these settings. Every question starts a new process. `instructions` are
+  /// Wicket's.
   static func arguments(for settings: AgentConfiguration, resume: String?, instructions: String)
     -> [String]
   {
     var arguments = [
       "-p", "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
       "--include-partial-messages", "--permission-prompt-tool", "stdio",
-      "--permission-mode", settings.permissionMode, "--model", settings.model ?? "sonnet",
-      "--effort", settings.effort ?? "low",
     ]
+    for (flag, key) in [("--permission-mode", "mode"), ("--model", "model"), ("--effort", "effort")] {
+      arguments += [flag, AgentOptions.resolved(settings, key: key) ?? ""]
+    }
     // With -p, fast mode is on only when --settings opts in.
     if settings.speed == "on" { arguments += ["--settings", #"{"fastMode":true}"#] }
     // Every turn, not just the first: Claude rebuilds its system prompt from the current process when it
@@ -99,7 +101,7 @@ struct ClaudeTranslator: Translator {
     case "result":
       let text = message["result"].string ?? ""
       if cancelling { return Step(events: [.finished(cancelled: true)]) }
-      if signedOut { return Step(events: [.failed(AgentConfiguration.Agent.claude.signedOut)]) }
+      if signedOut { return Step(events: [.signedOut, .failed(AgentDescriptor.claude.signedOut)]) }
       guard message["is_error"].bool || message["subtype"].string != "success" else {
         return Step(events: [.finished(cancelled: false)])
       }
@@ -128,7 +130,7 @@ struct ClaudeTranslator: Translator {
     let tool = request["tool_name"].string ?? "tool"
     let input = request["input"]
     // A question needs a form Wicket doesn't have. The agent can ask in its reply instead.
-    if tool == "AskUserQuestion" { return Step(send: [Self.answer(id, allow: false)]) }
+    if tool == "AskUserQuestion" { return Step(send: [Self.answer(id, .deny)]) }
     pending[id] = input
     let known = Self.files[tool]
     let paths = (known?.keys ?? []).compactMap { input[$0].string }
@@ -142,10 +144,10 @@ struct ClaudeTranslator: Translator {
     ])
   }
 
-  mutating func decide(_ id: JSONValue, allow: Bool) -> Step {
+  mutating func decide(_ id: JSONValue, _ decision: AgentPermission.Decision) -> Step {
     // An allow sends the tool's input back unchanged and grants nothing beyond this call.
     guard let input = pending.removeValue(forKey: id) else { return Step() }
-    return Step(send: [Self.answer(id, allow: allow, input: input)])
+    return Step(send: [Self.answer(id, decision, input: input)])
   }
 
   mutating func cancel() -> Step {
@@ -167,10 +169,13 @@ struct ClaudeTranslator: Translator {
     return tool + " " + short
   }
 
-  private static func answer(_ id: JSONValue, allow: Bool, input: JSONValue = .null) -> JSONValue {
+  /// Claude Code has no cancelled answer: a turn being cancelled denies.
+  private static func answer(_ id: JSONValue, _ decision: AgentPermission.Decision, input: JSONValue = .null)
+    -> JSONValue
+  {
     response(
       id, subtype: "success", "response",
-      allow
+      decision == .allow
         ? .object("behavior", .string("allow"), "updatedInput", input)
         : .object("behavior", .string("deny"), "message", .string("The user declined this in Wicket.")))
   }

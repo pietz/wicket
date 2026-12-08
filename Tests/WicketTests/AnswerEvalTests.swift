@@ -58,7 +58,7 @@ private struct EvalVariant: Sendable {
 }
 
 private struct EvalAgent: Sendable {
-  let provider: AgentConfiguration.Agent
+  let provider: AgentID
   let model: String
   var name: String { "\(provider.rawValue)-\(model)" }
 }
@@ -91,19 +91,20 @@ private func evalVariants(_ value: String?) throws -> [EvalVariant] {
 @MainActor
 private func evalAgents(_ value: String?) async throws -> [EvalAgent] {
   guard let value else {
-    let models = (try? await AgentDiscovery.discover(.codex)) ?? []
-    return [AgentConfiguration.Agent.claude, .codex].map {
+    let models = (try? await AgentDiscovery.discover(.codex))?.models ?? []
+    return [AgentID.claude, .codex].map {
       var settings = AgentConfiguration()
       settings.agent = $0
       return EvalAgent(
         provider: $0,
-        model: AgentOptions.model(settings, in: models)?.id ?? AgentOptions.defaultModel(agent: $0))
+        model: AgentOptions.model(settings, in: models)?.id ?? AgentOptions.resolved(settings, key: "model")
+          ?? "")
     }
   }
   var names: Set<String> = []
   return try value.split(separator: ",", omittingEmptySubsequences: false).map { entry in
     let pair = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-    guard pair.count == 2, let provider = AgentConfiguration.Agent(rawValue: String(pair[0])),
+    guard pair.count == 2, let provider = AgentDescriptor.find(AgentID(rawValue: String(pair[0])))?.id,
       evalName(pair[1]), names.insert(entry.lowercased()).inserted
     else { throw AgentFailure("Expected unique provider:model pairs in WICKET_EVAL_AGENTS.") }
     return EvalAgent(provider: provider, model: String(pair[1]))

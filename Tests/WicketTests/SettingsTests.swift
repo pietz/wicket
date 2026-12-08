@@ -33,16 +33,17 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   }
 }
 
-@Test func settingsWriteEachValueAndSwitchAgentWithoutCarryingOptions() throws {
+@Test func settingsWriteEachValueAndEveryAgentKeepsItsOwnOptions() throws {
   try withSettings { file in
     #expect(try !Configuration.load(at: file.url).resultsOnlyWhenTyping)
     try file.set("resultsOnlyWhenTyping", to: true)
     try file.set("hotkey", to: "ctrl+option+k")
     try file.set("opacity", to: 0.65)
     try file.set("enabled", to: false, in: "voice")
+    try file.setAgentOption("model", to: "opus", for: .claude)
     try file.selectAgent("codex")
     for (key, value) in [("model", "gpt-6"), ("effort", "high"), ("mode", "workspace-write")] {
-      try file.set(key, to: value, in: "agent")
+      try file.setAgentOption(key, to: value, for: .codex)
     }
     try file.setProvider("files", enabled: false)
     try file.setProvider("extension:new", enabled: true)
@@ -54,10 +55,45 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
     #expect(config.agent.effort == "high" && config.agent.mode == "workspace-write")
     #expect(config.providers == [.init("files", enabled: false)])
     #expect(config.isEnabled("extension:new", extensions: ["extension:new"]))
-    try file.set("model", to: nil, in: "agent")
+    try file.setAgentOption("model", to: nil, for: .codex)
     #expect(try Configuration.load(at: file.url).agent.model == nil)
     try file.selectAgent("claude")
+    let claude = try Configuration.load(at: file.url).agent
+    #expect(claude.agent == .claude && claude.model == "opus" && claude.effort == nil)
+    #expect(claude.options[.codex] == ["effort": "high", "mode": "workspace-write"])
+    for key in ["effort", "mode"] { try file.setAgentOption(key, to: nil, for: .codex) }
+    try file.setAgentOption("model", to: nil, for: .claude)
     #expect(try Configuration.load(at: file.url).agent == AgentConfiguration())
+    #expect(try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file.url))["agent"] == .null)
+  }
+}
+
+/// Options an earlier version saved beside `name` belong to the agent selected then. The next write
+/// moves them under it, keeping what is already there and every key this version doesn't know.
+@Test(arguments: [false, true])
+func legacyFlatAgentOptionsMoveUnderTheirAgentOnTheNextWrite(switching: Bool) throws {
+  try withSettings(
+    #"{"agent":{"name":"codex","model":"sol","effort":"high","future":"keep","options":{"codex":{"effort":"low"},"pi":{"x":"y"}}},"other":1}"#
+  ) { file in
+    #expect(try Configuration.load(at: file.url).agent.options[.codex] == ["model": "sol", "effort": "low"])
+    if switching {
+      try file.selectAgent("opencode")
+    } else {
+      try file.setAgentOption("mode", to: "read-only", for: .codex)
+    }
+    let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file.url))
+    var codex: [String: JSONValue] = ["model": .string("sol"), "effort": .string("low")]
+    if !switching { codex["mode"] = .string("read-only") }
+    #expect(
+      json["agent"]
+        == .object([
+          "name": .string(switching ? "opencode" : "codex"), "future": .string("keep"),
+          "options": .object(["codex": .object(codex), "pi": .object("x", .string("y"))]),
+        ]))
+    #expect(json["other"] == .number(1))
+    try file.selectAgent("codex")
+    let agent = try Configuration.load(at: file.url).agent
+    #expect(agent.model == "sol" && agent.effort == "low" && agent.options[.pi] == ["x": "y"])
   }
 }
 
@@ -155,7 +191,7 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   store.onChange = { [weak store] _ in launcherProblem = store?.problem }
   store.start()
   #expect(await eventually { FileManager.default.fileExists(atPath: store.url.path) })
-  try AgentDiscovery.save([AgentModel(id: "reported-only")], agent: .claude, in: root)
+  try AgentDiscovery.save(AgentCatalog(models: [AgentModel(id: "reported-only")]), agent: .claude, in: root)
   #expect(await eventually { store.models.map(\.id) == ["reported-only"] })
   try Data(#"{"voice":{"enabled":false},"hotkey":"ctrl+k"}"#.utf8).write(to: store.url, options: .atomic)
   #expect(
@@ -1018,7 +1054,8 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   model.store.agentInstalled = { $0 == .claude }
   model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
   model.store.discover = {
-    $0 == .claude ? [.init(id: "sonnet", name: "Sonnet", efforts: ["low", "high"])] : []
+    AgentCatalog(
+      models: $0 == .claude ? [.init(id: "sonnet", name: "Sonnet", efforts: ["low", "high"])] : [])
   }
   let navigator = model.navigator
   navigator.go(SettingsCommand.address(""))
@@ -1106,6 +1143,11 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(
     navigator.page?.blocks.flatMap(\.rows).first { $0.target == "#row:cli-sign-in" }?
       .subtitle?.contains("codex login") == true)
+  // Claude's choices wait for it to be selected again.
+  set("agent", "claude")
+  #expect(model.configuration.agent.model == "sonnet" && model.configuration.agent.mode == "acceptEdits")
+  #expect(navigator.page?.fields["mode"]?.value == "acceptEdits")
+  await model.store.discovery?.value
   await model.finish()
 }
 
@@ -1114,7 +1156,7 @@ func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async 
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = LauncherModel.testing(in: folder)
-  model.store.discover = { _ in [] }
+  model.store.discover = { _ in AgentCatalog() }
   model.store.checkSignIn = { _ in .unknown }
   var initial = Configuration()
   initial.agent.mode = mode
@@ -1143,7 +1185,7 @@ func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async 
   let model = LauncherModel(
     agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")),
     folder: folder)
-  model.store.discover = { _ in [] }
+  model.store.discover = { _ in AgentCatalog() }
   model.store.checkSignIn = { _ in .unknown }
   model.store.agentInstalled = { _ in false }
   let navigator = model.navigator
@@ -1182,7 +1224,7 @@ func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async 
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = LauncherModel.testing(in: folder)
-  model.store.discover = { _ in [] }
+  model.store.discover = { _ in AgentCatalog() }
   model.store.checkSignIn = { _ in .unknown }
   let navigator = model.navigator
   for query in ["ext", "extensions"] {

@@ -1,26 +1,42 @@
 import Foundation
 
-/// The models each CLI lists, asked without a model call and saved per agent.
+/// What each agent offers, saved per agent: a direct CLI's models, asked without a model call, or the
+/// options an ACP agent reported in a session (`ConfigurationStore.recordCatalog`).
 @MainActor
 enum AgentDiscovery {
-  static func url(_ agent: AgentConfiguration.Agent, in folder: URL) -> URL {
+  static func url(_ agent: AgentID, in folder: URL) -> URL {
     folder.appending(path: "agent-options-\(agent.rawValue).json")
   }
-  static func save(_ models: [AgentModel], agent: AgentConfiguration.Agent, in folder: URL) throws {
-    try JSONEncoder().encode(AgentCatalog(models: models)).write(to: url(agent, in: folder), options: .atomic)
+  /// Only a known agent's ID names a file: one typed into `config.json` could hold a path.
+  static func save(_ catalog: AgentCatalog, agent: AgentID, in folder: URL) throws {
+    guard AgentDescriptor.find(agent) != nil else { throw AgentFailure(AgentDescriptor.unknown(agent)) }
+    try JSONEncoder().encode(catalog).write(to: url(agent, in: folder), options: .atomic)
   }
-  static func load(_ agent: AgentConfiguration.Agent, in folder: URL) -> AgentCatalog? {
-    try? JSONDecoder().decode(AgentCatalog.self, from: Data(contentsOf: url(agent, in: folder)))
+  static func load(_ agent: AgentID, in folder: URL) -> AgentCatalog? {
+    guard AgentDescriptor.find(agent) != nil else { return nil }
+    return try? JSONDecoder().decode(AgentCatalog.self, from: Data(contentsOf: url(agent, in: folder)))
   }
 
-  static func discover(_ agent: AgentConfiguration.Agent, timeout: Duration = .seconds(10)) async throws
-    -> [AgentModel]
-  {
+  /// How to ask the CLI for its models without a model call; nil for an ACP agent, whose options come
+  /// with a session.
+  static func listing(_ agent: AgentID) -> Listing? {
+    switch AgentDescriptor.find(agent)?.kind {
+    case .claude: ClaudeTranslator.listing
+    case .codex: CodexTranslator.listing
+    case .acp, nil: nil
+    }
+  }
+
+  static func discover(_ agent: AgentID, timeout: Duration = .seconds(10)) async throws -> AgentCatalog {
+    guard let listing = listing(agent) else {
+      throw AgentFailure("\(agent.title) reports its settings only during a conversation.")
+    }
     let environment = AgentCLI.environment(for: agent)
     let cli = try AgentCLI.executable(agent, in: environment)
-    let listing = agent == .claude ? ClaudeTranslator.listing : CodexTranslator.listing
-    return try await models(
-      command: [cli.path] + listing.arguments, listing: listing, timeout: timeout, environment: environment)
+    return AgentCatalog(
+      models: try await models(
+        command: [cli.path] + listing.arguments, listing: listing, timeout: timeout, environment: environment)
+    )
   }
 
   /// Runs `command`, sends the listing request and waits for the answer. The process always stops.

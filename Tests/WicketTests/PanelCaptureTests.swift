@@ -1354,7 +1354,7 @@ private func reportedExtensions() throws -> URL {
     let restoring = state.hasPrefix("settings-extension-restore")
     let extensionLists =
       catalogPage || restoring || ["settings-extensions", "settings-extension-weather"].contains(state)
-    let selectedAgent: AgentConfiguration.Agent =
+    let selectedAgent: AgentID =
       ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
@@ -1365,9 +1365,9 @@ private func reportedExtensions() throws -> URL {
         .init(
           id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
           turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
-      try AgentDiscovery.save(listed(selectedAgent), agent: selectedAgent, in: folder)
+      try AgentDiscovery.save(AgentCatalog(models: listed(selectedAgent)), agent: selectedAgent, in: folder)
       model.store.agentInstalled = { state != "settings-agent-not-installed" && $0 == selectedAgent }
-      model.store.discover = { _ in [] }
+      model.store.discover = { _ in AgentCatalog() }
       model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
     }
     model.settingsCommand.microphoneStatus = { state == "settings-voice-returned" ? .denied : .authorized }

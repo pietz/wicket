@@ -1,10 +1,6 @@
 import Foundation
 
 struct AgentConfiguration: Codable, Equatable, Sendable {
-  enum Agent: String, Codable, CaseIterable, Sendable {
-    case claude, codex
-    var title: String { self == .claude ? "Claude" : "ChatGPT" }
-  }
   enum AnswerRetention: Int, Codable, CaseIterable, Sendable {
     case immediately = 0
     case fifteenSeconds = 15
@@ -31,33 +27,68 @@ struct AgentConfiguration: Codable, Equatable, Sendable {
       }
     }
   }
-  var agent: Agent = .claude
-  var model: String?
-  var effort: String?
-  var mode: String?
-  var speed: String?
+  var agent: AgentID = .claude
+  /// Each agent's own choices by key, as saved under `agent.options.<id>`, so switching agents loses
+  /// none. A key not saved takes the agent's default (`AgentOptions.resolved`).
+  var options: [AgentID: [String: String]] = [:]
   var streamAnswers = true
   var answerRetention = AnswerRetention.oneMinute
   /// The size answers are drawn at, which the instructions state. It is General's Text size, set
   /// when a question is sent, and never saved under `agent`.
   var textSize = Configuration.TextSize.medium
   init() {}
+
+  /// The selected agent's saved choice for `key`.
+  subscript(option key: String) -> String? {
+    get { options[agent]?[key] }
+    set {
+      options[agent, default: [:]][key] = newValue
+      if options[agent]?.isEmpty == true { options[agent] = nil }
+    }
+  }
+  var model: String? {
+    get { self[option: "model"] }
+    set { self[option: "model"] = newValue }
+  }
+  var effort: String? {
+    get { self[option: "effort"] }
+    set { self[option: "effort"] = newValue }
+  }
+  var mode: String? {
+    get { self[option: "mode"] }
+    set { self[option: "mode"] = newValue }
+  }
+  var speed: String? {
+    get { self[option: "speed"] }
+    set { self[option: "speed"] = newValue }
+  }
+
+  /// Where earlier versions saved the selected agent's choices: beside `name`. They still read as that
+  /// agent's, and the next write moves them under `options` (`ConfigurationFile`).
+  static let legacyKeys = ["model", "effort", "mode", "speed"]
   enum CodingKeys: String, CodingKey {
     case agent = "name"
     case answerRetention = "answerRetentionSeconds"
-    case model, effort, mode, speed, streamAnswers
+    case options, streamAnswers, model, effort, mode, speed
   }
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
-    agent = try c.decodeIfPresent(Agent.self, forKey: .agent) ?? .claude
-    model = try c.decodeIfPresent(String.self, forKey: .model)
-    effort = try c.decodeIfPresent(String.self, forKey: .effort)
-    mode = try c.decodeIfPresent(String.self, forKey: .mode)
-    speed = try c.decodeIfPresent(String.self, forKey: .speed)
+    agent = try c.decodeIfPresent(AgentID.self, forKey: .agent) ?? .claude
+    options = try c.decodeIfPresent([AgentID: [String: String]].self, forKey: .options) ?? [:]
+    for key in [CodingKeys.model, .effort, .mode, .speed] where self[option: key.rawValue] == nil {
+      self[option: key.rawValue] = try c.decodeIfPresent(String.self, forKey: key)
+    }
     streamAnswers = try c.decodeIfPresent(Bool.self, forKey: .streamAnswers) ?? true
     answerRetention = try c.decodeIfPresent(AnswerRetention.self, forKey: .answerRetention) ?? answerRetention
   }
-  var permissionMode: String { mode ?? (agent == .claude ? "auto" : "agent") }
+  func encode(to encoder: any Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(agent, forKey: .agent)
+    try c.encode(streamAnswers, forKey: .streamAnswers)
+    try c.encode(answerRetention, forKey: .answerRetention)
+    let saved = options.filter { !$0.value.isEmpty }
+    if !saved.isEmpty { try c.encode(saved, forKey: .options) }
+  }
 }
 
 /// A model a CLI offers, as its own listing reports it.
@@ -76,18 +107,65 @@ struct AgentModel: Codable, Hashable, Sendable {
   }
 }
 
-/// What a CLI listed and when, saved per agent so Settings has names before the next listing.
+/// A setting an ACP agent declares for its session, as its `configOptions` report it.
+struct AgentConfigOption: Codable, Equatable, Sendable {
+  struct Choice: Codable, Equatable, Sendable {
+    var value: String
+    var name: String
+    var description: String?
+  }
+  var id: String
+  var name: String
+  var description: String?
+  /// `model`, `mode`, `thought_level` or `speed` for the ones Settings shows; others stay the agent's.
+  var category: String?
+  var currentValue: String?
+  var choices: [Choice] = []
+  /// A session mode from before config options, shown as Settings shows a mode option.
+  var isLegacyMode = false
+}
+extension AgentConfigOption {
+  private enum CodingKeys: String, CodingKey {
+    case id, name, description, category, currentValue, choices, isLegacyMode
+  }
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    name = try c.decode(String.self, forKey: .name)
+    description = try c.decodeIfPresent(String.self, forKey: .description)
+    category = try c.decodeIfPresent(String.self, forKey: .category)
+    currentValue = try c.decodeIfPresent(String.self, forKey: .currentValue)
+    choices = try c.decodeIfPresent([Choice].self, forKey: .choices) ?? []
+    isLegacyMode = try c.decodeIfPresent(Bool.self, forKey: .isLegacyMode) ?? false
+  }
+}
+
+/// What an agent reported it offers and when, saved per agent so Settings has names before the next
+/// report: a direct CLI's model listing, or an ACP agent's config options.
 struct AgentCatalog: Codable, Equatable, Sendable {
-  var models: [AgentModel]
+  var models: [AgentModel] = []
+  var configOptions: [AgentConfigOption] = []
   var updated: Double
-  init(models: [AgentModel], updated: Double = Date().timeIntervalSince1970) {
+  init(
+    models: [AgentModel] = [], configOptions: [AgentConfigOption] = [],
+    updated: Double = Date().timeIntervalSince1970
+  ) {
     self.models = models
+    self.configOptions = configOptions
     self.updated = updated
+  }
+  private enum CodingKeys: String, CodingKey { case models, configOptions, updated }
+  init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    models = try c.decodeIfPresent([AgentModel].self, forKey: .models) ?? []
+    configOptions = try c.decodeIfPresent([AgentConfigOption].self, forKey: .configOptions) ?? []
+    updated = try c.decode(Double.self, forKey: .updated)
   }
   var isFresh: Bool { Date().timeIntervalSince1970 - updated < 3600 }
 }
 
-/// The choices Settings offers and the values a turn uses, from a CLI's own model listing.
+/// The choices Settings offers and the values a turn uses: curated for Claude and ChatGPT from their CLIs'
+/// model listings, and as declared for an ACP agent.
 enum AgentOptions {
   struct Choice: Sendable {
     let title: String
@@ -95,10 +173,15 @@ enum AgentOptions {
     let available: Bool
   }
   /// Largest to smallest. Settings stores the tier, so a turn always takes its newest model.
-  static let tiers: [AgentConfiguration.Agent: [String]] = [
+  static let tiers: [AgentID: [String]] = [
     .claude: ["Fable", "Opus", "Sonnet", "Haiku"], .codex: ["Astra", "Sol", "Terra", "Luna"],
   ]
-  private static let modes: [AgentConfiguration.Agent: [(value: String, description: String)]] = [
+  /// What a turn uses for a key the user never chose.
+  private static let defaults: [AgentID: [String: String]] = [
+    .claude: ["model": "sonnet", "effort": "low", "mode": "auto", "speed": "off"],
+    .codex: ["model": "terra", "effort": "low", "mode": "agent", "speed": "off"],
+  ]
+  private static let modes: [AgentID: [(value: String, description: String)]] = [
     .claude: [
       ("default", "Asks before edits and commands that need approval."),
       ("acceptEdits", "Allows edits and common file commands."),
@@ -112,12 +195,20 @@ enum AgentOptions {
       ("agent-full-access", "Full Mac access. No sandbox or prompts."),
     ],
   ]
+  /// Settings' action for an agent option: its own namespace, so no key an agent declares can take the
+  /// name of one of Settings' own actions.
+  static let actionPrefix = "option:"
+  /// The ACP config option categories Settings shows.
+  private static let shownCategories: Set = ["model", "mode", "thought_level", "speed"]
+
+  /// The value a turn uses for `key`, as saved or by default; nil for a key the agent has no default for.
+  static func resolved(_ settings: AgentConfiguration, key: String) -> String? {
+    settings[option: key] ?? defaults[settings.agent]?[key]
+  }
 
   /// The newest model of a tier. Claude's alias is the tier name; ChatGPT's is the highest
   /// version of `gpt-<version>-<tier>`.
-  static func latest(_ tier: String, in models: [AgentModel], agent: AgentConfiguration.Agent)
-    -> AgentModel?
-  {
+  static func latest(_ tier: String, in models: [AgentModel], agent: AgentID) -> AgentModel? {
     let tier = tier.lowercased()
     if agent == .claude { return models.first { $0.id == tier } }
     return models.filter { codexID($0.id, names: tier) }
@@ -128,25 +219,21 @@ enum AgentOptions {
   }
   /// The tier a saved model stands for: the tier's own name, or for ChatGPT a version an earlier Wicket
   /// saved. Anything else, like Claude's `opus[1m]` or a pinned ID, is kept and sent as saved.
-  static func tier(of model: String, agent: AgentConfiguration.Agent) -> String? {
+  static func tier(of model: String, agent: AgentID) -> String? {
     tiers[agent, default: []].map { $0.lowercased() }.first {
       model == $0 || agent == .codex && codexID(model, names: $0)
     }
   }
-  static func defaultModel(agent: AgentConfiguration.Agent) -> String {
-    agent == .claude ? "sonnet" : "terra"
-  }
   /// The model this turn uses: the newest of the saved tier, or the saved ID.
   static func model(_ settings: AgentConfiguration, in models: [AgentModel]) -> AgentModel? {
-    let agent = settings.agent
-    let saved = settings.model ?? defaultModel(agent: agent)
-    guard let tier = tier(of: saved, agent: agent) else { return models.first { $0.id == saved } }
-    return latest(tier, in: models, agent: agent)
+    let saved = resolved(settings, key: "model") ?? ""
+    guard let tier = tier(of: saved, agent: settings.agent) else { return models.first { $0.id == saved } }
+    return latest(tier, in: models, agent: settings.agent)
   }
   /// What a Codex turn names. A tier takes its newest listed model; nil when the listing has none, or
   /// without a listing for a bare tier, which is no Codex model. Another saved ID is sent as saved.
   static func codexModel(_ settings: AgentConfiguration, in models: [AgentModel]) -> String? {
-    let saved = settings.model ?? defaultModel(agent: .codex)
+    let saved = resolved(settings, key: "model") ?? ""
     guard let tier = tier(of: saved, agent: .codex) else { return saved }
     return latest(tier, in: models, agent: .codex)?.id ?? (models.isEmpty && tier != saved ? saved : nil)
   }
@@ -179,25 +266,82 @@ enum AgentOptions {
     }
   }
   static func modeDescription(for settings: AgentConfiguration) -> String? {
-    modes[settings.agent]?.first { $0.value == settings.permissionMode }?.description
+    let mode = resolved(settings, key: "mode")
+    return modes[settings.agent]?.first { $0.value == mode }?.description
   }
-
-  /// The value a turn uses for `key`, as saved or by default.
-  static func resolved(_ settings: AgentConfiguration, key: String, models: [AgentModel]) -> String {
-    switch key {
-    case "mode": settings.permissionMode
-    case "effort": settings.effort ?? "low"
-    case "speed": settings.speed ?? "off"
-    default: settings.model ?? defaultModel(agent: settings.agent)
-    }
-  }
-  /// Each agent's most restrictive mode, for a run of the agent not configured now. Settings' labels do
-  /// not carry across safely: Codex's workspace write lets scripts change files without asking, and the
-  /// user's Claude allow rules broaden Claude's Ask. These only read, so a reopened run never gets
-  /// more than the user chose.
-  static let readOnly: [AgentConfiguration.Agent: String] = [.claude: "plan", .codex: "read-only"]
   /// Whether Settings offers Fast: the chosen model has it, or a value is already saved.
   static func offersFast(_ settings: AgentConfiguration, models: [AgentModel]) -> Bool {
     model(settings, in: models)?.fast == true || settings.speed != nil
+  }
+
+  /// The selected agent's own settings as Settings ▸ Agent shows them, each acting as `option:<key>`.
+  static func fields(_ settings: AgentConfiguration, catalog: AgentCatalog?) -> [Field] {
+    switch AgentDescriptor.find(settings.agent)?.kind {
+    case .claude, .codex:
+      let models = catalog?.models ?? []
+      return [
+        field("Model", key: "model", settings, models),
+        field("Reasoning effort", key: "effort", settings, models),
+        field("Permissions", key: "mode", settings, models, description: modeDescription(for: settings)),
+      ] + (offersFast(settings, models: models) ? [field("Speed", key: "speed", settings, models)] : [])
+    case .acp:
+      return (catalog?.configOptions ?? []).compactMap { field($0, settings) }
+    case nil:
+      return []
+    }
+  }
+
+  /// Every choice shows what the next turn uses: an unsaved one its default, a model its tier, and a model
+  /// the agent pinned (like `opus[1m]`) itself, until a tier is chosen.
+  private static func field(
+    _ title: String, key: String, _ settings: AgentConfiguration, _ models: [AgentModel],
+    description: String? = nil
+  ) -> Field {
+    var options = choices(models, key: key, for: settings).map { item in
+      Field.Option(item.value, label: item.title, enabled: item.available)
+    }
+    var value = resolved(settings, key: key) ?? ""
+    if key == "model", let tier = tier(of: value, agent: settings.agent) { value = tier }
+    let detail: String?
+    if let selected = options.first(where: { $0.value == value }) {
+      if selected.enabled {
+        detail = description
+      } else if key == "model" ? !models.isEmpty : model(settings, in: models) != nil {
+        let model = resolved(settings, key: "model") ?? ""
+        let target =
+          key == "model"
+          ? settings.agent.title
+          : tier(of: model, agent: settings.agent)?.capitalized ?? model.singleLineInput
+        detail = "\(selected.label) isn’t available for \(target)."
+      } else {
+        detail = description
+      }
+    } else {
+      let saved = value.singleLineInput
+      options.append(.init(value, label: "Saved: " + saved, enabled: false))
+      detail = "“\(saved)” isn’t offered in Settings."
+    }
+    return Field(
+      name: key, type: .choice, label: title, description: detail, options: options, value: value,
+      action: actionPrefix + key)
+  }
+
+  /// An ACP option Settings shows, with the selected choice's description. Its field name is namespaced
+  /// like its action; an ID outside the page's name grammar is left to the agent's own default.
+  private static func field(_ option: AgentConfigOption, _ settings: AgentConfiguration) -> Field? {
+    guard !option.choices.isEmpty,
+      option.isLegacyMode || option.category.map(shownCategories.contains) == true,
+      option.id.wholeMatch(of: /[A-Za-z0-9_.-]{1,56}/) != nil
+    else { return nil }
+    var options = option.choices.map { Field.Option($0.value, label: $0.name) }
+    let value = settings[option: option.id] ?? option.currentValue
+    let selected = option.choices.first { $0.value == value }
+    if let value, selected == nil {
+      options.append(.init(value, label: "Saved: " + value.singleLineInput, enabled: false))
+    }
+    return Field(
+      name: "option." + option.id, type: .choice, label: option.name,
+      description: selected?.description ?? option.description, options: options, value: value,
+      action: actionPrefix + option.id)
   }
 }

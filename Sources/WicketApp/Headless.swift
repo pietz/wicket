@@ -232,11 +232,18 @@ public enum Headless {
       guard try file.isMissing() else { throw error }
       config.agent.agent = ConfigurationStore.initialAgent()
     }
-    let models = AgentDiscovery.load(config.agent.agent, in: folder)?.models ?? []
-    config.agent.model = AgentOptions.resolved(config.agent, key: "model", models: models)
-    config.agent.effort = AgentOptions.resolved(config.agent, key: "effort", models: models)
-    config.agent.mode = config.agent.permissionMode
-    config.agent.speed = AgentOptions.resolved(config.agent, key: "speed", models: models)
+    // The selected agent's effective options, saved or by default; other agents' as saved.
+    let catalog = AgentDiscovery.load(config.agent.agent, in: folder)
+    for key in AgentConfiguration.legacyKeys {
+      if let value = AgentOptions.resolved(config.agent, key: key) {
+        config.agent[option: key] = value
+      }
+    }
+    for field in AgentOptions.fields(config.agent, catalog: catalog) {
+      guard let key = field.action?.dropFirst(AgentOptions.actionPrefix.count), let value = field.value
+      else { continue }
+      config.agent[option: String(key)] = value
+    }
     let host = ExtensionHost(folder: folder)
     await host.reload()
     config.providers = config.sources(extensions: host.ids)

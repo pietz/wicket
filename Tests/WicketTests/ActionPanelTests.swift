@@ -236,7 +236,7 @@ func returnAndCommandKCopyTheBodyOfASelectedRow(extensionPage: Bool) async throw
   model.navigator.toggleActions()
   #expect(model.navigator.actionsTitle == nil)
   model.navigator.run()
-  #expect(model.navigator.selectedTarget == "#0" && fake.decisions.map(\.allow) == [false])
+  #expect(model.navigator.selectedTarget == "#0" && fake.decisions.map(\.decision) == [.deny])
   fake.end()
   await model.finish()
 }

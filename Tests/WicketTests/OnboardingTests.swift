@@ -116,10 +116,15 @@ import Testing
   #expect(
     nav.page?.fields["agent"]?.definition.description
       == "Claude uses Claude Code, which isn’t signed in. Run claude auth login in Terminal.")
-  try #require(await eventually { model.store.signIn[.codex] == .unknown })
+  // Only the selected agent is checked: another one once it is selected.
+  #expect(model.store.signIn[.codex] == nil)
   nav.changeField(.init(name: "agent", value: "codex", phase: .commit), turn: turn)
   #expect(model.configuration.agent.agent == .codex)
+  try #require(await eventually { model.store.signIn[.codex] == .unknown })
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Couldn’t check sign-in") == true)
+  #expect(
+    nav.page?.fields["agent"]?.control
+      == .choice(AgentDescriptor.all.map { .init($0.id.rawValue, label: $0.title) }))
   model.store.agentInstalled = { $0 == .claude }
   nav.commandDataChanged()
   #expect(

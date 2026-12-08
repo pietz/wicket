@@ -17,7 +17,10 @@ final class AgentHistory: HostCommand {
       let answer: String
     }
     let id: String
-    let agent: AgentConfiguration.Agent
+    let agent: AgentID
+    /// The protocol `session` belongs to (`AgentDescriptor.protocolTag`); nil, from before there were
+    /// two, is direct.
+    var protocolKind: String?
     /// The CLI's session or thread, which a follow-up resumes; nil if the CLI never reported one.
     let session: String?
     let used: Date
@@ -25,6 +28,10 @@ final class AgentHistory: HostCommand {
     let source: String?
     /// What the conversation held, oldest first: the earlier turns it keeps, then the last one.
     let turns: [Turn]
+    private enum CodingKeys: String, CodingKey {
+      case id, agent, session, used, source, turns
+      case protocolKind = "protocol"
+    }
   }
   nonisolated static let title = "Agent History"
   nonisolated static let row = Ranking.host("history", title, icon: "clock.arrow.circlepath")

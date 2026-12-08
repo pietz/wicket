@@ -6,11 +6,11 @@ import Testing
 private typealias Run = AgentHistory.Run
 
 private func run(
-  _ id: String, _ turns: [(String, String)], agent: AgentConfiguration.Agent = .claude,
+  _ id: String, _ turns: [(String, String)], agent: AgentID = .claude, protocolKind: String? = nil,
   session: String? = "session-\(UUID().uuidString)", used: Date = Date(), source: String? = nil
 ) -> Run {
   Run(
-    id: id, agent: agent, session: session, used: used, source: source,
+    id: id, agent: agent, protocolKind: protocolKind, session: session, used: used, source: source,
     turns: turns.map { .init(question: $0.0, answer: $0.1) })
 }
 
@@ -20,8 +20,7 @@ private func run(
   let runs: AgentHistory
   let model: LauncherModel
   var fakes: [FakeAgent] = []
-  var starts: [(agent: AgentConfiguration.Agent, resume: String?)] = []
-  var modes: [String] = []
+  var starts: [(agent: AgentID, resume: String?)] = []
   init() throws {
     folder = try scratch()
     runs = AgentHistory(url: folder.appending(path: "private/agent-history.json"))
@@ -30,11 +29,10 @@ private func run(
       folder: folder)
     model.store.agentInstalled = { _ in true }
     model.store.checkSignIn = { _ in .unknown }
-    model.store.discover = { _ in [] }
+    model.store.discover = { _ in AgentCatalog() }
     model.store.start(watching: false)
     model.agent.connect = { [unowned self] settings, _, resume in
       starts.append((settings.agent, resume))
-      modes.append(settings.permissionMode)
       let fake = FakeAgent()
       fakes.append(fake)
       return fake
@@ -139,6 +137,7 @@ private func run(
 @MainActor @Test func returnReopensTheRunAsItWasAndAFollowUpResumesItsSessionAndAgent() async throws {
   let bench = try Bench()
   let model = bench.model
+  model.store.update { $0.agent.agent = .codex }
   bench.runs.save(
     run(
       "r1", [("Weather in Berlin?", "Sunny"), ("And Hamburg?", "Rain")], agent: .codex, session: "thread-1",
@@ -150,7 +149,7 @@ private func run(
   #expect(model.agent.sessionID == "thread-1" && model.agent.agentName == "ChatGPT")
   // The source belongs to the first question, which is not the one under the header now.
   #expect(model.agent.source == nil && model.navigator.input == "" && bench.starts.isEmpty)
-  // Claude is configured, but the run keeps its agent and resumes its thread.
+  // The run's agent is the one configured: a follow-up resumes its thread.
   model.navigator.send("And Munich?")
   #expect(await eventually { bench.fakes.first?.running == true })
   #expect(bench.starts.count == 1 && bench.starts[0].agent == .codex && bench.starts[0].resume == "thread-1")
@@ -199,6 +198,7 @@ func aFollowUpAfterItsRunWasDeletedSavesOnlyTheNewTurn(_ clearAll: Bool) async t
 func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async throws {
   let bench = try Bench()
   let model = bench.model
+  if !claude { model.store.update { $0.agent.agent = .codex } }
   bench.runs.save(
     run("r1", [("What is a mutex?", "A lock")], agent: claude ? .claude : .codex, session: "gone"))
   try await bench.reopen("What is a mutex?")
@@ -363,58 +363,62 @@ func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async
   #expect(!reloaded.canClear)
 }
 
-/// A run of the other agent asks read-only, whatever mode the user chose: no Settings label means the
-/// same thing for both agents. The reopened conversation says so once, before the follow-up.
-@MainActor
-@Test(arguments: [
-  (AgentConfiguration.Agent.claude, nil as String?, AgentConfiguration.Agent.codex, "read-only"),
-  (.claude, "acceptEdits", .codex, "read-only"), (.claude, "bypassPermissions", .codex, "read-only"),
-  (.codex, "read-only", .claude, "plan"), (.codex, "agent-full-access", .claude, "plan"),
-])
-func aReopenedRunOfTheOtherAgentIsReadOnly(
-  configured: AgentConfiguration.Agent, mode: String?, kept: AgentConfiguration.Agent, expected: String
-) async throws {
+/// No other agent can resume a run's session, so a run of an agent not configured now is only shown: a
+/// follow-up says how to continue it, keeps the draft and starts nothing.
+@MainActor @Test(arguments: [false, true])
+func aReopenedRunOfAnotherAgentIsViewOnly(commandReturn: Bool) async throws {
   let bench = try Bench()
-  bench.model.store.update {
-    $0.agent.agent = configured
-    $0.agent.mode = mode
-  }
-  bench.runs.save(run("r1", [("Weather in Berlin?", "Sunny")], agent: kept, session: "thread-1"))
+  let model = bench.model
+  bench.runs.save(run("r1", [("Weather in Berlin?", "Sunny")], agent: .codex, session: "thread-1"))
   try await bench.reopen("Weather in Berlin?")
-  #expect(bench.model.agent.notice == "Limited access. Switch to \(kept.title) in Settings.")
-  bench.model.navigator.send("And Munich?")
-  #expect(await eventually { bench.fakes.first?.running == true })
-  #expect(bench.starts.first?.agent == kept && bench.modes == [expected])
-  #expect(bench.model.agent.notice == nil)
+  let notice = "View only. Switch to ChatGPT in Settings to follow up."
+  #expect(
+    model.agent.notice == notice && model.agent.reopened == .codex && model.agent.agentName == "ChatGPT")
+  let nav = model.navigator
+  nav.editInput("And Munich?")
+  if commandReturn { nav.askAgent() } else { nav.run() }
+  await nav.settled()
+  #expect(nav.actionProblem == notice && nav.input == "And Munich?")
+  #expect(bench.starts.isEmpty && !model.agent.busy && model.agent.answer == "Sunny")
+  #expect(bench.runs.runs.first?.turns.count == 1)
   await bench.finish()
 }
 
-@MainActor @Test(arguments: [false, true], [false, true])
-func aFollowUpChecksTheReopenedAgentBeforeStarting(codexReady: Bool, commandReturn: Bool) async throws {
+/// A session belongs to the protocol it was made with: once the agent speaks another, its runs start a
+/// new session. A run saved before there were two is direct.
+@MainActor @Test(arguments: [(nil as String?, "thread-1" as String?), ("direct", "thread-1"), ("acp", nil)])
+func aRunResumesOnlyASessionOfTheProtocolItsAgentSpeaks(saved: String?, resumed: String?) async throws {
   let bench = try Bench()
   let model = bench.model
-  model.store.checkSignIn = { ($0 == .codex) == codexReady ? .signedIn : .signedOut }
-  model.store.refreshSignIn()
-  try #require(await eventually { model.store.signIn.count == 2 })
-  bench.runs.save(run("saved", [("First question", "Earlier reply")], agent: .codex))
-  try await bench.reopen("First question")
-  try #require(model.agent.reopened == .codex)
-  #expect(model.store.agentConnected != codexReady)
-
-  let nav = model.navigator
-  nav.editInput("Follow up")
-  if commandReturn { nav.askAgent() } else { nav.run() }
-  await nav.settled()
-
-  if codexReady {
-    #expect(await eventually { bench.fakes.first?.running == true })
-    #expect(bench.starts.map(\.agent) == [.codex])
-  } else {
-    // Settings would show Claude, which is ready: the run says what its own agent needs instead.
-    #expect(
-      nav.actionProblem == "ChatGPT uses the Codex CLI, which isn’t signed in. Run codex login in Terminal.")
-    #expect(nav.viewTitle != "Agent" && nav.input == "Follow up")
-    #expect(bench.starts.isEmpty && !model.agent.busy)
-  }
+  bench.runs.save(run("r1", [("Question", "Answer")], protocolKind: saved, session: "thread-1"))
+  try await bench.reopen("Question")
+  #expect(model.agent.sessionID == resumed && model.agent.notice == nil)
+  model.navigator.send("Follow-up")
+  #expect(await eventually { bench.fakes.first?.running == true })
+  #expect(bench.starts.map(\.resume) == [resumed])
+  bench.fakes[0].onEvent(.session("fresh"))
+  bench.fakes[0].end()
+  #expect(await eventually { !model.agent.busy })
+  #expect(bench.runs.runs.first?.protocolKind == "direct" && bench.runs.runs.first?.session == "fresh")
   await bench.finish()
+}
+
+/// A run of an agent this version doesn't know, saved by a newer one, still lists and opens as view only.
+@MainActor @Test func runsOfUnknownAgentsAndWithoutAProtocolStillRead() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let url = folder.appending(path: "agent-history.json")
+  let used = ISO8601DateFormatter().string(from: Date())
+  try Data(
+    #"""
+    [{"id":"new","agent":"future","protocol":"acp","session":"s","used":"\#(used)","turns":[{"question":"Q","answer":"A"}]},
+     {"id":"old","agent":"codex","session":"t","used":"\#(used)","turns":[{"question":"Q2","answer":"A2"}]}]
+    """#.utf8
+  ).write(to: url)
+  let runs = AgentHistory(url: url)
+  #expect(runs.runs.map(\.agent) == ["future", .codex] && runs.runs.map(\.protocolKind) == ["acp", nil])
+  #expect(runs.rows(matching: "").map { $0.subtitle?.hasSuffix("future") } == [true, false])
+  let first = try #require(runs.runs.first)
+  let encoded = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(first))
+  #expect(encoded["protocol"] == .string("acp") && encoded["agent"] == .string("future"))
 }

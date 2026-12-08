@@ -1,7 +1,7 @@
 import Foundation
 
-/// A local record of agent runs, for debugging after the fact: per run a header (time, agent, model,
-/// effort, mode, command, folder), every JSON line sent and received, stderr, the process exit and
+/// A local record of agent runs, for debugging after the fact: per run a header (time, agent, its
+/// saved options, command, folder), every JSON line sent and received, stderr, the process exit and
 /// how the run ended. Raw protocol lines, on the user's own machine and nowhere else. The file is
 /// moved to `agent.old.log` when it is over 2 MiB at the start of a run. Writes happen on a serial
 /// queue and every failure is ignored, so the log can never slow down or break a run.
@@ -35,11 +35,11 @@ final class AgentLog: Sendable {
   func begin(_ settings: AgentConfiguration, command: [String], folder: URL) -> Run {
     queue.async { self.rotate() }
     let run = Run(log: self)
+    let options = (settings.options[settings.agent] ?? [:]).sorted { $0.key < $1.key }
     run.note(
       "RUN",
-      "agent=\(settings.agent.rawValue) model=\(settings.model ?? "default") "
-        + "effort=\(settings.effort ?? "default") mode=\(settings.permissionMode) "
-        + "folder=\(folder.path) command=\(command.joined(separator: " "))")
+      (["agent=\(settings.agent.rawValue)"] + options.map { "\($0)=\($1)" }).joined(separator: " ")
+        + " folder=\(folder.path) command=\(command.joined(separator: " "))")
     return run
   }
 

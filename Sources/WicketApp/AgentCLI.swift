@@ -1,50 +1,46 @@
 import Foundation
 
-extension AgentConfiguration.Agent {
-  /// The CLI behind the name in the interface.
-  var product: String { self == .claude ? "Claude Code" : "Codex" }
-  var signIn: String { rawValue + (self == .claude ? " auth login" : " login") }
-  var usesCLI: String { "\(title) uses \(self == .codex ? "the Codex CLI" : product)" }
-  var notInstalled: String { "\(usesCLI), which isn’t installed" }
-  var notSignedIn: String { "\(usesCLI), which isn’t signed in" }
-  var installHint: String { "Install it, then run \(signIn) in Terminal." }
-  var signInHint: String { "Run \(signIn) in Terminal." }
-  /// What a turn that failed because the CLI is signed out says.
-  var signedOut: String { "\(notSignedIn). \(signInHint)" }
-}
-
 /// Finding an installed CLI, checking its login and starting it. Wicket bundles nothing and keeps
-/// no credentials: if `claude` or `codex` is installed and signed in, it works.
+/// no credentials: if the agent's CLI is installed and signed in, it works.
 enum AgentCLI {
-  static func executable(
-    _ agent: AgentConfiguration.Agent, in environment: [String: String] = Launch.environment()
-  ) throws -> URL {
-    guard let cli = Launch.which(agent.rawValue, in: environment) else {
-      throw AgentFailure("\(agent.notInstalled). \(agent.installHint)")
+  static func executable(_ agent: AgentID, in environment: [String: String] = Launch.environment()) throws
+    -> URL
+  {
+    guard let descriptor = AgentDescriptor.find(agent) else {
+      throw AgentFailure(AgentDescriptor.unknown(agent))
+    }
+    guard let cli = Launch.which(descriptor.executable, in: environment) else {
+      throw AgentFailure("\(descriptor.notInstalled). \(descriptor.installHint)")
     }
     return cli
   }
 
-  static func installed(_ agent: AgentConfiguration.Agent) -> Bool { Launch.which(agent.rawValue) != nil }
+  static func installed(_ agent: AgentID) -> Bool {
+    AgentDescriptor.find(agent).map { Launch.which($0.executable) != nil } ?? false
+  }
 
   static func environment(
-    for agent: AgentConfiguration.Agent,
-    inheriting base: [String: String] = ProcessInfo.processInfo.environment
+    for agent: AgentID, inheriting base: [String: String] = ProcessInfo.processInfo.environment
   ) -> [String: String] {
     var environment = Launch.environment(base)
     // Claude Code can export this as 0, making the next CLI wait for every MCP connector at startup.
-    if agent == .claude { environment.removeValue(forKey: "MCP_CONNECTION_NONBLOCKING") }
+    if AgentDescriptor.find(agent)?.kind == .claude {
+      environment.removeValue(forKey: "MCP_CONNECTION_NONBLOCKING")
+    }
     return environment
   }
 
-  enum SignIn: Sendable { case signedIn, signedOut, unknown }
+  /// `notChecked` is an agent with no status command to ask (`AgentDescriptor.signInStatus`): it counts as
+  /// connected until a turn finds it signed out.
+  enum SignIn: Sendable { case signedIn, signedOut, unknown, notChecked }
 
   /// The CLI's own status command, with no model call. The launcher uses the last available result
   /// without waiting for this check.
-  static func signIn(_ agent: AgentConfiguration.Agent) async -> SignIn {
+  static func signIn(_ agent: AgentID) async -> SignIn {
+    guard let descriptor = AgentDescriptor.find(agent) else { return .unknown }
+    guard let arguments = descriptor.signInStatus else { return .notChecked }
     guard let cli = try? executable(agent) else { return .unknown }
-    return await signIn(
-      cli, arguments: agent == .claude ? ["auth", "status", "--json"] : ["login", "status"])
+    return await signIn(cli, arguments: arguments)
   }
 
   static func signIn(_ cli: URL, arguments: [String]) async -> SignIn {
@@ -103,32 +99,39 @@ enum AgentCLI {
     environment: [String: String] = ProcessInfo.processInfo.environment, instructionTemplate: String? = nil
   ) throws -> any AgentConnection {
     let agent = settings.agent
+    guard let descriptor = AgentDescriptor.find(agent) else {
+      throw AgentFailure(AgentDescriptor.unknown(agent))
+    }
     let environment = Self.environment(for: agent, inheriting: environment)
     let cli = try executable(agent, in: environment)
     let instructions = instructions(
       in: folder, textSize: settings.textSize, environment: environment,
       instructionTemplate: instructionTemplate)
-    switch agent {
+    switch descriptor.kind {
     case .claude:
-      return try link(ClaudeTranslator(), cli, settings, folder, resume, instructions, environment, log)
+      let arguments = ClaudeTranslator.arguments(for: settings, resume: resume, instructions: instructions)
+      return try link(
+        ClaudeTranslator(), [cli.path] + arguments, descriptor, settings, folder, environment, log)
     case .codex:
       return try link(
-        CodexTranslator(folder: folder, resume: resume, settings: settings, instructions: instructions), cli,
-        settings, folder, resume, instructions, environment, log)
+        CodexTranslator(folder: folder, resume: resume, settings: settings, instructions: instructions),
+        [cli.path] + CodexTranslator.arguments, descriptor, settings, folder, environment, log)
+    case .acp:
+      throw AgentFailure(
+        "\(descriptor.title) connects through the Agent Client Protocol, which this version of Wicket can’t use yet. Choose another agent in Settings ▸ Agent."
+      )
     }
   }
   @MainActor
   private static func link<T: Translator>(
-    _ translator: T, _ cli: URL, _ settings: AgentConfiguration, _ folder: URL, _ resume: String?,
-    _ instructions: String, _ environment: [String: String], _ log: AgentLog
+    _ translator: T, _ command: [String], _ descriptor: AgentDescriptor, _ settings: AgentConfiguration,
+    _ folder: URL, _ environment: [String: String], _ log: AgentLog
   ) throws -> AgentLink<T> {
-    let command = [cli.path] + T.arguments(for: settings, resume: resume, instructions: instructions)
     let run = log.begin(settings, command: command, folder: folder)
     do {
       return AgentLink(
-        translator,
-        lines: try JSONLines(command: command, folder: folder, environment: environment, log: run),
-        log: run)
+        translator, name: descriptor.product,
+        lines: try JSONLines(command: command, folder: folder, environment: environment, log: run), log: run)
     } catch {
       run.note("END", "failed to start: \(error.localizedDescription)")
       run.close()

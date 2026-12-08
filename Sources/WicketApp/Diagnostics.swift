@@ -77,7 +77,7 @@ enum Diagnostics {
     let problem: String?
     let workingFolder: String
     let resultsOnlyWhenTyping: Bool?
-    let agent: AgentConfiguration.Agent?
+    let agent: AgentID?
     let agentCLIInstalled: Bool?
     let agentLogPath: String
   }
