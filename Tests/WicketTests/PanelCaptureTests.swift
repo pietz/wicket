@@ -80,6 +80,10 @@ private let settingsPanelText = [
     "Agent", "OpenCode", "Model", "Claude Opus 5.5", "Thinking", "Medium", "Mode", "Ask", "Auto",
     "Stream answers",
   ],
+  "settings-agent-acp-pi": [
+    "Agent", "Pi", "Model", "Claude Opus 5.5", "Thinking", "Medium", "Stream answers",
+    "permission mode in Wicket",
+  ],
   "settings-agent-history": ["Agent History", "Saved runs", "Clear History"],
   "settings-agent-confirm": [
     "Clear agent history", "Deletes every saved run", "Clear History", "Esc Cancel",
@@ -1362,11 +1366,13 @@ private func reportedExtensions() throws -> URL {
     let restoring = state.hasPrefix("settings-extension-restore")
     let extensionLists =
       catalogPage || restoring || ["settings-extensions", "settings-extension-weather"].contains(state)
-    let isACPState = state == "settings-agent-acp" || state == "settings-agent-acp-options"
+    let isACPState = state.hasPrefix("settings-agent-acp")
     let selectedAgent: AgentID =
-      isACPState
-      ? .opencode
-      : ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
+      state == "settings-agent-acp-pi"
+      ? .pi
+      : isACPState
+        ? .opencode
+        : ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
@@ -1377,13 +1383,13 @@ private func reportedExtensions() throws -> URL {
         .init(
           id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
           turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
-      if state == "settings-agent-acp-options" {
+      if state == "settings-agent-acp-options" || state == "settings-agent-acp-pi" {
         // Five models make a menu; Thinking's and Mode's few choices stay tabs.
         let models = [
           ("opus", "Claude Opus 5.5"), ("sonnet", "Claude Sonnet 5.5"), ("sol", "GPT-6.2 Sol"),
           ("neon", "Gemini 4 Neon"), ("qwen", "Local Qwen"),
         ]
-        let catalog = AgentCatalog(configOptions: [
+        var options = [
           AgentConfigOption(
             id: "model", name: "Model", category: "model", currentValue: "opus",
             choices: models.map { .init(value: $0, name: $1) }),
@@ -1393,14 +1399,17 @@ private func reportedExtensions() throws -> URL {
               .init(value: "low", name: "Low"), .init(value: "medium", name: "Medium"),
               .init(value: "high", name: "High"),
             ]),
-          AgentConfigOption(
-            id: "mode", name: "Mode", category: "mode", currentValue: "ask",
-            choices: [
-              .init(value: "ask", name: "Ask", description: "Asks before edits and commands."),
-              .init(value: "auto", name: "Auto", description: "Approves edits automatically."),
-            ]),
-        ])
-        try AgentDiscovery.save(catalog, agent: selectedAgent, in: folder)
+        ]
+        if state == "settings-agent-acp-options" {
+          options.append(
+            AgentConfigOption(
+              id: "mode", name: "Mode", category: "mode", currentValue: "ask",
+              choices: [
+                .init(value: "ask", name: "Ask", description: "Asks before edits and commands."),
+                .init(value: "auto", name: "Auto", description: "Approves edits automatically."),
+              ]))
+        }
+        try AgentDiscovery.save(AgentCatalog(configOptions: options), agent: selectedAgent, in: folder)
       } else if !isACPState {
         try AgentDiscovery.save(AgentCatalog(models: listed(selectedAgent)), agent: selectedAgent, in: folder)
       }
@@ -1517,8 +1526,8 @@ private func reportedExtensions() throws -> URL {
         "general"
       case "settings-voice", "settings-voice-returned": "voice"
       case "settings-agent", "settings-agent-codex", "settings-agent-not-installed", "settings-agent-acp",
-        "settings-agent-acp-options", "settings-agent-history", "settings-agent-confirm",
-        "settings-agent-filter-back":
+        "settings-agent-acp-options", "settings-agent-acp-pi", "settings-agent-history",
+        "settings-agent-confirm", "settings-agent-filter-back":
         "agent"
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
@@ -1629,7 +1638,7 @@ private func reportedExtensions() throws -> URL {
       navigator.select(try #require(navigator.results.first { $0.row.id == "#row:cli-sign-in" }).id)
     case "settings-agent-acp":
       for check in model.store.signInChecks.values { await check.value }
-    case "settings-agent-acp-options":
+    case "settings-agent-acp-options", "settings-agent-acp-pi":
       for check in model.store.signInChecks.values { await check.value }
       navigator.select(try #require(navigator.results.first { $0.row.id == "#field:option.model" }).id)
     case "settings-agent-history", "settings-agent-confirm":

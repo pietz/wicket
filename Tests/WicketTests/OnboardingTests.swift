@@ -128,6 +128,12 @@ import Testing
   model.store.agentInstalled = { $0 == .claude }
   nav.commandDataChanged()
   #expect(
+    nav.page?.fields["agent"]?.control
+      == .choice(
+        AgentDescriptor.all.map {
+          .init($0.id.rawValue, label: $0.id == .claude ? $0.title : "\($0.title) — Not installed")
+        }))
+  #expect(
     nav.page?.fields["agent"]?.definition.description
       == "ChatGPT uses the Codex CLI, which isn’t installed. Install it, then run codex login in Terminal.")
   #expect(nav.pageTurn == turn)

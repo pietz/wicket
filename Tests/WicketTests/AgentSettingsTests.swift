@@ -529,3 +529,63 @@ func anUnreadyAgentShowsItsSignInCommandFirst(installed: Bool, status: AgentCLI.
   }
   await model.finish()
 }
+
+@MainActor @Test func agentPickerMarksUninstalledCLIsAndModeLessACPAgentsNotePermissions() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.update { $0.agent.agent = .pi }
+  model.store.agentInstalled = { $0 == .claude || $0 == .pi }
+  model.store.checkSignIn = { _ in .notChecked }
+  let piCatalog = AgentCatalog(configOptions: [
+    AgentConfigOption(
+      id: "model", name: "Model", category: "model", currentValue: "sonnet",
+      choices: [.init(value: "sonnet", name: "Sonnet")]),
+    AgentConfigOption(
+      id: "thought_level", name: "Thinking", category: "thought_level", currentValue: "medium",
+      choices: [.init(value: "low", name: "Low"), .init(value: "medium", name: "Medium")]),
+  ])
+  let (gate, release) = AsyncStream.makeStream(of: Void.self)
+  model.store.probeACP = { _, _ in
+    for await _ in gate {}
+    return (piCatalog, .signedIn)
+  }
+
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("agent"))
+  #expect(
+    nav.page?.fields["agent"]?.control
+      == .choice(
+        AgentDescriptor.all.map {
+          let installed = $0.id == .claude || $0.id == .pi
+          return .init($0.id.rawValue, label: installed ? $0.title : "\($0.title) — Not installed")
+        }))
+  func paragraphs() -> [String] {
+    nav.page?.blocks.compactMap {
+      if case .paragraph(let text) = $0 { text.plain } else { nil }
+    } ?? []
+  }
+  // Before the agent reports its options, Settings doesn't claim it has no permission mode.
+  #expect(!paragraphs().contains { $0.contains("doesn’t offer a permission mode in Wicket") })
+
+  release.finish()
+  await model.store.discovery?.value
+  #expect(paragraphs().contains("Pi doesn’t offer a permission mode in Wicket."))
+
+  // Once the agent reports a mode option, the notice disappears.
+  let withMode = AgentCatalog(
+    configOptions: piCatalog.configOptions + [
+      AgentConfigOption(
+        id: "mode", name: "Mode", category: "mode", currentValue: "ask",
+        choices: [.init(value: "ask", name: "Ask")])
+    ])
+  model.store.recordCatalog(withMode, for: .pi)
+  #expect(!paragraphs().contains { $0.contains("doesn’t offer a permission mode in Wicket") })
+
+  // Signed-out agents don't claim they have no permission mode either.
+  model.store.recordCatalog(piCatalog, for: .pi)
+  #expect(paragraphs().contains("Pi doesn’t offer a permission mode in Wicket."))
+  model.store.recordSignIn(.signedOut, for: .pi)
+  #expect(!paragraphs().contains { $0.contains("doesn’t offer a permission mode in Wicket") })
+  await model.finish()
+}

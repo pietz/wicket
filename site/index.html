@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wicket: a small, native Mac launcher with your own agent</title>
-<meta name="description" content="A 3 MB native launcher for macOS 27. Runs the Claude Code or Codex you already use, answers in native UI, and writes its own extensions. Free and open source.">
+<meta name="description" content="A 3 MB native launcher for macOS 27. Runs the Claude Code, Codex, Antigravity, OpenCode or Pi you already use, answers in native UI, and writes its own extensions. Free and open source.">
 <meta property="og:title" content="Wicket">
 <meta property="og:description" content="A small, native Mac launcher with your own agent built in. Free and open source.">
 <meta property="og:type" content="website">
@@ -120,18 +120,17 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
 .glyph .ic { stroke-width: 1.35; }
 
 /* agent */
-.pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
-.pick .soon { display: grid; gap: 3px; align-content: center; border-radius: 16px; padding: 13px 16px 14px; border: 1px dashed var(--fg-3); color: var(--fg-3); }
-.pick .soon b { font-size: 15.5px; font-weight: 600; letter-spacing: -0.012em; }
-.pick .soon span { font-size: 12.5px; line-height: 1.2; }
+.pick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.pick button { position: relative; grid-column: span 2; display: grid; gap: 3px; text-align: left; border: 0; cursor: pointer; border-radius: 16px; padding: 12px 32px 13px 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
+.pick button:nth-child(-n+2) { grid-column: span 3; }
 @media (max-width: 520px) {
   .pick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pick .soon { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; gap: 6px; align-items: baseline; padding-block: 10px; }
+  .pick button, .pick button:nth-child(-n+2) { grid-column: span 1; }
+  .pick button:last-child { grid-column: 1 / -1; }
 }
-.pick button { position: relative; display: grid; gap: 3px; text-align: left; border: 0; cursor: pointer; border-radius: 16px; padding: 13px 16px 14px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-2); transition: background 0.2s, color 0.2s, box-shadow 0.2s; }
-.pick button b { font-size: 15.5px; font-weight: 600; letter-spacing: -0.012em; }
+.pick button b { font-size: 15px; font-weight: 600; letter-spacing: -0.012em; }
 .pick button code { font: 500 12.5px/1.2 var(--mono); color: var(--fg-3); }
-.pick button::after { content: ""; position: absolute; top: 15px; right: 15px; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-3); transition: box-shadow 0.2s; }
+.pick button::after { content: ""; position: absolute; top: 14px; right: 14px; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-3); transition: box-shadow 0.2s; }
 .pick button[aria-pressed="true"] { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--glow); }
 .pick button[aria-pressed="true"]::after { box-shadow: inset 0 0 0 4.5px var(--glow); }
 .agent-fig { display: grid; gap: 12px; justify-items: start; }
@@ -262,13 +261,15 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
       <article class="cell big" style="--a:agent">
         <div class="txt">
           <h3>Your own agent, built in.</h3>
-          <p>Wicket runs the Claude Code or Codex CLI already on your Mac, with your subscription, settings and MCP servers. No new account, no second bill.</p>
+          <p>Wicket runs the agent CLI already on your Mac — Claude Code, Codex, Antigravity, OpenCode or Pi — with your subscription, settings and MCP servers. No new account, no second bill.</p>
         </div>
         <div class="fig low agent-fig">
           <div class="pick" role="group" aria-label="Agent">
             <button type="button" aria-pressed="true" data-agent="Claude" data-cli="claude"><b>Claude Code</b><code>claude</code></button>
             <button type="button" aria-pressed="false" data-agent="Codex" data-cli="codex"><b>ChatGPT</b><code>codex</code></button>
-            <div class="soon"><b>More</b><span>coming soon</span></div>
+            <button type="button" aria-pressed="false" data-agent="Antigravity" data-cli="agy"><b>Antigravity</b><code>agy</code></button>
+            <button type="button" aria-pressed="false" data-agent="OpenCode" data-cli="opencode"><b>OpenCode</b><code>opencode</code></button>
+            <button type="button" aria-pressed="false" data-agent="Pi" data-cli="pi-acp"><b>Pi</b><code>pi-acp</code></button>
           </div>
           <div class="mini-pill"><svg class="ic fill" aria-hidden="true"><use href="#i-spark"/></svg><span data-ask>Ask Claude…</span><kbd>⌘↩</kbd></div>
           <p class="agent-note">runs <b data-cli>claude</b> on your Mac, only while it answers</p>
@@ -383,7 +384,7 @@ h2 { font-size: clamp(30px, 3.9vw, 46px); line-height: 1.04; letter-spacing: -0.
       <a href="https://github.com/pietz/wicket/issues">Issues</a>
       <a href="privacy/index.html">Privacy &amp; Terms</a>
     </nav>
-    <span><a href="https://unsplash.com/photos/hOhlYhAiizc">Mountain photograph</a> by Daniela Kokina on Unsplash. Claude Code and Codex belong to Anthropic and OpenAI.</span>
+    <span><a href="https://unsplash.com/photos/hOhlYhAiizc">Mountain photograph</a> by Daniela Kokina on Unsplash. Agent names belong to their respective owners.</span>
   </div>
 </footer>
 

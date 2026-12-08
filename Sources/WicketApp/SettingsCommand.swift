@@ -962,6 +962,13 @@ import ServiceManagement
           page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)),
         ])
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
+    if store.agentIsInstalled, signIn != .signedOut,
+      case .acp = AgentDescriptor.find(settings.agent)?.kind,
+      let catalog = store.catalog,
+      !catalog.configOptions.contains(where: { $0.category == "mode" && !$0.choices.isEmpty })
+    {
+      page.paragraph("\(settings.agent.title) doesn’t offer a permission mode in Wicket.")
+    }
     if let status = store.discoveryStatus[settings.agent] { page.paragraph(status) }
     page.card(page.field(answerRetention(settings.answerRetention)))
     if ready { signInCard(in: &page) }
@@ -1001,7 +1008,12 @@ import ServiceManagement
   /// Every agent Wicket knows, and an unknown one the file names, so Settings never drops it.
   private func agentField(description: String? = nil) -> Field {
     let current = config.agent.agent
-    var options = AgentDescriptor.all.map { Field.Option($0.id.rawValue, label: $0.title) }
+    var options = AgentDescriptor.all.map { descriptor in
+      let installed =
+        descriptor.id == current ? store.agentIsInstalled : store.agentInstalled(descriptor.id)
+      let label = installed ? descriptor.title : "\(descriptor.title) — Not installed"
+      return Field.Option(descriptor.id.rawValue, label: label)
+    }
     if AgentDescriptor.find(current) == nil {
       options.append(.init(current.rawValue, label: current.rawValue.singleLineInput, enabled: false))
     }
