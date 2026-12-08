@@ -54,7 +54,7 @@ In order:
 
 ## 9. Agent Client Protocol as the only agent connection
 
-Wicket implements an ACP v1 client in Swift (reusing `JSONLines`; no Node, no new dependency) and connects every harness through it, chosen from one dropdown in Settings. Claude and Codex keep their direct integrations until each CLI speaks ACP itself, with no extra connector to install and no slower turns; then that integration is deleted. Until then this step waits: ACP for other harnesses alone would add a second connection path. Estimate: about the same code size as today, with fewer tests.
+Wicket connects ACP v1 agents (Antigravity, OpenCode, Pi) through its built-in Swift ACP translator (reusing `JSONLines`; no Node, no new dependency). Claude and Codex keep their direct translators until each CLI speaks ACP natively with no extra adapter and no slower turns; once a CLI does, its direct translator can be deleted and its descriptor switched to `.acp`. Optional custom ACP commands can follow on top of the open `AgentID` design when needed.
 
 ## Also agreed
 

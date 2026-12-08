@@ -39,7 +39,7 @@ brew install --cask pietz/wicket/wicket
 
 Or download the DMG from the [releases page](https://github.com/pietz/wicket/releases) and drag Wicket to Applications. It updates itself through Sparkle.
 
-You need an Apple silicon Mac with macOS 27. For the agent, install and sign in to [Claude Code](https://claude.com/claude-code) or [Codex](https://github.com/openai/codex).
+You need an Apple silicon Mac with macOS 27. For the agent, install and sign in to [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), or an [ACP](https://agentclientprotocol.com) agent (Antigravity, OpenCode, or Pi via `pi-acp`).
 
 ## Why Wicket
 
@@ -49,7 +49,7 @@ Almost everything in Wicket is an extension, the official ones included: a plain
 
 ### Your agent at the center
 
-Bring your own agent (BYOA): Wicket runs the Claude Code or Codex you already use and lets it work on Wicket itself, finding out what's wrong, writing and fixing extensions, changing settings and hotkeys. Its answers arrive as native pages, not chat bubbles.
+Bring your own agent (BYOA): Wicket runs the Claude Code, Codex, or ACP agent (Antigravity, OpenCode, Pi) you already use and lets it work on Wicket itself, finding out what's wrong, writing and fixing extensions, changing settings and hotkeys. Its answers arrive as native pages, not chat bubbles.
 
 ### Small, fast, native
 
