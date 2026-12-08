@@ -84,7 +84,6 @@ struct AgentDescriptor: Equatable, Sendable {
     case .acp: nil
     }
   }
-  var supportsOfflineSignInCheck: Bool { signInStatus != nil }
 
   /// Why an ID this version doesn't know can't run.
   static func unknown(_ id: AgentID) -> String {

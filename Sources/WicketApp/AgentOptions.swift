@@ -145,20 +145,24 @@ extension AgentConfigOption {
 struct AgentCatalog: Codable, Equatable, Sendable {
   var models: [AgentModel] = []
   var configOptions: [AgentConfigOption] = []
+  /// Saved options that produced `configOptions`, so plain-file `config.json` edits trigger a re-probe.
+  var forOptions: [String: String]?
   var updated: Double
   init(
     models: [AgentModel] = [], configOptions: [AgentConfigOption] = [],
-    updated: Double = Date().timeIntervalSince1970
+    forOptions: [String: String]? = nil, updated: Double = Date().timeIntervalSince1970
   ) {
     self.models = models
     self.configOptions = configOptions
+    self.forOptions = forOptions
     self.updated = updated
   }
-  private enum CodingKeys: String, CodingKey { case models, configOptions, updated }
+  private enum CodingKeys: String, CodingKey { case models, configOptions, forOptions, updated }
   init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     models = try c.decodeIfPresent([AgentModel].self, forKey: .models) ?? []
     configOptions = try c.decodeIfPresent([AgentConfigOption].self, forKey: .configOptions) ?? []
+    forOptions = try c.decodeIfPresent([String: String].self, forKey: .forOptions)
     updated = try c.decode(Double.self, forKey: .updated)
   }
   var isFresh: Bool { Date().timeIntervalSince1970 - updated < 3600 }
@@ -297,7 +301,8 @@ enum AgentOptions {
     guard case .acp = AgentDescriptor.find(settings.agent)?.kind, let catalog,
       let saved = settings.options[settings.agent], !saved.isEmpty
     else { return [] }
-    let byID = Dictionary(uniqueKeysWithValues: catalog.configOptions.map { ($0.id, $0) })
+    let byID = Dictionary(
+      catalog.configOptions.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
     return saved.keys.sorted().filter { key in
       guard let option = byID[key], let value = saved[key] else { return true }
       return !option.choices.contains { $0.value == value }
@@ -342,8 +347,7 @@ enum AgentOptions {
   /// An ACP option Settings shows, with the selected choice's description. Its field name is namespaced
   /// like its action; an ID outside the page's name grammar is left to the agent's own default.
   private static func field(_ option: AgentConfigOption, _ settings: AgentConfiguration) -> Field? {
-    guard !option.choices.isEmpty,
-      option.isLegacyMode || option.category.map(shownCategories.contains) == true,
+    guard !option.choices.isEmpty, option.category.map(shownCategories.contains) == true,
       option.id.wholeMatch(of: /[A-Za-z0-9_.-]{1,56}/) != nil
     else { return nil }
     var options = option.choices.map { Field.Option($0.value, label: $0.name) }

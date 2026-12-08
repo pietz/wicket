@@ -27,7 +27,7 @@ final class AgentSession {
   private(set) var previous: [Turn] = []
   private(set) var continuing = false
   /// The agent the conversation is with: a reopened run's own, or the one its questions go to.
-  var agentName: String { (reopened ?? chosen.agent).title }
+  var agentName: String { chosen.agent.title }
   private(set) var active = false
   private(set) var busy = false
   private(set) var turnID = UUID().uuidString

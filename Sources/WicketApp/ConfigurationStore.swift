@@ -60,6 +60,8 @@ final class ConfigurationStore {
 
   init(url: URL, agentInstalled: @escaping (AgentID) -> Bool = AgentCLI.installed) {
     self.url = url
+    let folder = url.deletingLastPathComponent()
+    probeACP = { try await AgentDiscovery.probeACP($0, options: $1, folder: folder) }
     self.agentInstalled = agentInstalled
     agentIsInstalled = agentInstalled(AgentConfiguration().agent)
   }
@@ -117,8 +119,11 @@ final class ConfigurationStore {
       if force { rediscover.insert(agent) }
       return
     }
+    let optionsChanged =
+      acp && catalogs[agent]?.forOptions != nil
+      && catalogs[agent]?.forOptions != (configuration.agent.options[agent] ?? [:])
     guard
-      force || staleDiscovery.contains(agent) || catalogs[agent]?.isFresh != true
+      force || staleDiscovery.contains(agent) || catalogs[agent]?.isFresh != true || optionsChanged
         || acp && signIn[agent] == .signedOut
     else { return }
     discovering = agent
@@ -152,8 +157,8 @@ final class ConfigurationStore {
       guard let self else { return }
       defer { signInChecks[agent] = nil }
       let status = await checkSignIn(agent)
-      // An ACP agent has no offline status check; keep an observed sign-out until the user retries.
-      if status == .notChecked, signIn[agent] == .signedOut { return }
+      // An ACP agent has no offline status check; keep an observed sign-in or sign-out result.
+      if status == .notChecked, signIn[agent] == .signedOut || signIn[agent] == .signedIn { return }
       recordSignIn(status, for: agent)
     }
     return true

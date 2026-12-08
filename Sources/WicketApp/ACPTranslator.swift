@@ -122,7 +122,7 @@ struct ACPTranslator: Translator {
         ? notification(method, message["params"]) : serverRequest(id, method, message["params"])
     }
     let error = message["error"] == .null ? nil : message["error"]
-    let failure = error?["message"].string
+    let failure = Self.errorMessage(error)
     let result = message["result"]
     if id == .number(1) {
       if let error {
@@ -140,7 +140,9 @@ struct ACPTranslator: Translator {
       replaying = false
       if let error {
         if let step = signedOut(error) { return step }
-        if resume != nil, error["code"] == .number(-32002) {
+        // Real ACP CLIs report a pruned or unknown session with varying codes (-32002 per spec, -32602 in
+        // OpenCode and pi-acp). Any non-auth resume/load error starts afresh once (clearing sessionID).
+        if resume != nil {
           return end(.sessionMissing(failure ?? "Session not found"))
         }
         return end(.failed(failure ?? "\(descriptor.product) could not start a session"))
@@ -154,7 +156,7 @@ struct ACPTranslator: Translator {
       saved = settings.options[descriptor.id] ?? [:]
       overrides = saved
       var step = advance()
-      step.events.insert(.catalog(AgentCatalog(configOptions: options)), at: 0)
+      step.events.insert(.catalog(AgentCatalog(configOptions: options, forOptions: saved)), at: 0)
       return step
     } else if let setting, id == .number(Double(setting.request)) {
       self.setting = nil
@@ -179,7 +181,7 @@ struct ACPTranslator: Translator {
             ))
         }
         options = Self.options(result)
-        step.events.append(.catalog(AgentCatalog(configOptions: options)))
+        step.events.append(.catalog(AgentCatalog(configOptions: options, forOptions: saved)))
       }
       guard options.first(where: { $0.id == setting.option })?.currentValue == setting.value else {
         let kept = end(
@@ -206,6 +208,14 @@ struct ACPTranslator: Translator {
       }
     }
     return Step()
+  }
+
+  private static func errorMessage(_ error: JSONValue?) -> String? {
+    guard let error else { return nil }
+    let message = error["message"].string
+    let detail = error["data"].string
+    if let message, let detail, !detail.isEmpty, !message.contains(detail) { return "\(message): \(detail)" }
+    return detail ?? message
   }
 
   /// The agent requires a sign-in (`auth_required`): the turn ends with how to sign in, and Settings
@@ -371,10 +381,16 @@ struct ACPTranslator: Translator {
           .object("code", .number(-32601), "message", .string("Wicket does not handle this request")))
       ])
     }
+    let offered = params["options"].array
+    // A multi-choice menu (such as pi-acp extension select prompts) sends several allow_once options.
+    // Wicket's Allow/Deny card cannot present distinct choices, so cancel instead of picking one blindly.
+    if offered.filter({ $0["kind"].string == "allow_once" }).count > 1 {
+      return Step(send: [Self.reply(id, Self.outcome(nil))])
+    }
     let request = params["toolCall"]
     let call = Self.merged(request["toolCallId"].string.flatMap { tools[$0] } ?? .null, request)
     let kind = call["kind"].string.flatMap { Self.kinds[$0] } ?? .other
-    choices[id] = params["options"].array
+    choices[id] = offered
     return Step(events: [
       .permission(
         AgentPermission(

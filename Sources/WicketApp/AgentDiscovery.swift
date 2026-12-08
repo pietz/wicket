@@ -41,23 +41,27 @@ enum AgentDiscovery {
   }
 
   /// What an ACP agent offers, asked only by Settings ▸ Agent: `initialize`, its own sign-in status if it
-  /// reports one, then a session in an empty temporary folder with the `saved` choices applied, so options
-  /// that depend on others (such as thinking levels on the model) list what the user's choices offer. The
+  /// reports one, then a session in `folder` (Wicket's working folder, so project-scoped configs like
+  /// `opencode.jsonc` match real turns) with the `saved` choices applied so dependent choices match. The
   /// session is closed or deleted where the agent can. No prompt is sent and the process always stops. An
   /// agent that requires a sign-in is `signedOut`, with no options.
   static func probeACP(
-    _ descriptor: AgentDescriptor, options saved: [String: String] = [:], timeout: Duration = .seconds(15),
-    environment: [String: String]? = nil
+    _ descriptor: AgentDescriptor, options saved: [String: String] = [:], folder: URL? = nil,
+    timeout: Duration = .seconds(15), environment: [String: String]? = nil
   ) async throws -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn) {
     guard case .acp(let arguments) = descriptor.kind else {
       throw AgentFailure("\(descriptor.title) doesn’t use the Agent Client Protocol.")
     }
     let environment = environment ?? AgentCLI.environment(for: descriptor.id)
     let command = [try AgentCLI.executable(descriptor.id, in: environment).path] + arguments
-    let folder = FileManager.default.temporaryDirectory.appending(path: "wicket-options-" + UUID().uuidString)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let lines = try JSONLines(command: command, folder: folder, environment: environment)
+    let ephemeral =
+      folder == nil
+      ? FileManager.default.temporaryDirectory.appending(path: "wicket-options-" + UUID().uuidString)
+      : nil
+    let cwd = folder ?? ephemeral!
+    try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
+    defer { if let ephemeral { try? FileManager.default.removeItem(at: ephemeral) } }
+    let lines = try JSONLines(command: command, folder: cwd, environment: environment)
     let rpc = RPC(lines, name: descriptor.product)
     let deadline = Task {
       guard (try? await Task.sleep(for: timeout)) != nil else { return }
@@ -65,7 +69,7 @@ enum AgentDiscovery {
     }
     defer { deadline.cancel() }
     do {
-      let result = try await probe(rpc, descriptor, saved: saved, folder: folder)
+      let result = try await probe(rpc, descriptor, saved: saved, folder: cwd)
       await lines.stop()
       return result
     } catch {
@@ -139,7 +143,7 @@ enum AgentDiscovery {
     }
     // The agent may keep sessions in its own history: this one held no conversation.
     await closeSession()
-    return (AgentCatalog(configOptions: current), .signedIn)
+    return (AgentCatalog(configOptions: current, forOptions: saved), .signedIn)
   }
 
   /// JSON-RPC calls that wait for their response. A request from the agent is refused, and the process
@@ -152,11 +156,11 @@ enum AgentDiscovery {
 
     init(_ lines: JSONLines, name: String) {
       self.lines = lines
-      lines.onMessage = { [weak self] message in
+      lines.onMessage = { [weak self, weak lines] message in
         guard let self else { return }
         if message["method"] != .null {
           if message["id"] != .null {
-            lines.send(
+            lines?.send(
               .object(
                 "jsonrpc", .string("2.0"), "id", message["id"], "error",
                 .object("code", .number(-32601), "message", .string("Wicket does not handle this request"))))

@@ -9,7 +9,7 @@ Report it privately through [Report a vulnerability](https://github.com/pietz/wi
 Wicket is a launcher that runs programs for you, so some access is by design:
 
 - **Enabled means trusted.** An enabled extension runs with your access, without a sandbox or an approval step, like any script you run yourself. Extensions whose `match` pattern fits what you type run as you type.
-- **The agent is your own CLI.** Wicket runs the Claude Code or Codex you installed, under that CLI's permission mode. An agent allowed to write files can add an extension to your extensions folder, where it is enabled like any other.
+- **The agent is your own CLI.** Wicket runs the Claude Code, Codex, or ACP agent (`agy`, `opencode`, `pi-acp`) you installed, under that CLI's permission mode. An agent allowed to write files can add an extension to your extensions folder, where it is enabled like any other.
 - **Official extensions and updates are signed.** App updates and the extension catalog are verified against Wicket's Sparkle key, and the catalog pins each download by SHA-256.
 
 An enabled extension doing what its code says is therefore not a vulnerability. These are:

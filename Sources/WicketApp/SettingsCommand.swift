@@ -553,9 +553,12 @@ import ServiceManagement
 
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] {
     guard !query.scalars.isEmpty else { return [] }
-    let agentFields = Set(
-      AgentOptions.fields(config.agent, catalog: store.catalog).map { "field:" + $0.name })
-    return Self.rootIndex.scored(query).filter { match in
+    let matches = Self.rootIndex.scored(query)
+    let needsAgentFields = matches.contains { $0.row.id.hasPrefix("agent/field:") }
+    let agentFields =
+      needsAgentFields
+      ? Set(AgentOptions.fields(config.agent, catalog: store.catalog).map { "field:" + $0.name }) : []
+    return matches.filter { match in
       if match.row.id == "extensions" { return true }
       guard store.problem == nil, match.quality?.tier == 2 else { return false }
       if match.row.id.hasPrefix("agent/field:"),

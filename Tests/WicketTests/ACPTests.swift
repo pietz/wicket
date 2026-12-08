@@ -446,11 +446,13 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
     environment = ["PATH": bin.path, "WICKET_EXECUTABLE": "/test/Wicket"]
     model = LauncherModel.testing(in: work)
     log = AgentLog(folder: root.appending(path: "logs"))
-    let (environment, log) = (environment, log)
+    let (environment, log, work) = (environment, log, work)
     model.agent.connect = {
       try AgentCLI.connect($0, folder: $1, resume: $2, log: log, environment: environment)
     }
-    model.store.probeACP = { try await AgentDiscovery.probeACP($0, options: $1, environment: environment) }
+    model.store.probeACP = {
+      try await AgentDiscovery.probeACP($0, options: $1, folder: work, environment: environment)
+    }
     model.store.update {
       $0.agent.agent = .opencode
       $0.agent.options[.opencode] = options.isEmpty ? nil : options
@@ -617,7 +619,7 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
     !methods.contains("session/prompt") && !methods.contains("session/set_config_option")
       && methods.suffix(4) == ["initialize", "auth/status", "session/new", "session/close"])
   let new = try #require(peer.received.last { $0["method"] == .string("session/new") })
-  #expect(new["params"]["cwd"].string?.contains("wicket-options-") == true)
+  #expect(new["params"]["cwd"] == .string(peer.work.path))
   // Fresh options are not asked again.
   let asked = peer.received.count
   await open()
@@ -831,4 +833,44 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
   // A startup banner emitted right after session/prompt is dropped once, then the real answer streams.
   #expect(translator.receive(chunk("pi v1.0.0\n---\n## Skills")).events.isEmpty)
   #expect(translator.receive(chunk("Hello!")).events == [.text("Hello!", message: "m0")])
+}
+
+@Test func acpMissingSessionHandlesInvalidParamsAndErrorDataAndCancelsMultiChoiceAllowMenus() {
+  // Real OpenCode and pi-acp return -32602 (with detail in error.data for pi-acp) for a deleted session.
+  var missing = acp(resume: "gone")
+  _ = missing.start()
+  _ = missing.receive(initialized(["resume": .object([:])]))
+  let piError = JSONValue.object(
+    "jsonrpc", .string("2.0"), "id", .number(2), "error",
+    .object(
+      "code", .number(-32602), "message", .string("Invalid params"),
+      "data", .string("Unknown sessionId: gone")))
+  #expect(missing.receive(piError).events == [.sessionMissing("Invalid params: Unknown sessionId: gone")])
+
+  // Multi-choice menus (multiple allow_once options) are cancelled immediately instead of picking option 1.
+  var menu = acp()
+  _ = started(&menu)
+  let request = JSONValue.object(
+    "jsonrpc", .string("2.0"), "id", .string("menu-1"), "method", .string("session/request_permission"),
+    "params",
+    .object(
+      "toolCall",
+      .object("toolCallId", .string("t1"), "title", .string("Pick one"), "kind", .string("other")),
+      "options",
+      .array([
+        .object("optionId", .string("a"), "name", .string("First"), "kind", .string("allow_once")),
+        .object("optionId", .string("b"), "name", .string("Second"), "kind", .string("allow_once")),
+      ])))
+  let reply = menu.receive(request)
+  #expect(reply.events.isEmpty)
+  #expect(reply.send.first?["result"]["outcome"] == .object("outcome", .string("cancelled")))
+
+  // Duplicate option IDs in a catalog never crash staleKeys.
+  var settings = acpSettings(["stale": "x"])
+  settings.agent = .opencode
+  let duplicate = AgentCatalog(configOptions: [
+    AgentConfigOption(id: "model", name: "Model", category: "model", choices: [.init(value: "a", name: "A")]),
+    AgentConfigOption(id: "model", name: "Model", category: "model", choices: [.init(value: "b", name: "B")]),
+  ])
+  #expect(AgentOptions.staleKeys(settings, catalog: duplicate) == ["stale"])
 }
