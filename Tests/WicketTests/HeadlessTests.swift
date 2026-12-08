@@ -70,6 +70,7 @@ func removeHeadlessScratch(_ root: URL) {
   #expect(status == 0)
   #expect(settings["agent"]["options"]["codex"]["model"] == .string("terra"))
   #expect(settings["agent"]["options"]["codex"]["mode"] == .string("agent"))
+  #expect(settings["agent"]["options"]["codex"]["speed"] == .string("off"))
   #expect(settings["opacity"] == .number(0.5))
   let sources = settings["providers"].array
   #expect(sources.contains(.object("id", .string("files"), "enabled", .bool(false))))

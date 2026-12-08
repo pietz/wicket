@@ -333,8 +333,9 @@ final class AgentSession {
   func decide(_ allow: Bool) { decide(allow ? .allow : .deny) }
   private func decide(_ decision: AgentPermission.Decision) {
     guard let permission = permissions.first else { return }
-    connection?.decide(permission.id, decision)
+    // Answering can end the turn at once (an ACP agent without single-use approval), which settles the rest.
     permissions.removeFirst()
+    connection?.decide(permission.id, decision)
     // The last one answered: silence counts again.
     if permissions.isEmpty, busy, !cancelling { arm(turnLimit) }
     onChange?()

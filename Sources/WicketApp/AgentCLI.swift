@@ -116,10 +116,12 @@ enum AgentCLI {
       return try link(
         CodexTranslator(folder: folder, resume: resume, settings: settings, instructions: instructions),
         [cli.path] + CodexTranslator.arguments, descriptor, settings, folder, environment, log)
-    case .acp:
-      throw AgentFailure(
-        "\(descriptor.title) connects through the Agent Client Protocol, which this version of Wicket can’t use yet. Choose another agent in Settings ▸ Agent."
-      )
+    case .acp(let arguments):
+      return try link(
+        ACPTranslator(
+          descriptor: descriptor, folder: folder, resume: resume, settings: settings,
+          instructions: instructions),
+        [cli.path] + arguments, descriptor, settings, folder, environment, log)
     }
   }
   @MainActor

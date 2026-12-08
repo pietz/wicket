@@ -291,6 +291,19 @@ enum AgentOptions {
     }
   }
 
+  /// Saved ACP option keys the agent's latest catalog no longer offers, or whose saved value is no longer
+  /// offered in Settings: Settings offers a one-click reset so a removed option can't block every turn.
+  static func staleKeys(_ settings: AgentConfiguration, catalog: AgentCatalog?) -> [String] {
+    guard case .acp = AgentDescriptor.find(settings.agent)?.kind, let catalog,
+      let saved = settings.options[settings.agent], !saved.isEmpty
+    else { return [] }
+    let byID = Dictionary(uniqueKeysWithValues: catalog.configOptions.map { ($0.id, $0) })
+    return saved.keys.sorted().filter { key in
+      guard let option = byID[key], let value = saved[key] else { return true }
+      return !option.choices.contains { $0.value == value }
+    }
+  }
+
   /// Every choice shows what the next turn uses: an unsaved one its default, a model its tier, and a model
   /// the agent pinned (like `opus[1m]`) itself, until a tier is chosen.
   private static func field(

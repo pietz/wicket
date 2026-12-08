@@ -26,6 +26,11 @@ final class ConfigurationStore {
   var catalog: AgentCatalog? { catalogs[configuration.agent.agent] }
   var models: [AgentModel] { catalog?.models ?? [] }
   var discover: (AgentID) async throws -> AgentCatalog = { try await AgentDiscovery.discover($0) }
+  var probeACP: (AgentDescriptor) async throws -> (catalog: AgentCatalog, signIn: AgentCLI.SignIn) = {
+    try await AgentDiscovery.probeACP($0)
+  }
+  /// ACP agents whose options are loading, at the user's request (`probeSelectedAgentOptions`).
+  private(set) var probing: Set<AgentID> = []
   /// Each agent's last sign-in check, kept while another check runs.
   private(set) var signIn: [AgentID: AgentCLI.SignIn] = [:]
   var agentInstalled: (AgentID) -> Bool {
@@ -131,6 +136,34 @@ final class ConfigurationStore {
       recordSignIn(status, for: agent)
     }
     return true
+  }
+  /// Loads the selected ACP agent's options and sign-in without a prompt. Only the user's Load Options
+  /// starts it: the agent starts a session to report them, which opening Settings never should.
+  func probeSelectedAgentOptions() {
+    let agent = configuration.agent.agent
+    guard !probing.contains(agent), let descriptor = AgentDescriptor.find(agent), case .acp = descriptor.kind
+    else {
+      return
+    }
+    discoveryStatus[agent] = nil
+    probing.insert(agent)
+    onAgentOptionsChange(false)
+    Task { [weak self] in
+      guard let self else { return }
+      defer {
+        probing.remove(agent)
+        onAgentOptionsChange(false)
+      }
+      do {
+        let (catalog, signIn) = try await probeACP(descriptor)
+        // A signed-out agent reports no options: the ones it reported before stay.
+        if signIn != .signedOut { recordCatalog(catalog, for: agent) }
+        recordSignIn(signIn, for: agent)
+      } catch {
+        discoveryStatus[agent] =
+          "Couldn't load \(agent.title) options: \(error.localizedDescription) Saved choices are kept."
+      }
+    }
   }
   /// What a check or a turn found out about the agent's sign-in.
   func recordSignIn(_ status: AgentCLI.SignIn, for agent: AgentID) {

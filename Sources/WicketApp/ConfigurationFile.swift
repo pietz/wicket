@@ -146,6 +146,18 @@ struct ConfigurationFile {
       object["agent"] = group.isEmpty ? nil : group
     }
   }
+  /// Removes `keys` from `agent`'s saved options, dropping objects left empty.
+  func clearAgentOptions(_ keys: [String], for agent: AgentID) throws {
+    try edit { object in
+      var group = Self.movingLegacyOptions(object["agent"] as? [String: Any] ?? [:])
+      var options = group["options"] as? [String: Any] ?? [:]
+      var own = options[agent.rawValue] as? [String: Any] ?? [:]
+      for key in keys { own[key] = nil }
+      options[agent.rawValue] = own.isEmpty ? nil : own
+      group["options"] = options.isEmpty ? nil : options
+      object["agent"] = group.isEmpty ? nil : group
+    }
+  }
   /// Moves the options an earlier version saved beside `name` under `options` for the agent they belong
   /// to, the one selected then. An option already saved there wins.
   private static func movingLegacyOptions(_ group: [String: Any]) -> [String: Any] {

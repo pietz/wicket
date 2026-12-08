@@ -384,6 +384,22 @@ func aReopenedRunOfAnotherAgentIsViewOnly(commandReturn: Bool) async throws {
   await bench.finish()
 }
 
+/// Switching to the run's agent in Settings makes it a conversation again, which resumes its session.
+@MainActor @Test func aViewOnlyRunResumesItsSessionOnceItsAgentIsSelected() async throws {
+  let bench = try Bench()
+  let model = bench.model
+  bench.runs.save(run("r1", [("Weather in Berlin?", "Sunny")], agent: .codex, session: "thread-1"))
+  try await bench.reopen("Weather in Berlin?")
+  model.store.update { $0.agent.agent = .codex }
+  model.navigator.send("And Munich?")
+  #expect(await eventually { bench.fakes.first?.running == true })
+  #expect(bench.starts.map(\.agent) == [.codex] && bench.starts.map(\.resume) == ["thread-1"])
+  bench.fakes[0].end()
+  #expect(await eventually { !model.agent.busy })
+  #expect(bench.runs.runs.first?.turns.count == 2)
+  await bench.finish()
+}
+
 /// A session belongs to the protocol it was made with: once the agent speaks another, its runs start a
 /// new session. A run saved before there were two is direct.
 @MainActor @Test(arguments: [(nil as String?, "thread-1" as String?), ("direct", "thread-1"), ("acp", nil)])
