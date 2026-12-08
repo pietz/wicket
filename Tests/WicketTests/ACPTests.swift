@@ -814,3 +814,21 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
   #expect(blocks.count == 2 && blocks[0].contains("/test/Wicket") && blocks[1] == "Hello again")
   await peer.finish()
 }
+
+@Test func acpDropsPrePromptChunksAndPiStartupBannerWhileKeepingRealAnswer() {
+  var translator = acp()
+  _ = translator.start()
+  _ = translator.receive(initialized())
+  _ = translator.receive(
+    response(
+      2,
+      .object(
+        "sessionId", .string("s1"), "_meta",
+        .object("piAcp", .object("startupInfo", .string("pi v1.0.0\n---\n## Skills"))))))
+  // Out-of-turn chunks before session/prompt is sent never become answer text.
+  #expect(translator.receive(chunk("before prompt")).events.isEmpty)
+  _ = translator.prompt("Hi", settings: acpSettings())
+  // A startup banner emitted right after session/prompt is dropped once, then the real answer streams.
+  #expect(translator.receive(chunk("pi v1.0.0\n---\n## Skills")).events.isEmpty)
+  #expect(translator.receive(chunk("Hello!")).events == [.text("Hello!", message: "m0")])
+}

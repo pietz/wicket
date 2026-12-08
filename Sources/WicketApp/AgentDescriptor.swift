@@ -60,8 +60,8 @@ struct AgentDescriptor: Equatable, Sendable {
       signIn: "opencode auth login", installHint: "Install it, then run opencode auth login in Terminal.",
       kind: .acp(arguments: ["acp"])),
     AgentDescriptor(
-      id: .pi, title: "Pi", product: "pi-acp", cli: "pi-acp", executable: "pi-acp", signIn: "pi auth",
-      installHint: "Install pi and pi-acp, then run pi auth in Terminal.", kind: .acp(arguments: [])),
+      id: .pi, title: "Pi", product: "pi-acp", cli: "pi-acp", executable: "pi-acp", signIn: "pi",
+      installHint: "Install pi and pi-acp, then run pi in Terminal to sign in.", kind: .acp(arguments: [])),
   ]
   static func find(_ id: AgentID) -> AgentDescriptor? { all.first { $0.id == id } }
 

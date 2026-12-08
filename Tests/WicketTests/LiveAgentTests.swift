@@ -132,6 +132,65 @@ func liveCodexAutoModeEndsItsTurns() async throws {
   }
 }
 
+/// Explicit opt-in. Runs installed ACP CLIs (`opencode`, `pi`, `antigravity`) through Wicket's real
+/// discovery probe and `Navigator` in a fresh scratch folder, never AppKit UI.
+@MainActor
+@Test(
+  .enabled(if: ProcessInfo.processInfo.environment["WICKET_LIVE_ACP"] == "1"),
+  arguments: [AgentID.opencode, .pi, .antigravity])
+func liveACPScratchConversation(_ id: AgentID) async throws {
+  let descriptor = try #require(AgentDescriptor.find(id))
+  guard AgentCLI.installed(id) else {
+    print("LIVE ACP \(id.rawValue): not installed, skipping")
+    return
+  }
+  let (catalog, signIn) = try await AgentDiscovery.probeACP(descriptor)
+  if signIn == .signedOut {
+    print("LIVE ACP \(id.rawValue): probe cleanly reported signedOut")
+    return
+  }
+  #expect(!catalog.configOptions.isEmpty, "\(id.rawValue): expected configOptions")
+  let folder = try scratch()
+  let model = try liveScratchModel(in: folder)
+  let session = model.agent
+  var settings = AgentConfiguration()
+  settings.agent = id
+  if id == .opencode {
+    settings[option: "model"] = "opencode/deepseek-v4.1-flash-free"
+  } else if id == .pi {
+    settings[option: "model"] = "openai-codex/gpt-5.6-luna"
+    settings[option: "thought_level"] = "low"
+  }
+  settings.streamAnswers = true
+  do {
+    model.store.update { $0.agent = settings }
+    model.navigator.send(
+      "Remember the codeword LANTERN-47 for this conversation. Reply only LANTERN-47. No tools.")
+    try #require(
+      try await waitForLiveAgent(until: .seconds(90)) { !session.busy }, "\(id): \(session.status)")
+    #expect(
+      session.problem == nil && session.answer.contains("LANTERN-47"),
+      "\(id): \(session.answer) / \(session.status)")
+    // No pi-acp startup banner leaked into the answer.
+    #expect(!session.answer.contains("## Skills"), "\(id): startup banner leaked: \(session.answer)")
+    let sid = try #require(session.sessionID)
+    model.navigator.send("What is the codeword? Reply only the codeword. No tools.")
+    try #require(
+      try await waitForLiveAgent(until: .seconds(90)) { !session.busy }, "\(id): \(session.status)")
+    #expect(
+      session.problem == nil && session.answer.contains("LANTERN-47"),
+      "\(id): \(session.answer) / \(session.status)")
+    #expect(session.sessionID == sid)
+    print(
+      "LIVE ACP \(id.rawValue): probe + two-turn resume/load + clean answer passed; opts=\(catalog.configOptions.map(\.id))"
+    )
+    await model.finish()
+  } catch {
+    await model.finish()
+    throw error
+  }
+}
+
 /// Waits for the turn to end, allowing every permission asked if told to. Returns how many were asked.
 @MainActor @discardableResult
 private func finish(_ session: AgentSession, allowing: Bool = false) async throws -> Int {

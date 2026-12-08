@@ -36,6 +36,8 @@ struct ACPTranslator: Translator {
   private var ended = false
   /// Tool calls by ID, as their updates left them: a permission request may name only its ID.
   private var tools: [String: JSONValue] = [:]
+  /// `pi-acp` emits its CLI startup banner as an `agent_message_chunk` right after `session/new`.
+  private var startupBanner: String?
   /// Messages without an ID of their own are numbered: each tool call starts the next.
   private var segment = 0
   /// The options a permission request offered, by its request ID.
@@ -147,6 +149,7 @@ struct ACPTranslator: Translator {
         return end(.failed("\(descriptor.product) could not start a session"))
       }
       self.session = session
+      startupBanner = result["_meta"]["piAcp"]["startupInfo"].string
       options = Self.options(result)
       saved = settings.options[descriptor.id] ?? [:]
       overrides = saved
@@ -317,12 +320,19 @@ struct ACPTranslator: Translator {
     let update = params["update"]
     switch update["sessionUpdate"].string {
     case "agent_message_chunk":
-      guard update["content"]["type"].string == "text", let text = update["content"]["text"].string else {
+      guard promptRequest != 0, update["content"]["type"].string == "text",
+        let text = update["content"]["text"].string
+      else {
         return Step()
       }
+      if let banner = startupBanner, text == banner {
+        startupBanner = nil
+        return Step()
+      }
+      startupBanner = nil
       return Step(events: [.text(text, message: update["messageId"].string ?? "m\(segment)")])
     case "tool_call", "tool_call_update":
-      guard let id = update["toolCallId"].string else { return Step() }
+      guard promptRequest != 0, let id = update["toolCallId"].string else { return Step() }
       let new = tools[id] == nil
       tools[id] = Self.merged(tools[id] ?? .null, update)
       // Only a new tool call ends the message before it: what came before it was narration.
