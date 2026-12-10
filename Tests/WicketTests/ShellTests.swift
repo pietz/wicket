@@ -396,6 +396,20 @@ func shellCancellationStopsTheCommandAndItsChild(hide: Bool) async throws {
   #expect(view.actions.first?.kind == .copy(output.text, concealed: true))
 }
 
+@Test func shellKeepsTabsAndBreaksABacktickRunNoFenceCanOutgrow() throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  #expect(runCommand(#"printf 'a\tb\n'"#, home: home.path, shell: "/bin/sh").text == "a\tb\n")
+  let run = String(repeating: "`", count: 300)
+  let output = CommandOutput(
+    text: run + "\n<badge label=\"x\"/>\n", exit: 0, stopped: false, truncated: false)
+  let view = try JSONDecoder().decode(ProviderView.self, from: Data(resultPage("cat", output: output).utf8))
+  let fence = String(repeating: "`", count: 200)
+  let broken = String(repeating: "`", count: 199) + " " + String(repeating: "`", count: 101)
+  #expect(view.body == fence + "\n" + broken + "\n<badge label=\"x\"/>\n" + fence)
+  #expect(view.actions.first?.kind == .copy(output.text, concealed: true))
+}
+
 @Test(arguments: ["view", "match"])
 func shellNeverRunsOnAnUnsubmittedRequest(event: String) throws {
   let home = try scratch()

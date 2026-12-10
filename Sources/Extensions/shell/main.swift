@@ -40,15 +40,24 @@ func resultPage(_ command: String, output: CommandOutput) -> String {
     blocks.append(#"<badge label="Exit \#(output.exit)" tone="negative"/>"#)
   }
   if !output.text.isEmpty {
+    // The fence outgrows every backtick run in the output. Markdown counts at most 255 backticks in an
+    // opening fence, so a longer run would close the block and turn the rest into page markup: the page
+    // shows such a run with spaces in it.
+    var shown: [UInt8] = []
     var longest = 2
     var run = 0
     for byte in output.text.utf8 {
       run = byte == 96 ? run + 1 : 0
+      if run == 200 {
+        shown.append(32)
+        run = 1
+      }
+      shown.append(byte)
       longest = max(longest, run)
     }
     let fence = String(repeating: "`", count: longest + 1)
-    let newline = output.text.hasSuffix("\n") ? "" : "\n"
-    blocks.append(fence + "\n" + output.text + newline + fence)
+    let newline = shown.last == 10 ? "" : "\n"
+    blocks.append(fence + "\n" + String(decoding: shown, as: UTF8.self) + newline + fence)
   }
   if output.truncated { blocks.append("Output truncated to the last 200 lines and 32 KiB.") }
   let copy = """

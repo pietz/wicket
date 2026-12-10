@@ -144,7 +144,7 @@ private struct OutputTail {
           }
           clearLine()
         case 13: restartLine = true
-        case 8, 32...126, 128...255:
+        case 8, 9, 32...126, 128...255:
           if restartLine { clearLine() }
           if byte == 8 {
             while let last = line.popLast(), last & 0xc0 == 0x80 {}
