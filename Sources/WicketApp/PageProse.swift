@@ -340,6 +340,8 @@ private final class RoundedBlock: NSTextBlock {
         NSTextTab(textAlignment: .right, location: indent + hanging - context.size(7)),
         NSTextTab(textAlignment: .natural, location: indent + hanging),
       ] : []
+    // Without a default interval, an empty tabStops array wraps every tab onto its own line.
+    style.defaultTabInterval = context.size(28)
     style.textBlocks = blocks
     style.alignment = alignment
     style.lineBreakMode = wrap
