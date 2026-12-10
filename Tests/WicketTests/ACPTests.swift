@@ -28,14 +28,20 @@ private func failure(_ id: Int, _ code: Int, _ message: String = "No") -> JSONVa
     "jsonrpc", .string("2.0"), "id", .number(Double(id)), "error",
     .object("code", .number(Double(code)), "message", .string(message)))
 }
-private func initialized(_ session: [String: JSONValue] = [:], load: Bool = false, version: Double = 1)
-  -> JSONValue
-{
-  response(
+private func initialized(
+  _ session: [String: JSONValue] = [:], load: Bool = false, version: Double = 1,
+  appendInstructions: Bool? = nil
+) -> JSONValue {
+  var capabilities: [String: JSONValue] = [
+    "loadSession": .bool(load), "sessionCapabilities": .object(session),
+  ]
+  if let appendInstructions {
+    capabilities["_meta"] = .object(
+      "antigravity", .object("systemPrompt", .object("append", .bool(appendInstructions))))
+  }
+  return response(
     1,
-    .object(
-      "protocolVersion", .number(version), "agentCapabilities",
-      .object("loadSession", .bool(load), "sessionCapabilities", .object(session))))
+    .object("protocolVersion", .number(version), "agentCapabilities", .object(capabilities)))
 }
 private func update(_ body: [String: JSONValue]) -> JSONValue {
   .object(
@@ -85,7 +91,7 @@ private func configOptions(model: String = "small", thinking: String = "low", mo
 private func method(_ line: JSONValue) -> String { line["method"].string ?? "" }
 /// A translator whose session `s1` has started, with what it sent and reported on the way.
 private func started(
-  _ translator: inout ACPTranslator, session: [String: JSONValue] = [:], result: JSONValue = .object([:])
+  _ translator: inout ACPTranslator, appendInstructions: Bool? = nil, result: JSONValue = .object([:])
 ) -> Step {
   var created = result
   if case .object(var fields) = result {
@@ -94,16 +100,16 @@ private func started(
   }
   var all = translator.start()
   all.send += translator.prompt("Hi", settings: acpSettings()).send
-  let rest = feed(&translator, [initialized(session), response(2, created)])
+  let rest = feed(&translator, [initialized(appendInstructions: appendInstructions), response(2, created)])
   all.events += rest.events
   all.send += rest.send
   return all
 }
 
-@Test(arguments: [true, false])
-func acpStartsASessionWithWicketsInstructionsAsSystemPromptOrFirstPromptBlock(_ systemPrompt: Bool) throws {
+@Test(arguments: [true, false, nil] as [Bool?])
+func acpStartsASessionWithWicketsInstructionsAsSystemPromptOrFirstPromptBlock(_ append: Bool?) throws {
   var translator = acp()
-  let step = started(&translator, session: systemPrompt ? ["systemPrompt": .object([:])] : [:])
+  let step = started(&translator, appendInstructions: append)
   #expect(step.send.map(method) == ["initialize", "session/new", "session/prompt"])
   #expect(step.send.allSatisfy { $0["jsonrpc"] == .string("2.0") })
   let initialize = step.send[0]["params"]
@@ -112,13 +118,21 @@ func acpStartsASessionWithWicketsInstructionsAsSystemPromptOrFirstPromptBlock(_ 
   #expect(initialize["clientCapabilities"]["terminal"] == .bool(false))
   let new = step.send[1]["params"]
   #expect(new["cwd"] == .string("/tmp/acp") && new["mcpServers"] == .array([]))
-  #expect((new["systemPrompt"]["content"].array.first?["text"] == .string("Be brief.")) == systemPrompt)
-  #expect(new["systemPrompt"]["mode"] == (systemPrompt ? .string("append") : .null))
+  #expect(
+    new["_meta"]["antigravity"]["systemPrompt"]["append"] == (append == true ? .string("Be brief.") : .null))
   let prompt = step.send[2]["params"]
   #expect(prompt["sessionId"] == .string("s1"))
   #expect(
-    prompt["prompt"].array.compactMap { $0["text"].string } == (systemPrompt ? ["Hi"] : ["Be brief.", "Hi"]))
+    prompt["prompt"].array.compactMap { $0["text"].string }
+      == (append == true ? ["Hi"] : ["Be brief.", "Hi"]))
   #expect(step.events.contains(.session("s1")))
+}
+
+@Test func acpOmitsAntigravityMetadataWhenThereAreNoInstructions() {
+  var translator = acp(instructions: "")
+  let step = started(&translator, appendInstructions: true)
+  #expect(step.send[1]["params"]["_meta"] == .null)
+  #expect(step.send[2]["params"]["prompt"].array == [.object("type", .string("text"), "text", .string("Hi"))])
 }
 
 @Test(arguments: [("resume", "session/resume"), ("load", "session/load")])
@@ -126,9 +140,12 @@ func acpFollowUpsResumeOrLoadAndDropTheReplayedHistory(_ capability: String, _ e
   var translator = acp(resume: "s1")
   _ = translator.start()
   let setup = translator.receive(
-    initialized(capability == "resume" ? ["resume": .object([:])] : [:], load: capability == "load"))
+    initialized(
+      capability == "resume" ? ["resume": .object([:])] : [:], load: capability == "load",
+      appendInstructions: true))
   #expect(setup.send.map(method) == [expected])
   #expect(setup.send[0]["params"]["sessionId"] == .string("s1"))
+  #expect(setup.send[0]["params"]["_meta"]["antigravity"]["systemPrompt"]["append"] == .string("Be brief."))
   // What a load replays is already on screen.
   let replay = feed(&translator, [chunk("Old answer", message: "old")])
   #expect(replay.events.isEmpty || capability == "resume")
@@ -136,7 +153,6 @@ func acpFollowUpsResumeOrLoadAndDropTheReplayedHistory(_ capability: String, _ e
   #expect(prompt.send.isEmpty)
   let resumed = translator.receive(response(2))
   #expect(resumed.events.contains(.session("s1")))
-  // A resumed session has Wicket's instructions already.
   #expect(resumed.send.map(method) == ["session/prompt"])
   #expect(resumed.send[0]["params"]["prompt"].array.compactMap { $0["text"].string } == ["Again"])
   #expect(translator.receive(chunk("New", message: "n1")).events == [.text("New", message: "n1")])
@@ -426,7 +442,7 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
 
 // MARK: - Through a real process
 
-/// OpenCode on PATH is the test peer, with the arguments of the current test; it keeps its sessions and
+/// The test peer stands in for the agent on PATH, keeping its sessions and
 /// a log of what it received in `state`.
 @MainActor private final class Peer {
   let root: URL
@@ -435,15 +451,22 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
   let model: LauncherModel
   let log: AgentLog
   let environment: [String: String]
+  let cli: URL
 
-  init(_ arguments: [String] = [], options: [String: String] = [:]) throws {
+  init(
+    _ arguments: [String] = [], agent: AgentID = .opencode, options: [String: String] = [:],
+    inheriting inherited: [String: String] = [:]
+  ) throws {
     root = try scratch()
     state = root.appending(path: "state")
-    work = root.appending(path: "work")
+    work = root.appending(path: "work folder")
     try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
     let bin = root.appending(path: "bin")
     try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-    environment = ["PATH": bin.path, "WICKET_EXECUTABLE": "/test/Wicket"]
+    cli = bin.appending(path: try #require(AgentDescriptor.find(agent)).executable)
+    environment = inherited.merging([
+      "PATH": bin.path, "WICKET_EXECUTABLE": "/test/Wicket", "WICKET_CONFIG_DIR": work.path,
+    ]) { _, fixture in fixture }
     model = LauncherModel.testing(in: work)
     log = AgentLog(folder: root.appending(path: "logs"))
     let (environment, log, work) = (environment, log, work)
@@ -454,14 +477,13 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
       try await AgentDiscovery.probeACP($0, options: $1, folder: work, environment: environment)
     }
     model.store.update {
-      $0.agent.agent = .opencode
-      $0.agent.options[.opencode] = options.isEmpty ? nil : options
+      $0.agent.agent = agent
+      $0.agent.options[agent] = options.isEmpty ? nil : options
     }
     try use(arguments)
   }
   /// What the next process is started with.
   func use(_ arguments: [String]) throws {
-    let cli = root.appending(path: "bin/opencode")
     let quoted = ([fixtureURL("acp-peer.py").path, "--state", state.path] + arguments).map { "'\($0)'" }
     try Data("#!/bin/sh\nexec /usr/bin/python3 \(quoted.joined(separator: " ")) \"$@\"\n".utf8).write(to: cli)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
@@ -474,6 +496,17 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
     }
   }
   func methods() -> [String] { received.compactMap { $0["method"].string } }
+  var prompts: [[String]] {
+    received.filter { method($0) == "session/prompt" }.map {
+      $0["params"]["prompt"].array.compactMap { $0["text"].string }
+    }
+  }
+  func openCodeConfigs() throws -> [JSONValue] {
+    let text = try String(contentsOf: state.appending(path: "opencode-config.jsonl"), encoding: .utf8)
+    return try text.split(separator: "\n").map {
+      try JSONDecoder().decode(JSONValue.self, from: Data($0.utf8))
+    }
+  }
   func ask(_ question: String) async -> Bool {
     model.navigator.send(question)
     return await eventually(within: .seconds(10)) { !model.agent.busy }
@@ -486,7 +519,7 @@ func acpToolKindsMapToTheCardsKinds(_ kind: String) throws {
 
 @MainActor @Test(arguments: ["resume", "load"])
 func acpConversationContinuesInAFreshProcessShowingOnlyTheNewAnswer(_ capability: String) async throws {
-  let peer = try Peer(["--caps", capability])
+  let peer = try Peer(["--caps", capability], agent: .pi)
   #expect(await peer.ask("First"))
   #expect(peer.model.agent.answer == "Answer to: First" && peer.model.agent.problem == nil)
   let session = try #require(peer.model.agent.sessionID)
@@ -497,9 +530,7 @@ func acpConversationContinuesInAFreshProcessShowingOnlyTheNewAnswer(_ capability
   let methods = peer.methods()
   #expect(methods.filter { $0 == "initialize" }.count == 2)
   #expect(methods.contains("session/" + capability))
-  let prompts = peer.received.filter { $0["method"] == .string("session/prompt") }.map {
-    $0["params"]["prompt"].array.compactMap { $0["text"].string }
-  }
+  let prompts = peer.prompts
   // Without a system prompt, the instructions lead only the new session's first prompt.
   #expect(prompts.count == 2 && prompts[0].count == 2 && prompts[0][0].contains("/test/Wicket"))
   #expect(prompts[1] == ["Second"])
@@ -507,15 +538,63 @@ func acpConversationContinuesInAFreshProcessShowingOnlyTheNewAnswer(_ capability
 }
 
 @MainActor @Test func acpSessionTheAgentLostStartsAfreshWithTheNotice() async throws {
-  let peer = try Peer(["--caps", "resume,system-prompt"])
+  let peer = try Peer(["--caps", "resume,antigravity-append"], agent: .antigravity)
   #expect(await peer.ask("First"))
-  try peer.use(["--caps", "resume,system-prompt", "--missing"])
+  try Data("Keep replies short.".utf8).write(to: peer.work.appending(path: "instructions.md"))
+  try peer.use(["--caps", "resume,antigravity-append", "--missing"])
   #expect(await peer.ask("Second"))
   #expect(
     peer.model.agent.answer == "Answer to: Second"
       && peer.model.agent.notice == "Earlier context was not available")
-  let new = peer.received.filter { $0["method"] == .string("session/new") }
-  #expect(new.count == 2 && new.allSatisfy { $0["params"]["systemPrompt"]["mode"] == .string("append") })
+  let starts = peer.received.filter { ["session/new", "session/resume"].contains(method($0)) }
+  #expect(starts.map(method) == ["session/new", "session/resume", "session/new"])
+  let instructions = starts.compactMap {
+    $0["params"]["_meta"]["antigravity"]["systemPrompt"]["append"].string
+  }
+  let updated = AgentCLI.instructions(in: peer.work, environment: peer.environment)
+  #expect(
+    instructions.count == 3 && instructions.first != updated
+      && instructions.dropFirst() == [updated, updated])
+  #expect(peer.prompts == [["First"], ["Second"]])
+  await peer.finish()
+}
+
+@MainActor @Test func openCodeReadsFreshInstructionsFromTheSameFileEachTurn() async throws {
+  let peer = try Peer(["--caps", "resume"])
+  let additions = peer.work.appending(path: "instructions.md")
+  try Data("Keep replies short.".utf8).write(to: additions)
+  #expect(await peer.ask("First"))
+  let config = try #require(peer.openCodeConfigs().first?.string)
+  let inline = try JSONDecoder().decode([String: [String]].self, from: Data(config.utf8))
+  let path = try #require(inline["instructions"]?.first)
+  #expect(inline == ["instructions": [path]])
+  let file = URL(fileURLWithPath: path)
+  let directory = Edition.current.privateDirectory(environment: peer.environment)
+  #expect(path.hasPrefix(directory.path + "/") && path.contains(" "))
+  #expect(
+    try String(contentsOf: file, encoding: .utf8)
+      == AgentCLI.instructions(in: peer.work, environment: peer.environment))
+
+  try Data("Give detailed replies.".utf8).write(to: additions)
+  #expect(await peer.ask("Second"))
+  #expect(peer.methods().contains("session/resume"))
+  #expect(try peer.openCodeConfigs() == [.string(config), .string(config)])
+  #expect(
+    try String(contentsOf: file, encoding: .utf8)
+      == AgentCLI.instructions(in: peer.work, environment: peer.environment))
+  #expect(peer.prompts == [["First"], ["Second"]])
+  await peer.finish()
+}
+
+@MainActor @Test(arguments: [#"{"instructions":["user.md"]}"#, ""])
+func openCodeKeepsInheritedConfigAndUsesTheFirstPromptBlock(_ config: String) async throws {
+  let peer = try Peer(inheriting: ["OPENCODE_CONFIG_CONTENT": config])
+  #expect(await peer.ask("First"))
+  #expect(try peer.openCodeConfigs() == [.string(config)])
+  #expect(peer.prompts == [[AgentCLI.instructions(in: peer.work, environment: peer.environment), "First"]])
+  #expect(
+    !FileManager.default.fileExists(
+      atPath: Edition.current.privateDirectory(environment: peer.environment).path))
   await peer.finish()
 }
 
@@ -620,6 +699,7 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
       && methods.suffix(4) == ["initialize", "auth/status", "session/new", "session/close"])
   let new = try #require(peer.received.last { $0["method"] == .string("session/new") })
   #expect(new["params"]["cwd"] == .string(peer.work.path))
+  #expect(try peer.openCodeConfigs() == [.null, .null])
   // Fresh options are not asked again.
   let asked = peer.received.count
   await open()
@@ -789,6 +869,8 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
 
 @MainActor @Test func acpFailedFirstTurnAndRemovedOptionRecoverCleanlyThroughSettings() async throws {
   let peer = try Peer(["--options", "config"], options: ["retired": "old"])
+  // A file in place of the private directory prevents OpenCode's instructions file from being written.
+  try Data().write(to: Edition.current.privateDirectory(environment: peer.environment))
   // First turn fails on the removed option without sending a prompt or keeping an empty session ID.
   #expect(await peer.ask("Hello"))
   #expect(
@@ -812,7 +894,8 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
   #expect(peer.model.agent.answer == "Answer to: Hello again" && peer.model.agent.problem == nil)
   let prompt = try #require(peer.received.last { $0["method"] == .string("session/prompt") })
   let blocks = prompt["params"]["prompt"].array.compactMap { $0["text"].string }
-  // Because the failed first turn didn't publish a session ID, the retried first prompt still gets instructions.
+  // With the file unavailable, the retry still gets instructions in its first prompt.
+  #expect(try peer.openCodeConfigs() == [.null, .null])
   #expect(blocks.count == 2 && blocks[0].contains("/test/Wicket") && blocks[1] == "Hello again")
   await peer.finish()
 }

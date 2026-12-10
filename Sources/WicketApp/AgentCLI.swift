@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Finding an installed CLI, checking its login and starting it. Wicket bundles nothing and keeps
@@ -54,10 +55,9 @@ enum AgentCLI {
     return lines.contains("Not logged in") ? .signedOut : .unknown
   }
 
-  /// What the agent is told once per conversation, as system or developer instructions: the bundled
-  /// `agent-instructions.md` with the page reference and placeholders filled in, then the owner's
-  /// `instructions.md` if it has text. The canvas is described as the user sees it: the answer card's width, the
-  /// answer area's cap and the page's body size after text-size scaling.
+  /// What Wicket tells the agent: the bundled `agent-instructions.md` with the page reference and
+  /// placeholders filled in, then the owner's `instructions.md` if it has text. The canvas is described
+  /// as the user sees it: the answer card's width, the answer area's cap and the page's scaled body size.
   static func instructions(
     in folder: URL, textSize: Configuration.TextSize = .medium,
     environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -91,8 +91,7 @@ enum AgentCLI {
     return own.isEmpty ? base : base + "\n## The owner's additions\n\n" + own + "\n"
   }
 
-  /// Starts the CLI in `folder`, continuing `resume` if given. A new conversation gets Wicket's
-  /// instructions; a resumed one already has them.
+  /// Starts the CLI in `folder`, continuing `resume` if given.
   @MainActor
   static func connect(
     _ settings: AgentConfiguration, folder: URL, resume: String?, log: AgentLog,
@@ -117,13 +116,34 @@ enum AgentCLI {
         CodexTranslator(folder: folder, resume: resume, settings: settings, instructions: instructions),
         [cli.path] + CodexTranslator.arguments, descriptor, settings, folder, environment, log)
     case .acp(let arguments):
+      var environment = environment
+      var promptInstructions = instructions
+      if agent == .opencode, !instructions.isEmpty, environment["OPENCODE_CONFIG_CONTENT"] == nil,
+        let config = try? writeOpenCodeInstructions(instructions, folder: folder, environment: environment)
+      {
+        environment["OPENCODE_CONFIG_CONTENT"] = config
+        promptInstructions = ""
+      }
       return try link(
         ACPTranslator(
           descriptor: descriptor, folder: folder, resume: resume, settings: settings,
-          instructions: instructions),
+          instructions: promptInstructions),
         [cli.path] + arguments, descriptor, settings, folder, environment, log)
     }
   }
+
+  private static func writeOpenCodeInstructions(
+    _ instructions: String, folder: URL, environment: [String: String]
+  ) throws -> String {
+    let directory = Edition.current.privateDirectory(environment: environment)
+    let path = folder.resolvingSymlinksInPath().standardizedFileURL.path
+    let key = SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
+    let file = directory.appending(path: "opencode-instructions-\(key).md")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try Data(instructions.utf8).write(to: file, options: .atomic)
+    return String(decoding: try JSONEncoder().encode(["instructions": [file.path]]), as: UTF8.self)
+  }
+
   @MainActor
   private static func link<T: Translator>(
     _ translator: T, _ command: [String], _ descriptor: AgentDescriptor, _ settings: AgentConfiguration,

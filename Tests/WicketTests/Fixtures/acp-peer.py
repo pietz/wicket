@@ -5,7 +5,7 @@ import argparse, json, os, sys, uuid
 # signed out while --state holds a file named signed-out. Each answer is "Answer to: <question>".
 parser = argparse.ArgumentParser()
 parser.add_argument("--state", required=True)
-parser.add_argument("--caps", default="")  # resume, load, system-prompt, close, delete, auth-status
+parser.add_argument("--caps", default="")  # resume, load, antigravity-append, close, delete, auth-status
 parser.add_argument("--options", default="none")  # config, modes, none
 parser.add_argument("--protocol", type=int, default=1)
 parser.add_argument("--permission", default="none")  # none, ask, always-only
@@ -15,6 +15,8 @@ caps = set(filter(None, args.caps.split(",")))
 sessions_file = os.path.join(args.state, "sessions.json")
 sessions = json.load(open(sessions_file)) if os.path.exists(sessions_file) else {}
 log = open(os.path.join(args.state, "log.jsonl"), "a")
+with open(os.path.join(args.state, "opencode-config.jsonl"), "a") as environment:
+    environment.write(json.dumps(os.environ.get("OPENCODE_CONFIG_CONTENT")) + "\n")
 config = {"model": "small", "thought_level": "low", "mode": "ask"}
 pending = None  # the prompt waiting on a permission: (id, session, text)
 
@@ -87,9 +89,9 @@ def handle(message):
                 answer(prompt, session, question, "Denied: ")
     elif method == "initialize":
         session_caps = {c: {} for c in ["resume", "close", "delete"] if c in caps}
-        if "system-prompt" in caps:
-            session_caps["systemPrompt"] = {}
         agent = {"loadSession": "load" in caps, "sessionCapabilities": session_caps}
+        if "antigravity-append" in caps:
+            agent["_meta"] = {"antigravity": {"systemPrompt": {"append": True}}}
         if "auth-status" in caps:
             agent["auth"] = {"status": {}}
         send({"id": id, "result": {"protocolVersion": args.protocol, "agentCapabilities": agent}})

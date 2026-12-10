@@ -5,9 +5,9 @@ import Foundation
 /// or for a follow-up `session/resume` or `session/load`, whichever the agent offers; the history a load
 /// replays is dropped, since the screen shows it already. The saved options are then set one at a time
 /// in the agent's order, since a model can change what the others offer, and only then is the prompt
-/// sent. Wicket's instructions are the session's system prompt where the agent takes one, else they lead
-/// a new session's first prompt. Answers, tools, options and permission questions stream as
-/// notifications and requests until the prompt's response gives its stop reason.
+/// sent. Antigravity can append Wicket's instructions to its system prompt at each session start.
+/// Instructions supplied by `AgentCLI` lead a new session's first prompt if there is no such hook.
+/// Answers, tools, options and permission questions stream until the prompt's response gives its stop reason.
 struct ACPTranslator: Translator {
   private let descriptor: AgentDescriptor
   private let folder: URL
@@ -16,7 +16,7 @@ struct ACPTranslator: Translator {
   private let instructions: String
   private var loadSession = false
   private var canResume = false
-  private var canSystemPrompt = false
+  private var canAppendInstructions = false
   private var session: String?
   private var sessionPublished = false
   /// `session/load` is replaying the conversation, which the screen already shows.
@@ -134,7 +134,7 @@ struct ACPTranslator: Translator {
       let capabilities = result["agentCapabilities"]
       loadSession = capabilities["loadSession"].bool
       canResume = capabilities["sessionCapabilities"]["resume"] != .null
-      canSystemPrompt = capabilities["sessionCapabilities"]["systemPrompt"] != .null
+      canAppendInstructions = capabilities["_meta"]["antigravity"]["systemPrompt"]["append"] == .bool(true)
       return setUp()
     } else if id == .number(2) {
       replaying = false
@@ -243,10 +243,9 @@ struct ACPTranslator: Translator {
     }
     var params: [String: JSONValue] = ["cwd": .string(folder.path), "mcpServers": .array([])]
     if let resume { params["sessionId"] = .string(resume) }
-    if canSystemPrompt, !instructions.isEmpty {
-      params["systemPrompt"] = .object(
-        "mode", .string("append"),
-        "content", .array([.object("type", .string("text"), "text", .string(instructions))]))
+    if canAppendInstructions, !instructions.isEmpty {
+      params["_meta"] = .object(
+        "antigravity", .object("systemPrompt", .object("append", .string(instructions))))
     }
     let method = resume == nil ? "session/new" : canResume ? "session/resume" : "session/load"
     replaying = method == "session/load"
@@ -306,7 +305,7 @@ struct ACPTranslator: Translator {
     guard let text = queued else { return Step() }
     queued = nil
     var prompt: [JSONValue] = []
-    if !canSystemPrompt, resume == nil, !instructions.isEmpty {
+    if !canAppendInstructions, resume == nil, !instructions.isEmpty {
       prompt.append(.object("type", .string("text"), "text", .string(instructions)))
     }
     prompt.append(.object("type", .string("text"), "text", .string(text)))
