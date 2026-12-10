@@ -86,8 +86,12 @@ func liveAgentScratchConversation(_ name: String) async throws {
 func liveScratchModel(in folder: URL, instructionTemplate: String? = nil) throws -> LauncherModel {
   let model = LauncherModel.testing(in: folder)
   let log = AgentLog(folder: folder.appending(path: "logs"))
+  // What Wicket writes beside a conversation, such as OpenCode's instructions, stays with the scratch folder.
+  let environment = ProcessInfo.processInfo.environment.merging(["WICKET_CONFIG_DIR": folder.path]) { $1 }
   model.agent.connect = {
-    try AgentCLI.connect($0, folder: $1, resume: $2, log: log, instructionTemplate: instructionTemplate)
+    try AgentCLI.connect(
+      $0, folder: $1, resume: $2, log: log, environment: environment,
+      instructionTemplate: instructionTemplate)
   }
   return model
 }
