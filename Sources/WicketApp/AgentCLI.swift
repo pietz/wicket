@@ -118,10 +118,11 @@ enum AgentCLI {
     case .acp(let arguments):
       var environment = environment
       var promptInstructions = instructions
-      if agent == .opencode, !instructions.isEmpty, environment["OPENCODE_CONFIG_CONTENT"] == nil,
-        let config = try? writeOpenCodeInstructions(instructions, folder: folder, environment: environment)
-      {
-        environment["OPENCODE_CONFIG_CONTENT"] = config
+      // OpenCode takes system instructions as a file its inline config names. A config the environment
+      // already carries is the user's and stays: the instructions then lead the first prompt.
+      if agent == .opencode, !instructions.isEmpty, environment["OPENCODE_CONFIG_CONTENT"] == nil {
+        environment["OPENCODE_CONFIG_CONTENT"] = try writeOpenCodeInstructions(
+          instructions, folder: folder, environment: environment)
         promptInstructions = ""
       }
       return try link(

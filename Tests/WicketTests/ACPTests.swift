@@ -586,6 +586,15 @@ func acpConversationContinuesInAFreshProcessShowingOnlyTheNewAnswer(_ capability
   await peer.finish()
 }
 
+@MainActor @Test func openCodeFailsATurnWhoseInstructionsCannotBeWritten() async throws {
+  let peer = try Peer()
+  // A file in place of the private directory keeps the instructions file from being written.
+  try Data().write(to: Edition.current.privateDirectory(environment: peer.environment))
+  #expect(await peer.ask("First"))
+  #expect(peer.model.agent.problem != nil && peer.received.isEmpty)
+  await peer.finish()
+}
+
 @MainActor @Test(arguments: [#"{"instructions":["user.md"]}"#, ""])
 func openCodeKeepsInheritedConfigAndUsesTheFirstPromptBlock(_ config: String) async throws {
   let peer = try Peer(inheriting: ["OPENCODE_CONFIG_CONTENT": config])
@@ -869,8 +878,6 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
 
 @MainActor @Test func acpFailedFirstTurnAndRemovedOptionRecoverCleanlyThroughSettings() async throws {
   let peer = try Peer(["--options", "config"], options: ["retired": "old"])
-  // A file in place of the private directory prevents OpenCode's instructions file from being written.
-  try Data().write(to: Edition.current.privateDirectory(environment: peer.environment))
   // First turn fails on the removed option without sending a prompt or keeping an empty session ID.
   #expect(await peer.ask("Hello"))
   #expect(
@@ -894,9 +901,10 @@ func acpAllowIsSingleUseOrTheTurnFails(_ offered: String, _ answer: String?) asy
   #expect(peer.model.agent.answer == "Answer to: Hello again" && peer.model.agent.problem == nil)
   let prompt = try #require(peer.received.last { $0["method"] == .string("session/prompt") })
   let blocks = prompt["params"]["prompt"].array.compactMap { $0["text"].string }
-  // With the file unavailable, the retry still gets instructions in its first prompt.
-  #expect(try peer.openCodeConfigs() == [.null, .null])
-  #expect(blocks.count == 2 && blocks[0].contains("/test/Wicket") && blocks[1] == "Hello again")
+  // The failed first turn had its instructions too: both processes were given the file.
+  let configs = try peer.openCodeConfigs()
+  #expect(configs.count == 2 && configs[0] != .null && configs[0] == configs[1])
+  #expect(blocks == ["Hello again"])
   await peer.finish()
 }
 
