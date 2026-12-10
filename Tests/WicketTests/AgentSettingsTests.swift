@@ -3,12 +3,12 @@ import Testing
 
 @testable import WicketApp
 
-func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
+func listed(_ agent: AgentID) throws -> [AgentModel] {
   let message = try recorded(agent.rawValue + "-models")[0]
   return try #require((agent == .claude ? ClaudeTranslator.listing : CodexTranslator.listing).models(message))
 }
 /// Lists models by running a recorded CLI conversation, through the real discovery code.
-@MainActor private func discoverRecorded(_ agent: AgentConfiguration.Agent) async throws -> [AgentModel] {
+@MainActor private func discoverRecorded(_ agent: AgentID) async throws -> [AgentModel] {
   try await AgentDiscovery.models(
     command: [
       "/usr/bin/python3", fixtureURL("cli-peer.py").path, fixtureURL(agent.rawValue + "-models.jsonl").path,
@@ -19,20 +19,24 @@ func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
 @Test func defaultsAreSonnetOrTerraLowEffortAutoAndRegular() throws {
   let claude = AgentConfiguration()
   #expect(
-    ["model", "effort", "mode", "speed"].map { AgentOptions.resolved(claude, key: $0, models: []) } == [
+    ["model", "effort", "mode", "speed"].map { AgentOptions.resolved(claude, key: $0) } == [
       "sonnet", "low", "auto", "off",
     ])
   var codex = AgentConfiguration()
   codex.agent = .codex
   #expect(
-    ["model", "effort", "mode", "speed"].map {
-      AgentOptions.resolved(codex, key: $0, models: try! listed(.codex))
-    } == ["terra", "low", "agent", "off"])
+    ["model", "effort", "mode", "speed"].map { AgentOptions.resolved(codex, key: $0) } == [
+      "terra", "low", "agent", "off",
+    ])
   codex.model = "gpt-6-astra"
   codex.mode = "read-only"
   #expect(
-    AgentOptions.resolved(codex, key: "model", models: []) == "gpt-6-astra"
-      && AgentOptions.resolved(codex, key: "mode", models: []) == "read-only")
+    AgentOptions.resolved(codex, key: "model") == "gpt-6-astra"
+      && AgentOptions.resolved(codex, key: "mode") == "read-only")
+  // An ACP agent has no curated defaults: its own apply.
+  var acp = AgentConfiguration()
+  acp.agent = .opencode
+  #expect(AgentOptions.resolved(acp, key: "model") == nil)
 }
 
 /// Settings saves the tier; each turn takes the tier's newest listed model, so no version is ever stored.
@@ -118,7 +122,7 @@ func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
   let model = LauncherModel.testing(in: folder)
   let nav = model.navigator
   model.store.agentInstalled = { _ in false }
-  model.store.discover = { _ in [] }
+  model.store.discover = { _ in AgentCatalog() }
   model.agent.connect = { _, _, _ in
     Issue.record("A disconnected agent was started")
     return FakeAgent()
@@ -165,7 +169,10 @@ func listed(_ agent: AgentConfiguration.Agent) throws -> [AgentModel] {
 }
 
 @MainActor
-@Test(arguments: [(false, AgentCLI.SignIn.unknown, false), (true, .signedOut, false), (true, .unknown, true)])
+@Test(arguments: [
+  (false, AgentCLI.SignIn.unknown, false), (true, .signedOut, false), (true, .unknown, true),
+  (true, .notChecked, true),
+])
 func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, connected: Bool) async {
   let store = ConfigurationStore(url: .temporaryDirectory, agentInstalled: { _ in installed })
   store.checkSignIn = { _ in status }
@@ -189,7 +196,7 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   }
   var signIn = AgentCLI.SignIn.signedOut
   model.store.checkSignIn = { _ in signIn }
-  model.store.discover = { _ in [] }
+  model.store.discover = { _ in AgentCatalog() }
   installed = false
   model.reopen()
   let probesAfterReopen = probes
@@ -219,7 +226,7 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   setup.keepsPreviousScreen = true
   for address in [setup, SettingsCommand.address("agent", keepingPrevious: true)] {
     nav.go(address)
-    #expect(Set(model.store.signInChecks.keys) == [.claude, .codex])
+    #expect(Set(model.store.signInChecks.keys) == [.claude])
     for request in model.store.signInChecks.values { await request.value }
     #expect(nav.escape())
   }
@@ -234,44 +241,111 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   await model.finish()
 }
 
-@MainActor @Test func discoveryCachesBothAgentsRefreshesStaleReportsAndIgnoresOldFormats() async throws {
+@MainActor @Test func discoveryListsOnlyTheSelectedAgentRefreshesStaleReportsAndIgnoresOtherFormats()
+  async throws
+{
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  // A report from the ACP adapters has another shape. It reads as missing.
+  // A report in a shape this version can't read reads as missing.
   try Data(#"{"configOptions":[{"id":"model"}],"updated":\#(Date().timeIntervalSince1970)}"#.utf8)
     .write(to: AgentDiscovery.url(.claude, in: folder))
   let store = ConfigurationStore(url: folder.appending(path: "config.json"))
   store.start()
   #expect(store.models.isEmpty)
-  var agents: [AgentConfiguration.Agent] = []
+  var agents: [AgentID] = []
   store.discover = { agent in
     agents.append(agent)
-    return try await discoverRecorded(agent)
+    return AgentCatalog(models: try await discoverRecorded(agent))
   }
   // Sign-in is checked with the options and remembered; questions never wait for it.
   store.checkSignIn = { $0 == .claude ? .signedIn : .signedOut }
   store.discoverOptions()
   store.discoverOptions()
-  #expect(await eventually { store.catalogs.count == 2 })
-  #expect(await eventually { store.signIn == [.claude: .signedIn, .codex: .signedOut] })
-  #expect(Set(agents) == Set(AgentConfiguration.Agent.allCases))
   await store.discovery?.value
+  #expect(agents == [.claude] && Set(store.catalogs.keys) == [.claude])
+  #expect(store.signIn == [.claude: .signedIn])
   store.discoverOptions()
   await store.discovery?.value
-  #expect(agents.count == 2)
+  #expect(agents == [.claude])
   #expect(store.models.contains { $0.id == "sonnet" })
+  // Another agent is asked once it is selected.
   #expect(store.change { try $0.selectAgent("codex") })
-  #expect(await eventually { store.configuration.agent.agent == .codex })
+  #expect(store.models.isEmpty)
+  store.discoverOptions()
+  await store.discovery?.value
+  #expect(agents == [.claude, .codex] && store.signIn[.codex] == .signedOut)
   #expect(store.models.contains { $0.id == "gpt-6.1-terra" })
   // A report older than an hour is refreshed.
-  try JSONEncoder().encode(AgentCatalog(models: [], updated: 0)).write(
-    to: AgentDiscovery.url(.claude, in: folder), options: .atomic)
-  #expect(await eventually { store.catalogs[.claude]?.models.isEmpty == true })
-  // Asking a CLI takes most of `eventually`'s second under load: await the discovery itself.
+  try JSONEncoder().encode(AgentCatalog(updated: 0)).write(
+    to: AgentDiscovery.url(.codex, in: folder), options: .atomic)
+  #expect(await eventually { store.catalogs[.codex]?.models.isEmpty == true })
   store.discoverOptions()
   await store.discovery?.value
-  #expect(store.catalogs[.claude]?.models.isEmpty == false, "\(store.discoveryStatus)")
-  #expect(agents.count == 3)
+  #expect(store.catalogs[.codex]?.models.isEmpty == false, "\(store.discoveryStatus)")
+  #expect(agents == [.claude, .codex, .codex])
+}
+
+/// What an ACP agent's turn reports is saved and shown, each option acting in its own namespace, and
+/// asked again with a changed choice since others can depend on it.
+@MainActor @Test func anACPAgentShowsWhatATurnReportedAndAsksAgainWhenAChoiceChanges() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.update { $0.agent.agent = .opencode }
+  model.store.discover = {
+    if $0 != .claude { Issue.record("An ACP agent was listed as a direct CLI") }
+    return AgentCatalog()
+  }
+  var checked: [AgentID] = []
+  model.store.checkSignIn = {
+    checked.append($0)
+    return .notChecked
+  }
+  // A turn's report: options in the categories Settings shows, under names no Settings action uses.
+  let agent = AgentConfigOption(
+    id: "agent", name: "Agent", category: "mode", currentValue: "build",
+    choices: [
+      .init(value: "build", name: "Build", description: "Edits files."), .init(value: "plan", name: "Plan"),
+    ])
+  let hidden = AgentConfigOption(
+    id: "theme", name: "Theme", category: "other", choices: [.init(value: "x", name: "X")])
+  var probed: [[String: String]] = []
+  model.store.probeACP = {
+    probed.append($1)
+    return (AgentCatalog(configOptions: [agent, hidden]), .signedIn)
+  }
+  model.agent.onCatalog?(.opencode, AgentCatalog(configOptions: [agent, hidden]))
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("agent"))
+  // Fresh from the turn: opening Settings asks nothing.
+  #expect(model.store.discovery == nil)
+  #expect(await eventually { model.store.signIn[.opencode] == .notChecked })
+  #expect(checked == [.opencode] && model.store.agentConnected)
+  // Installed but not checked: a calm status after the settings, never a warning first.
+  let row = try #require(nav.page?.blocks.flatMap(\.rows).first { $0.target == "#row:cli-sign-in" })
+  #expect(row.icon == "info.circle" && row.title == "OpenCode uses the OpenCode CLI, which is installed")
+  #expect(nav.results.first?.row.id == "#field:agent")
+  #expect(nav.results.first { $0.row.id == row.target }?.row.actions.first?.title == "Copy Sign-in Command")
+  nav.go(SettingsCommand.address(""))
+  #expect(nav.results.first { $0.row.id == "agent" }?.row.subtitle == "OpenCode")
+  #expect(!nav.results.contains { $0.row.title == "Agent needs attention" })
+
+  nav.go(SettingsCommand.address("agent"))
+  let field = try #require(nav.page?.fields["option.agent"])
+  #expect(field.value == "build" && field.definition.description == "Edits files.")
+  #expect(field.definition.action == "option:agent" && nav.page?.fields["option.theme"] == nil)
+  #expect(nav.page?.fields["agent"]?.value == "opencode")
+  nav.changeField(.init(name: "option.agent", value: "plan", phase: .commit), turn: nav.pageTurn)
+  let saved = try Configuration.load(at: model.store.url).agent
+  #expect(saved.agent == .opencode && saved.options == [.opencode: ["agent": "plan"]])
+  #expect(nav.page?.fields["option.agent"]?.value == "plan")
+  await model.store.discovery?.value
+  #expect(probed == [["agent": "plan"]])
+  // Switching agents keeps it for when OpenCode is selected again.
+  nav.changeField(.init(name: "agent", value: "claude", phase: .commit), turn: nav.pageTurn)
+  #expect(try Configuration.load(at: model.store.url).agent.options == [.opencode: ["agent": "plan"]])
+  await model.store.discovery?.value
+  await model.finish()
 }
 
 @MainActor @Test func discoveryNotifiesOnceForItsCatalogWriteAndStillWatchesExternalEdits() async throws {
@@ -280,7 +354,7 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   let store = ConfigurationStore(url: folder.appending(path: "config.json"))
   store.start()
   let discovered = [AgentModel(id: "discovered")]
-  store.discover = { _ in discovered }
+  store.discover = { _ in AgentCatalog(models: discovered) }
   store.checkSignIn = { _ in .unknown }
   var changes = 0
   store.onAgentOptionsChange = { _ in changes += 1 }
@@ -292,7 +366,7 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   try await Task.sleep(for: .milliseconds(500))
   #expect(changes == discoveryChanges)
   let external = [AgentModel(id: "external")]
-  try AgentDiscovery.save(external, agent: .claude, in: folder)
+  try AgentDiscovery.save(AgentCatalog(models: external), agent: .claude, in: folder)
   #expect(await eventually { changes == discoveryChanges + 1 && store.catalogs[.claude]?.models == external })
 }
 
@@ -302,23 +376,24 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   let store = ConfigurationStore(url: folder.appending(path: "config.json"))
   store.start()
   #expect(await eventually { FileManager.default.fileExists(atPath: store.url.path) })
-  #expect(store.change { try $0.set("model", to: "saved-model", in: "agent") })
+  #expect(store.change { try $0.setAgentOption("model", to: "saved-model", for: .claude) })
   let pidFile = folder.appending(path: "pid")
   store.checkSignIn = { _ in .unknown }
   store.discover = { agent in
-    try await AgentDiscovery.models(
-      command: [
-        "/usr/bin/python3", "-c",
-        "import os,sys,time; open(sys.argv[1],'a').write(str(os.getpid())+'\\n'); sys.stdin.readline(); time.sleep(60)",
-        pidFile.path,
-      ],
-      listing: ClaudeTranslator.listing, timeout: .milliseconds(150))
+    AgentCatalog(
+      models: try await AgentDiscovery.models(
+        command: [
+          "/usr/bin/python3", "-c",
+          "import os,sys,time; open(sys.argv[1],'a').write(str(os.getpid())+'\\n'); sys.stdin.readline(); time.sleep(60)",
+          pidFile.path,
+        ],
+        listing: ClaudeTranslator.listing, timeout: .milliseconds(150)))
   }
   store.discoverOptions()
-  #expect(await eventually { store.discoveryStatus["codex"]?.contains("Timed out") == true })
+  #expect(await eventually { store.discoveryStatus[.claude]?.contains("Timed out") == true })
   #expect(store.configuration.agent.model == "saved-model")
   let pids = try String(contentsOf: pidFile, encoding: .utf8).split(separator: "\n").compactMap { pid_t($0) }
-  #expect(pids.count == 2)
+  #expect(pids.count == 1)
   #expect(await eventually { pids.allSatisfy { kill($0, 0) != 0 } })
   // A CLI that ends or lists nothing says so.
   await #expect(throws: AgentFailure.self) {
@@ -332,33 +407,33 @@ func agentConnectionReflectsSignIn(installed: Bool, status: AgentCLI.SignIn, con
   }
 }
 
-@MainActor @Test func slowOtherAgentDoesNotDelaySelectedAgentDiscovery() async throws {
+@MainActor @Test func selectingAnotherAgentWhileOneIsListedListsItNext() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
   let store = ConfigurationStore(url: root.appending(path: "config.json"))
   store.start()
-  #expect(store.change { try $0.selectAgent("codex") })
-  #expect(await eventually { store.configuration.agent.agent == .codex })
   let (blocked, release) = AsyncStream.makeStream(of: Void.self)
-  var started: Set<AgentConfiguration.Agent> = []
+  var started: [AgentID] = []
   store.checkSignIn = { _ in .unknown }
   store.discover = { agent in
-    started.insert(agent)
+    started.append(agent)
     if agent == .claude { for await _ in blocked {} }
-    return try listed(agent)
+    return AgentCatalog(models: try listed(agent))
   }
   store.discoverOptions()
-  #expect(await eventually { store.catalogs[.codex] != nil })
-  #expect(started == Set(AgentConfiguration.Agent.allCases) && store.catalogs[.claude] == nil)
+  #expect(await eventually { started == [.claude] })
+  #expect(store.change { try $0.selectAgent("codex") })
+  store.discoverOptions()
+  store.discoverOptions()
   release.finish()
   await store.discovery?.value
-  #expect(store.catalogs.count == 2)
+  #expect(started == [.claude, .codex] && Set(store.catalogs.keys) == [.claude, .codex])
 }
 
 @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["WICKET_DISCOVER_OPTIONS"] == "1"))
 func realCLIModelListingWithoutPrompt() async throws {
-  for agent in [AgentConfiguration.Agent.claude, .codex] {
-    let models = try await AgentDiscovery.discover(agent)
+  for agent in [AgentID.claude, .codex] {
+    let models = try await AgentDiscovery.discover(agent).models
     print(
       "DISCOVERY ", agent.title, models.map { "\($0.id) (\($0.name)) efforts=\($0.efforts) fast=\($0.fast)" })
   }
@@ -431,7 +506,7 @@ func anUnreadyAgentShowsItsSignInCommandFirst(installed: Bool, status: AgentCLI.
   model.store.update { $0.agent.agent = .codex }
   model.store.agentInstalled = { _ in installed }
   model.store.checkSignIn = { _ in status }
-  model.store.discover = { _ in [] }
+  model.store.discover = { _ in AgentCatalog() }
   let nav = model.navigator
   let surface = RecordingSurface()
   nav.surface = surface
@@ -452,5 +527,61 @@ func anUnreadyAgentShowsItsSignInCommandFirst(installed: Bool, status: AgentCLI.
     nav.run()
     #expect(surface.effects.contains(.run(.copy("codex login", title: "Copy Sign-in Command"), from: picked)))
   }
+  await model.finish()
+}
+
+@MainActor @Test func agentPickerKeepsCleanNamesAndModeLessACPAgentsNotePermissions() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.update { $0.agent.agent = .pi }
+  model.store.agentInstalled = { $0 == .claude || $0 == .pi }
+  model.store.checkSignIn = { _ in .notChecked }
+  let piCatalog = AgentCatalog(configOptions: [
+    AgentConfigOption(
+      id: "model", name: "Model", category: "model", currentValue: "sonnet",
+      choices: [.init(value: "sonnet", name: "Sonnet")]),
+    AgentConfigOption(
+      id: "thought_level", name: "Thinking", category: "thought_level", currentValue: "medium",
+      choices: [.init(value: "low", name: "Low"), .init(value: "medium", name: "Medium")]),
+  ])
+  let (gate, release) = AsyncStream.makeStream(of: Void.self)
+  model.store.probeACP = { _, _ in
+    for await _ in gate {}
+    return (piCatalog, .signedIn)
+  }
+
+  let nav = model.navigator
+  nav.go(SettingsCommand.address("agent"))
+  #expect(
+    nav.page?.fields["agent"]?.control
+      == .choice(AgentDescriptor.all.map { .init($0.id.rawValue, label: $0.title) }))
+  func paragraphs() -> [String] {
+    nav.page?.blocks.compactMap {
+      if case .paragraph(let text) = $0 { text.plain } else { nil }
+    } ?? []
+  }
+  // Before the agent reports its options, Settings doesn't claim it has no permission mode.
+  #expect(!paragraphs().contains { $0.contains("doesn’t offer a permission mode in Wicket") })
+
+  release.finish()
+  await model.store.discovery?.value
+  #expect(paragraphs().contains("Pi doesn’t offer a permission mode in Wicket."))
+
+  // Once the agent reports a mode option, the notice disappears.
+  let withMode = AgentCatalog(
+    configOptions: piCatalog.configOptions + [
+      AgentConfigOption(
+        id: "mode", name: "Mode", category: "mode", currentValue: "ask",
+        choices: [.init(value: "ask", name: "Ask")])
+    ])
+  model.store.recordCatalog(withMode, for: .pi)
+  #expect(!paragraphs().contains { $0.contains("doesn’t offer a permission mode in Wicket") })
+
+  // Signed-out agents don't claim they have no permission mode either.
+  model.store.recordCatalog(piCatalog, for: .pi)
+  #expect(paragraphs().contains("Pi doesn’t offer a permission mode in Wicket."))
+  model.store.recordSignIn(.signedOut, for: .pi)
+  #expect(!paragraphs().contains { $0.contains("doesn’t offer a permission mode in Wicket") })
   await model.finish()
 }

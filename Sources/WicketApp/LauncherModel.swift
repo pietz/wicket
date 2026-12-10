@@ -42,6 +42,8 @@ final class LauncherModel {
     store = ConfigurationStore(url: folder.appending(path: "config.json"))
     agent = AgentSession(folder: folder)
     agent.history = agentHistory
+    agent.onCatalog = { [weak store] in store?.recordCatalog($1, for: $0) }
+    agent.onSignedOut = { [weak store] in store?.recordSignIn(.signedOut, for: $0) }
     extensions = ExtensionHost(folder: folder, dataDirectory: extensionDataDirectory, runtime: runtime)
     settingsCommand = SettingsCommand(
       store: store, extensions: extensions, runs: agentHistory, clipboard: clipboard)

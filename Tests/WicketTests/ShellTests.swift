@@ -1,11 +1,9 @@
+import Darwin
 import Foundation
 import Testing
 
 @testable import WicketApp
 @testable import shell
-
-// The bundled Shell hands a command to a terminal. Nothing here opens one: the hand-over runs
-// with a stand-in for `open`, and the `.command` file is run by /bin/sh without a terminal.
 
 private func request(
   _ input: String, submitted: Bool = false, action: String = "", terminal: String? = nil,
@@ -38,7 +36,8 @@ private func request(
   #expect(row.title == "git status" && row.subtitle == "Open in Terminal")
   #expect(
     row.actions.map(\.kind) == [
-      .run(Address(fields: ["command": "git status"], action: "open-terminal", background: true))
+      .run(Address(fields: ["command": "git status"], action: "open-terminal", background: true)),
+      .run(Address(fields: ["command": "git status"], action: "run-in-wicket", push: true)),
     ])
   // Nothing typed is a hint; chosen with nothing typed it still runs nothing.
   #expect(answered(">").contains("Type a command after >") && opened.isEmpty)
@@ -93,7 +92,6 @@ private func request(
   }
   let options = try #require(field.options)
   #expect(field.name == "terminal" && field.default == "default")
-  #expect(manifest.fields.isEmpty)
   #expect(options.map(\.label) == ["System default", "Terminal", "iTerm2", "Ghostty"])
   #expect(
     options.map(\.requiresApp) == [
@@ -103,6 +101,11 @@ private func request(
   #expect(
     field.availableOptions { ["com.apple.Terminal", "com.mitchellh.ghostty"].contains($0) }.map(\.value)
       == ["default", "com.apple.Terminal", "com.mitchellh.ghostty"])
+  guard case .field(let destination) = try #require(manifest.settings.first { $0.name == "runIn" }) else {
+    Issue.record("Expected a run destination setting")
+    return
+  }
+  #expect(destination.default == "terminal" && destination.options?.map(\.value) == ["terminal", "wicket"])
 
   let directory = try scratch()
   defer { try? FileManager.default.removeItem(at: directory) }
@@ -183,10 +186,7 @@ private func request(
   #expect(left == ["other.command", "wicket-shell-2.command"])
 }
 
-/// The built program at the root: one row for what is typed, and nothing written or run.
-@MainActor @Test func theRootOffersTheCommandAsOneRow() async throws {
-  let root = try scratch()
-  defer { try? FileManager.default.removeItem(at: root) }
+private func installShell(in root: URL) throws {
   let temporary = root.appending(path: "tmp")
   try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
   let folder = root.appending(path: "extensions/shell")
@@ -195,15 +195,232 @@ private func request(
     try JSONSerialization.jsonObject(
       with: Data(contentsOf: officialExtensions.appending(path: "shell/wicket.json"))) as! [String: Any]
   manifest["command"] = [
-    "/usr/bin/env", "TMPDIR=" + temporary.path, officialExtensions.appending(path: "shell/main").path,
+    "/usr/bin/env", "-u", "TERM", "TMPDIR=" + temporary.path, "HOME=" + root.path, "SHELL=/bin/sh",
+    "PYTHONDONTWRITEBYTECODE=1", officialExtensions.appending(path: "shell/main").path,
   ]
   try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "wicket.json"))
+}
+
+@MainActor @Test func shellRootOffersBothDestinationsAndReturnCopiesOutputInWicket() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  try installShell(in: root)
   let model = LauncherModel.testing(in: root)
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  #expect(nav.agentConnected)
   await model.extensions.reload()
-  model.navigator.input = "> touch x"
-  await model.navigator.settled()
-  #expect(model.navigator.results.map(\.row.title) == ["touch x"])
-  #expect(model.navigator.results.first?.row.subtitle == "Open in Terminal")
-  #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path).isEmpty)
+  let command = "echo run >> runs; printf hello"
+  let input = "> " + command
+  let runs = root.appending(path: "runs")
+  nav.input = input
+  await nav.settled()
+  #expect(nav.results.map(\.row.title) == [command])
+  #expect(nav.selected?.row.subtitle == "Open in Terminal")
+  nav.toggleActions()
+  #expect(nav.results.prefix(2).map(\.row.title) == ["Open in Terminal", "Run in Wicket"])
+  nav.toggleActions()
+  #expect(!FileManager.default.fileExists(atPath: runs.path))
+
+  model.store.update { $0.extensions["shell"] = .object("runIn", .string("wicket")) }
+  nav.refresh()
+  await nav.settled()
+  #expect(nav.selected?.row.subtitle == "Run in Wicket")
+  nav.toggleActions()
+  #expect(nav.results.prefix(2).map(\.row.title) == ["Run in Wicket", "Open in Terminal"])
+  nav.toggleActions()
+  nav.run()
+  await nav.settled()
+  #expect(nav.viewTitle == command)
+  #expect(nav.page?.blocks.map(\.renderedText) == ["hello"])
+  #expect(nav.viewActions.map(\.label) == ["Copy Output", "Open in Terminal"])
+  nav.run()
+  let copies = surface.effects.compactMap { effect -> RowAction? in
+    guard case .run(let action, _) = effect else { return nil }
+    return action
+  }
+  #expect(copies.map(\.kind) == [.copy("hello", concealed: true)])
+
+  nav.refresh()
+  await nav.settled()
+  #expect(nav.page == nil && nav.results.map(\.row.title) == [command])
+  #expect(nav.escape())
+  await nav.settled()
+  #expect(nav.command == nil && nav.input == input && nav.selected?.row.title == command)
+  #expect(try String(contentsOf: runs, encoding: .utf8) == "run\n")
+
+  nav.input = "> true"
+  await nav.settled()
+  nav.run()
+  await nav.settled()
+  #expect(surface.count(.hide) == 1 && nav.command == nil)
   await model.finish()
+}
+
+@MainActor @Test(arguments: [false, true])
+func shellCancellationStopsTheCommandAndItsChild(hide: Bool) async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  try installShell(in: root)
+  let model = LauncherModel.testing(in: root)
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  surface.onEffect = { if $0 == .hide { nav.dismiss() } }
+  nav.arrivalDeadline = .seconds(30)
+  model.store.update { $0.extensions["shell"] = .object("runIn", .string("wicket")) }
+  await model.extensions.reload()
+  let input = #"> echo run >> runs; sleep 30 & printf '%s %s\n' "$$" "$!" > pids; wait"#
+  let pidFile = root.appending(path: "pids")
+  nav.input = input
+  await nav.settled()
+  nav.run()
+  try #require(
+    await eventually(within: .seconds(3)) {
+      (try? String(contentsOf: pidFile, encoding: .utf8).hasSuffix("\n")) == true
+    })
+  let pids = try String(contentsOf: pidFile, encoding: .utf8).split(whereSeparator: \.isWhitespace)
+    .compactMap { pid_t($0) }
+  try #require(pids.count == 2 && pids.allSatisfy { kill($0, 0) == 0 })
+  #expect(nav.returnAction == nil)
+  nav.run()
+  nav.passDeadline()
+  #expect(nav.command?.runningSubmission == true && nav.returnAction == nil)
+  nav.run()
+  if hide {
+    surface.perform(.hide)
+    #expect(nav.input.isEmpty)
+  } else {
+    #expect(nav.escape())
+    await nav.settled()
+    #expect(nav.input == input && nav.selected?.row.title == String(input.dropFirst(2)))
+  }
+  #expect(nav.command == nil)
+  #expect(await eventually(within: .seconds(3)) { pids.allSatisfy { kill($0, 0) == -1 && errno == ESRCH } })
+  #expect(try String(contentsOf: root.appending(path: "runs"), encoding: .utf8) == "run\n")
+  await model.finish()
+}
+
+@MainActor @Test func shellHeadlessActionReturnsAViewOrSilentSuccess() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  try installShell(in: root)
+  let args = ["--extension", "shell", "--action", "run-in-wicket", "--fields"]
+  let command = #"""
+    printf '%s\n' "$PWD" "${TERM-unset}" "${WICKET_DATA_DIR-unset}" "${PYTHONDONTWRITEBYTECODE-unset}"; printf error >&2; printf end; exit 7
+    """#
+  let fields = try JSONEncoder().encode(["command": command])
+  let (status, json) = try await cli(root, args + [String(decoding: fields, as: UTF8.self)], official: false)
+  #expect(status == 0 && json["title"] == .string(command))
+  #expect(json["body"].string?.contains("Exit 7") == true)
+  #expect(json["actions"].array.map { $0["title"].string } == ["Open in Terminal", "Copy Output"])
+  let output = try #require(json["actions"].array.last?["text"].string)
+  let lines = output.split(separator: "\n")
+  let home = URL(fileURLWithPath: String(try #require(lines.first))).resolvingSymlinksInPath()
+  #expect(home.path == root.resolvingSymlinksInPath().path)
+  #expect(Array(lines.dropFirst()) == ["dumb", "unset", "unset", "errorend"])
+  let (silentStatus, silent) = try await cli(root, args + [#"{"command":"cat"}"#], official: false)
+  #expect(silentStatus == 0 && silent == .object([:]))
+}
+
+@Test func shellLoadsZshAliasesAndDiscardsStartupNoise() throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  try "echo startup; echo startup_error >&2; alias greet='printf hello'\n"
+    .write(to: home.appending(path: ".zshrc"), atomically: true, encoding: .utf8)
+  let process = Process()
+  process.executableURL = officialExtensions.appending(path: "shell/main")
+  process.environment = ["HOME": home.path, "ZDOTDIR": home.path, "SHELL": "/bin/zsh", "PATH": "/bin"]
+  let input = Pipe()
+  let output = Pipe()
+  let errors = Pipe()
+  process.standardInput = input
+  process.standardOutput = output
+  process.standardError = errors
+  try process.run()
+  let request =
+    #"{"event":"action","action":"run-in-wicket","fields":{"command":"greet; echo error >&2; exit 2"}}"#
+  try input.fileHandleForWriting.write(contentsOf: Data(request.utf8))
+  try input.fileHandleForWriting.close()
+  let view = try JSONDecoder().decode(
+    ProviderView.self, from: output.fileHandleForReading.readDataToEndOfFile())
+  process.waitUntilExit()
+  #expect(process.terminationStatus == 0 && errors.fileHandleForReading.readDataToEndOfFile().isEmpty)
+  #expect(view.body?.contains("Exit 2") == true)
+  #expect(view.actions.last?.kind == .copy("helloerror\n", concealed: true))
+}
+
+@MainActor @Test func shellLimitKillsTheProcessGroupAndKeepsPartialOutput() async throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let command = #"/bin/sh -c '/bin/sleep 30 & echo "$!"; wait' & echo "$!"; wait"#
+  let output = runCommand(command, home: home.path, shell: "/bin/sh", limit: .milliseconds(500))
+  let pids = output.text.split(separator: "\n").compactMap { pid_t($0) }
+  #expect(output.stopped, "Unexpected shell exit \(output.exit)")
+  #expect(pids.count == 2)
+  #expect(await eventually(within: .seconds(3)) { pids.allSatisfy { kill($0, 0) == -1 && errno == ESRCH } })
+  let view = try JSONDecoder().decode(ProviderView.self, from: Data(resultPage(command, output: output).utf8))
+  #expect(view.body?.contains("Stopped after 8 s") == true)
+  #expect(view.actions.map(\.label) == ["Open in Terminal", "Copy Output"])
+}
+
+@Test func shellFinishesWhenTheShellExitsWhileABackgroundJobHoldsThePipe() throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let output = runCommand(
+    "printf done; /bin/sleep 30 &", home: home.path, shell: "/bin/sh", limit: .seconds(2))
+  #expect(output.exit == 0 && !output.stopped && output.text == "done")
+}
+
+@Test func shellKeepsTheTailOfManyLinesAndCapsLongOutputInBytes() throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let lines = runCommand("/usr/bin/jot 205", home: home.path, shell: "/bin/sh")
+  #expect(lines.truncated && lines.text == (6...205).map { "\($0)\n" }.joined())
+  let bytes = runCommand(
+    "printf start; /usr/bin/jot -b 'é' -s '' 20000; printf end", home: home.path, shell: "/bin/sh")
+  #expect(bytes.truncated && bytes.text.utf8.count <= 32 * 1024)
+  #expect(bytes.text.hasSuffix("é\nend") && !bytes.text.contains("�"))
+  #expect(resultPage("jot", output: bytes).contains("Output truncated"))
+}
+
+@Test func shellStripsTerminalEscapesAndKeepsBackticksInTheCodeBlock() throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let command = #"printf '\033[32mold\033[0m\rnewé\b!\007\001\177\r\n\033]0;title\007````\n\033(Bend'"#
+  let output = runCommand(command, home: home.path, shell: "/bin/sh")
+  #expect(output.exit == 0 && output.text == "new!\n````\nend")
+  let view = try JSONDecoder().decode(ProviderView.self, from: Data(resultPage(command, output: output).utf8))
+  #expect(view.body == "`````\nnew!\n````\nend\n`````")
+  #expect(view.actions.first?.kind == .copy(output.text, concealed: true))
+}
+
+@Test func shellKeepsTabsAndBreaksABacktickRunNoFenceCanOutgrow() throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  #expect(runCommand(#"printf 'a\tb\n'"#, home: home.path, shell: "/bin/sh").text == "a\tb\n")
+  let run = String(repeating: "`", count: 300)
+  let output = CommandOutput(
+    text: run + "\n<badge label=\"x\"/>\n", exit: 0, stopped: false, truncated: false)
+  let view = try JSONDecoder().decode(ProviderView.self, from: Data(resultPage("cat", output: output).utf8))
+  let fence = String(repeating: "`", count: 200)
+  let broken = String(repeating: "`", count: 199) + " " + String(repeating: "`", count: 101)
+  #expect(view.body == fence + "\n" + broken + "\n<badge label=\"x\"/>\n" + fence)
+  #expect(view.actions.first?.kind == .copy(output.text, concealed: true))
+}
+
+@Test(arguments: ["view", "match"])
+func shellNeverRunsOnAnUnsubmittedRequest(event: String) throws {
+  let home = try scratch()
+  defer { try? FileManager.default.removeItem(at: home) }
+  let path = home.appending(path: "ran").path
+  let command = "touch " + singleQuoted(path)
+  let request: JSON = .object([
+    "event": .string(event), "action": .string("run-in-wicket"), "input": .string("> " + command),
+    "fields": .object(["command": .string(command)]),
+  ])
+  let view = try JSONDecoder().decode(ProviderView.self, from: Data(answer(request).utf8))
+  #expect(view.items.first?.title == command)
+  #expect(!FileManager.default.fileExists(atPath: path))
 }

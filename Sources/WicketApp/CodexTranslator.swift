@@ -10,7 +10,8 @@ import Foundation
 /// Command and file-change approvals arrive as server requests. The user's own Codex configuration
 /// (features, MCP servers) applies.
 struct CodexTranslator: Translator {
-  static let name = "Codex"
+  /// The same for every question: settings go with each turn instead.
+  static let arguments = ["app-server"]
   private let folder: URL
   private let resume: String?
   private let settings: AgentConfiguration
@@ -36,10 +37,6 @@ struct CodexTranslator: Translator {
     self.resume = resume
     self.settings = settings
     self.instructions = instructions
-  }
-
-  static func arguments(for settings: AgentConfiguration, resume: String?, instructions: String) -> [String] {
-    ["app-server"]
   }
 
   /// The permission labels as Codex's approval policy, sandbox mode and reviewer. Auto lets a
@@ -72,12 +69,12 @@ struct CodexTranslator: Translator {
   ]
 
   static let listing = Listing(
-    arguments: ["app-server"], send: handshake,
+    arguments: arguments, send: handshake,
     models: { $0["id"] == .number(2) ? models($0["result"]) : nil })
 
   mutating func start() -> Step {
     var params: [String: JSONValue] = ["cwd": .string(folder.path)]
-    if let policy = Self.policies[settings.permissionMode] {
+    if let policy = Self.policies[Self.mode(settings)] {
       params["approvalPolicy"] = .string(policy.approval)
       params["approvalsReviewer"] = .string(policy.reviewer)
       params["sandbox"] = .string(policy.sandbox)
@@ -106,14 +103,13 @@ struct CodexTranslator: Translator {
   private mutating func flush() -> Step {
     guard let thread, let queued else { return Step() }
     let settings = queued.settings
-    let tier = AgentOptions.tier(
-      of: settings.model ?? AgentOptions.defaultModel(agent: .codex), agent: .codex)
+    let tier = AgentOptions.tier(of: AgentOptions.resolved(settings, key: "model") ?? "", agent: .codex)
     guard models != nil || tier == nil else { return Step() }
     self.queued = nil
-    guard let policy = Self.policies[settings.permissionMode] else {
+    guard let policy = Self.policies[Self.mode(settings)] else {
       return Step(events: [
         .failed(
-          "Unsupported value '\(settings.permissionMode)' for Permissions. Choose a level in Settings ▸ Agent."
+          "Unsupported value '\(Self.mode(settings))' for Permissions. Choose a level in Settings ▸ Agent."
         )
       ])
     }
@@ -131,7 +127,7 @@ struct CodexTranslator: Translator {
     var params: [String: JSONValue] = [
       "threadId": .string(thread),
       "input": .array([.object("type", .string("text"), "text", .string(queued.text))]),
-      "effort": .string(settings.effort ?? "low"),
+      "effort": .string(AgentOptions.resolved(settings, key: "effort") ?? ""),
       // "default" is standard speed even for a model whose catalog default is the fast tier.
       "serviceTierForTurn": .string(settings.speed == "on" ? "priority" : "default"),
       "approvalPolicy": .string(policy.approval), "approvalsReviewer": .string(policy.reviewer),
@@ -197,7 +193,9 @@ struct CodexTranslator: Translator {
       if case .object(let info) = params["error"]["codexErrorInfo"],
         info.values.contains(where: { $0["httpStatusCode"] == .number(401) })
       {
-        return end(.failed(AgentConfiguration.Agent.codex.signedOut))
+        var step = end(.failed(AgentDescriptor.codex.signedOut))
+        step.events.insert(.signedOut, at: 0)
+        return step
       }
       // Retries ("Reconnecting... 2/5") end in another error or the answer.
       if params["willRetry"] != .bool(true) { turnError = params["error"]["message"].string }
@@ -275,8 +273,11 @@ struct CodexTranslator: Translator {
     return Step(events: [.permission(permission)])
   }
 
-  mutating func decide(_ id: JSONValue, allow: Bool) -> Step {
-    Step(send: [.object("id", id, "result", .object("decision", .string(allow ? "accept" : "decline")))])
+  /// Codex has no cancelled answer: a turn being cancelled declines.
+  mutating func decide(_ id: JSONValue, _ decision: AgentPermission.Decision) -> Step {
+    Step(send: [
+      .object("id", id, "result", .object("decision", .string(decision == .allow ? "accept" : "decline")))
+    ])
   }
 
   mutating func cancel() -> Step {
@@ -302,6 +303,9 @@ struct CodexTranslator: Translator {
     ])
   }
 
+  private static func mode(_ settings: AgentConfiguration) -> String {
+    AgentOptions.resolved(settings, key: "mode") ?? ""
+  }
   /// A command as it will run, without the `zsh -lc '…'` wrapper Codex adds.
   private static func unwrapped(_ command: String) -> String {
     command.wholeMatch(of: #/\/bin\/(?:z|ba)?sh -lc '([^']*)'/#).map { String($0.output.1) } ?? command

@@ -15,7 +15,7 @@ struct ConfigurationFile {
     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
   }
 
-  func initializeIfNeeded(agent: () -> AgentConfiguration.Agent) throws {
+  func initializeIfNeeded(agent: () -> AgentID) throws {
     guard try isMissing() else { return }
     try FileManager.default.createDirectory(
       at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -126,13 +126,52 @@ struct ConfigurationFile {
     }
   }
 
+  /// Selects an agent. Every agent keeps its own options for when it is selected again.
   func selectAgent(_ name: String) throws {
     try edit { object in
-      var agent = object["agent"] as? [String: Any] ?? [:]
+      var agent = Self.movingLegacyOptions(object["agent"] as? [String: Any] ?? [:])
       agent["name"] = name == AgentConfiguration().agent.rawValue ? nil : name
-      for key in ["model", "effort", "mode", "speed"] { agent[key] = nil }
       object["agent"] = agent.isEmpty ? nil : agent
     }
+  }
+  /// Sets or, with nil, removes one of `agent`'s options, dropping objects left empty.
+  func setAgentOption(_ key: String, to value: String?, for agent: AgentID) throws {
+    try edit { object in
+      var group = Self.movingLegacyOptions(object["agent"] as? [String: Any] ?? [:])
+      var options = group["options"] as? [String: Any] ?? [:]
+      var own = options[agent.rawValue] as? [String: Any] ?? [:]
+      own[key] = value
+      options[agent.rawValue] = own.isEmpty ? nil : own
+      group["options"] = options.isEmpty ? nil : options
+      object["agent"] = group.isEmpty ? nil : group
+    }
+  }
+  /// Removes `keys` from `agent`'s saved options, dropping objects left empty.
+  func clearAgentOptions(_ keys: [String], for agent: AgentID) throws {
+    try edit { object in
+      var group = Self.movingLegacyOptions(object["agent"] as? [String: Any] ?? [:])
+      var options = group["options"] as? [String: Any] ?? [:]
+      var own = options[agent.rawValue] as? [String: Any] ?? [:]
+      for key in keys { own[key] = nil }
+      options[agent.rawValue] = own.isEmpty ? nil : own
+      group["options"] = options.isEmpty ? nil : options
+      object["agent"] = group.isEmpty ? nil : group
+    }
+  }
+  /// Moves the options an earlier version saved beside `name` under `options` for the agent they belong
+  /// to, the one selected then. An option already saved there wins.
+  private static func movingLegacyOptions(_ group: [String: Any]) -> [String: Any] {
+    var group = group
+    let name = group["name"] as? String ?? AgentConfiguration().agent.rawValue
+    var options = group["options"] as? [String: Any] ?? [:]
+    var own = options[name] as? [String: Any] ?? [:]
+    for key in AgentConfiguration.legacyKeys {
+      guard let value = group.removeValue(forKey: key) else { continue }
+      if own[key] == nil, value is String { own[key] = value }
+    }
+    options[name] = own.isEmpty ? nil : own
+    group["options"] = options.isEmpty ? nil : options
+    return group
   }
   /// Sets or, with nil, removes the hotkey for `target`, keeping the entry's place and unknown fields.
   func bind(_ keys: Shortcut?, to target: HotkeyTarget) throws {

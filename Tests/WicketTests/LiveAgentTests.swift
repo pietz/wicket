@@ -86,8 +86,12 @@ func liveAgentScratchConversation(_ name: String) async throws {
 func liveScratchModel(in folder: URL, instructionTemplate: String? = nil) throws -> LauncherModel {
   let model = LauncherModel.testing(in: folder)
   let log = AgentLog(folder: folder.appending(path: "logs"))
+  // What Wicket writes beside a conversation, such as OpenCode's instructions, stays with the scratch folder.
+  let environment = ProcessInfo.processInfo.environment.merging(["WICKET_CONFIG_DIR": folder.path]) { $1 }
   model.agent.connect = {
-    try AgentCLI.connect($0, folder: $1, resume: $2, log: log, instructionTemplate: instructionTemplate)
+    try AgentCLI.connect(
+      $0, folder: $1, resume: $2, log: log, environment: environment,
+      instructionTemplate: instructionTemplate)
   }
   return model
 }
@@ -132,6 +136,66 @@ func liveCodexAutoModeEndsItsTurns() async throws {
   }
 }
 
+/// Explicit opt-in. Runs installed ACP CLIs (`opencode`, `pi`, `antigravity`) through Wicket's real
+/// discovery probe and `Navigator` in a fresh scratch folder, never AppKit UI.
+@MainActor
+@Test(
+  .enabled(if: ProcessInfo.processInfo.environment["WICKET_LIVE_ACP"] == "1"),
+  arguments: [AgentID.opencode, .pi, .antigravity])
+func liveACPScratchConversation(_ id: AgentID) async throws {
+  let descriptor = try #require(AgentDescriptor.find(id))
+  guard AgentCLI.installed(id) else {
+    print("LIVE ACP \(id.rawValue): not installed, skipping")
+    return
+  }
+  let (catalog, signIn) = try await AgentDiscovery.probeACP(descriptor)
+  if signIn == .signedOut {
+    print("LIVE ACP \(id.rawValue): probe cleanly reported signedOut")
+    return
+  }
+  #expect(!catalog.configOptions.isEmpty, "\(id.rawValue): expected configOptions")
+  let folder = try scratch()
+  let model = try liveScratchModel(in: folder)
+  let session = model.agent
+  var settings = AgentConfiguration()
+  settings.agent = id
+  if id == .opencode {
+    settings[option: "model"] = "opencode/deepseek-v4.1-flash-free"
+  } else if id == .pi {
+    settings[option: "model"] = "openai-codex/gpt-5.6-luna"
+    // Not this model's default, so it is set after the model that offers it.
+    settings[option: "thought_level"] = "high"
+  }
+  settings.streamAnswers = true
+  do {
+    model.store.update { $0.agent = settings }
+    model.navigator.send(
+      "Remember the codeword LANTERN-47 for this conversation. Reply only LANTERN-47. No tools.")
+    try #require(
+      try await waitForLiveAgent(until: .seconds(90)) { !session.busy }, "\(id): \(session.status)")
+    #expect(
+      session.problem == nil && session.answer.contains("LANTERN-47"),
+      "\(id): \(session.answer) / \(session.status)")
+    // No pi-acp startup banner leaked into the answer.
+    #expect(!session.answer.contains("## Skills"), "\(id): startup banner leaked: \(session.answer)")
+    let sid = try #require(session.sessionID)
+    model.navigator.send("What is the codeword? Reply only the codeword. No tools.")
+    try #require(
+      try await waitForLiveAgent(until: .seconds(90)) { !session.busy }, "\(id): \(session.status)")
+    #expect(
+      session.problem == nil && session.answer.contains("LANTERN-47"),
+      "\(id): \(session.answer) / \(session.status)")
+    #expect(session.sessionID == sid)
+    print(
+      "LIVE ACP \(id.rawValue): probe + two-turn resume/load + clean answer passed; opts=\(catalog.configOptions.map(\.id))"
+    )
+    await model.finish()
+  } catch {
+    await model.finish()
+    throw error
+  }
+}
+
 /// Waits for the turn to end, allowing every permission asked if told to. Returns how many were asked.
 @MainActor @discardableResult
 private func finish(_ session: AgentSession, allowing: Bool = false) async throws -> Int {
@@ -146,4 +210,72 @@ private func finish(_ session: AgentSession, allowing: Bool = false) async throw
   }
   try #require(!session.busy, "turn never ended: \(session.status)")
   return asked
+}
+
+/// Explicit opt-in. Runs installed ACP CLIs through a permission that is allowed, one that is denied
+/// and a cancelled turn, in a fresh scratch folder. OpenCode asks only where its config says so, which
+/// the scratch folder's own `opencode.json` does here. Pi asks no permission: its edit just runs.
+@MainActor
+@Test(
+  .enabled(if: ProcessInfo.processInfo.environment["WICKET_LIVE_ACP"] == "1"),
+  arguments: [AgentID.opencode, .pi, .antigravity])
+func liveACPPermissionsAndCancel(_ id: AgentID) async throws {
+  guard AgentCLI.installed(id) else {
+    print("LIVE ACP \(id.rawValue): not installed, skipping")
+    return
+  }
+  let folder = try scratch()
+  try Data(#"{"permission":{"edit":"ask","bash":"ask"}}"#.utf8)
+    .write(to: folder.appending(path: "opencode.json"))
+  let model = try liveScratchModel(in: folder)
+  let session = model.agent
+  var settings = AgentConfiguration()
+  settings.agent = id
+  if id == .opencode { settings[option: "model"] = "opencode/deepseek-v4.1-flash-free" }
+  if id == .antigravity { settings[option: "mode"] = "default" }
+  if id == .pi { settings[option: "model"] = "openai-codex/gpt-5.6-luna" }
+  model.store.update { $0.agent = settings }
+  func wait(_ condition: () -> Bool) async throws {
+    try #require(try await waitForLiveAgent(until: .seconds(120), condition), "\(id): \(session.status)")
+  }
+  do {
+    model.navigator.send(
+      "Use the file-writing tool to create \(folder.path)/allowed.txt containing exactly ALLOWED. Do not run shell commands or touch any other path."
+    )
+    try await wait { !session.permissions.isEmpty || !session.busy }
+    if id != .pi {
+      let permission = try #require(
+        session.permissions.first, "\(id): no permission: \(session.status) / \(session.answer)")
+      try #require(permission.paths.allSatisfy { $0.hasSuffix("/allowed.txt") }, "\(id): \(permission)")
+      session.decide(true)
+      try await wait { !session.busy || !session.permissions.isEmpty }
+    }
+    try #require(session.permissions.isEmpty, "\(id): unexpected permission")
+    #expect(session.problem == nil, "\(id): \(session.status)")
+    #expect(
+      try String(contentsOf: folder.appending(path: "allowed.txt"), encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines) == "ALLOWED")
+    if id != .pi {
+      model.navigator.send(
+        "Use the file-writing tool to create \(folder.path)/denied.txt containing DENIED. Do not run shell commands or touch any other path."
+      )
+      try await wait { !session.permissions.isEmpty || !session.busy }
+      _ = try #require(session.permissions.first, "\(id): no permission: \(session.status)")
+      session.decide(false)
+      try await wait { !session.busy }
+      #expect(session.problem == nil, "\(id): \(session.status)")
+      #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "denied.txt").path))
+    }
+    model.navigator.send("Write a 1500-word story about a lighthouse keeper. No tools.")
+    try await wait { !session.answer.isEmpty || !session.busy }
+    try #require(session.busy, "\(id): the turn ended before it could be cancelled")
+    session.cancel()
+    try await wait { !session.busy }
+    #expect(session.status == "Cancelled", "\(id): \(session.status)")
+    print("LIVE ACP \(id.rawValue): edit\(id == .pi ? "" : " allowed and denied"), cancel passed")
+    await model.finish()
+  } catch {
+    await model.finish()
+    throw error
+  }
 }

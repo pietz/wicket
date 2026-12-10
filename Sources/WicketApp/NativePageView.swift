@@ -597,7 +597,18 @@ private struct PageGroup: View {
                 VStack(alignment: .leading, spacing: 2) {
                   Text(control.label)
                   if let description = control.definition.description, description != control.label {
-                    Text(description).font(context.small).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                      if let symbol = control.definition.descriptionIcon {
+                        Image(systemName: symbol)
+                          .font(.system(size: context.size(11.5), weight: .medium))
+                          .foregroundStyle(
+                            Ink.tone(control.definition.descriptionTone).map { AnyShapeStyle($0) }
+                              ?? AnyShapeStyle(.secondary)
+                          )
+                          .accessibilityHidden(true)
+                      }
+                      Text(description).font(context.small).foregroundStyle(.secondary)
+                    }
                   }
                 }
               }
@@ -711,22 +722,43 @@ private struct PageControl: View {
           Text($0.label).lineLimit(1).tag($0.value).disabled(!$0.enabled)
         }
       }.labelsHidden()
-      ViewThatFits(in: .horizontal) {
-        if options.count <= 4 {
-          SegmentedChoice(label: control.label, options: options, selection: selection)
-            .fixedSize()
-            // AppKit can report the previous labels’ size during the first layout after an update.
-            .id(options.map(\.label))
+      CappedWidth(maxWidth: context.width * 0.56) {
+        ViewThatFits(in: .horizontal) {
+          if options.count <= 4 {
+            SegmentedChoice(label: control.label, options: options, selection: selection)
+              .fixedSize()
+              // AppKit can report the previous labels’ size during the first layout after an update.
+              .id(options.map(\.label))
+          }
+          picker.pickerStyle(.menu).fixedSize()
+          picker.pickerStyle(.menu)
         }
-        picker.pickerStyle(.menu).frame(maxWidth: context.width * 0.52, alignment: .trailing)
       }
-      .frame(maxWidth: context.width * 0.56, alignment: .trailing)
     }
   }
 
   private func commit(_ value: String) {
     context.change(.init(name: control.name, value: value, phase: .commit))
     context.release()
+  }
+}
+
+/// Caps a trailing control's width without expanding it past what it wants, so short menus leave room for
+/// the label and description on the left.
+private struct CappedWidth: Layout {
+  let maxWidth: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    let limit = proposal.width.map { min($0, maxWidth) } ?? maxWidth
+    let size = child.sizeThatFits(.init(width: limit, height: proposal.height))
+    return CGSize(width: min(size.width, limit), height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(
+      at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing,
+      proposal: .init(width: bounds.width, height: bounds.height))
   }
 }
 

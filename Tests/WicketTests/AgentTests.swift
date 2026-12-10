@@ -84,13 +84,27 @@ func claudePermissionBecomesACardAndTheReplyEchoesTheInput(_ allow: Bool) throws
   #expect(permission.kind == .edit && permission.title == "Write " + (allow ? "allowed.txt" : "denied.txt"))
   #expect(permission.paths == ["/tmp/wicket-recorded/claude/" + (allow ? "allowed.txt" : "denied.txt")])
   #expect(permission.raw["input"]["file_path"].string == permission.paths.first)
-  let reply = try #require(claude.decide(permission.id, allow: allow).send.first)
+  let reply = try #require(claude.decide(permission.id, allow ? .allow : .deny).send.first)
   #expect(reply["type"].string == "control_response" && reply["response"]["request_id"] == permission.id)
   let decision = reply["response"]["response"]
   #expect(decision["behavior"].string == (allow ? "allow" : "deny"))
   #expect(allow ? decision["updatedInput"] == permission.raw["input"] : decision["message"].string != nil)
   // Answered once: a second reply has nothing to answer.
-  #expect(claude.decide(permission.id, allow: allow).send.isEmpty)
+  #expect(claude.decide(permission.id, allow ? .allow : .deny).send.isEmpty)
+}
+
+/// Neither direct CLI has a cancelled answer: a permission settled by a cancel is denied.
+@Test func aPermissionSettledByACancelIsDeniedByBothDirectCLIs() throws {
+  var claude = ClaudeTranslator()
+  let step = feed(&claude, try recorded("claude-allow"))
+  let permission = try #require(
+    step.events.compactMap { event -> AgentPermission? in
+      if case .permission(let permission) = event { return permission } else { return nil }
+    }.first)
+  let reply = try #require(claude.decide(permission.id, .cancelled).send.first)
+  #expect(reply["response"]["response"]["behavior"].string == "deny")
+  var translator = codex()
+  #expect(translator.decide(.number(0), .cancelled).send.first?["result"]["decision"].string == "decline")
 }
 
 @Test func claudeCancelInterruptsAndTheNextTurnEndsNormally() throws {
@@ -167,9 +181,6 @@ func claudePermissionBecomesACardAndTheReplyEchoesTheInput(_ allow: Bool) throws
   #expect(
     ClaudeTranslator.arguments(for: .init(), resume: "x", instructions: "")
       != ClaudeTranslator.arguments(for: settings, resume: "x", instructions: ""))
-  #expect(
-    CodexTranslator.arguments(for: .init(), resume: nil, instructions: "Rules")
-      == CodexTranslator.arguments(for: settings, resume: "x", instructions: ""))
 }
 
 @Test func claudeToolTitlesNameTheFirstThingTheInputNames() {
@@ -317,10 +328,10 @@ func codexPermissionLabelsMapToApprovalPolicySandboxAndReviewer(
     step.events.contains { if case .tool(let title) = $0 { title.hasPrefix("Run printf") } else { false } })
   #expect(step.events.first == .session("01a1c7d5-7818-74e2-aa16-54bbc9b6e960"))
   #expect(step.events.last == .finished(cancelled: false))
-  let allow = try #require(translator.decide(permission.id, allow: true).send.first)
+  let allow = try #require(translator.decide(permission.id, .allow).send.first)
   #expect(allow["id"] == .number(0) && allow["result"]["decision"].string == "accept")
   #expect(
-    try #require(translator.decide(.number(0), allow: false).send.first)["result"]["decision"].string
+    try #require(translator.decide(.number(0), .deny).send.first)["result"]["decision"].string
       == "decline")
 }
 
@@ -569,11 +580,11 @@ private func replay<T: Translator>(
   let lines = try JSONLines(
     command: ["/usr/bin/python3", fixtureURL("cli-peer.py").path, fixtureURL(name + ".jsonl").path],
     folder: folder)
-  let link = AgentLink(translator, lines: lines)
+  let link = AgentLink(translator, name: "CLI", lines: lines)
   var events: [AgentEvent] = []
   link.onEvent = { event in
     events.append(event)
-    if case .permission(let permission) = event { link.decide(permission.id, allow: allow) }
+    if case .permission(let permission) = event { link.decide(permission.id, allow ? .allow : .deny) }
   }
   link.prompt(ask, settings: settings)
   let finished = await eventually { events.contains { if case .finished = $0 { true } else { false } } }
@@ -777,16 +788,20 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   for question in ["hello", "and again"] {
     model.navigator.send(question)
     #expect(await eventually { model.navigator.agentScreen?.busy == false })
-    // A signed-out CLI says so in the turn, without a separate login check.
+    // A signed-out CLI says so in the turn, without a separate login check, and Settings learns it.
     #expect(
       model.navigator.agentScreen?.problem
         == "Claude uses Claude Code, which isn’t signed in. Run claude auth login in Terminal.")
+    #expect(model.store.signIn[.claude] == .signedOut && !model.store.agentConnected)
+    // As the next check finds once the user has signed in again.
+    model.store.recordSignIn(.signedIn, for: .claude)
   }
   await model.finish()
   let runs = try String(contentsOf: calls, encoding: .utf8).split(separator: "\u{1e}").map {
     $0.split(separator: "\u{1f}").map(String.init)
   }
-  #expect(runs.count == 2 && runs.allSatisfy { $0.first == "-p" && !$0.contains("auth") })
+  try #require(runs.count == 2)
+  #expect(runs.allSatisfy { $0.first == "-p" && !$0.contains("auth") })
   let instructions = try #require(runs[0].firstIndex(of: "--append-system-prompt").map { runs[0][$0 + 1] })
   #expect(instructions == AgentCLI.instructions(in: folder, environment: environment))
   #expect(instructions.contains("/test/Wicket"))
@@ -825,18 +840,31 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
   }
 }
 
-@Test func agentConfigAllowsPartialEditsAndRejectsUnknownAgents() throws {
+@Test func agentConfigAllowsPartialEditsAndKeepsUnknownAgents() throws {
   let config = try JSONDecoder().decode(
     Configuration.self, from: Data(#"{"agent":{"model":"sonnet","effort":"low"}}"#.utf8))
-  #expect(config.agent.agent == .claude && config.agent.permissionMode == "auto")
+  #expect(config.agent.agent == .claude && AgentOptions.resolved(config.agent, key: "mode") == "auto")
   #expect(config.agent.model == "sonnet" && config.agent.effort == "low")
-  #expect(throws: (any Error).self) {
-    try JSONDecoder().decode(
-      Configuration.self, from: Data(#"{"agent":{"name":"imaginary"}}"#.utf8))
-  }
+  #expect(config.agent.options == [.claude: ["model": "sonnet", "effort": "low"]])
+  // A newer Wicket's agent reads as saved, with its options, and can't run here.
+  let future = try JSONDecoder().decode(
+    Configuration.self,
+    from: Data(#"{"agent":{"name":"imaginary","options":{"imaginary":{"model":"m"}}}}"#.utf8))
+  #expect(future.agent.agent.rawValue == "imaginary" && future.agent.model == "m")
+  #expect(future.agent.agent.title == "imaginary" && !AgentCLI.installed(future.agent.agent))
+  #expect(throws: AgentFailure.self) { _ = try AgentCLI.executable(future.agent.agent) }
+  #expect(
+    try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(future.agent))["options"]
+      == .object("imaginary", .object("model", .string("m"))))
   let codex = try JSONDecoder().decode(
     Configuration.self, from: Data(#"{"agent":{"name":"codex"}}"#.utf8))
-  #expect(codex.agent.permissionMode == "agent")
+  #expect(AgentOptions.resolved(codex.agent, key: "mode") == "agent")
+  // Saved options under `options` win over the flat keys an earlier version wrote beside `name`.
+  let mixed = try JSONDecoder().decode(
+    Configuration.self,
+    from: Data(
+      #"{"agent":{"name":"codex","model":"sol","effort":"high","options":{"codex":{"model":"luna"}}}}"#.utf8))
+  #expect(mixed.agent.options == [.codex: ["model": "luna", "effort": "high"]])
 }
 
 // MARK: - The session
@@ -845,7 +873,7 @@ func codexConversationRunsThroughARealProcessAndAnswersTheCard(_ allow: Bool) as
 final class FakeAgent: AgentConnection {
   var onEvent: (AgentEvent) -> Void = { _ in }
   var prompts: [(text: String, settings: AgentConfiguration)] = []
-  var decisions: [(id: JSONValue, allow: Bool)] = []
+  var decisions: [(id: JSONValue, decision: AgentPermission.Decision)] = []
   var cancels = 0
   /// A turn was prompted and has not ended.
   var running = false
@@ -857,7 +885,7 @@ final class FakeAgent: AgentConnection {
     prompts.append((text, settings))
     running = true
   }
-  func decide(_ id: JSONValue, allow: Bool) { decisions.append((id, allow)) }
+  func decide(_ id: JSONValue, _ decision: AgentPermission.Decision) { decisions.append((id, decision)) }
   func cancel() {
     cancels += 1
     if !ignoresCancel { end(cancelled: true) }
@@ -927,7 +955,8 @@ func sessionStreamsMergesPermissionsAndEveryQuestionStartsItsOwnProcessThatResum
   first.ask(7)
   #expect(session.permissions.count == 1)
   session.decide(false)
-  #expect(first.decisions.count == 1 && first.decisions[0].id == .number(7) && !first.decisions[0].allow)
+  #expect(
+    first.decisions.count == 1 && first.decisions[0].id == .number(7) && first.decisions[0].decision == .deny)
   #expect(session.permissions.isEmpty)
   first.end()
   #expect(await eventually { !session.busy })
@@ -1042,7 +1071,8 @@ func sessionStreamsMergesPermissionsAndEveryQuestionStartsItsOwnProcessThatResum
   #expect(await eventually { !session.busy })
   #expect(session.problem?.contains("took too long") == true && session.permissions.isEmpty)
   #expect(
-    endless.decisions.count == 1 && endless.decisions[0].id == .number(9) && endless.decisions[0].allow)
+    endless.decisions.count == 1 && endless.decisions[0].id == .number(9)
+      && endless.decisions[0].decision == .allow)
   #expect(await eventually { endless.stopped })
   await session.shutdown()
 }
@@ -1143,11 +1173,13 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
     return
   }
   #expect(session.busy)
-  #expect(fake.decisions.count == 1 && !fake.decisions[0].allow && session.permissions.isEmpty)
+  // Settled as cancelled, after the CLI heard of the cancel.
+  #expect(
+    fake.decisions.count == 1 && fake.decisions[0].decision == .cancelled && session.permissions.isEmpty)
   // The CLI keeps asking while it winds down: every request is refused, none becomes a card.
   fake.ask(2)
   #expect(session.permissions.isEmpty && fake.decisions.count == 2)
-  #expect(fake.decisions[1].id == .number(2) && !fake.decisions[1].allow)
+  #expect(fake.decisions[1].id == .number(2) && fake.decisions[1].decision == .cancelled)
   session.decide(true)
   #expect(fake.decisions.count == 2)
   session.cancel()
@@ -1157,6 +1189,45 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
   #expect(await eventually { !session.busy })
   #expect(session.status == "Cancelled" && session.turnTiming?.ending == ending)
   await session.shutdown()
+}
+
+/// A CLI may close its pipes as it is interrupted, before it reports the turn: the user's cancel wins
+/// over the closed transport, and the hidden panel has nothing to come back for.
+@MainActor @Test func aCLIThatClosesAsItIsCancelledEndsTheTurnAsCancelled() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let fake = FakeAgent()
+  fake.ignoresCancel = true
+  let session = AgentSession(folder: folder)
+  session.cancelGrace = .seconds(30)
+  session.connect = { _, _, _ in fake }
+  session.ask("Hello", settings: AgentConfiguration())
+  #expect(await eventually { fake.running })
+  session.hidden()
+  session.cancel()
+  fake.onEvent(.failed("Claude Code exited (status 143)"))
+  #expect(!session.busy && session.status == "Cancelled" && session.problem == nil && !session.waiting)
+  await session.shutdown()
+}
+
+/// What a turn learns about its agent reaches Settings without a check of its own.
+@MainActor @Test func aTurnReportsSignOutAndOptionsToSettings() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  model.store.start(watching: false)
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  model.navigator.send("Hello")
+  #expect(await eventually { fake.running })
+  #expect(model.store.agentConnected)
+  let catalog = AgentCatalog(models: [AgentModel(id: "sonnet", efforts: ["low"])])
+  fake.onEvent(.catalog(catalog))
+  fake.onEvent(.signedOut)
+  fake.onEvent(.failed(AgentDescriptor.claude.signedOut))
+  #expect(!model.agent.busy && model.store.signIn[.claude] == .signedOut && !model.store.agentConnected)
+  #expect(model.store.catalog == catalog && AgentDiscovery.load(.claude, in: folder) == catalog)
+  await model.finish()
 }
 
 @MainActor @Test func cancellingWhileConnectingNeverSendsTheQuestion() async throws {

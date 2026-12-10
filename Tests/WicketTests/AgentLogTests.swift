@@ -15,10 +15,10 @@ private func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding
   let run = log.begin(settings, command: command, folder: folder)
   let lines = try JSONLines(command: command, folder: folder, log: run)
   let translator = CodexTranslator(folder: folder, resume: nil, settings: settings)
-  let link = AgentLink(translator, lines: lines, log: run)
+  let link = AgentLink(translator, name: "Codex", lines: lines, log: run)
   var finished = false
   link.onEvent = { event in
-    if case .permission(let permission) = event { link.decide(permission.id, allow: true) }
+    if case .permission(let permission) = event { link.decide(permission.id, .allow) }
     if case .finished = event { finished = true }
   }
   link.prompt("Hi", settings: settings)
@@ -29,7 +29,7 @@ private func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding
   let content = text(file)
   let rows = content.split(separator: "\n").map(String.init)
   let header = try #require(rows.first)
-  #expect(header.contains(" RUN agent=codex model=gpt-6.1-terra effort=default mode=agent folder="))
+  #expect(header.contains(" RUN agent=codex model=gpt-6.1-terra folder="))
   #expect(header.contains("command=/usr/bin/python3 "))
   #expect(rows.contains { $0.contains(" SEND ") && $0.contains("\"method\":\"initialize\"") })
   #expect(rows.contains { $0.contains(" RECV ") && $0.contains("\"method\":\"turn/completed\"") })

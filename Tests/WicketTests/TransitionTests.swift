@@ -1062,7 +1062,7 @@ func liveActivationKeepsTheExplicitlyPickedItem(doubleClick: Bool) async throws 
   #expect(model.navigator.actionsTitle == nil)
   // Return runs the review's default row, even when it replaced an open action panel.
   #expect(controller.panel.route(voiceKey(36, "\r")))
-  #expect(fake.decisions.map(\.allow) == [false] && model.agent.permissions.isEmpty)
+  #expect(fake.decisions.map(\.decision) == [.deny] && model.agent.permissions.isEmpty)
   fake.end()
   controller.hide()
   await model.finish()
@@ -1541,7 +1541,7 @@ func searchInputCollapsesRunsOfLineBreaks(_ text: String, _ expected: String) {
   #expect(model.agent.active && model.agent.permissions.count == 1 && model.navigator.actionsTitle == nil)
   #expect(controller.panel.route(voiceKey(40, "k", .command)) && model.navigator.actionsTitle == nil)
   #expect(controller.panel.route(voiceKey(36, "\r", .command)))
-  #expect(fake.decisions.map(\.allow) == [true] && model.agent.permissions.isEmpty && model.agent.busy)
+  #expect(fake.decisions.map(\.decision) == [.allow] && model.agent.permissions.isEmpty && model.agent.busy)
   fake.end()
   #expect(await eventually { !model.agent.busy })
   controller.hide()

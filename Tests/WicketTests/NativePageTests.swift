@@ -279,6 +279,18 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   #expect(view.height(for: 140) > view.height(for: 600) * 2)
 }
 
+@MainActor @Test func codeTabsStayOnOneLine() {
+  func height(_ source: String) -> CGFloat {
+    var builder = ProseBuilder(context: .init(), selection: nil, boxed: false, dark: false)
+    builder.add(document("```\n\(source)\n```").blocks, after: nil)
+    let view = ProseTextView()
+    view.show(builder.text, code: builder.code, accent: .blue)
+    return view.height(for: 500)
+  }
+  #expect(height("a\tb") == height("a b"))
+  #expect(height("a\tb") < height("a\nb"))
+}
+
 @MainActor @Test func keyboardSelectionRevealsACodeRangeBelowTheFold() async throws {
   _ = NSApplication.shared
   let renderer = NativePageRenderer()

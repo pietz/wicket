@@ -29,14 +29,22 @@ private let featuredExtensions = ["calculator", "units", "links-search", "caffei
 private let captureStates = ProcessInfo.processInfo.environment["WICKET_CAPTURE_STATES"]?
   .split(separator: ",").map(String.init)
 
+private let shellText = [
+  "shell-root": ["git status --short", "Run in Wicket"],
+  "shell-actions": ["Run in Wicket", "Open in Terminal"],
+  "shell-output": ["git status --short", "README", "notes.txt"],
+  "shell-failed": ["missing-folder", "Exit 1", "No such file or directory", "Open in Terminal"],
+  "shell-stopped": ["tail -f build.log", "Stopped after 8 s", "Compiling sources"],
+]
+
 private let controlStates = [
   "canvas-text-fields", "canvas-text-invalid", "canvas-form", "canvas-control-details",
 ]
 
 private let setupText = [
   "setup-root": ["Set up Wicket", "Shortcut", "appearance", "agent", "extensions"],
-  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Claude Code"],
-  "setup-agent-not-installed": ["Setup", "Agent", "ChatGPT uses the Codex CLI", "installed", "Terminal"],
+  "setup": ["Setup", "Shortcut", "Open Wicket", "Appearance", "Opacity", "Agent harness", "Claude Code"],
+  "setup-agent-not-installed": ["Setup", "Agent", "Agent harness", "Not installed", "Codex"],
   "setup-extensions": ["Calendar", "Agenda and week view with meeting links", "Turn On"],
 ]
 
@@ -71,6 +79,18 @@ private let settingsPanelText = [
   ],
   "settings-agent-not-installed": [
     "Agent", "ChatGPT uses the Codex CLI", "installed", "codex login", "Copy Sign-in Command",
+  ],
+  "settings-agent-acp": [
+    "Agent", "OpenCode", "Stream answers", "Loading settings",
+    "OpenCode uses the OpenCode CLI, which is installed",
+  ],
+  "settings-agent-acp-options": [
+    "Agent", "OpenCode", "Model", "Claude Opus 5.5", "Thinking", "Medium", "Mode", "Ask", "Auto",
+    "Stream answers",
+  ],
+  "settings-agent-acp-pi": [
+    "Agent", "Pi", "Model", "Claude Opus 5.5", "Thinking", "Medium", "Stream answers",
+    "permission mode in Wicket",
   ],
   "settings-agent-history": ["Agent History", "Saved runs", "Clear History"],
   "settings-agent-confirm": [
@@ -151,7 +171,7 @@ private let states =
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
-  + setupText.keys.sorted() + systemText.keys.sorted()
+  + setupText.keys.sorted() + systemText.keys.sorted() + shellText.keys.sorted()
 
 /// Draw each transition at its checkpoint so the test catches broken intermediate frames.
 private let transitions = [
@@ -164,7 +184,9 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
-  if let text = transitionText[name] ?? settingsPanelText[name] ?? setupText[name] ?? systemText[name] {
+  if let text =
+    transitionText[name] ?? settingsPanelText[name] ?? setupText[name] ?? systemText[name] ?? shellText[name]
+  {
     return text
   }
   if let chart = ChartFixture.all[name] { return chart.text }
@@ -827,6 +849,9 @@ private func reportedExtensions() throws -> URL {
       } else {
         model.navigator.go(Address(id: "extension:links-search", link: true))
       }
+    case _ where shellText[name] != nil:
+      try await configureShell(name, model, controller: controller)
+      return scenario
     case _ where systemText[name] != nil:
       try await configureSystem(name, model)
     case _ where name.hasPrefix("extension-"): try await configureExtension(name, model)
@@ -1265,6 +1290,49 @@ private func reportedExtensions() throws -> URL {
     await model.navigator.settled()
   }
 
+  private static func configureShell(
+    _ state: String, _ model: LauncherModel, controller: PaletteController
+  ) async throws {
+    let data = try Data(contentsOf: fixtureURL("capture-shell.json"))
+    let views = try JSONDecoder().decode([String: ProviderView].self, from: data)
+    let command = try #require(
+      views[state == "shell-root" || state == "shell-actions" ? "shell-output" : state]?.title)
+    if let view = views[state] {
+      let wire = String(decoding: try JSONEncoder().encode(view), as: UTF8.self)
+      let official = officialExtensions.appending(path: "shell")
+      var manifest = try #require(
+        JSONSerialization.jsonObject(with: Data(contentsOf: official.appending(path: "wicket.json")))
+          as? [String: Any])
+      manifest["keyword"] = NSNull()
+      manifest["command"] = ["/bin/sh", "main.sh", official.appending(path: "main").path]
+      let script = """
+        request=$(cat)
+        case "$request" in
+          *'"event":"action"'*) cat <<'PAGE'
+        \(wire)
+        PAGE
+            ;;
+          *) printf '%s' "$request" | "$1" ;;
+        esac
+        """
+      _ = try extensionFolder(model.agent.folder, name: "shell", script: script, fields: manifest)
+    }
+    model.store.update { $0.extensions["shell"] = .object("runIn", .string("wicket")) }
+    await model.extensions.reload()
+    controller.show(orderFront: false, listen: false)
+    let navigator = model.navigator
+    navigator.input = "> " + command
+    await navigator.settled()
+    try #require(navigator.selected?.row.title == command)
+    if state == "shell-actions" {
+      navigator.toggleActions()
+    } else if views[state] != nil {
+      navigator.run()
+      await navigator.settled()
+      try #require(navigator.viewTitle == command && navigator.page != nil)
+    }
+  }
+
   /// A command with two declared fields (three in `fields-three`), as the root row with its slots
   /// and as the open command: filled, empty, and with a long input pushing the slots to the end.
   private static func configureFields(_ state: String, _ model: LauncherModel) async throws {
@@ -1354,21 +1422,61 @@ private func reportedExtensions() throws -> URL {
     let restoring = state.hasPrefix("settings-extension-restore")
     let extensionLists =
       catalogPage || restoring || ["settings-extensions", "settings-extension-weather"].contains(state)
-    let selectedAgent: AgentConfiguration.Agent =
-      ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
+    let isACPState = state.hasPrefix("settings-agent-acp")
+    let selectedAgent: AgentID =
+      state == "settings-agent-acp-pi"
+      ? .pi
+      : isACPState
+        ? .opencode
+        : ["settings-agent-codex", "settings-agent-not-installed"].contains(state) ? .codex : .claude
     if !extensionLists { linkOfficialExtensions(into: folder) }
     let model = LauncherModel(
       clipboard: clipboard, agentHistory: runs,
       history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
+    let (probeGate, releaseProbe) = AsyncStream.makeStream(of: Void.self)
     if state.hasPrefix("settings-agent") {
       runs.save(
         .init(
           id: "launch", agent: .claude, session: nil, used: Date(), source: nil,
           turns: [.init(question: "How is the launch going?", answer: launchAnswer)]))
-      try AgentDiscovery.save(listed(selectedAgent), agent: selectedAgent, in: folder)
+      if state == "settings-agent-acp-options" || state == "settings-agent-acp-pi" {
+        // Five models make a menu; Thinking's and Mode's few choices stay tabs.
+        let models = [
+          ("opus", "Claude Opus 5.5"), ("sonnet", "Claude Sonnet 5.5"), ("sol", "GPT-6.2 Sol"),
+          ("neon", "Gemini 4 Neon"), ("qwen", "Local Qwen"),
+        ]
+        var options = [
+          AgentConfigOption(
+            id: "model", name: "Model", category: "model", currentValue: "opus",
+            choices: models.map { .init(value: $0, name: $1) }),
+          AgentConfigOption(
+            id: "thought_level", name: "Thinking", category: "thought_level", currentValue: "medium",
+            choices: [
+              .init(value: "low", name: "Low"), .init(value: "medium", name: "Medium"),
+              .init(value: "high", name: "High"),
+            ]),
+        ]
+        if state == "settings-agent-acp-options" {
+          options.append(
+            AgentConfigOption(
+              id: "mode", name: "Mode", category: "mode", currentValue: "ask",
+              choices: [
+                .init(value: "ask", name: "Ask", description: "Asks before edits and commands."),
+                .init(value: "auto", name: "Auto", description: "Approves edits automatically."),
+              ]))
+        }
+        try AgentDiscovery.save(AgentCatalog(configOptions: options), agent: selectedAgent, in: folder)
+      } else if !isACPState {
+        try AgentDiscovery.save(AgentCatalog(models: listed(selectedAgent)), agent: selectedAgent, in: folder)
+      }
       model.store.agentInstalled = { state != "settings-agent-not-installed" && $0 == selectedAgent }
-      model.store.discover = { _ in [] }
-      model.store.checkSignIn = { $0 == .claude ? .signedOut : .unknown }
+      model.store.discover = { _ in AgentCatalog() }
+      model.store.checkSignIn = { isACPState ? .notChecked : ($0 == .claude ? .signedOut : .unknown) }
+      // Opening Settings asks an ACP agent without saved options for them: drawn while that runs.
+      model.store.probeACP = { _, _ in
+        for await _ in probeGate {}
+        return (AgentCatalog(), .signedIn)
+      }
     }
     model.settingsCommand.microphoneStatus = { state == "settings-voice-returned" ? .denied : .authorized }
     model.settingsCommand.loginStatus = { .enabled }
@@ -1404,8 +1512,10 @@ private func reportedExtensions() throws -> URL {
     }
     if state.hasPrefix("settings-agent") {
       initial.agent.agent = selectedAgent
-      initial.agent.model = selectedAgent == .claude ? "opus" : "sol"
-      initial.agent.effort = "high"
+      if !isACPState {
+        initial.agent.model = selectedAgent == .claude ? "opus" : "sol"
+        initial.agent.effort = "high"
+      }
     }
     initial.textSize = state == "settings-general-larger" ? .larger : .medium
     if state == "settings-appearance" {
@@ -1471,9 +1581,9 @@ private func reportedExtensions() throws -> URL {
         "settings-general-filter", "settings-hotkey-conflict":
         "general"
       case "settings-voice", "settings-voice-returned": "voice"
-      case "settings-agent", "settings-agent-codex", "settings-agent-not-installed", "settings-agent-history",
-        "settings-agent-confirm",
-        "settings-agent-filter-back":
+      case "settings-agent", "settings-agent-codex", "settings-agent-not-installed", "settings-agent-acp",
+        "settings-agent-acp-options", "settings-agent-acp-pi", "settings-agent-history",
+        "settings-agent-confirm", "settings-agent-filter-back":
         "agent"
       case "settings-appearance": "appearance"
       case "settings-extensions", "settings-extensions-filter", "settings-extensions-back": "extensions"
@@ -1582,6 +1692,11 @@ private func reportedExtensions() throws -> URL {
     case "settings-agent", "settings-agent-codex", "settings-agent-not-installed":
       await model.store.discovery?.value
       navigator.select(try #require(navigator.results.first { $0.row.id == "#row:cli-sign-in" }).id)
+    case "settings-agent-acp":
+      for check in model.store.signInChecks.values { await check.value }
+    case "settings-agent-acp-options", "settings-agent-acp-pi":
+      for check in model.store.signInChecks.values { await check.value }
+      navigator.select(try #require(navigator.results.first { $0.row.id == "#field:option.model" }).id)
     case "settings-agent-history", "settings-agent-confirm":
       await model.store.discovery?.value
       let clear = try #require(navigator.results.first { $0.row.title == "Clear History…" })
@@ -1645,6 +1760,12 @@ private func reportedExtensions() throws -> URL {
       model: model, controller: controller, view: controller?.panel.contentView ?? NSView(),
       folder: folder
     )
+    if isACPState {
+      scenario.finishWork = {
+        releaseProbe.finish()
+        await model.store.discovery?.value
+      }
+    }
     if let installGate {
       scenario.finishWork = {
         installGate.signal()
@@ -1875,7 +1996,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
         == ["Calculator", "Convert", "Quicklinks", "Caffeinate"])
     if state == "setup-agent-not-installed" {
       #expect(
-        nav.page?.fields["agent"]?.definition.description?.contains("ChatGPT uses the Codex CLI") == true)
+        nav.page?.fields["agent"]?.definition.description == "Not installed — install Codex (codex).")
     }
     if state == "setup-extensions" { #expect(nav.selectedTarget == "#field:setting-calendar") }
   case "arrival-root-held":
@@ -1959,6 +2080,18 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.page?.fields["answerRetention"]?.label == "Return to search after")
     let mode = try #require(model.navigator.page?.fields["mode"])
     #expect(mode.label == "Permissions" && mode.value == (state == "settings-agent" ? "auto" : "agent"))
+  case "settings-agent-acp":
+    #expect(model.navigator.viewTitle == "Agent")
+    #expect(model.store.discoveryStatus[.opencode] == "Loading settings…")
+    #expect(!model.navigator.results.contains { $0.row.id.hasPrefix("#field:option.") })
+  case "settings-agent-acp-options":
+    #expect(model.navigator.viewTitle == "Agent")
+    #expect(model.navigator.selectedTarget == "#field:option.model")
+    #expect(model.store.discovery == nil, "fresh options are not asked again")
+    let fields = model.navigator.page?.fields
+    #expect(
+      fields?["option.model"]?.value == "opus" && fields?["option.model"]?.definition.options?.count == 5)
+    #expect(fields?["option.thought_level"]?.value == "medium" && fields?["option.mode"]?.value == "ask")
   case "settings-agent-history":
     #expect(model.navigator.selected?.row.title == "Clear History…")
   case "settings-agent-confirm":
@@ -2130,6 +2263,18 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.results.map(\.row.title) == ["Add Bookmark…", "Add Site Search…"])
   case "extension-form-error":
     #expect(model.navigator.hidesSearch && model.navigator.viewActions.first?.title == "Save")
+  case "shell-root":
+    #expect(model.navigator.selected?.row.subtitle == "Run in Wicket")
+  case "shell-actions":
+    #expect(model.navigator.results.prefix(2).map(\.row.title) == ["Run in Wicket", "Open in Terminal"])
+  case "shell-output", "shell-failed", "shell-stopped":
+    #expect(model.navigator.command?.id == "extension:shell")
+    let actions = model.navigator.viewActions.map(\.label)
+    #expect(
+      actions
+        == (state == "shell-output"
+          ? ["Copy Output", "Open in Terminal"] : ["Open in Terminal", "Copy Output"]))
+    #expect(model.navigator.returnAction?.label == actions.first)
   case _ where state.hasPrefix("system-audio-"):
     let nav = model.navigator
     let results = nav.results.filter { $0.provider == "extension:system" && model.root.isPatternResult($0) }

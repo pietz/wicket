@@ -111,20 +111,40 @@ import Testing
   nav.changeField(.init(name: "opacity", value: "0.4", phase: .commit), turn: turn)
   #expect(surface.presentation.surfaceStyle == nil && model.configuration.opacity == 0.4)
 
-  #expect(nav.page?.fields["agent"]?.definition.description?.contains("Checking sign-in…") == true)
+  #expect(nav.page?.fields["agent"]?.label == "Agent harness")
+  #expect(nav.page?.fields["agent"]?.definition.description == "Checking Claude Code sign-in…")
   try #require(await eventually { model.store.signIn[.claude] == .signedOut })
   #expect(
     nav.page?.fields["agent"]?.definition.description
-      == "Claude uses Claude Code, which isn’t signed in. Run claude auth login in Terminal.")
-  try #require(await eventually { model.store.signIn[.codex] == .unknown })
+      == "Not signed in — run claude auth login in Terminal.")
+  #expect(
+    nav.page?.fields["agent"]?.definition.descriptionIcon == "exclamationmark.triangle.fill"
+      && nav.page?.fields["agent"]?.definition.descriptionTone == "warning")
+  // Only the selected agent is checked: another one once it is selected.
+  #expect(model.store.signIn[.codex] == nil)
   nav.changeField(.init(name: "agent", value: "codex", phase: .commit), turn: turn)
   #expect(model.configuration.agent.agent == .codex)
+  try #require(await eventually { model.store.signIn[.codex] == .unknown })
   #expect(nav.page?.fields["agent"]?.definition.description?.contains("Couldn’t check sign-in") == true)
+  #expect(
+    nav.page?.fields["agent"]?.control
+      == .choice(AgentDescriptor.all.map { .init($0.id.rawValue, label: $0.title) }))
   model.store.agentInstalled = { $0 == .claude }
   nav.commandDataChanged()
   #expect(
-    nav.page?.fields["agent"]?.definition.description
-      == "ChatGPT uses the Codex CLI, which isn’t installed. Install it, then run codex login in Terminal.")
+    nav.page?.fields["agent"]?.control
+      == .choice(AgentDescriptor.all.map { .init($0.id.rawValue, label: $0.title) }))
+  #expect(nav.page?.fields["agent"]?.definition.description == "Not installed — install Codex (codex).")
+  nav.changeField(.init(name: "agent", value: "pi", phase: .commit), turn: turn)
+  #expect(nav.page?.fields["agent"]?.definition.description == "Not installed — install pi and pi-acp.")
+  model.store.agentInstalled = { $0 == .pi }
+  model.store.checkSignIn = { _ in .notChecked }
+  nav.commandDataChanged()
+  try #require(await eventually { model.store.signIn[.pi] == .notChecked })
+  #expect(nav.page?.fields["agent"]?.definition.description == "pi-acp is installed.")
+  #expect(
+    nav.page?.fields["agent"]?.definition.descriptionIcon == "checkmark.circle.fill"
+      && nav.page?.fields["agent"]?.definition.descriptionTone == "positive")
   #expect(nav.pageTurn == turn)
   await model.finish()
 }

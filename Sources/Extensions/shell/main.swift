@@ -1,27 +1,75 @@
-// Wicket's Shell: `> command` at the root offers to open the command in the selected terminal, in
-// the home folder; Return does, as a hidden run: the panel closes first. Wicket shows no output: the
-// terminal is the place for a command that runs, asks or keeps going.
-//
-// Nothing runs on a request the user did not choose: the root row, typing and links only describe the
-// command. The named action writes a `.command` file to the user's temporary folder and hands it to the
-// terminal with `open`; a bundled extension's own folder is inside the signed app.
-//
 // Plain Swift with Darwin, without Foundation, which would cost about 10 ms per process: the root row
 // runs on every keystroke that starts with `>`. After editing, build it with `swiftc -O *.swift -o main`.
 import Darwin
 
 // MARK: - Views
 
-/// What the root, typing and links show: the command and what Return does, or a hint with nothing typed.
-func row(_ command: String) -> String {
+private enum Titles {
+  static let terminal = "Open in Terminal"
+}
+
+private func terminalAction(_ command: String) -> String {
+  """
+  {"type":"run","title":"\(Titles.terminal)","action":"open-terminal","fields":{"command":\(quoted(command))},"background":true}
+  """
+}
+
+private func row(_ command: String, inWicket: Bool) -> String {
   guard !command.isEmpty else {
     return
-      #"{"items":[{"id":"hint","title":"Type a command after >","subtitle":"Opens in Terminal","icon":"terminal","actions":[]}]}"#
+      #"{"items":[{"id":"hint","title":"Type a command after >","icon":"terminal","actions":[]}]}"#
   }
-  return
-    "{\"items\":[{\"id\":\"run\",\"title\":\(quoted(command)),\"subtitle\":\"Open in Terminal\",\"icon\":\"terminal\",\"actions\":["
-    + "{\"type\":\"run\",\"title\":\"Open in Terminal\",\"action\":\"open-terminal\",\"fields\":{\"command\":\(quoted(command))},\"background\":true}]}]}"
+  let wicketTitle = "Run in Wicket"
+  let wicket = """
+    {"type":"run","title":"\(wicketTitle)","action":"run-in-wicket","fields":{"command":\(quoted(command))},"push":true}
+    """
+  let terminal = terminalAction(command)
+  let actions = inWicket ? [wicket, terminal] : [terminal, wicket]
+  let subtitle = inWicket ? wicketTitle : Titles.terminal
+  return """
+    {"items":[{"id":"run","title":\(quoted(command)),"subtitle":"\(subtitle)","icon":"terminal","actions":[\(actions.joined(separator: ","))]}]}
+    """
 }
+
+func resultPage(_ command: String, output: CommandOutput) -> String {
+  guard output.stopped || output.exit != 0 || !output.text.isEmpty || output.truncated else { return "" }
+  var blocks: [String] = []
+  if output.stopped {
+    blocks.append(#"<badge label="Stopped after 8 s" tone="warning"/>"#)
+  } else if output.exit != 0 {
+    blocks.append(#"<badge label="Exit \#(output.exit)" tone="negative"/>"#)
+  }
+  if !output.text.isEmpty {
+    // The fence outgrows every backtick run in the output. Markdown counts at most 255 backticks in an
+    // opening fence, so a longer run would close the block and turn the rest into page markup: the page
+    // shows such a run with spaces in it.
+    var shown: [UInt8] = []
+    var longest = 2
+    var run = 0
+    for byte in output.text.utf8 {
+      run = byte == 96 ? run + 1 : 0
+      if run == 200 {
+        shown.append(32)
+        run = 1
+      }
+      shown.append(byte)
+      longest = max(longest, run)
+    }
+    let fence = String(repeating: "`", count: longest + 1)
+    let newline = shown.last == 10 ? "" : "\n"
+    blocks.append(fence + "\n" + String(decoding: shown, as: UTF8.self) + newline + fence)
+  }
+  if output.truncated { blocks.append("Output truncated to the last 200 lines and 32 KiB.") }
+  let copy = """
+    {"type":"copy","title":"Copy Output","text":\(quoted(output.text)),"concealed":true}
+    """
+  let terminal = terminalAction(command)
+  let actions = output.stopped || output.exit != 0 ? [terminal, copy] : [copy, terminal]
+  return """
+    {"title":\(quoted(command)),"body":\(quoted(blocks.joined(separator: "\n\n"))),"actions":[\(actions.joined(separator: ","))]}
+    """
+}
+
 let failed =
   #"{"items":[{"id":"failed","title":"Could not open the terminal","icon":"exclamationmark.triangle","actions":[]}]}"#
 
@@ -119,22 +167,25 @@ func openFile(_ words: [String]) -> Bool {
 
 // MARK: - The request
 
-/// The answer to a request: the submitted open-terminal action hands it to the terminal through `open` and
-/// has nothing to show; anything else only describes it.
 func answer(
   _ request: JSON?, temporary: String = temporaryFolder(), open: ([String]) -> Bool = openFile
 ) -> String {
-  var input = (request?["input"]?.string ?? "").drop { $0 == " " }
+  let fields = request?["fields"]
+  let query = fields?["query"]?.string
+  let submitted = request?["event"]?.string == "action"
+  var input = (query ?? request?["input"]?.string ?? "").drop { $0 == " " }
   if input.first == ">" { input = input.dropFirst().drop { $0 == " " } }
   while input.last == " " { input.removeLast() }
-  // Only the user's choice runs anything.
-  guard request?["event"]?.string == "action" else { return row(String(input)) }
-  guard request?["action"]?.string == "open-terminal" else {
-    return #"{"body":"Unknown Shell action."}"#
+  let command = !submitted && query != nil ? String(input) : fields?["command"]?.string ?? String(input)
+  let inWicket = request?["settings"]?["runIn"]?.string == "wicket"
+  guard submitted, !command.isEmpty else {
+    return row(command, inWicket: inWicket)
   }
-  // The preview's command already had its launcher prefix removed.
-  let command = request?["fields"]?["command"]?.string ?? String(input)
-  guard !command.isEmpty else { return row(command) }
+  switch request?["action"]?.string {
+  case "run-in-wicket": return resultPage(command, output: runCommand(command))
+  case "open-terminal": break
+  default: return #"{"body":"Unknown Shell action."}"#
+  }
   sweep(temporary)
   let script = terminalScript(command, folder: homeFolder(), shell: loginShell())
   guard let path = writeCommandFile(script, in: temporary) else { return failed }
@@ -150,4 +201,5 @@ func answer(
   return ""
 }
 
-print(answer(JSON.standardInput()))
+let response = answer(JSON.standardInput())
+if !response.isEmpty { print(response) }

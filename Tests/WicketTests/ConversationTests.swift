@@ -13,7 +13,7 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
   let lines = try JSONLines(
     command: ["/usr/bin/python3", fixtureURL("cli-peer.py").path, fixtureURL("claude-stream.jsonl").path],
     folder: root)
-  model.agent.connect = { _, _, _ in AgentLink(ClaudeTranslator(), lines: lines) }
+  model.agent.connect = { _, _, _ in AgentLink(ClaudeTranslator(), name: "Claude Code", lines: lines) }
   let controller = PaletteController(model: model, drawsGlass: false, panel: RoutingPanel())
   let surface = RecordingSurface(wrapping: controller)
   model.navigator.surface = surface
@@ -83,7 +83,7 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
     #expect(model.agent.permissions.count == 1 && fake.decisions.isEmpty)
   }
   #expect(escape() && model.agent.permissions.isEmpty && model.agent.busy)
-  #expect(fake.decisions.last.map { $0.id == .number(1) && !$0.allow } == true)
+  #expect(fake.decisions.last.map { $0.id == .number(1) && $0.decision == .deny } == true)
   #expect(escape())
   #expect(await eventually { !model.agent.busy })
   #expect(model.agent.active && model.agent.previous.count == 1)
@@ -199,7 +199,7 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   #expect(fake.decisions.isEmpty)
   let first = nav.pageTurn
   press(36)
-  #expect(fake.decisions.first?.id == .number(1) && fake.decisions.first?.allow == false)
+  #expect(fake.decisions.first?.id == .number(1) && fake.decisions.first?.decision == .deny)
   #expect(nav.selectedTarget == "#cancel" && nav.pageTurn != first)
   #expect(!nav.clickTarget("#confirm", revision: first))
 
@@ -219,13 +219,13 @@ func anIdleConversationUsesTheCurrentAnswerRetention(
   press(126)
   #expect(nav.selectedTarget == "#confirm")
   press(76)
-  #expect(fake.decisions.map(\.allow) == [false, true] && nav.selectedTarget == "#cancel")
+  #expect(fake.decisions.map(\.decision) == [.deny, .allow] && nav.selectedTarget == "#cancel")
 
   press(36, .command)
   press(125)
   press(53)
   #expect(fake.decisions.map(\.id) == [1, 2, 3, 4].map { .number(Double($0)) })
-  #expect(fake.decisions.map(\.allow) == [false, true, true, false])
+  #expect(fake.decisions.map(\.decision) == [.deny, .allow, .allow, .deny])
   #expect(!controller.presentation.permissionPending && fake.cancels == 0)
   await model.finish()
 }
@@ -344,7 +344,7 @@ func editingDuringPermissionReviewBlocksReturnWithoutChangingSelection(_ paste: 
   #expect(panel.route(voiceKey(125, "")))
   #expect(controller.presentation.returnLabel == "Allow once")
   #expect(panel.route(voiceKey(36, "\r")))
-  #expect(fake.decisions.map(\.allow) == [true])
+  #expect(fake.decisions.map(\.decision) == [.allow])
   panel.contentView?.layoutSubtreeIfNeeded()
   #expect(panel.field?.isEditable == true && panel.field?.stringValue == "Draft follow-up")
   await model.finish()
@@ -403,7 +403,7 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
   #expect(surface.presentation.permissionPending == pendingPermission && fake.decisions.isEmpty)
   if pendingPermission {
     navigator.decide(true)
-    #expect(fake.decisions.map(\.allow) == [true])
+    #expect(fake.decisions.map(\.decision) == [.allow])
   }
   await model.finish()
 }

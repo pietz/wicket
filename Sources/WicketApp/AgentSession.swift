@@ -26,6 +26,7 @@ final class AgentSession {
   /// The last ten earlier turns, which Agent History saves with the last one while their run is kept.
   private(set) var previous: [Turn] = []
   private(set) var continuing = false
+  /// The agent the conversation is with: a reopened run's own, or the one its questions go to.
   var agentName: String { chosen.agent.title }
   private(set) var active = false
   private(set) var busy = false
@@ -51,6 +52,10 @@ final class AgentSession {
   /// Whether speech may go into the input now: not while a turn runs or a permission waits.
   var takesSpeech: Bool { !busy && permissions.isEmpty }
   var onChange: (() -> Void)?
+  /// What a turn learned about its agent on the way, for Settings: the options it reported, and that it
+  /// is signed out.
+  var onCatalog: ((AgentID, AgentCatalog) -> Void)?
+  var onSignedOut: ((AgentID) -> Void)?
   let folder: URL
   private(set) var sessionID: String?
   /// Where each finished turn is saved, as the run `runID`.
@@ -58,9 +63,10 @@ final class AgentSession {
   private(set) var runID = UUID().uuidString
   /// The command the first question was asked from, which the run keeps.
   private var runSource: String?
-  /// The agent of a run reopened from Agent History, which its follow-ups keep; nil otherwise.
-  private(set) var reopened: AgentConfiguration.Agent?
-  /// One quiet line under the question: a reopened run's follow-ups are read-only (`restore`), or the
+  /// The agent of a run reopened from Agent History; nil otherwise. A run of another agent than the one
+  /// configured is only shown: follow-ups go to the configured agent, which can't resume its session.
+  private(set) var reopened: AgentID?
+  /// One quiet line under the question: a reopened run of another agent is view only (`restore`), or the
   /// session could not be resumed, so the answer started afresh.
   private(set) var notice: String?
   /// What the current question sends, context included.
@@ -221,7 +227,7 @@ final class AgentSession {
       do { try await Task.sleep(for: limit) } catch { return }
       guard let self, generation == version, busy else { return }
       fail(
-        "\(chosen.agent.product) took too long. Check that it works in Terminal, then try again.",
+        "\(AgentDescriptor.find(chosen.agent)?.product ?? chosen.agent.title) took too long. Check that it works in Terminal, then try again.",
         outcome: "timeout after \(limit)")
     }
   }
@@ -277,9 +283,15 @@ final class AgentSession {
       }
       messageID = nil
       status = title
+    case .catalog(let catalog):
+      onCatalog?(chosen.agent, catalog)
+      return
+    case .signedOut:
+      onSignedOut?(chosen.agent)
+      return
     case .permission(let permission):
       guard acceptingUpdates, !cancelling else {
-        connection?.decide(permission.id, allow: false)
+        connection?.decide(permission.id, cancelling ? .cancelled : .deny)
         return
       }
       permissions.append(permission)
@@ -291,14 +303,16 @@ final class AgentSession {
       finishTurn(cancelled: cancelled)
       return
     case .failed(let message):
-      // A process that ended after its turn is not an error.
+      // A process that ended after its turn is not an error, nor one that ended as it was cancelled.
       guard busy else { return }
+      if cancelling { return finishTurn(cancelled: true) }
       fail(message)
       return
     case .sessionMissing(let message):
       guard busy else { return }
+      if cancelling { return finishTurn(cancelled: true) }
       // Any other failure keeps the session: the next question resumes it again.
-      if sessionID != nil, !cancelling { return startAfresh() }
+      if sessionID != nil { return startAfresh() }
       fail(message)
       return
     }
@@ -316,10 +330,12 @@ final class AgentSession {
     }
   }
   @ObservationIgnored private var drawing: Task<Void, Never>?
-  func decide(_ allow: Bool) {
+  func decide(_ allow: Bool) { decide(allow ? .allow : .deny) }
+  private func decide(_ decision: AgentPermission.Decision) {
     guard let permission = permissions.first else { return }
-    connection?.decide(permission.id, allow: allow)
+    // Answering can end the turn at once (an ACP agent without single-use approval), which settles the rest.
     permissions.removeFirst()
+    connection?.decide(permission.id, decision)
     // The last one answered: silence counts again.
     if permissions.isEmpty, busy, !cancelling { arm(turnLimit) }
     onChange?()
@@ -328,10 +344,11 @@ final class AgentSession {
     guard busy, !cancelling else { return }
     cancelling = true
     turnTiming?.ending = .cancelled(turnNow())
-    declineAll()
     status = "Cancelling…"
     task?.cancel()
+    // The CLI hears of the cancel before the permissions it waits on are settled as cancelled.
     connection?.cancel()
+    declineAll()
     let version = generation
     let grace = cancelGrace
     cancelDeadline = Task { [weak self] in
@@ -383,12 +400,14 @@ final class AgentSession {
     }
     history?.save(
       AgentHistory.Run(
-        id: runID, agent: chosen.agent, session: sessionID, used: Date(), source: runSource,
+        id: runID, agent: chosen.agent, protocolKind: AgentDescriptor.find(chosen.agent)?.protocolTag,
+        session: sessionID, used: Date(), source: runSource,
         turns: previous + [Turn(question: question, answer: answer)]))
   }
-  /// Every pending permission is refused, so the CLI is never left waiting on one.
+  /// Every pending permission is refused, or settled as cancelled while the turn is, so the CLI is never
+  /// left waiting on one.
   private func declineAll() {
-    while !permissions.isEmpty { decide(false) }
+    while !permissions.isEmpty { decide(cancelling ? .cancelled : .deny) }
   }
   /// Lets the connection go: its updates are ignored from now on, and it stops after any connection let
   /// go before it. `shutdown` waits for it.
@@ -438,16 +457,19 @@ final class AgentSession {
     onChange?()
   }
   /// Reopens a run from Agent History as it was left: its last answer under its question, the earlier
-  /// turns kept for the next save, and Continuing conversation. A follow-up resumes its session.
+  /// turns kept for the next save, and Continuing conversation. A follow-up resumes its session, unless
+  /// the session belongs to another protocol than the agent speaks now: then it starts a new one.
   func restore(_ run: AgentHistory.Run, settings: AgentConfiguration, notice: String?) {
     reset()
     guard let last = run.turns.last else { return }
     self.notice = notice
     chosen = settings
+    chosen.agent = run.agent
     runID = run.id
     runSource = run.source
     reopened = run.agent
-    sessionID = run.session
+    let resumable = AgentDescriptor.find(run.agent)?.protocolTag == (run.protocolKind ?? "direct")
+    sessionID = resumable ? run.session : nil
     previous = Array(run.turns.dropLast())
     question = last.question
     source = run.turns.count == 1 ? run.source : nil

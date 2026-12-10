@@ -211,8 +211,11 @@ import ServiceManagement
     page.heading("Appearance")
     page.card(appearanceFields(in: &page, preview: preview))
     page.heading("Agent")
-    let (status, hint, _) = agentStatus()
-    page.card(page.field(agentField(description: hint.map { status + ". " + $0 } ?? status)))
+    let (status, icon, tone) = setupAgentStatus()
+    var agent = agentField(label: "Agent harness", description: status)
+    agent.descriptionIcon = icon
+    agent.descriptionTone = tone
+    page.card(page.field(agent))
     page.heading("Featured Extensions")
     if catalog?.entries.isEmpty == false {
       setupCatalogRows(in: &page)
@@ -249,6 +252,8 @@ import ServiceManagement
       writing = true
       defer { writing = false }
       apply(action, section: section, fields: request.fields)
+      // Settings ▸ Agent offers the newly selected agent's options; Setup only shows its sign-in.
+      if section == "agent", action == "agent" { store.discoverOptions() }
     }
 
     let view: ProviderView
@@ -365,8 +370,8 @@ import ServiceManagement
       }
     } else if section == "voice", action == "listenOnOpen", let enabled = fields[action].flatMap(Bool.init) {
       store.change { try $0.set("enabled", to: enabled, in: "voice") }
-    } else if section == "agent", let value = fields[action] {
-      applyAgent(action, value: value)
+    } else if section == "agent" {
+      applyAgent(action, fields: fields)
     } else if let command,
       let setting = command.manifest.settings.first(where: { Self.settingID($0.name) == action }),
       case .field(let field) = setting,
@@ -395,25 +400,42 @@ import ServiceManagement
     }
   }
 
-  private func applyAgent(_ action: String, value: String) {
+  private func applyAgent(_ action: String, fields: [String: String]) {
     switch action {
     case "agent":
-      if let agent = AgentConfiguration.Agent(rawValue: value), agent != config.agent.agent {
-        store.change { try $0.selectAgent(value) }
-      }
+      guard let value = fields[action], let agent = AgentDescriptor.find(AgentID(rawValue: value))?.id,
+        agent != config.agent.agent
+      else { return }
+      store.change { try $0.selectAgent(value) }
+      store.refreshSignIn()
     case "streamAnswers":
-      if let enabled = Bool(value) { store.change { try $0.set(action, to: enabled, in: "agent") } }
+      if let enabled = fields[action].flatMap(Bool.init) {
+        store.change { try $0.set(action, to: enabled, in: "agent") }
+      }
+    case "clear-stale-options":
+      let stale = AgentOptions.staleKeys(config.agent, catalog: store.catalog)
+      if !stale.isEmpty { store.change { try $0.clearAgentOptions(stale, for: config.agent.agent) } }
     case "answerRetention":
       let steps = AgentConfiguration.AnswerRetention.allCases
-      if let index = Int(value), steps.indices.contains(index) {
+      if let index = fields[action].flatMap(Int.init), steps.indices.contains(index) {
         store.change { try $0.set("answerRetentionSeconds", to: steps[index].rawValue, in: "agent") }
       }
-    case "model", "effort", "mode", "speed":
-      let choices = AgentOptions.choices(store.models, key: action, for: config.agent)
-      if choices.contains(where: { $0.value == value && $0.available }) {
-        store.change { try $0.set(action, to: value, in: "agent") }
+    default:
+      // The agent's own options: only a choice its field offers now is saved.
+      guard action.hasPrefix(AgentOptions.actionPrefix),
+        let field = AgentOptions.fields(config.agent, catalog: store.catalog).first(where: {
+          $0.action == action
+        }),
+        let value = fields[field.name],
+        field.options?.contains(where: { $0.value == value && $0.enabled }) == true
+      else { return }
+      let key = String(action.dropFirst(AgentOptions.actionPrefix.count))
+      // One ACP option's choices can depend on another's, such as thinking levels on the model.
+      if store.change({ try $0.setAgentOption(key, to: value, for: config.agent.agent) }),
+        case .acp = AgentDescriptor.find(config.agent.agent)?.kind
+      {
+        store.discoverOptions(force: true)
       }
-    default: break
     }
   }
 
@@ -534,8 +556,21 @@ import ServiceManagement
 
   func rootMatches(_ query: SearchQuery) -> [SearchIndex.Match] {
     guard !query.scalars.isEmpty else { return [] }
-    return Self.rootIndex.scored(query).filter {
-      $0.row.id == "extensions" || store.problem == nil && $0.quality?.tier == 2
+    let matches = Self.rootIndex.scored(query)
+    let needsAgentFields = matches.contains { $0.row.id.hasPrefix("agent/field:") }
+    let agentFields =
+      needsAgentFields
+      ? Set(AgentOptions.fields(config.agent, catalog: store.catalog).map { "field:" + $0.name }) : []
+    return matches.filter { match in
+      if match.row.id == "extensions" { return true }
+      guard store.problem == nil, match.quality?.tier == 2 else { return false }
+      if match.row.id.hasPrefix("agent/field:"),
+        let focus = match.row.id.split(separator: "/", maxSplits: 1).last.map(String.init),
+        ["field:model", "field:effort", "field:mode"].contains(focus)
+      {
+        return agentFields.contains(focus)
+      }
+      return true
     }
   }
 
@@ -544,7 +579,9 @@ import ServiceManagement
       switch focus {
       case "field:automaticChecks" where automaticChecks == nil, "row:updates" where automaticChecks == nil:
         return nil
-      case "field:speed" where !AgentOptions.offersFast(config.agent, models: store.models): return nil
+      // The selected agent's own options are built dynamically below from its actual fields.
+      case "field:model", "field:effort", "field:mode", "field:speed":
+        return nil
       case "row:saved-runs" where runs == nil: return nil
       case "row:clear-history" where runs?.canClear != true: return nil
       case "row:clear-clipboard":
@@ -582,7 +619,11 @@ import ServiceManagement
         }
       }
     }
-    return core + extensionRows() + options
+    let agentOptions = AgentOptions.fields(config.agent, catalog: store.catalog).map { field in
+      Self.searchRow(
+        field.label ?? field.name, section: "agent", subtitle: "Agent", focus: "field:" + field.name)
+    }
+    return core + agentOptions + extensionRows() + options
   }
 
   private static func listSearchRow(_ list: SettingList, in command: ExtensionCommand) -> Row {
@@ -902,26 +943,36 @@ import ServiceManagement
   private func agent() -> ProviderView {
     var page = CommandPage(title: "Agent")
     let settings = config.agent
-    let ready = store.agentIsInstalled && store.signIn[settings.agent] == .signedIn
+    let signIn = store.signIn[settings.agent]
+    // An agent whose sign-in can't be checked shows its status calmly, after the settings.
+    let ready = store.agentIsInstalled && (signIn == .signedIn || signIn == .notChecked)
     let (status, hint, icon) = agentStatus()
+    let copy = AgentDescriptor.find(settings.agent).map {
+      RowAction.copy($0.signIn, title: "Copy Sign-in Command")
+    }
     func signInCard(in page: inout CommandPage) {
       page.card(
         page.row(
           status, id: "cli-sign-in", subtitle: hint, icon: icon,
-          action: ready ? nil : .copy(settings.agent.signIn, title: "Copy Sign-in Command")))
+          action: store.agentIsInstalled && signIn == .signedIn ? nil : copy))
     }
     if !ready { signInCard(in: &page) }
     page.card(
-      page.field(agentField()),
-      page.field(agentOption("Model", key: "model")),
-      page.field(agentOption("Reasoning effort", key: "effort")),
-      page.field(
-        agentOption("Permissions", key: "mode", description: AgentOptions.modeDescription(for: settings))),
-      AgentOptions.offersFast(settings, models: store.models)
-        ? page.field(agentOption("Speed", key: "speed")) : nil,
-      page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)))
+      [page.field(agentField())]
+        + AgentOptions.fields(settings, catalog: store.catalog).map { page.field($0) }
+        + [
+          clearStaleOptions(in: &page),
+          page.field(toggle("streamAnswers", "Stream answers", settings.streamAnswers)),
+        ])
     page.paragraph("Changes apply on the next turn. Switching agent starts a new conversation.")
-    if let status = store.discoveryStatus[settings.agent.rawValue] { page.paragraph(status) }
+    if store.agentIsInstalled, signIn != .signedOut,
+      case .acp = AgentDescriptor.find(settings.agent)?.kind,
+      let catalog = store.catalog,
+      !catalog.configOptions.contains(where: { $0.category == "mode" && !$0.choices.isEmpty })
+    {
+      page.paragraph("\(settings.agent.title) doesn’t offer a permission mode in Wicket.")
+    }
+    if let status = store.discoveryStatus[settings.agent] { page.paragraph(status) }
     page.card(page.field(answerRetention(settings.answerRetention)))
     if ready { signInCard(in: &page) }
     if let runs {
@@ -944,24 +995,86 @@ import ServiceManagement
     return page.view
   }
 
-  private func agentField(description: String? = nil) -> Field {
-    let options = AgentConfiguration.Agent.allCases.map { Field.Option($0.rawValue, label: $0.title) }
+  /// Clears saved ACP overrides the agent's current catalog no longer offers.
+  private func clearStaleOptions(in page: inout CommandPage) -> PageBlock? {
+    let stale = AgentOptions.staleKeys(config.agent, catalog: store.catalog)
+    guard !stale.isEmpty else { return nil }
+    var reset = Address(id: id, action: "clear-stale-options")
+    reset.keepsSelection = true
+    let names = stale.map(\.singleLineInput).joined(separator: ", ")
+    return page.row(
+      "Clear Unavailable Options", id: "clear-stale-options",
+      subtitle: "Clears \(names) so \(config.agent.agent.title) uses its defaults.",
+      icon: "arrow.counterclockwise", action: .run(reset, title: "Clear"))
+  }
+
+  /// Every agent Wicket knows, and an unknown one the file names, so Settings never drops it.
+  private func agentField(label: String = "Agent", description: String? = nil) -> Field {
+    let current = config.agent.agent
+    var options = AgentDescriptor.all.map { Field.Option($0.id.rawValue, label: $0.title) }
+    if AgentDescriptor.find(current) == nil {
+      options.append(.init(current.rawValue, label: current.rawValue.singleLineInput, enabled: false))
+    }
     return .init(
-      name: "agent", type: .choice, label: "Agent", description: description, options: options,
-      value: config.agent.agent.rawValue, action: "agent")
+      name: "agent", type: .choice, label: label, description: description, options: options,
+      value: current.rawValue, action: "agent")
+  }
+
+  /// Concise single-line status for the Setup card, paired with an SF Symbol and semantic tone.
+  private func setupAgentStatus() -> (text: String, icon: String?, tone: String?) {
+    let agent = config.agent.agent
+    guard let descriptor = AgentDescriptor.find(agent) else {
+      return (
+        "Unknown agent “\(agent.rawValue.singleLineInput)” — choose another.",
+        "exclamationmark.triangle.fill", "warning"
+      )
+    }
+    guard store.agentIsInstalled else {
+      let hint =
+        descriptor.product == descriptor.executable
+        ? "Not installed — install \(descriptor.signIn) and \(descriptor.executable)."
+        : "Not installed — install \(descriptor.product) (\(descriptor.executable))."
+      return (hint, "exclamationmark.triangle.fill", "warning")
+    }
+    return switch store.signIn[agent] {
+    case .signedIn:
+      ("\(descriptor.product) is installed and signed in.", "checkmark.circle.fill", "positive")
+    case .signedOut:
+      ("Not signed in — run \(descriptor.signIn) in Terminal.", "exclamationmark.triangle.fill", "warning")
+    case .notChecked:
+      ("\(descriptor.product) is installed.", "checkmark.circle.fill", "positive")
+    case .unknown:
+      (
+        "Couldn’t check sign-in — run \(descriptor.signIn) if needed.",
+        "exclamationmark.triangle.fill", "warning"
+      )
+    case nil:
+      ("Checking \(descriptor.product) sign-in…", nil, nil)
+    }
   }
 
   private func agentStatus() -> (String, String?, String) {
     let agent = config.agent.agent
+    guard let descriptor = AgentDescriptor.find(agent) else {
+      return (
+        "Wicket doesn’t know the agent “\(agent.rawValue.singleLineInput)”", "Choose another agent.",
+        "exclamationmark.triangle"
+      )
+    }
     guard store.agentIsInstalled else {
-      return (agent.notInstalled, agent.installHint, "exclamationmark.triangle")
+      return (descriptor.notInstalled, descriptor.installHint, "exclamationmark.triangle")
     }
     return switch store.signIn[agent] {
-    case .signedIn: ("\(agent.usesCLI), which is installed and signed in", nil, "checkmark.circle")
-    case .signedOut: (agent.notSignedIn, agent.signInHint, "exclamationmark.triangle")
+    case .signedIn: ("\(descriptor.usesCLI), which is installed and signed in", nil, "checkmark.circle")
+    case .signedOut: (descriptor.notSignedIn, descriptor.signInHint, "exclamationmark.triangle")
+    case .notChecked:
+      (
+        "\(descriptor.usesCLI), which is installed",
+        "If it asks you to sign in, run \(descriptor.signIn) in Terminal.", "info.circle"
+      )
     case .unknown:
-      (agent.usesCLI, "Couldn’t check sign-in. \(agent.signInHint)", "exclamationmark.triangle")
-    case nil: (agent.usesCLI, "Checking sign-in…", "checkmark.circle")
+      (descriptor.usesCLI, "Couldn’t check sign-in. \(descriptor.signInHint)", "exclamationmark.triangle")
+    case nil: (descriptor.usesCLI, "Checking sign-in…", "checkmark.circle")
     }
   }
 
@@ -974,42 +1087,6 @@ import ServiceManagement
       action: "answerRetention")
     field.sliderLabels = Dictionary(uniqueKeysWithValues: steps.enumerated().map { (String($0), $1.label) })
     return field
-  }
-
-  /// Every choice shows what the next turn uses: an unsaved one its default, a model its tier, and a model
-  /// the agent pinned (like `opus[1m]`) itself, until a tier is chosen.
-  private func agentOption(_ title: String, key: String, description: String? = nil) -> Field {
-    let settings = config.agent
-    var options = AgentOptions.choices(store.models, key: key, for: settings).map { item in
-      Field.Option(item.value, label: item.title, enabled: item.available)
-    }
-    var value = AgentOptions.resolved(settings, key: key, models: store.models)
-    if key == "model", let tier = AgentOptions.tier(of: value, agent: settings.agent) { value = tier }
-    let detail: String?
-    if let selected = options.first(where: { $0.value == value }) {
-      if selected.enabled {
-        detail = description
-      } else if key == "model"
-        ? !store.models.isEmpty
-        : AgentOptions.model(settings, in: store.models) != nil
-      {
-        let model = settings.model ?? AgentOptions.defaultModel(agent: settings.agent)
-        let target =
-          key == "model"
-          ? settings.agent.title
-          : AgentOptions.tier(of: model, agent: settings.agent)?.capitalized ?? model.singleLineInput
-        detail = "\(selected.label) isn’t available for \(target)."
-      } else {
-        detail = description
-      }
-    } else {
-      let saved = value.singleLineInput
-      options.append(.init(value, label: "Saved: " + saved, enabled: false))
-      detail = "“\(saved)” isn’t offered in Settings."
-    }
-    return Field(
-      name: key, type: .choice, label: title, description: detail, options: options, value: value,
-      action: key)
   }
 
   private func brokenConfig(_ problem: String) -> ProviderView {

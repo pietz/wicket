@@ -64,11 +64,13 @@ func removeHeadlessScratch(_ root: URL) {
     "opacity":0.5}
     """.utf8)
   try saved.write(to: file)
-  try AgentDiscovery.save([AgentModel(id: "gpt-6.2-terra")], agent: .codex, in: root)
+  try AgentDiscovery.save(
+    AgentCatalog(models: [AgentModel(id: "gpt-6.2-terra")]), agent: .codex, in: root)
   let (status, settings) = try await cli(root, ["--settings"])
   #expect(status == 0)
-  #expect(settings["agent"]["model"] == .string("terra"))
-  #expect(settings["agent"]["mode"] == .string("agent"))
+  #expect(settings["agent"]["options"]["codex"]["model"] == .string("terra"))
+  #expect(settings["agent"]["options"]["codex"]["mode"] == .string("agent"))
+  #expect(settings["agent"]["options"]["codex"]["speed"] == .string("off"))
   #expect(settings["opacity"] == .number(0.5))
   let sources = settings["providers"].array
   #expect(sources.contains(.object("id", .string("files"), "enabled", .bool(false))))
