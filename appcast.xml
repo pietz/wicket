@@ -6,6 +6,30 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.14.0</title>
+      <pubDate>Thu, 10 Dec 2026 15:19:23 +0000</pubDate>
+      <sparkle:version>77</sparkle:version>
+      <sparkle:shortVersionString>0.14.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**More agents (ACP)**
+
+- You can now use Antigravity, OpenCode, and Pi (`pi-acp`) as your Wicket agent alongside Claude Code and Codex.
+- Settings › Agent loads each ACP agent's available models, thinking levels, and modes in the background, updates dependent choices when you switch models, and remembers each agent's options separately.
+- Setup and Settings show which agent CLIs are installed and signed in, and Wicket passes its instructions through Antigravity's and OpenCode's system-prompt hooks.
+
+**Shell extension (1.1.0)**
+
+- Shell can now run `> command` directly inside Wicket and show its output on a page, with Return to copy output and ⌘K to switch between running in Wicket or opening in Terminal.
+- Choose your default destination in Settings › Extensions › Shell (**Run in: Terminal** or **Wicket**). Inline runs stop after 8 seconds (or on Escape / hide) and offer Open in Terminal first when a command fails or times out.
+
+**Other**
+
+- Completed agent turns now show how long the turn took.
+- Tabs inside code blocks stay on one line instead of wrapping onto new lines.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.14.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.14.0/Wicket-0.14.0.dmg" type="application/octet-stream" sparkle:edSignature="aJCRRCsSyAcwT3vneM5rBQBxdGJAQ3faIerziGeBT7D6kRSzh4ygekTPMX4Wy6K2L1elq9L6Ef6UIFOPlodgDg==" length="3447999"/>
+    </item>
+    <item>
       <title>Wicket 0.13.1</title>
       <pubDate>Mon, 07 Dec 2026 09:58:36 +0000</pubDate>
       <sparkle:version>76</sparkle:version>

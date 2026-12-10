@@ -263,54 +263,6 @@
       "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/links-search.zip"
     },
     {
-      "id" : "shell",
-      "manifest" : {
-        "command" : [
-          ".\/main"
-        ],
-        "contract" : 3,
-        "description" : "Run commands in your chosen terminal",
-        "icon" : "terminal",
-        "match" : "^>",
-        "name" : "Shell",
-        "settings" : [
-          {
-            "default" : "default",
-            "description" : "App to run Shell commands. System default uses the macOS handler for .command files.",
-            "name" : "terminal",
-            "options" : [
-              {
-                "label" : "System default",
-                "value" : "default"
-              },
-              {
-                "label" : "Terminal",
-                "requiresApp" : "com.apple.Terminal",
-                "value" : "com.apple.Terminal"
-              },
-              {
-                "label" : "iTerm2",
-                "requiresApp" : "com.googlecode.iterm2",
-                "value" : "com.googlecode.iterm2"
-              },
-              {
-                "label" : "Ghostty",
-                "requiresApp" : "com.mitchellh.ghostty",
-                "value" : "com.mitchellh.ghostty"
-              }
-            ],
-            "placeholder" : "Terminal app",
-            "type" : "choice"
-          }
-        ],
-        "version" : "1.0.3"
-      },
-      "minimumApp" : "0.13.0",
-      "order" : null,
-      "sha256" : "9984869708c8396ca5278a2fd05b1df76b1550558f48416032ded2d613bb14e8",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/shell.zip"
-    },
-    {
       "id" : "system",
       "manifest" : {
         "command" : [
@@ -994,7 +946,80 @@
       "order" : null,
       "sha256" : "a9167a0c167de3d0b6e433c179defb791bf1526561b45293766ae6b2f1d86f56",
       "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/window.zip"
+    },
+    {
+      "id" : "shell",
+      "manifest" : {
+        "command" : [
+          ".\/main"
+        ],
+        "contract" : 3,
+        "description" : "Run shell commands in Wicket or your chosen terminal",
+        "fields" : [
+          {
+            "description" : "Preview a shell command",
+            "name" : "query",
+            "placeholder" : "Shell command",
+            "type" : "text"
+          }
+        ],
+        "icon" : "terminal",
+        "match" : "^>",
+        "name" : "Shell",
+        "settings" : [
+          {
+            "default" : "default",
+            "description" : "App to run Shell commands. System default uses the macOS handler for .command files.",
+            "name" : "terminal",
+            "options" : [
+              {
+                "label" : "System default",
+                "value" : "default"
+              },
+              {
+                "label" : "Terminal",
+                "requiresApp" : "com.apple.Terminal",
+                "value" : "com.apple.Terminal"
+              },
+              {
+                "label" : "iTerm2",
+                "requiresApp" : "com.googlecode.iterm2",
+                "value" : "com.googlecode.iterm2"
+              },
+              {
+                "label" : "Ghostty",
+                "requiresApp" : "com.mitchellh.ghostty",
+                "value" : "com.mitchellh.ghostty"
+              }
+            ],
+            "placeholder" : "Terminal app",
+            "type" : "choice"
+          },
+          {
+            "default" : "terminal",
+            "description" : "Where Return runs a command. Both destinations are available in the action menu.",
+            "name" : "runIn",
+            "options" : [
+              {
+                "label" : "Terminal",
+                "value" : "terminal"
+              },
+              {
+                "label" : "Wicket",
+                "value" : "wicket"
+              }
+            ],
+            "placeholder" : "Run in",
+            "type" : "choice"
+          }
+        ],
+        "version" : "1.1.0"
+      },
+      "minimumApp" : "0.13.0",
+      "order" : null,
+      "sha256" : "e1439a6d3598885616194fff3fe153b5c23b1052e1552bb2860e2649cb9b12d1",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.0\/shell.zip"
     }
   ],
-  "serial" : 4
+  "serial" : 5
 }
