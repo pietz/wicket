@@ -159,7 +159,8 @@ func liveACPScratchConversation(_ id: AgentID) async throws {
     settings[option: "model"] = "opencode/deepseek-v4.1-flash-free"
   } else if id == .pi {
     settings[option: "model"] = "openai-codex/gpt-5.6-luna"
-    settings[option: "thought_level"] = "low"
+    // Not this model's default, so it is set after the model that offers it.
+    settings[option: "thought_level"] = "high"
   }
   settings.streamAnswers = true
   do {
@@ -205,4 +206,72 @@ private func finish(_ session: AgentSession, allowing: Bool = false) async throw
   }
   try #require(!session.busy, "turn never ended: \(session.status)")
   return asked
+}
+
+/// Explicit opt-in. Runs installed ACP CLIs through a permission that is allowed, one that is denied
+/// and a cancelled turn, in a fresh scratch folder. OpenCode asks only where its config says so, which
+/// the scratch folder's own `opencode.json` does here. Pi asks no permission: its edit just runs.
+@MainActor
+@Test(
+  .enabled(if: ProcessInfo.processInfo.environment["WICKET_LIVE_ACP"] == "1"),
+  arguments: [AgentID.opencode, .pi, .antigravity])
+func liveACPPermissionsAndCancel(_ id: AgentID) async throws {
+  guard AgentCLI.installed(id) else {
+    print("LIVE ACP \(id.rawValue): not installed, skipping")
+    return
+  }
+  let folder = try scratch()
+  try Data(#"{"permission":{"edit":"ask","bash":"ask"}}"#.utf8)
+    .write(to: folder.appending(path: "opencode.json"))
+  let model = try liveScratchModel(in: folder)
+  let session = model.agent
+  var settings = AgentConfiguration()
+  settings.agent = id
+  if id == .opencode { settings[option: "model"] = "opencode/deepseek-v4.1-flash-free" }
+  if id == .antigravity { settings[option: "mode"] = "default" }
+  if id == .pi { settings[option: "model"] = "openai-codex/gpt-5.6-luna" }
+  model.store.update { $0.agent = settings }
+  func wait(_ condition: () -> Bool) async throws {
+    try #require(try await waitForLiveAgent(until: .seconds(120), condition), "\(id): \(session.status)")
+  }
+  do {
+    model.navigator.send(
+      "Use the file-writing tool to create \(folder.path)/allowed.txt containing exactly ALLOWED. Do not run shell commands or touch any other path."
+    )
+    try await wait { !session.permissions.isEmpty || !session.busy }
+    if id != .pi {
+      let permission = try #require(
+        session.permissions.first, "\(id): no permission: \(session.status) / \(session.answer)")
+      try #require(permission.paths.allSatisfy { $0.hasSuffix("/allowed.txt") }, "\(id): \(permission)")
+      session.decide(true)
+      try await wait { !session.busy || !session.permissions.isEmpty }
+    }
+    try #require(session.permissions.isEmpty, "\(id): unexpected permission")
+    #expect(session.problem == nil, "\(id): \(session.status)")
+    #expect(
+      try String(contentsOf: folder.appending(path: "allowed.txt"), encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines) == "ALLOWED")
+    if id != .pi {
+      model.navigator.send(
+        "Use the file-writing tool to create \(folder.path)/denied.txt containing DENIED. Do not run shell commands or touch any other path."
+      )
+      try await wait { !session.permissions.isEmpty || !session.busy }
+      _ = try #require(session.permissions.first, "\(id): no permission: \(session.status)")
+      session.decide(false)
+      try await wait { !session.busy }
+      #expect(session.problem == nil, "\(id): \(session.status)")
+      #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "denied.txt").path))
+    }
+    model.navigator.send("Write a 1500-word story about a lighthouse keeper. No tools.")
+    try await wait { !session.answer.isEmpty || !session.busy }
+    try #require(session.busy, "\(id): the turn ended before it could be cancelled")
+    session.cancel()
+    try await wait { !session.busy }
+    #expect(session.status == "Cancelled", "\(id): \(session.status)")
+    print("LIVE ACP \(id.rawValue): edit\(id == .pi ? "" : " allowed and denied"), cancel passed")
+    await model.finish()
+  } catch {
+    await model.finish()
+    throw error
+  }
 }

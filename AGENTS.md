@@ -39,7 +39,7 @@ A small, fast, native macOS launcher with your own AI agent built in, and extens
 
 - Hook (once per clone): `git config core.hooksPath Scripts/hooks` (runs `Scripts/check.sh` when staging Swift, `Package.swift`, or `.swift-format`).
 - Check (definition of done, required before commit): `Scripts/check.sh` (build with warnings as errors, tests, format lint: 2 spaces, 110 columns). Auto-format: `swift format format --in-place --recursive Sources Tests Package.swift`.
-- Test: `swift test`. Opt-in tests document how to run at their definitions: `panelCapture`, `replyCapture`, `demoCapture`, `liveAgentScratchConversation`, `queryLatency`.
+- Test: `swift test`. Opt-in tests document how to run at their definitions: `panelCapture`, `replyCapture`, `demoCapture`, `liveAgentScratchConversation`, `liveACPScratchConversation`, `liveACPPermissionsAndCancel`, `queryLatency`.
 - Land a branch: `Scripts/land.sh <commits>` (cherry-picks and runs full check).
 - Build: `Scripts/build-app.sh` → `build/Wicket Dev.app` (⌃⌥Space, `~/.config/wicket-dev`, no updates); `--release` → signed `build/Wicket.app` for `Scripts/release.sh` ([docs/release.md](docs/release.md)). Never push, tag, or release without the owner.
 - Headless: `Wicket --extension ID --input TEXT` or `Wicket --query TEXT` inside a bundle, with `WICKET_CONFIG_DIR` pointing at a temporary folder.
