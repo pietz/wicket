@@ -29,6 +29,14 @@ private let featuredExtensions = ["calculator", "units", "links-search", "caffei
 private let captureStates = ProcessInfo.processInfo.environment["WICKET_CAPTURE_STATES"]?
   .split(separator: ",").map(String.init)
 
+private let shellText = [
+  "shell-root": ["git status --short", "Run in Wicket"],
+  "shell-actions": ["Run in Wicket", "Open in Terminal"],
+  "shell-output": ["git status --short", "README", "notes.txt"],
+  "shell-failed": ["missing-folder", "Exit 1", "No such file or directory", "Open in Terminal"],
+  "shell-stopped": ["tail -f build.log", "Stopped after 8 s", "Compiling sources"],
+]
+
 private let controlStates = [
   "canvas-text-fields", "canvas-text-invalid", "canvas-form", "canvas-control-details",
 ]
@@ -163,7 +171,7 @@ private let states =
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
-  + setupText.keys.sorted() + systemText.keys.sorted()
+  + setupText.keys.sorted() + systemText.keys.sorted() + shellText.keys.sorted()
 
 /// Draw each transition at its checkpoint so the test catches broken intermediate frames.
 private let transitions = [
@@ -176,7 +184,9 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
-  if let text = transitionText[name] ?? settingsPanelText[name] ?? setupText[name] ?? systemText[name] {
+  if let text =
+    transitionText[name] ?? settingsPanelText[name] ?? setupText[name] ?? systemText[name] ?? shellText[name]
+  {
     return text
   }
   if let chart = ChartFixture.all[name] { return chart.text }
@@ -839,6 +849,9 @@ private func reportedExtensions() throws -> URL {
       } else {
         model.navigator.go(Address(id: "extension:links-search", link: true))
       }
+    case _ where shellText[name] != nil:
+      try await configureShell(name, model, controller: controller)
+      return scenario
     case _ where systemText[name] != nil:
       try await configureSystem(name, model)
     case _ where name.hasPrefix("extension-"): try await configureExtension(name, model)
@@ -1275,6 +1288,49 @@ private func reportedExtensions() throws -> URL {
     try #require(model.navigator.selected?.row.title == "Show details")
     try #require(model.activateReturn())
     await model.navigator.settled()
+  }
+
+  private static func configureShell(
+    _ state: String, _ model: LauncherModel, controller: PaletteController
+  ) async throws {
+    let data = try Data(contentsOf: fixtureURL("capture-shell.json"))
+    let views = try JSONDecoder().decode([String: ProviderView].self, from: data)
+    let command = try #require(
+      views[state == "shell-root" || state == "shell-actions" ? "shell-output" : state]?.title)
+    if let view = views[state] {
+      let wire = String(decoding: try JSONEncoder().encode(view), as: UTF8.self)
+      let official = officialExtensions.appending(path: "shell")
+      var manifest = try #require(
+        JSONSerialization.jsonObject(with: Data(contentsOf: official.appending(path: "wicket.json")))
+          as? [String: Any])
+      manifest["keyword"] = NSNull()
+      manifest["command"] = ["/bin/sh", "main.sh", official.appending(path: "main").path]
+      let script = """
+        request=$(cat)
+        case "$request" in
+          *'"event":"action"'*) cat <<'PAGE'
+        \(wire)
+        PAGE
+            ;;
+          *) printf '%s' "$request" | "$1" ;;
+        esac
+        """
+      _ = try extensionFolder(model.agent.folder, name: "shell", script: script, fields: manifest)
+    }
+    model.store.update { $0.extensions["shell"] = .object("runIn", .string("wicket")) }
+    await model.extensions.reload()
+    controller.show(orderFront: false, listen: false)
+    let navigator = model.navigator
+    navigator.input = "> " + command
+    await navigator.settled()
+    try #require(navigator.selected?.row.title == command)
+    if state == "shell-actions" {
+      navigator.toggleActions()
+    } else if views[state] != nil {
+      navigator.run()
+      await navigator.settled()
+      try #require(navigator.viewTitle == command && navigator.page != nil)
+    }
   }
 
   /// A command with two declared fields (three in `fields-three`), as the root row with its slots
@@ -2207,6 +2263,18 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.results.map(\.row.title) == ["Add Bookmark…", "Add Site Search…"])
   case "extension-form-error":
     #expect(model.navigator.hidesSearch && model.navigator.viewActions.first?.title == "Save")
+  case "shell-root":
+    #expect(model.navigator.selected?.row.subtitle == "Run in Wicket")
+  case "shell-actions":
+    #expect(model.navigator.results.prefix(2).map(\.row.title) == ["Run in Wicket", "Open in Terminal"])
+  case "shell-output", "shell-failed", "shell-stopped":
+    #expect(model.navigator.command?.id == "extension:shell")
+    let actions = model.navigator.viewActions.map(\.label)
+    #expect(
+      actions
+        == (state == "shell-output"
+          ? ["Copy Output", "Open in Terminal"] : ["Open in Terminal", "Copy Output"]))
+    #expect(model.navigator.returnAction?.label == actions.first)
   case _ where state.hasPrefix("system-audio-"):
     let nav = model.navigator
     let results = nav.results.filter { $0.provider == "extension:system" && model.root.isPatternResult($0) }

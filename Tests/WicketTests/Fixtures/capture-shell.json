@@ -1,0 +1,65 @@
+{
+  "shell-output": {
+    "title": "git status --short",
+    "body": "```\n M README.md\n?? notes.txt\n```",
+    "actions": [
+      {
+        "type": "copy",
+        "title": "Copy Output",
+        "text": " M README.md\n?? notes.txt\n",
+        "concealed": true
+      },
+      {
+        "type": "run",
+        "title": "Open in Terminal",
+        "action": "open-terminal",
+        "fields": {
+          "command": "git status --short"
+        },
+        "background": true
+      }
+    ]
+  },
+  "shell-failed": {
+    "title": "ls missing-folder",
+    "body": "<badge label=\"Exit 1\" tone=\"negative\"/>\n\n```\nls: missing-folder: No such file or directory\n```",
+    "actions": [
+      {
+        "type": "run",
+        "title": "Open in Terminal",
+        "action": "open-terminal",
+        "fields": {
+          "command": "ls missing-folder"
+        },
+        "background": true
+      },
+      {
+        "type": "copy",
+        "title": "Copy Output",
+        "text": "ls: missing-folder: No such file or directory\n",
+        "concealed": true
+      }
+    ]
+  },
+  "shell-stopped": {
+    "title": "tail -f build.log",
+    "body": "<badge label=\"Stopped after 8 s\" tone=\"warning\"/>\n\n```\nBuild started\nCompiling sources\n```",
+    "actions": [
+      {
+        "type": "run",
+        "title": "Open in Terminal",
+        "action": "open-terminal",
+        "fields": {
+          "command": "tail -f build.log"
+        },
+        "background": true
+      },
+      {
+        "type": "copy",
+        "title": "Copy Output",
+        "text": "Build started\nCompiling sources\n",
+        "concealed": true
+      }
+    ]
+  }
+}

@@ -1,11 +1,14 @@
 {
   "name": "Shell",
-  "description": "Run commands in your chosen terminal",
+  "description": "Run shell commands in Wicket or your chosen terminal",
   "icon": "terminal",
   "command": ["./main"],
   "match": "^>",
   "contract": 3,
-  "version": "1.0.3",
+  "version": "1.1.0",
+  "fields": [
+    {"name": "query", "type": "text", "placeholder": "Shell command", "description": "Preview a shell command"}
+  ],
   "settings": [
     {
       "name": "terminal",
@@ -18,6 +21,17 @@
         {"value": "com.apple.Terminal", "label": "Terminal", "requiresApp": "com.apple.Terminal"},
         {"value": "com.googlecode.iterm2", "label": "iTerm2", "requiresApp": "com.googlecode.iterm2"},
         {"value": "com.mitchellh.ghostty", "label": "Ghostty", "requiresApp": "com.mitchellh.ghostty"}
+      ]
+    },
+    {
+      "name": "runIn",
+      "type": "choice",
+      "placeholder": "Run in",
+      "description": "Where Return runs a command. Both destinations are available in the action menu.",
+      "default": "terminal",
+      "options": [
+        {"value": "terminal", "label": "Terminal"},
+        {"value": "wicket", "label": "Wicket"}
       ]
     }
   ]
