@@ -743,6 +743,11 @@ func trashDuringBundledMigrationSurvivesRetry(headless: Bool) async throws {
   try Data("edited".utf8).write(to: target.appending(path: "main.sh"))
   let config = folder.appending(path: "config.json")
   let saved = try Data(contentsOf: config)
+  try Data("{".utf8).write(to: config)
+  #expect(throws: DecodingError.self) {
+    try Catalog.remove("calculator", in: folder) { _ in Issue.record("Moved before reading config") }
+  }
+  try saved.write(to: config)
   #expect(throws: CocoaError.self) {
     try Catalog.remove("calculator", in: folder) { _ in throw CocoaError(.fileWriteNoPermission) }
   }
@@ -760,6 +765,20 @@ func trashDuringBundledMigrationSurvivesRetry(headless: Bool) async throws {
   await catalog.adoptBundled(existing: true)
   #expect(!exists(target))
   #expect(try Catalog.lock(in: folder).unbundled == true)
+}
+
+@Test func bundledMigrationRespectsDisableDuringDownload() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let source = try extensionFolder(root.appending(path: "source"), name: "calculator")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  try saveProviders([.init("extension:calculator")], in: root)
+  var catalog = try Catalog(folder: root, index: index)
+  catalog.willPlace = { try? saveProviders([], in: root) }
+  await catalog.adoptBundled(existing: true)
+  #expect(!exists(root.appending(path: "extensions/calculator")))
+  #expect(try Catalog.lock(in: root).unbundled == true)
 }
 
 @MainActor @Test func aNewUserGetsNoFormerlyBundledExtensions() async throws {

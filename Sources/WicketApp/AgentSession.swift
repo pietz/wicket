@@ -233,7 +233,7 @@ final class AgentSession {
       generation += 1
       delivery = .unsent
       if missing { sessionID = nil }
-      notice = missing ? Self.freshNotice : "Couldn’t resume. Press Return to retry with the same session."
+      notice = missing ? Self.freshNotice : "Couldn’t resume. Return will retry with the current draft."
       onUnsent?(question)
     }
     status = delivery == .unsent && missing ? "Question not sent." : message

@@ -83,24 +83,12 @@ struct UsageStore: Sendable {
   /// before removing anything. Old extension picks can't distinguish patterns or arguments.
   private mutating func importPicks(_ data: Data) -> Bool {
     let decoder = JSONDecoder()
-    guard let old = try? decoder.decode([String: Entry].self, from: data), !old.isEmpty,
-      let objects = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]],
-      objects.values.allSatisfy({ $0.count == 2 })
-    else { return false }
+    guard let old = try? decoder.decode([String: Entry].self, from: data), !old.isEmpty else { return false }
     var imported = entries
     for (name, entry) in old {
-      guard let pair = try? decoder.decode([String].self, from: Data(name.utf8)), pair.count == 2,
-        Self.normalized(pair[1]) == pair[1], entry.score > 0
+      guard let pair = try? decoder.decode([String].self, from: Data(name.utf8)), pair.count == 2
       else { return false }
-      guard let colon = pair[0].firstIndex(of: ":") else { return false }
-      let provider = String(pair[0][..<colon])
-      guard provider == "apps" || provider == "files" else {
-        guard
-          CommandDirectory.registered.contains(where: { $0.row.provider == provider })
-            || (Int(provider) != nil && pair[0][colon...].hasPrefix(":extension:"))
-        else { return false }
-        continue
-      }
+      guard pair[0].hasPrefix("apps:") || pair[0].hasPrefix("files:") else { continue }
       let item = digest(pair[0])
       let pick = digest(item + pair[1])
       if imported[item]?[pick] == nil { imported[item, default: [:]][pick] = entry }

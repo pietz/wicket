@@ -137,7 +137,7 @@ func topResult(query: String, expected: String) {
   let document = "files:/Users/example/private-document"
   let shell = Result(provider: "extension:shell", row: row("sensitive-command")).id
   var old: [String: UsageStore.Entry] = [:]
-  for pair in [[safari, "sa"], [document, "privatedoc"], [shell, "secretargument"]] {
+  for pair in [[safari, "sa"], [document, "privatedoc"], [shell, "secretargument"], ["other:id", "sa"]] {
     old[String(decoding: try JSONEncoder().encode(pair), as: UTF8.self)] = .init(score: 2, at: now)
   }
   let data = try JSONEncoder().encode(old)
@@ -154,6 +154,7 @@ func topResult(query: String, expected: String) {
   #expect(loaded.frecency(safari, query: "SA", now: now) == 2)
   #expect(loaded.frecency(document, now: now) == 2)
   #expect(loaded.frecency(shell, now: now) == 0)
+  #expect(loaded.frecency("other:id", now: now) == 0)
   let json = try String(contentsOf: file, encoding: .utf8)
   for text in ["Safari", "private-document", "privatedoc", "secretargument", "sensitive-command"] {
     #expect(!json.contains(text))
@@ -174,7 +175,7 @@ func topResult(query: String, expected: String) {
   let file = root.appending(path: "private/usage.json")
   let entry = UsageStore.Entry(score: 1, at: .now)
   let pair = #"["apps:Safari","sa"]"#
-  for old in [[:], ["apps:Safari": entry], [pair: entry, "raw": entry], [#"["other:id","sa"]"#: entry]] {
+  for old in [[:], ["apps:Safari": entry], [pair: entry, "raw": entry]] {
     let data = try JSONEncoder().encode(old)
     try data.write(to: legacy)
     var store = UsageStore.load(from: file, legacy: legacy)

@@ -171,6 +171,11 @@ struct Catalog: Sendable {
     "calculator", "units", "weather", "window", "shell", "links-search", "caffeinate", "calendar",
   ]
 
+  private static func stillEnabled(_ id: String, in file: ConfigurationFile) throws -> Bool {
+    let provider = "extension:" + id
+    return try Configuration.load(at: file.url).isEnabled(provider, extensions: [provider])
+  }
+
   /// Once per working folder, this installs each formerly bundled extension
   /// an `existing` user had on, preserving personal files and local manifests. A new user gets none,
   /// since Setup offers the choice. The mark keeps removals removed.
@@ -266,7 +271,11 @@ struct Catalog: Sendable {
         }
         replacing = Array(old.files.keys)
       case .install(let adopting):
-        guard !adopting || lock.unbundled != true else { return }
+        if adopting {
+          // A removal during the download takes precedence over the original configuration.
+          let config = ConfigurationFile(url: folder.appending(path: "config.json"))
+          guard lock.unbundled != true, try Self.stillEnabled(entry.id, in: config) else { return }
+        }
         if lock.installs[entry.id] != nil, try Self.hasManifest(in: target) { return }
         replacing = try Self.installPaths(entry.id, at: target, adopting: adopting)
       }
@@ -364,12 +373,13 @@ struct Catalog: Sendable {
 
     mutating func trash(_ target: URL, in folder: URL, using move: (URL) throws -> Void) throws {
       let id = target.lastPathComponent
+      let config = ConfigurationFile(url: folder.appending(path: "config.json"))
+      // Check the migration's config before moving anything. A failed move leaves it untouched.
+      let disable =
+        try unbundled != true && Catalog.bundledIn011.contains(id)
+        && !config.isMissing() && Catalog.stillEnabled(id, in: config)
       try move(target)
-      // A retry of the bundled migration would otherwise put the extension back.
-      if unbundled != true, Catalog.bundledIn011.contains(id) {
-        let config = ConfigurationFile(url: folder.appending(path: "config.json"))
-        if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: false) }
-      }
+      if disable { try config.setProvider("extension:" + id, enabled: false) }
       installs[id] = nil
     }
   }
