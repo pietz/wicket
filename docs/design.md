@@ -4,7 +4,7 @@ Wicket is built from a few building blocks. Every feature should be one of them,
 
 ## Building blocks
 
-1. **Input.** One search field, typed or spoken. Typing never waits on a process or a model; results rank by match quality, and learned usage only breaks ties. *Why:* a launcher is judged by its first 100 ms.
+1. **Input.** One search field, typed or spoken. Typing never waits on a process or a model; results rank by match quality, and learned usage only breaks ties. Wicket keeps keyed hashes of name picks in its private folder, skips pattern results, and learns only the keyword when it takes an argument. *Why:* a launcher is judged by its first 100 ms.
 2. **Extension.** A folder with `wicket.json` and, optionally, a program that answers one request per process. Reached by name, keyword, a `match` pattern, or as a fallback. *Why:* anything that turns input into a screen lives outside the core, in any language, written by the agent.
 3. **Field.** A typed, named value (`text`, `number`, `bool`, `choice`) that travels as a string, asked for in the search bar, on a page, or in Settings. *Why:* one way to ask for a value everywhere.
 4. **Item.** A row with an id, a title, and actions, from core sources (apps, files, clipboard), a manifest, a list, or a program's view. *Why:* stable ids make rows bindable to hotkeys, selectable across updates, and learnable by usage.

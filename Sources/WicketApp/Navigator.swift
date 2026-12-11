@@ -1722,10 +1722,13 @@ final class Navigator {
       showForm()
     }
   }
-  /// Only picks that root search can learn from: not inside a chosen command, and not fallbacks.
+  /// Only searchable names can benefit from learning. Pattern rows and failures can contain secrets.
   func record(_ result: Result) {
-    guard command == nil, result.row.id != "fallback", result.provider != Self.noticeProvider else { return }
-    history.record(result.id, input: input)
+    guard command == nil, result.patternInput == nil,
+      !result.provider.hasPrefix("extension:") || result.rootExtensionRow != nil,
+      result.provider != Self.noticeProvider
+    else { return }
+    history.record(result.id, input: result.keywordArgument?.keyword ?? input)
   }
   /// Hides the panel's screens: what was over them, a switch and the work of the screen shown end. A
   /// conversation stays with its follow-up. Drafts and system handoffs keep the command visit and back

@@ -109,7 +109,7 @@ private func titles(_ output: Ranking.Output) -> [String] { output.results.map(\
   #expect(output.strongReason == "pattern result: extension:currency")
 }
 
-@Test func aPatternExtensionKeepsItsRowsTogetherAndOrdersThemByTierUsageThenReturnedOrder() {
+@Test func aPatternExtensionKeepsItsRowsTogetherAndOrdersThemByTierThenReturnedOrder() {
   let rows = [
     Row(id: "a", title: "Rain later", actions: []), Row(id: "b", title: "Weather b", actions: []),
     Row(id: "c", title: "Weather c", actions: []), Row(id: "d", title: "weather", actions: []),
@@ -125,7 +125,7 @@ private func titles(_ output: Ranking.Output) -> [String] { output.results.map(\
     "weather", apps: [app("Weather app")], patterns: ["extension:w": .items(rows)],
     extensions: ["extension:w": manifest("W", match: ".")], usage: usage)
   #expect(
-    titles(output) == ["weather", "Weather c", "Weather b", "Rain later", "Weather app"])
+    titles(output) == ["weather", "Weather b", "Weather c", "Rain later", "Weather app"])
 }
 
 @Test func rowsInsideAChosenCommandKeepReturnedOrderAfterExactAndPrefixMatches() {

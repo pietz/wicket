@@ -73,30 +73,3 @@ struct SearchIndex: Sendable {
       }.prefix(limit).map { Match(row: $0.element.row, quality: $0.element.quality) }
   }
 }
-
-extension UsageStore {
-  // Encoding a pair avoids delimiter collisions between arbitrary provider ids and input.
-  private static func key(_ id: String, _ query: String) -> String {
-    let normalized = Fold.query(query).compactMap(Unicode.Scalar.init).map(String.init).joined()
-    return String(data: try! JSONEncoder().encode([id, normalized]), encoding: .utf8)!
-  }
-  func frecency(_ id: String, query: String, now: Date) -> Double {
-    frecency(Self.key(id, query), now: now)
-  }
-  mutating func record(_ id: String, query: String, now: Date) {
-    record(Self.key(id, query), now: now)
-  }
-  /// Each id's use under every input together. The empty input ranks by this total because picks
-  /// are usually made after typing.
-  func totals(now: Date) -> [String: Double] {
-    let decoder = JSONDecoder()
-    var totals: [String: Double] = [:]
-    for (key, entry) in entries {
-      guard let pair = try? decoder.decode([String].self, from: Data(key.utf8)), pair.count == 2 else {
-        continue
-      }
-      totals[pair[0], default: 0] += Self.decay(entry, now: now)
-    }
-    return totals
-  }
-}

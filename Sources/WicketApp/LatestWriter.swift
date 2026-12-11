@@ -34,8 +34,14 @@ final class UsageHistory {
   private(set) var store: UsageStore
   private let writer: LatestWriter<UsageStore>
   nonisolated private static let log = Logger(subsystem: "app.wicket", category: "usage")
-  init(url: URL) {
-    store = UsageStore.load(from: url)
+  convenience init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    let edition = Edition.current
+    self.init(
+      url: edition.privateDirectory(environment: environment).appending(path: "usage.json"),
+      legacy: edition.configDirectory(environment: environment).appending(path: "usage.json"))
+  }
+  init(url: URL, legacy: URL? = nil) {
+    store = UsageStore.load(from: url, legacy: legacy)
     writer = LatestWriter { store in
       // The code alone: an error's description can name the file.
       do { try store.save(to: url) } catch {

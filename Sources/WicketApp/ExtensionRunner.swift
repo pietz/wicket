@@ -42,8 +42,8 @@ struct ExtensionRunner: Sendable {
       executable = found
     }
     let data = dataDirectory(for: command.id)
-    try Self.preparePrivateDirectory(dataDirectory)
-    try Self.preparePrivateDirectory(data)
+    try preparePrivateDirectory(dataDirectory)
+    try preparePrivateDirectory(data)
     environment["WICKET_DATA_DIR"] = data.path
     if argv[0] == "wicket-js" {
       // Let a capped host call throw before the outer timeout stops the interpreter.
@@ -105,22 +105,22 @@ struct ExtensionRunner: Sendable {
     let name = digest.map { String(format: "%02x", $0) }.joined()
     return dataDirectory.appending(path: name, directoryHint: .isDirectory)
   }
+}
 
-  private static func preparePrivateDirectory(_ directory: URL) throws {
-    try FileManager.default.createDirectory(
-      at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    // Creation leaves existing permissions alone. Check the actual directory without following a link.
-    let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-    guard fd >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-    defer { close(fd) }
-    var info = stat()
-    guard fstat(fd, &info) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-    guard info.st_uid == geteuid() else {
-      throw ExtensionFailure("Extension data directory is owned by another user: \(directory.path)")
-    }
-    if info.st_mode & 0o7777 != 0o700, fchmod(fd, 0o700) != 0 {
-      throw POSIXError(.init(rawValue: errno) ?? .EIO)
-    }
+func preparePrivateDirectory(_ directory: URL) throws {
+  try FileManager.default.createDirectory(
+    at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+  // Creation leaves existing permissions alone. Check the actual directory without following a link.
+  let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+  guard fd >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+  defer { close(fd) }
+  var info = stat()
+  guard fstat(fd, &info) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+  guard info.st_uid == geteuid() else {
+    throw ExtensionFailure("Private directory is owned by another user: \(directory.path)")
+  }
+  if info.st_mode & 0o7777 != 0o700, fchmod(fd, 0o700) != 0 {
+    throw POSIXError(.init(rawValue: errno) ?? .EIO)
   }
 }
 

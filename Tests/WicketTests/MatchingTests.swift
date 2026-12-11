@@ -39,21 +39,19 @@ func topResult(query: String, expected: String) {
   #expect(search(index, query).first?.title == expected)
 }
 
-@Test func malformedUsageKeysLeaveTheValidEmptyQueryTotalsIntact() throws {
+@Test func emptyQueryTotalsSurviveReload() throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let file = folder.appending(path: "usage.json")
   let now = Date.now
   var store = UsageStore()
-  store.record("legacy-key", now: now)
-  store.record(#"["wrong-width"]"#, now: now)
-  store.record(#"["wrong-type",1]"#, now: now)
   store.record("apps:Notes", query: "no", now: now)
   store.record("apps:Notes", query: "note", now: now.addingTimeInterval(-UsageStore.halfLife))
   store.record("apps:Mail", query: "mail", now: now)
   try store.save(to: file)
   let loaded = UsageStore.load(from: file)
-  #expect(loaded.totals(now: now) == ["apps:Notes": 1.5, "apps:Mail": 1])
+  #expect(loaded.frecency("apps:Notes", now: now) == 1.5)
+  #expect(loaded.frecency("apps:Mail", now: now) == 1)
   #expect(
     search(SearchIndex([row("Mail"), row("Notes")]), "", usage: loaded, now: now).first?.title == "Notes")
 }
@@ -126,4 +124,63 @@ func topResult(query: String, expected: String) {
   let rows = (1...20).map { row("Form Tax \($0)") } + [row("Archived Tax Form 2026")]
   let best = SearchIndex(rows).best(SearchQuery("tax form"), limit: 20)
   #expect(best.count == 20 && best.first?.row.title == "Archived Tax Form 2026")
+}
+
+@Test func usageMigratesOnlyRecognizedPicksAfterAPrivateWrite() throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let legacy = root.appending(path: "usage.json")
+  let directory = root.appending(path: "private")
+  let file = directory.appending(path: "usage.json")
+  let now = Date()
+  let safari = "apps:/Applications/Safari.app"
+  let document = "files:/Users/example/private-document"
+  let shell = Result(provider: "extension:shell", row: row("sensitive-command")).id
+  var old: [String: UsageStore.Entry] = [:]
+  for pair in [[safari, "sa"], [document, "privatedoc"], [shell, "secretargument"]] {
+    old[String(decoding: try JSONEncoder().encode(pair), as: UTF8.self)] = .init(score: 2, at: now)
+  }
+  let data = try JSONEncoder().encode(old)
+  try data.write(to: legacy)
+  let manager = FileManager.default
+  try manager.createSymbolicLink(at: directory, withDestinationURL: root)
+  _ = UsageStore.load(from: file, legacy: legacy)
+  #expect(try Data(contentsOf: legacy) == data)
+  try manager.removeItem(at: directory)
+  try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+  _ = UsageStore.load(from: file, legacy: legacy)
+  #expect(!manager.fileExists(atPath: legacy.path))
+  let loaded = UsageStore.load(from: file)
+  #expect(loaded.frecency(safari, query: "SA", now: now) == 2)
+  #expect(loaded.frecency(document, now: now) == 2)
+  #expect(loaded.frecency(shell, now: now) == 0)
+  let json = try String(contentsOf: file, encoding: .utf8)
+  for text in ["Safari", "private-document", "privatedoc", "secretargument", "sensitive-command"] {
+    #expect(!json.contains(text))
+  }
+  for (url, mode) in [(directory, 0o700), (file, 0o600), (directory.appending(path: "usage.key"), 0o600)] {
+    let attributes = try manager.attributesOfItem(atPath: url.path)
+    #expect(attributes[.posixPermissions] as? Int == mode)
+  }
+  var another = UsageStore()
+  another.record(safari, query: "sa", now: now)
+  #expect(Set(loaded.entries.keys).isDisjoint(with: another.entries.keys))
+}
+
+@Test func incompatibleUsageRemainsUntouchedEvenAfterNewPicks() throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let legacy = root.appending(path: "usage.json")
+  let file = root.appending(path: "private/usage.json")
+  let entry = UsageStore.Entry(score: 1, at: .now)
+  let pair = #"["apps:Safari","sa"]"#
+  for old in [[:], ["apps:Safari": entry], [pair: entry, "raw": entry], [#"["other:id","sa"]"#: entry]] {
+    let data = try JSONEncoder().encode(old)
+    try data.write(to: legacy)
+    var store = UsageStore.load(from: file, legacy: legacy)
+    #expect(store.frecency("apps:Safari", now: .now) == 0)
+    store.record("apps:Mail", query: "m", now: .now)
+    try store.save(to: file)
+    #expect(try Data(contentsOf: legacy) == data)
+  }
 }

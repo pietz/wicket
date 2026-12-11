@@ -34,7 +34,7 @@ struct KeywordQuery {
   struct Argument: Sendable, Equatable {
     let field: String
     let text: String
-    let keywordLength: Int
+    let keyword: String
   }
 
   private let input: String
@@ -64,7 +64,7 @@ struct KeywordQuery {
       })
     else { return nil }
     return Argument(
-      field: field.name, text: String(input[start...]), keywordLength: start.utf16Offset(in: input) - 1)
+      field: field.name, text: String(input[start...]), keyword: String(input[..<start].dropLast()))
   }
 }
 
@@ -143,24 +143,17 @@ enum Ranking {
     let firstProblem: String?
   }
 
-  /// The order inside one extension: exact or prefix title and alias, then the order the extension
-  /// returned. Pattern results at the root also pass the usage learned for this exact input, which
-  /// goes between the two. Rows inside a chosen command pass none.
+  /// Patterns and command views keep the returned order within a tier.
   static func order(
-    _ rows: [Row], provider: String, query input: String, usage: UsageStore = UsageStore(),
-    now: Date = Date(), pattern: Bool = false
+    _ rows: [Row], provider: String, query input: String, pattern: Bool = false
   ) -> [Result] {
     let query = Fold.query(input)
-    return rows.enumerated().map { offset, row -> (Result, Int, Double, Int) in
-      let result = Result(provider: provider, row: row, patternInput: pattern ? input : nil)
-      return (
-        result, tier(query, [row.title] + (row.keywords ?? [])),
-        usage.frecency(result.id, query: input, now: now), offset
+    return rows.map { row in
+      (
+        Result(provider: provider, row: row, patternInput: pattern ? input : nil),
+        tier(query, [row.title] + (row.keywords ?? []))
       )
-    }.sorted { a, b in
-      if a.1 != b.1 { return a.1 > b.1 }
-      return a.2 == b.2 ? a.3 < b.3 : a.2 > b.2
-    }.map(\.0)
+    }.sorted { $0.1 > $1.1 }.map(\.0)
   }
 
   /// Extension IDs in the order their pattern results and fallbacks are listed: by name, then ID.
@@ -253,7 +246,7 @@ enum Ranking {
       case .items(let items):
         if !items.isEmpty { answered.insert(id) }
         if !items.isEmpty, reason == nil { reason = "pattern result: " + id }
-        patternRows += order(items, provider: id, query: input, usage: usage, now: now, pattern: true)
+        patternRows += order(items, provider: id, query: input, pattern: true)
       case .failed(let summary):
         answered.insert(id)
         failures.append(
@@ -267,7 +260,6 @@ enum Ranking {
 
     // Name matches. Every row matches by its title and keywords; empty input matches everything given.
     struct Candidate { let result: Result, kind: Kind, tier: Int, usage: Double, score: Int }
-    let totals = query.isEmpty ? usage.totals(now: now) : [:]
     func candidate(
       _ result: Result, _ kind: Kind, quality: SearchQuery.Quality? = nil, onlyKeyword: Bool = false
     ) -> Candidate? {
@@ -295,7 +287,8 @@ enum Ranking {
           provider: result.provider, row: row, rootExtensionRow: result.rootExtensionRow,
           keywordArgument: argument)
         return Candidate(
-          result: match, kind: kind, tier: 3, usage: usage.frecency(result.id, query: input, now: now),
+          result: match, kind: kind, tier: 3,
+          usage: usage.frecency(result.id, query: argument.keyword, now: now),
           score: 0)
       }
       if onlyKeyword { return nil }
@@ -306,7 +299,7 @@ enum Ranking {
       else { return nil }
       return Candidate(
         result: result, kind: kind, tier: quality.tier,
-        usage: query.isEmpty ? totals[result.id] ?? 0 : usage.frecency(result.id, query: input, now: now),
+        usage: usage.frecency(result.id, query: query.isEmpty ? nil : input, now: now),
         score: quality.score)
     }
     var candidates = names.flatMap { source in
@@ -335,9 +328,9 @@ enum Ranking {
     candidates.sort { a, b in
       if a.tier != b.tier { return a.tier > b.tier }
       if let a = a.result.keywordArgument, let b = b.result.keywordArgument,
-        a.keywordLength != b.keywordLength
+        a.keyword.utf16.count != b.keyword.utf16.count
       {
-        return a.keywordLength > b.keywordLength
+        return a.keyword.utf16.count > b.keyword.utf16.count
       }
       if query.isEmpty, a.kind != b.kind { return a.kind.rawValue < b.kind.rawValue }
       if a.usage != b.usage { return a.usage > b.usage }

@@ -40,7 +40,8 @@ func cli(_ folder: URL, _ arguments: [String], official: Bool = true) async thro
 
 func removeHeadlessScratch(_ root: URL) {
   let data = Edition.release.extensionDataDirectory(environment: ["WICKET_CONFIG_DIR": root.path])
-  for folder in [root, data] { try? FileManager.default.removeItem(at: folder) }
+  let history = Edition.release.privateDirectory(environment: ["WICKET_CONFIG_DIR": root.path])
+  for folder in [root, data, history] { try? FileManager.default.removeItem(at: folder) }
 }
 
 @MainActor @Test func settingsCLIShowsEffectiveValuesAndDoesNotInitializeTheFolder() async throws {
@@ -246,7 +247,9 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   #expect(FileManager.default.fileExists(atPath: marker.path))
 }
 
-@Test func headlessPatternsLeadByNameWhateverTheConfiguredOrderAndUsageComesFromTheRealFiles() async throws {
+@MainActor @Test func headlessPatternsLeadByNameWhateverTheConfiguredOrderAndUsageComesFromTheRealFiles()
+  async throws
+{
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   _ = try extensionFolder(
@@ -265,11 +268,33 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
     #expect(output.1["askAgent"]["reason"].string == "pattern result: extension:calculator")
   }
   try saveProviders([.init("apps")], in: root)
-  var usage = UsageStore()
-  for _ in 0..<8 { usage.record("apps:/System/Applications/Calendar.app", query: "cal", now: Date()) }
-  try usage.save(to: root.appending(path: "usage.json"))
+  let usage = UsageHistory(environment: ["WICKET_CONFIG_DIR": root.path])
+  for _ in 0..<8 { usage.record("apps:/System/Applications/Calendar.app", input: "cal") }
+  await usage.finish()
+  #expect(!FileManager.default.fileExists(atPath: root.appending(path: "usage.json").path))
   let learned = try await cli(root, ["--query", "cal"])
   #expect(learned.1["items"].array.first?["row"]["title"].string == "Calendar")
+}
+
+@MainActor @Test func aKeywordPickRanksAcrossArgumentsInHeadlessSearch() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  for name in ["alpha", "beta"] {
+    _ = try extensionFolder(root, name: name, fields: ["keyword": "find"])
+  }
+  try saveProviders([.init("extension:alpha"), .init("extension:beta")], in: root)
+  let history = UsageHistory(environment: ["WICKET_CONFIG_DIR": root.path])
+  let model = LauncherModel(history: history, folder: root)
+  await model.extensions.reload()
+  model.navigator.input = "find sensitiveargument"
+  await model.navigator.settled()
+  let results = model.navigator.results
+  #expect(results.first?.provider == "extension:alpha")
+  let picked = try #require(results.first { $0.provider == "extension:beta" })
+  model.navigator.record(picked)
+  await model.finish()
+  let output = try await cli(root, ["--query", "find another"], official: false)
+  #expect(output.1["items"].array.first?["provider"].string == "extension:beta")
 }
 
 @Test func headlessEmptyInputNeverShowsAskAgent() async throws {
@@ -282,7 +307,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   #expect(output.1["askAgent"]["reason"].string == "empty input lists apps first")
 }
 
-@Test func headlessUsageStaysWithinTheTypedQuery() async throws {
+@Test func headlessPatternsIgnoreLearnedUsage() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   let a = Row(id: "a", title: "cal a", actions: [])
@@ -294,18 +319,15 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   var usage = UsageStore()
   let id = Result(provider: "extension:rank", row: b).id
   for _ in 0..<100 { usage.record(id, query: "cal", now: Date()) }
-  try usage.save(to: root.appending(path: "usage.json"))
+  let directory = Edition.release.privateDirectory(environment: ["WICKET_CONFIG_DIR": root.path])
+  try usage.save(to: directory.appending(path: "usage.json"))
   let learned = try await cli(root, ["--query", "cal"])
-  #expect(learned.1["items"].array.first?["row"]["id"].string == "b")
+  #expect(learned.1["items"].array.first?["row"]["id"].string == "a")
   let differentQuery = try await cli(root, ["--query", "ca"])
   #expect(differentQuery.1["items"].array.first?["row"]["id"].string == "a")
-  for _ in 0..<100 { usage.record(id, query: "cal a", now: Date()) }
-  try usage.save(to: root.appending(path: "usage.json"))
   let exact = try await cli(root, ["--query", "cal a"])
   #expect(exact.1["items"].array.first?["row"]["id"].string == "a")
   for query in ["cal", "Calendar"] {
-    for _ in 0..<100 { usage.record(id, query: query, now: Date()) }
-    try usage.save(to: root.appending(path: "usage.json"))
     try saveProviders([.init("apps"), .init("extension:rank")], in: root)
     let output = try await cli(root, ["--query", query])
     // Pattern results lead, and the app prefix matches follow them; the file order is irrelevant.

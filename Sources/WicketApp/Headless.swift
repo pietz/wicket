@@ -79,7 +79,7 @@ public enum Headless {
         return 1
       }
     }
-    let history = UsageHistory(url: folder.appending(path: "usage.json"))
+    let history = UsageHistory()
     let apps = AppsProvider()
     let model = LauncherModel(
       apps: { _ in apps.index }, files: FilesProvider(), history: history, folder: folder,

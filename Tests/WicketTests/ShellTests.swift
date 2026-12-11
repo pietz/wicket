@@ -319,6 +319,7 @@ private func installShell(in root: URL) throws {
   await nav.settled()
   #expect(surface.count(.hide) == 1 && nav.command == nil)
   await model.finish()
+  #expect(!FileManager.default.fileExists(atPath: root.appending(path: "usage.json").path))
 }
 
 @MainActor @Test(arguments: [false, true])

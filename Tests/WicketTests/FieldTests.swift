@@ -459,19 +459,22 @@ func rootItemKeywordFillsTheFirstTextFieldThatIsntFixed(listEntry: Bool, byTab: 
   let usage = UsageHistory(url: root.appending(path: "usage.json"))
   usage.record(
     Result(provider: "extension:git", row: Row(id: "command", title: "Git", actions: [])).id,
-    input: input)
+    input: "git")
   let model = LauncherModel(history: usage, folder: root)
   await model.extensions.reload()
   let nav = model.navigator
   nav.editInput(input)
   await nav.settled()
   #expect(nav.results.prefix(2).map(\.row.id) == ["item:issue", "command"])
-  #expect(nav.selected?.row.id == "item:issue" && nav.fieldValues == ["query": "123"])
+  let selected = try #require(nav.selected)
+  #expect(selected.row.id == "item:issue" && nav.fieldValues == ["query": "123"])
 
   nav.run()
   await nav.settled()
   let sent = try requests(in: folder)
   #expect(sent.count == 1 && sent.first?.event == .view && sent.first?.fields == ["query": "123"])
+  #expect(usage.store.frecency(selected.id, query: "git issue", now: .now) > 0.99)
+  #expect(usage.store.frecency(selected.id, query: input, now: .now) == 0)
   await model.finish()
 }
 
