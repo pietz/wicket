@@ -26,10 +26,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     let apps = AppsProvider()
     let clipboard = ClipboardHistory(
       url: Edition.current.privateDirectory().appending(path: "clipboard-history.json"))
-    let runs = AgentHistory(url: Edition.current.privateDirectory().appending(path: "agent-history.json"))
+    let runs = AgentHistory(
+      url: Edition.current.privateDirectory().appending(path: "agent-history.json"), agentLog: .standard())
     let updater = Updater()
     self.updater = updater
-    let runtime = RuntimeRecorder(url: RuntimeRecord.url(beside: AgentLog.standard()))
+    let runtime = RuntimeRecorder(url: RuntimeRecord.url(beside: runs.agentLog))
     let model = LauncherModel(
       apps: { _ in apps.index }, files: FilesProvider(), clipboard: clipboard, agentHistory: runs,
       history: history, folder: directory, extensionDataDirectory: Edition.current.extensionDataDirectory(),

@@ -5,10 +5,50 @@ import Testing
 
 private func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
 
+@MainActor @Test func defaultLogKeepsOnlyLifecycleEventsAndExitStatus() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let log = AgentLog.standard(environment: ["WICKET_CONFIG_DIR": folder.path])
+  var settings = codexSettings()
+  settings.model = "private-model"
+  let command = ["/bin/sh", "-c", "echo private-error >&2; exit 3"]
+  let run = log.begin(settings, command: command, folder: folder)
+  run.sent(.string("private-prompt"))
+  run.received(.string("private-answer"))
+  run.received(.object(["tool": .string("private-tool")]))
+  let lines = try JSONLines(command: command, folder: folder, log: run)
+  let link = AgentLink(
+    CodexTranslator(folder: folder, resume: nil, settings: settings), name: "Codex", lines: lines, log: run)
+  var failed = false
+  link.onEvent = { if case .failed = $0 { failed = true } }
+  #expect(await eventually { failed })
+  await link.stop("private-reason")
+  #expect(log.hasFiles)
+  let rows = text(log.file).split(separator: "\n").map {
+    $0.split(separator: " ", maxSplits: 3).last.map(String.init)
+  }
+  #expect(rows == ["RUN started", "EXIT exited with status 3", "END failed"])
+}
+
+@Test func clearDrainsQueuedWritesAndLeavesOtherDiagnosticsAlone() throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let log = AgentLog(folder: folder, trace: true)
+  let runtime = RuntimeRecord.url(beside: log)
+  try Data("keep".utf8).write(to: runtime)
+  let run = log.begin(codexSettings(), command: ["codex"], folder: folder)
+  run.sent(.string("private"))
+  log.clear()
+  run.received(.string("late"))
+  run.close()
+  #expect(!log.hasFiles)
+  #expect(text(runtime) == "keep")
+}
+
 @MainActor @Test func aRunLogsItsHeaderEveryLineBothWaysStderrAndHowItEnded() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let log = AgentLog(folder: folder.appending(path: "Logs"))
+  let log = AgentLog.standard(environment: ["WICKET_CONFIG_DIR": folder.path, "WICKET_AGENT_TRACE": "1"])
   var settings = codexSettings()
   settings.model = "gpt-6.1-terra"
   let command = ["/usr/bin/python3", fixtureURL("cli-peer.py").path, fixtureURL("codex-allow.jsonl").path]
@@ -49,7 +89,7 @@ private func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding
 @MainActor @Test func stderrAndAFailedStartAreLoggedAndTheLogNeverBreaksARun() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
-  let log = AgentLog(folder: folder.appending(path: "Logs"))
+  let log = AgentLog(folder: folder.appending(path: "Logs"), trace: true)
   let settings = codexSettings()
   let run = log.begin(settings, command: ["sh"], folder: folder)
   let lines = try JSONLines(
@@ -61,6 +101,7 @@ private func text(_ url: URL) -> String { (try? String(contentsOf: url, encoding
   let file = log.file
   #expect(await eventually { text(file).contains(" EXIT exited with status 3") })
   #expect(text(file).contains(" ERR boom"))
+  run.close()
   // A log folder that cannot be written is ignored.
   let blocked = folder.appending(path: "file")
   try Data().write(to: blocked)

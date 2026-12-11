@@ -117,7 +117,7 @@ final class AgentLink<T: Translator>: AgentConnection {
   }
   func stop(_ reason: String) async {
     await lines.stop()
-    end(reason)
+    end("stopped", detail: reason)
     log?.close()
   }
   private func apply(_ step: Step) {
@@ -127,15 +127,15 @@ final class AgentLink<T: Translator>: AgentConnection {
   private func emit(_ event: AgentEvent) {
     switch event {
     case .finished(let cancelled): end(cancelled ? "cancelled" : "finished")
-    case .failed(let message), .sessionMissing(let message): end("failed: \(message)")
+    case .failed(let message), .sessionMissing(let message): end("failed", detail: "failed: \(message)")
     default: break
     }
     onEvent(event)
   }
   /// The first ending is the run's: a stop after a finished turn adds nothing.
-  private func end(_ outcome: String) {
+  private func end(_ outcome: StaticString, detail: String? = nil) {
     guard !ended else { return }
     ended = true
-    log?.note("END", outcome)
+    log?.note("END", outcome, detail: detail)
   }
 }

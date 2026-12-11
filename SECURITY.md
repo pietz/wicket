@@ -21,3 +21,9 @@ An enabled extension doing what its code says is therefore not a vulnerability. 
 - Wicket leaking Clipboard history or Agent History to other apps or into logs.
 
 Known gaps are listed openly in [ISSUES.md](ISSUES.md).
+
+## Agent diagnostics
+
+By default Wicket logs timestamps, short random run IDs, lifecycle events and process exit status. To trace the full protocol for one troubleshooting session, quit Wicket and run `WICKET_AGENT_TRACE=1 /Applications/Wicket.app/Contents/MacOS/Wicket` in Terminal. Quit and reopen normally to stop tracing.
+
+Treat traces as private. They can contain prompts, answers, tool data, CLI arguments, paths and stderr. Traces and logs from older versions stay on disk until cleared or rotated out. **Settings › Agent › Clear History** deletes all saved runs and both `agent.log` and `agent.old.log` in `~/Library/Logs/Wicket/`, even with zero saved runs. The agent CLI keeps its own history separately.

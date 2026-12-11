@@ -981,13 +981,15 @@ import ServiceManagement
         "Keeps your last \(AgentHistory.maxEntries) runs for \(AgentHistory.maxDays) days on this Mac, "
           + "outside the agent’s working folder. Type history to reopen a run and follow up.")
       let content = ConfirmationContent(
-        title: "Clear agent history?", body: "Deletes every saved run. This can’t be undone.",
+        title: "Clear agent history?",
+        body: "Deletes every saved run and Wicket’s agent logs. This can’t be undone.",
         allow: "Clear History", decline: "Cancel", destructive: true)
+      let canClear = runs.canClear
       page.card(
         page.row("Saved runs", id: "saved-runs", value: String(runs.runs.count)),
         page.row(
-          "Clear History…", id: runs.canClear ? "clear-history" : nil, icon: "trash",
-          action: runs.canClear
+          "Clear History…", id: canClear ? "clear-history" : nil, icon: "trash",
+          action: canClear
             ? .init(
               .confirm(content, then: .init(.clearAgentHistory)),
               title: "Clear History…", tone: .destructive) : nil))

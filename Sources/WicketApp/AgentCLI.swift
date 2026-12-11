@@ -156,7 +156,7 @@ enum AgentCLI {
         translator, name: descriptor.product,
         lines: try JSONLines(command: command, folder: folder, environment: environment, log: run), log: run)
     } catch {
-      run.note("END", "failed to start: \(error.localizedDescription)")
+      run.note("END", "failed to start", detail: "failed to start: \(error.localizedDescription)")
       run.close()
       throw error
     }

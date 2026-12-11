@@ -40,7 +40,7 @@ final class LauncherModel {
     self.checkForUpdates = checkForUpdates
     self.runtime = runtime
     store = ConfigurationStore(url: folder.appending(path: "config.json"))
-    agent = AgentSession(folder: folder)
+    agent = AgentSession(folder: folder, log: agentHistory?.agentLog ?? .standard())
     agent.history = agentHistory
     agent.onCatalog = { [weak store] in store?.recordCatalog($1, for: $0) }
     agent.onSignedOut = { [weak store] in store?.recordSignIn(.signedOut, for: $0) }

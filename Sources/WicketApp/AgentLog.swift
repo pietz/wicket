@@ -1,10 +1,6 @@
 import Foundation
 
-/// A local record of agent runs, for debugging after the fact: per run a header (time, agent, its
-/// saved options, command, folder), every JSON line sent and received, stderr, the process exit and
-/// how the run ended. Raw protocol lines, on the user's own machine and nowhere else. The file is
-/// moved to `agent.old.log` when it is over 2 MiB at the start of a run. Writes happen on a serial
-/// queue and every failure is ignored, so the log can never slow down or break a run.
+/// Timestamped lifecycle events by default. Only an explicit launch flag enables protocol traces.
 final class AgentLog: Sendable {
   static let limit = 2 * 1024 * 1024
   /// Longest logged line; the rest of a longer one is counted, not kept.
@@ -13,7 +9,10 @@ final class AgentLog: Sendable {
   private let old: URL
   private let queue = DispatchQueue(label: "app.wicket.agent-log", qos: .utility)
 
-  init(folder: URL) {
+  private let trace: Bool
+
+  init(folder: URL, trace: Bool = false) {
+    self.trace = trace
     file = folder.appending(path: "agent.log")
     old = folder.appending(path: "agent.old.log")
   }
@@ -23,20 +22,36 @@ final class AgentLog: Sendable {
   static func standard(
     edition: Edition = .current, environment: [String: String] = ProcessInfo.processInfo.environment
   ) -> AgentLog {
-    if environment["WICKET_CONFIG_DIR"]?.isEmpty == false {
-      return AgentLog(folder: edition.configDirectory(environment: environment))
+    let folder =
+      environment["WICKET_CONFIG_DIR"]?.isEmpty == false
+      ? edition.configDirectory(environment: environment)
+      : FileManager.default.homeDirectoryForCurrentUser.appending(
+        path: "Library/Logs/\(edition.name)", directoryHint: .isDirectory)
+    return AgentLog(folder: folder, trace: environment["WICKET_AGENT_TRACE"] == "1")
+  }
+
+  var hasFiles: Bool {
+    queue.sync { [file, old].contains { FileManager.default.fileExists(atPath: $0.path) } }
+  }
+
+  /// Drain pending writes first. Open descriptors keep writing to the unlinked file until closed.
+  func clear() {
+    queue.sync {
+      _ = unlink(file.path)
+      _ = unlink(old.path)
     }
-    return AgentLog(
-      folder: FileManager.default.homeDirectoryForCurrentUser.appending(
-        path: "Library/Logs/\(edition.name)", directoryHint: .isDirectory))
   }
 
   /// Starts a run: rotates the file if it is too big, then writes the header.
   func begin(_ settings: AgentConfiguration, command: [String], folder: URL) -> Run {
     queue.async { self.rotate() }
     let run = Run(log: self)
+    guard trace else {
+      run.note("RUN", "started")
+      return run
+    }
     let options = (settings.options[settings.agent] ?? [:]).sorted { $0.key < $1.key }
-    run.note(
+    run.write(
       "RUN",
       (["agent=\(settings.agent.rawValue)"] + options.map { "\($0)=\($1)" }).joined(separator: " ")
         + " folder=\(folder.path) command=\(command.joined(separator: " "))")
@@ -49,7 +64,7 @@ final class AgentLog: Sendable {
     try? manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     let size = (try? manager.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
     guard size > Self.limit else { return }
-    try? manager.removeItem(at: old)
+    _ = unlink(old.path)
     try? manager.moveItem(at: file, to: old)
   }
 
@@ -71,6 +86,7 @@ final class AgentLog: Sendable {
     func sent(_ value: JSONValue) { json("SEND", value) }
     func received(_ value: JSONValue) { json("RECV", value) }
     func stderr(_ chunk: Data) {
+      guard log.trace else { return }
       let now = Date()
       log.queue.async { [self] in
         for line in String(decoding: chunk, as: UTF8.self).split(whereSeparator: \.isNewline) {
@@ -78,7 +94,14 @@ final class AgentLog: Sendable {
         }
       }
     }
-    func note(_ tag: String, _ text: String) {
+    func note(_ tag: StaticString, _ event: StaticString, detail: String? = nil) {
+      write(tag.description, log.trace ? detail ?? event.description : event.description)
+    }
+    func exited(_ exit: Exit?, reason: String? = nil) {
+      let status = exit?.description ?? "stopped"
+      write("EXIT", log.trace ? reason ?? status : status)
+    }
+    fileprivate func write(_ tag: String, _ text: String) {
       let now = Date()
       log.queue.async { [self] in append(tag, text, at: now) }
     }
@@ -90,6 +113,7 @@ final class AgentLog: Sendable {
     }
 
     private func json(_ tag: String, _ value: JSONValue) {
+      guard log.trace else { return }
       let now = Date()
       log.queue.async { [self] in
         append(tag, (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "?", at: now)

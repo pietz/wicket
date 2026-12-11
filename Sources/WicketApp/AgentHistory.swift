@@ -41,11 +41,13 @@ final class AgentHistory: HostCommand {
   nonisolated static let maxDays = 30
 
   private(set) var runs: [Run]
+  let agentLog: AgentLog
   private let url: URL
   private let writer: LatestWriter<[Run]>
   nonisolated private static let log = Logger(subsystem: "app.wicket", category: "history")
 
-  init(url: URL, now: Date = Date()) {
+  init(url: URL, now: Date = Date(), agentLog: AgentLog? = nil) {
+    self.agentLog = agentLog ?? AgentLog(folder: url.deletingLastPathComponent())
     self.url = url
     runs = PrivateList.read(url) ?? []
     writer = PrivateList.writer(url, log: Self.log)
@@ -71,13 +73,13 @@ final class AgentHistory: HostCommand {
     writer.submit(runs)
   }
 
-  /// Whether Clear History has anything to erase: runs, or a list moved aside as unreadable.
-  var canClear: Bool { !runs.isEmpty || PrivateList.hasUnreadable(url) }
+  var canClear: Bool { !runs.isEmpty || PrivateList.hasUnreadable(url) || agentLog.hasFiles }
 
   func clear() {
     runs.removeAll()
     writer.submit(runs)
     PrivateList.removeUnreadable(url)
+    agentLog.clear()
   }
 
   /// Drops what is over `maxEntries` or older than `maxDays`: at launch, whenever the panel opens and

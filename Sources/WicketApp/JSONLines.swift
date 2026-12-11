@@ -53,7 +53,7 @@ final class JSONLines {
       try? await Task.sleep(for: .milliseconds(250))
       guard let self else { return }
       let said = tail.said
-      close("\(exit)" + (said.isEmpty ? "." : ": " + said))
+      close("\(exit)" + (said.isEmpty ? "." : ": " + said), exit: exit)
     }
     reader = Task { [weak self] in
       var framer = LineFramer()
@@ -74,7 +74,7 @@ final class JSONLines {
       let said = tail.said
       let exit = await started.tree.exit.value(within: .milliseconds(500))
       guard let self else { return }
-      close((exit.map { "\($0)" } ?? "stopped writing") + (said.isEmpty ? "." : ": " + said))
+      close((exit.map { "\($0)" } ?? "stopped writing") + (said.isEmpty ? "." : ": " + said), exit: exit)
     }
   }
   /// Writes one value and a newline, after the writes before it.
@@ -83,10 +83,10 @@ final class JSONLines {
     log?.sent(value)
     tree.write(data + Data([10]))
   }
-  private func close(_ reason: String) {
+  private func close(_ reason: String, exit: Exit? = nil) {
     guard !closed else { return }
     closed = true
-    log?.note("EXIT", reason)
+    log?.exited(exit, reason: reason)
     onClose(reason)
   }
   func stop() async {
@@ -98,7 +98,7 @@ final class JSONLines {
     let shutdown = await tree.stop(after: .milliseconds(100), grace: .milliseconds(500)).value
     if running {
       switch shutdown {
-      case .exited(let exit): log?.note("EXIT", "\(exit)")
+      case .exited(let exit): log?.exited(exit)
       case .terminated: log?.note("EXIT", "stopped with SIGTERM")
       case .killed: log?.note("EXIT", "stopped with SIGKILL")
       }

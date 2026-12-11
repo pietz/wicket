@@ -33,7 +33,7 @@ Open problems only, with user impact and next step. Delete items once fixed (git
 
 - **No backpressure on slow consumers.** Pipe readers stop at their byte cap but yield into an unbounded `AsyncStream`, allowing fast writers under the cap to queue read-ahead.
 - **Settings sign-in check is time-bounded (8 s), not byte-bounded:** `claude auth status` and `codex login status` stdout is read in full.
-- **The agent wire log can outgrow its rotation size within one tool-heavy turn**: rotation runs only at the next question, and the per-line cap counts characters after measuring bytes. Next: a byte budget during writes (with ROADMAP step 8's off-by-default switch).
+- **The opt-in agent wire log can outgrow its rotation size within one tool-heavy turn**: rotation runs only at the next question, and the per-line cap counts characters after measuring bytes. Next: a byte budget during writes.
 - **Agent stderr reads are uncapped.** Only the last 4 KiB is retained, but unread chunks can pile up if the consumer lags. Next: fold into transport cleanup (ROADMAP step 8).
 
 ## Code

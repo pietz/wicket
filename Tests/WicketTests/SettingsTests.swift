@@ -1176,6 +1176,34 @@ func permissionsDeepLinkPreservesManuallySavedClaudeModes(_ mode: String) async 
   await model.finish()
 }
 
+@MainActor @Test func panelClearsLegacyLogsWithoutSavedRuns() async throws {
+  let folder = try scratch()
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let log = AgentLog(folder: folder)
+  let old = folder.appending(path: "agent.old.log")
+  let unrelated = folder.appending(path: "agent.other.log")
+  try Data("keep".utf8).write(to: unrelated)
+  try Data("legacy".utf8).write(to: old)
+  let runs = AgentHistory(url: folder.appending(path: "agent-history.json"), agentLog: log)
+  #expect(runs.canClear)
+  try Data("legacy".utf8).write(to: log.file)
+  let model = LauncherModel(
+    agentHistory: runs, history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
+  model.store.agentInstalled = { _ in false }
+  let navigator = model.navigator
+  navigator.go(SettingsCommand.address("agent"))
+  await model.store.discovery?.value
+  navigator.runRow(try #require(navigator.results.first { $0.row.title == "Clear History…" }))
+  #expect(log.hasFiles)
+  navigator.move(1)
+  navigator.run()
+  #expect(!runs.canClear)
+  #expect(!FileManager.default.fileExists(atPath: old.path))
+  #expect(!FileManager.default.fileExists(atPath: log.file.path))
+  #expect(try String(contentsOf: unrelated, encoding: .utf8) == "keep")
+  await model.finish()
+}
+
 @MainActor @Test func panelClearAgentHistoryRequiresConfirmation() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
