@@ -1566,6 +1566,7 @@ final class Navigator {
       }
       return
     }
+    if hotkey == nil, answering, address.targetID != "agent" { return reportAnswering() }
     let shown = surface?.isShown == true
     if shown, let hotkey, let pressed, pressed == (hotkey, generation), target?.busy == true { return }
     actionProblem = nil

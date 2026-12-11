@@ -432,6 +432,31 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   await model.finish()
 }
 
+@MainActor @Test func externalViewLinksKeepARunningAnswer() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let (model, surface) = try await windowLike(root)
+  surface.shown = true
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  let nav = model.navigator
+  nav.send("Plan my day")
+  try #require(await eventually { fake.running })
+
+  let view = try #require(Address(url: URL(string: "wicket://mover?input=x")!))
+  nav.open(view)
+  #expect(nav.actionProblem?.contains("still answering") == true)
+  nav.open(try #require(Address(url: URL(string: "wicket://agent?input=Summarize")!)))
+  try #require(nav.answering && nav.input == "Summarize" && nav.actionProblem == nil)
+
+  surface.perform(.hide)
+  nav.dismiss()
+  nav.open(view)
+  #expect(surface.shown && nav.actionProblem?.contains("still answering") == true)
+  #expect(nav.answering && nav.input == "Summarize" && fake.cancels == 0)
+  await model.finish()
+}
+
 @MainActor @Test func theStillAnsweringNoticeGoesWhenTheAnswerEnds() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }
