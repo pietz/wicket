@@ -79,7 +79,8 @@ public enum Headless {
         return 1
       }
     }
-    let history = UsageHistory()
+    // Only the app migrates picks. A concurrent query must not create a competing key.
+    let history = UsageHistory(migrate: false)
     let apps = AppsProvider()
     let model = LauncherModel(
       apps: { _ in apps.index }, files: FilesProvider(), history: history, folder: folder,

@@ -48,7 +48,7 @@ struct UsageStore: Sendable {
     }
   }
 
-  static func load(from url: URL, legacy: URL? = nil) -> UsageStore {
+  static func load(from url: URL, legacy: URL? = nil, migrate: Bool = true) -> UsageStore {
     var store = UsageStore()
     let secret = url.deletingPathExtension().appendingPathExtension("key")
     if FileManager.default.fileExists(atPath: secret.path) {
@@ -65,7 +65,7 @@ struct UsageStore: Sendable {
     }
     if let legacy, let data = regularFile(legacy), store.importPicks(data) {
       store.prune(now: Date())
-      if (try? store.save(to: url)) != nil, regularFile(legacy) == data {
+      if migrate, (try? store.save(to: url)) != nil, regularFile(legacy) == data {
         try? FileManager.default.removeItem(at: legacy)
       }
     }

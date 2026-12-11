@@ -268,6 +268,15 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
     #expect(output.1["askAgent"]["reason"].string == "pattern result: extension:calculator")
   }
   try saveProviders([.init("apps")], in: root)
+  let legacy = root.appending(path: "usage.json")
+  let entry = UsageStore.Entry(score: 8, at: .now)
+  let data = try JSONEncoder().encode([#"["apps:/System/Applications/Calendar.app","cal"]"#: entry])
+  try data.write(to: legacy)
+  let before = try await cli(root, ["--query", "cal"])
+  #expect(before.1["items"].array.first?["row"]["title"].string == "Calendar")
+  #expect(try Data(contentsOf: legacy) == data)
+  let directory = Edition.current.privateDirectory(environment: ["WICKET_CONFIG_DIR": root.path])
+  #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "usage.key").path))
   let usage = UsageHistory(environment: ["WICKET_CONFIG_DIR": root.path])
   for _ in 0..<8 { usage.record("apps:/System/Applications/Calendar.app", input: "cal") }
   await usage.finish()

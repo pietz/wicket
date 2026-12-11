@@ -34,14 +34,16 @@ final class UsageHistory {
   private(set) var store: UsageStore
   private let writer: LatestWriter<UsageStore>
   nonisolated private static let log = Logger(subsystem: "app.wicket", category: "usage")
-  convenience init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+  convenience init(environment: [String: String] = ProcessInfo.processInfo.environment, migrate: Bool = true)
+  {
     let edition = Edition.current
     self.init(
       url: edition.privateDirectory(environment: environment).appending(path: "usage.json"),
-      legacy: edition.configDirectory(environment: environment).appending(path: "usage.json"))
+      legacy: edition.configDirectory(environment: environment).appending(path: "usage.json"),
+      migrate: migrate)
   }
-  init(url: URL, legacy: URL? = nil) {
-    store = UsageStore.load(from: url, legacy: legacy)
+  init(url: URL, legacy: URL? = nil, migrate: Bool = true) {
+    store = UsageStore.load(from: url, legacy: legacy, migrate: migrate)
     writer = LatestWriter { store in
       // The code alone: an error's description can name the file.
       do { try store.save(to: url) } catch {
