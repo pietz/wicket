@@ -177,6 +177,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   /// An SF Symbol name or, for an extension, a PNG or SVG path.
   var icon: String?
   var actions: [RowAction]
+  /// An inert pattern hint may identify the run it will offer once the user supplies an argument.
+  var pendingRun: Address?
   let keywords: [String]?
   let prominent: Bool?
   /// Markdown with the six tags, like a tag row's content: in a command's list it shows beside the list
@@ -216,7 +218,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     self.picture = picture
   }
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case id, title, subtitle, icon, actions, keywords, prominent, detail, tone
+    case id, title, subtitle, icon, actions, pendingRun, keywords, prominent, detail, tone
     case status = "value"
   }
   init(from decoder: any Decoder) throws {
@@ -231,6 +233,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
       prominent: try c.decodeIfPresent(Bool.self, forKey: .prominent),
       detail: try c.decodeIfPresent(String.self, forKey: .detail),
       tone: try c.decodeIfPresent(ActionTone.self, forKey: .tone))
+    pendingRun = try c.decodeIfPresent(Address.self, forKey: .pendingRun)
     status = try c.decodeIfPresent(String.self, forKey: .status)
   }
   /// The one rule for a list of items, in a view or a manifest: ids nonempty and unique.

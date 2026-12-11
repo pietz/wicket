@@ -16,8 +16,13 @@ private func terminalAction(_ command: String) -> String {
 
 private func row(_ command: String, inWicket: Bool) -> String {
   guard !command.isEmpty else {
-    return
-      #"{"items":[{"id":"hint","title":"Type a command after >","icon":"terminal","actions":[]}]}"#
+    let destination =
+      inWicket
+      ? #"{"action":"run-in-wicket","push":true}"#
+      : #"{"action":"open-terminal","background":true}"#
+    return """
+      {"items":[{"id":"run","title":"Type a command after >","icon":"terminal","pendingRun":\(destination)}]}
+      """
   }
   let wicketTitle = "Run in Wicket"
   let wicket = """
@@ -175,7 +180,7 @@ func answer(
   let submitted = request?["event"]?.string == "action"
   var input = (query ?? request?["input"]?.string ?? "").drop { $0 == " " }
   if input.first == ">" { input = input.dropFirst().drop { $0 == " " } }
-  while input.last == " " { input.removeLast() }
+  // A trailing space can be escaped and part of the final argument.
   let command = !submitted && query != nil ? String(input) : fields?["command"]?.string ?? String(input)
   let inWicket = request?["settings"]?["runIn"]?.string == "wicket"
   guard submitted, !command.isEmpty else {

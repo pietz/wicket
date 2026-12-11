@@ -201,7 +201,8 @@ private func installShell(in root: URL) throws {
   try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "wicket.json"))
 }
 
-@MainActor @Test func shellFastReturnKeepsTheTerminalDestination() async throws {
+@MainActor @Test(arguments: [">", "> echo old"])
+func shellFastReturnKeepsTheTerminalDestination(_ initial: String) async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }
   // Ask the real extension for previews, but record actions without opening a terminal.
@@ -223,15 +224,40 @@ private func installShell(in root: URL) throws {
   let nav = model.navigator
   nav.surface = surface
   await model.extensions.reload()
-  nav.input = "> echo old"
+  nav.input = initial
   await nav.settled()
-  #expect(nav.selected?.row.subtitle == "Open in Terminal")
+  if initial == ">" {
+    #expect(nav.selected?.row.title == "Type a command after >" && nav.returnAction == nil)
+    nav.run()
+    await nav.settled()
+    #expect(try requests(in: folder).isEmpty)
+  } else {
+    #expect(nav.selected?.row.subtitle == "Open in Terminal")
+  }
   nav.editInput("> echo edited > file")
   nav.run()
   await nav.settled()
   let sent = try requests(in: folder)
   #expect(sent.map(\.action) == ["open-terminal"])
   #expect(sent.map { $0.fields["command"] } == ["echo edited > file"])
+  await model.finish()
+}
+
+@MainActor @Test func shellFastReturnFromAHintPreservesAnEscapedSpace() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  try installShell(in: root)
+  let model = LauncherModel.testing(in: root)
+  let nav = model.navigator
+  model.store.update { $0.extensions["shell"] = .object("runIn", .string("wicket")) }
+  await model.extensions.reload()
+  nav.input = "> "
+  await nav.settled()
+  #expect(nav.returnAction == nil)
+  nav.editInput(#"> printf '[%s]' hello\ "#)
+  nav.run()
+  await nav.settled()
+  #expect(nav.page?.blocks.map(\.renderedText) == ["[hello ]"])
   await model.finish()
 }
 

@@ -929,6 +929,12 @@ final class Navigator {
     guard let query = row?.patternInput else { return false }
     return !query.utf8.elementsEqual(input.utf8)
   }
+  private func staleRun(_ result: Result) -> RowAction? {
+    guard stalePattern(result) else { return nil }
+    let action = result.row.actions.first ?? result.row.pendingRun.map { .run($0) }
+    guard case .run(let address) = action?.kind, address.action != nil else { return nil }
+    return action
+  }
   /// Return runs the visible row immediately unless its pattern arguments belong to an earlier edit.
   /// A live command waits for a pending rerun. If the rerun fails, shows a permission gate, or changes
   /// the selected item or its action, the queued Return is dropped. Clicks on items and Return that sends
@@ -943,9 +949,7 @@ final class Navigator {
     // A compact root hides its card as soon as the query is cleared; until the empty query's rows are
     // there, the selection is a row nobody sees.
     if command == nil, !showsCard, composedInput != input { return .refuse }
-    if command == nil, !replay, let row = selected, stalePattern(row),
-      case .run(let address)? = row.row.actions.first?.kind, address.action != nil
-    {
+    if command == nil, !replay, let row = selected, staleRun(row) != nil {
       return search.isSearching || search.runningPatterns.contains(row.provider) ? .wait : .refuse
     }
     if let command {
@@ -965,7 +969,9 @@ final class Navigator {
   /// The form field selected when a submit cleared the selection, for a reply that keeps the form.
   private var submittedField: String?
   private var returnTarget: (row: Result, action: RowAction)? {
-    guard let row = selected ?? viewRow, let action = row.row.actions.first else { return nil }
+    guard let row = selected ?? viewRow, let action = row.row.actions.first ?? staleRun(row) else {
+      return nil
+    }
     return (row, applyingDraft(to: action))
   }
 
@@ -1376,8 +1382,7 @@ final class Navigator {
       base.draftRow = nil
     }
     // A slow match can outlast the list hold. Keep its preview available for Return across an empty list.
-    if output.results.isEmpty, let row = selected, stalePattern(row),
-      case .run(let address)? = row.row.actions.first?.kind, address.action != nil,
+    if output.results.isEmpty, let row = selected, staleRun(row) != nil,
       search.runningPatterns.contains(row.provider)
     {
       base.rows = [row]
