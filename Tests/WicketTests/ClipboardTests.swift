@@ -139,6 +139,30 @@ func testImage(_ width: Int, _ height: Int, seed: Int = 0, as type: NSBitmapImag
   #expect(folderMode as? Int == 0o700 && manager.fileExists(atPath: url.path))
 }
 
+@MainActor @Test func historiesRepairExistingPermissionsAndRefuseLinkedFolders() async throws {
+  let root = try scratch()
+  let files = FileManager.default
+  defer { try? files.removeItem(at: root) }
+  let folder = root.appending(path: "private")
+  try files.createDirectory(at: folder, withIntermediateDirectories: false)
+  try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+  let runs = AgentHistory(url: folder.appending(path: "agent-history.json"))
+  #expect(try files.attributesOfItem(atPath: folder.path)[.posixPermissions] as? Int == 0o700)
+  let (history, _) = makeHistory(folder)
+
+  let other = root.appending(path: "other")
+  try files.moveItem(at: folder, to: other)
+  try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: other.path)
+  try files.createSymbolicLink(at: folder, withDestinationURL: other)
+  history.capture("secret")
+  await history.capture(image: testImage(4, 3))
+  await history.finish()
+  await runs.finish()
+  #expect(history.clips.map(\.text) == ["secret"])
+  #expect(try files.contentsOfDirectory(atPath: other.path).isEmpty)
+  #expect(try files.attributesOfItem(atPath: other.path)[.posixPermissions] as? Int == 0o755)
+}
+
 @Test func privateFolderIsOutsideTheWorkingFolder() {
   let release = Edition.release.privateDirectory(environment: [:])
   #expect(release.path.hasSuffix("/Library/Application Support/app.wicket.Wicket"))

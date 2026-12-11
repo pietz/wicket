@@ -204,8 +204,7 @@ final class ClipboardHistory: HostCommand {
       let (folder, url, png) = (folder, imageURL(id), image.png)
       let saved = await Task.detached {
         do {
-          try FileManager.default.createDirectory(
-            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+          try preparePrivateDirectory(folder)
           try png.write(to: url, options: .atomic)
           return true
         } catch {

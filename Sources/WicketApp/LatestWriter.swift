@@ -61,11 +61,12 @@ final class UsageHistory {
 
 /// A newest-first JSON list in the private folder (`Edition.privateDirectory`), kept from the agent: the
 /// clipboard and agent histories. Read once; written atomically off the main path by a latest-value
-/// writer into a folder created 0700, so the file is unreachable for others whatever its mode.
+/// writer into a folder kept at 0700, so the file is unreachable for others whatever its mode.
 enum PrivateList {
   /// A missing file is an empty list. One that exists but cannot be read or decoded is moved aside as
   /// `<name>.unreadable-<seconds>.json` before anything saves over it; nil then.
   static func read<Item: Decodable>(_ url: URL, now: Date = Date()) -> [Item]? {
+    guard (try? preparePrivateDirectory(url.deletingLastPathComponent())) != nil else { return nil }
     guard FileManager.default.fileExists(atPath: url.path) else { return [] }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
@@ -107,9 +108,7 @@ enum PrivateList {
       do {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        try FileManager.default.createDirectory(
-          at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-          attributes: [.posixPermissions: 0o700])
+        try preparePrivateDirectory(url.deletingLastPathComponent())
         try encoder.encode(items).write(to: url, options: .atomic)
       } catch {
         log.error("save failed, code \((error as NSError).code, privacy: .public)")

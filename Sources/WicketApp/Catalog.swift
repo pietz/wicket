@@ -255,7 +255,7 @@ struct Catalog: Sendable {
     let install = Install(version: entry.manifest.version?.rawValue, files: try Self.hashes(of: unpacked))
     let target = extensions.appending(path: entry.id)
     willPlace()
-    try Self.mutate(in: folder) { lock in
+    try Self.mutate(in: folder) { lock, undo in
       let replacing: [String]
       switch placement {
       case .replace(let old, let restoring):
@@ -272,13 +272,21 @@ struct Catalog: Sendable {
       }
       if try Self.kind(at: target) == nil {
         try files.moveItem(at: unpacked, to: target)
+        undo = { try files.moveItem(at: target, to: unpacked) }
       } else {
         // Merge off to the side so a collision leaves every original file in place.
         let merged = staging.appending(path: "merged")
         try files.copyItem(at: target, to: merged)
         try Self.removeFiles(replacing, from: merged)
         try Self.addFiles(from: unpacked, to: merged)
-        _ = try files.replaceItemAt(target, withItemAt: merged)
+        // Keep the original in same-volume staging until the record is safely written.
+        func swap() throws {
+          guard renamex_np(merged.path, target.path, UInt32(RENAME_SWAP)) == 0 else {
+            throw POSIXError(.init(rawValue: errno) ?? .EIO)
+          }
+        }
+        try swap()
+        undo = swap
       }
       lock.installs[entry.id] = install
     }
@@ -369,6 +377,12 @@ struct Catalog: Sendable {
   /// Changes the folders and their record while other Wicket processes wait, so two at once cannot each
   /// save only their own record. The lock is on the `extensions` folder, which the record never replaces.
   static func mutate(in folder: URL, _ change: (inout Lock) throws -> Void) throws {
+    try mutate(in: folder) { lock, _ in try change(&lock) }
+  }
+
+  private static func mutate(
+    in folder: URL, _ change: (inout Lock, inout () throws -> Void) throws -> Void
+  ) throws {
     let extensions = folder.appending(path: "extensions")
     try FileManager.default.createDirectory(at: extensions, withIntermediateDirectories: true)
     let descriptor = open(extensions.path, O_RDONLY)
@@ -378,10 +392,16 @@ struct Catalog: Sendable {
     defer { close(descriptor) }
     flock(descriptor, LOCK_EX)
     var lock = try lock(in: folder)
-    try change(&lock)
+    var rollback: () throws -> Void = {}
+    try change(&lock, &rollback)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    try encoder.encode(lock).write(to: folder.appending(path: "extensions-lock.json"), options: .atomic)
+    do {
+      try encoder.encode(lock).write(to: folder.appending(path: "extensions-lock.json"), options: .atomic)
+    } catch {
+      try rollback()
+      throw error
+    }
   }
 
   static func lock(in folder: URL) throws -> Lock {

@@ -1121,6 +1121,41 @@ private func twoExtensionCatalog(in root: URL) throws -> Catalog {
   #expect(Catalog.installs(in: catalog.folder).keys.sorted() == ["bravo"])
 }
 
+@Test(arguments: [false, true])
+func catalogUndoesPlacementWhenRecordCannotBeSaved(replacing: Bool) async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  let catalog = try twoExtensionCatalog(in: root)
+  let files = FileManager.default
+  let target = catalog.folder.appending(path: "extensions/alpha")
+  let program = target.appending(path: "main.sh")
+  let extra = target.appending(path: "user.json")
+  let edit = Data("local".utf8)
+  try files.createDirectory(
+    at: catalog.folder.appending(path: "extensions"), withIntermediateDirectories: true)
+  if replacing {
+    try await catalog.install("alpha")
+    try edit.write(to: program)
+    try edit.write(to: extra)
+  }
+  func place() async throws {
+    if replacing { try await catalog.restoreOriginal("alpha") } else { try await catalog.install("alpha") }
+  }
+  // The extensions directory remains writable, but the record beside it cannot be replaced.
+  try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: catalog.folder.path)
+  await #expect(throws: (any Error).self) { try await place() }
+  try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: catalog.folder.path)
+  if replacing {
+    #expect(try Data(contentsOf: program) == edit)
+    #expect(try Data(contentsOf: extra) == edit)
+  } else {
+    #expect(!exists(target))
+  }
+  try await place()
+  #expect(try Data(contentsOf: program) != edit)
+  #expect(Catalog.installs(in: catalog.folder)["alpha"]?.version == "1.0.0")
+}
+
 @Test func catalogMutationsPreserveAnUndecodableLock() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }

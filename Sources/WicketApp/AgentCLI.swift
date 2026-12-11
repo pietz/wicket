@@ -140,7 +140,7 @@ enum AgentCLI {
     let path = folder.resolvingSymlinksInPath().standardizedFileURL.path
     let key = SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
     let file = directory.appending(path: "opencode-instructions-\(key).md")
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try preparePrivateDirectory(directory)
     try Data(instructions.utf8).write(to: file, options: .atomic)
     return String(decoding: try JSONEncoder().encode(["instructions": [file.path]]), as: UTF8.self)
   }

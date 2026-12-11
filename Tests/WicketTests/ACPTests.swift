@@ -595,9 +595,12 @@ func acpBusyKeepsTheDraftAndRetriesTheOriginalSession(_ capability: String) asyn
     try String(contentsOf: file, encoding: .utf8)
       == AgentCLI.instructions(in: peer.work, environment: peer.environment))
 
+  try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
   try Data("Give detailed replies.".utf8).write(to: additions)
   #expect(await peer.ask("Second"))
   #expect(peer.methods().contains("session/resume"))
+  #expect(
+    try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? Int == 0o700)
   #expect(try peer.openCodeConfigs() == [.string(config), .string(config)])
   #expect(
     try String(contentsOf: file, encoding: .utf8)
