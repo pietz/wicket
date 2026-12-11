@@ -152,8 +152,7 @@ struct Catalog: Sendable {
         guard let trashEdits else {
           throw ExtensionFailure("“\(id)” has edits. Use Move to Trash to preserve them.")
         }
-        try trashEdits(target)
-        lock.installs[id] = nil
+        try lock.trash(target, in: folder, using: trashEdits)
         removal = .trashedFolder
         return
       }
@@ -354,6 +353,17 @@ struct Catalog: Sendable {
     var installs: [String: Install]
     /// Set once `adoptBundled` is done.
     var unbundled: Bool?
+
+    mutating func trash(_ target: URL, in folder: URL, using move: (URL) throws -> Void) throws {
+      let id = target.lastPathComponent
+      try move(target)
+      // A retry of the bundled migration would otherwise put the extension back.
+      if unbundled != true, Catalog.bundledIn011.contains(id) {
+        let config = ConfigurationFile(url: folder.appending(path: "config.json"))
+        if try !config.isMissing() { try config.setProvider("extension:" + id, enabled: false) }
+      }
+      installs[id] = nil
+    }
   }
 
   /// Changes the folders and their record while other Wicket processes wait, so two at once cannot each

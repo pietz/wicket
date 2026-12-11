@@ -728,6 +728,40 @@ func anExistingUserKeepsTheEnabledFormerlyBundledExtensionsOnce(linked: Bool) as
       "extension:calculator", extensions: ids))
 }
 
+@MainActor @Test(arguments: [true, false])
+func trashDuringBundledMigrationSurvivesRetry(headless: Bool) async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let folder = root.appending(path: "config")
+  let source = try extensionFolder(root.appending(path: "source"), name: "calculator")
+  let index = root.appending(path: "extensions.json")
+  try writeCatalog([source], to: index)
+  let catalog = try Catalog(folder: folder, index: index)
+  try await catalog.install("calculator")
+  try saveProviders([.init("extension:calculator")], in: folder)
+  let target = folder.appending(path: "extensions/calculator")
+  try Data("edited".utf8).write(to: target.appending(path: "main.sh"))
+  let config = folder.appending(path: "config.json")
+  let saved = try Data(contentsOf: config)
+  #expect(throws: CocoaError.self) {
+    try Catalog.remove("calculator", in: folder) { _ in throw CocoaError(.fileWriteNoPermission) }
+  }
+  #expect(try Data(contentsOf: config) == saved)
+  let move = { (url: URL) in try FileManager.default.moveItem(at: url, to: root.appending(path: "Trash")) }
+  if headless {
+    try Catalog.remove("calculator", in: folder, trashEdits: move)
+  } else {
+    let host = ExtensionHost(folder: folder)
+    host.moveToTrash = move
+    await host.reload()
+    try host.trash("extension:calculator")
+    await host.shutdown()
+  }
+  await catalog.adoptBundled(existing: true)
+  #expect(!exists(target))
+  #expect(try Catalog.lock(in: folder).unbundled == true)
+}
+
 @MainActor @Test func aNewUserGetsNoFormerlyBundledExtensions() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }

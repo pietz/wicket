@@ -461,8 +461,7 @@ final class ExtensionHost {
     // A record left behind would let removing a later folder of that name delete the user's own, so the
     // record is read before the folder moves: an unreadable one keeps the folder where it is.
     try Catalog.mutate(in: folder) {
-      try moveToTrash(location.folder)
-      $0.installs[location.folder.lastPathComponent] = nil
+      try $0.trash(location.folder, in: folder, using: moveToTrash)
     }
   }
 
