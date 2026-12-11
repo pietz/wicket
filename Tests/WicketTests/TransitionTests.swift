@@ -660,7 +660,9 @@ func goingBackShowsTheRootAtItsOwnHeight(secondEscape: Bool) async throws {
       if 'F' in text: sys.exit(1)
       if 'E' in text: print(json.dumps({'items':[]})); sys.exit(0)
       while 'B' in text and not os.path.exists('release'): time.sleep(0.01)
-      print(json.dumps({'items':[{'id':'run','title':text,'actions':[{'type':'run','action':'echo','input':text}]}]}))
+      row = 'other' if 'different' in text else 'run'
+      action = 'other' if 'changed' in text else 'echo'
+      print(json.dumps({'items':[{'id':row,'title':text,'actions':[{'type':'run','action':action,'input':text}]}]}))
       """, fields: ["match": "^> ", "command": ["/usr/bin/python3", "main.sh"]])
   let model = LauncherModel.testing(in: root)
   model.agent.connect = { _, _, _ in FakeAgent() }

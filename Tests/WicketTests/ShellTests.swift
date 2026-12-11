@@ -201,6 +201,69 @@ private func installShell(in root: URL) throws {
   try JSONSerialization.data(withJSONObject: manifest).write(to: folder.appending(path: "wicket.json"))
 }
 
+@MainActor @Test func shellFastReturnKeepsTheTerminalDestination() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  // Ask the real extension for previews, but record actions without opening a terminal.
+  let folder = try extensionFolder(
+    root, name: "shell",
+    script: #"""
+      IFS= read -r request
+      case "$request" in
+        *'"event":"match"'*) printf '%s\n' "$request" | "$1" ;;
+        *) printf '%s\n' "$request" >> log.jsonl; echo '{}' ;;
+      esac
+      """#,
+    fields: [
+      "match": "^>",
+      "command": ["/bin/sh", "main.sh", officialExtensions.appending(path: "shell/main").path],
+    ])
+  let model = LauncherModel.testing(in: root)
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  await model.extensions.reload()
+  nav.input = "> echo old"
+  await nav.settled()
+  #expect(nav.selected?.row.subtitle == "Open in Terminal")
+  nav.editInput("> echo edited > file")
+  nav.run()
+  await nav.settled()
+  let sent = try requests(in: folder)
+  #expect(sent.map(\.action) == ["open-terminal"])
+  #expect(sent.map { $0.fields["command"] } == ["echo edited > file"])
+  await model.finish()
+}
+
+@MainActor @Test func shellFastReturnRunsOnlyTheLastEditOnceAndRejectsStaleMenus() async throws {
+  let root = try scratch()
+  defer { removeHeadlessScratch(root) }
+  try installShell(in: root)
+  let model = LauncherModel.testing(in: root)
+  let surface = RecordingSurface()
+  let nav = model.navigator
+  nav.surface = surface
+  model.store.update { $0.extensions["shell"] = .object("runIn", .string("wicket")) }
+  await model.extensions.reload()
+  nav.input = "> echo old >> runs"
+  await nav.settled()
+  let old = try #require(nav.selected)
+  nav.editInput("> echo partial >> runs")
+  nav.runRow(old, action: old.row.actions.first)
+  nav.toggleActions()
+  #expect(nav.results.first?.row.title == "Run in Wicket")
+  nav.run()
+  let command = "echo final >> runs; printf done"
+  nav.editInput("> " + command)
+  #expect(nav.selected == old)
+  nav.run()
+  await nav.settled()
+  #expect(nav.viewTitle == command)
+  #expect(nav.page?.blocks.map(\.renderedText) == ["done"])
+  #expect(try String(contentsOf: root.appending(path: "runs"), encoding: .utf8) == "final\n")
+  await model.finish()
+}
+
 @MainActor @Test func shellRootOffersBothDestinationsAndReturnCopiesOutputInWicket() async throws {
   let root = try scratch()
   defer { removeHeadlessScratch(root) }

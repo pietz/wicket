@@ -166,9 +166,40 @@ func returningOnAnAppHidesAtOnceAndShowsAnyLaunchError(succeeds: Bool) async thr
   await model.finish()
 }
 
+@MainActor @Test(arguments: [true, false])
+func aFastReturnFollowsOnlyTheSamePatternActionAcrossTheListHold(afterHold: Bool) async throws {
+  let (model, controller, root) = try await staleReturn()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let nav = model.navigator
+  nav.editInput("> B")
+  if afterHold { #expect(await eventually { !model.root.isSearching }) }
+  controller.run()
+  #expect(await eventually { !model.root.isSearching })
+  #expect(nav.command == nil)
+  try release(root, "echo")
+  await nav.settled()
+  let actions = try requests(in: root.appending(path: "extensions/echo")).filter(\.isAction)
+  #expect(actions.map { $0.fields["query"] } == ["> B"])
+  await controller.finish()
+}
+
+@MainActor @Test(arguments: ["> E", "> F", "> different", "> changed"])
+func aFastReturnCannotSwitchRowsOrActions(_ input: String) async throws {
+  let (model, controller, root) = try await staleReturn()
+  defer { try? FileManager.default.removeItem(at: root) }
+  model.navigator.editInput(input)
+  controller.run()
+  await model.navigator.settled()
+  #expect(!model.agent.active && model.navigator.command == nil)
+  #expect(try !requests(in: root.appending(path: "extensions/echo")).contains { $0.isAction })
+  await controller.finish()
+}
+
 @MainActor @Test func aPatternStillRunningHoldsAskAgentAndDropsAReturnWithNothingToRun() async throws {
   let (model, controller, root) = try await staleReturn()
   defer { try? FileManager.default.removeItem(at: root) }
+  model.navigator.input = "> E"
+  await model.navigator.settled()
   let surface = RecordingSurface(wrapping: controller)
   model.navigator.surface = surface
   var lists: [[String]] = []

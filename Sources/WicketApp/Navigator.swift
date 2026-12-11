@@ -108,7 +108,7 @@ final class Navigator {
     set(value) {
       let newValue = value.singleLineInput
       let previous = input
-      let changed = newValue != previous
+      let changed = !newValue.utf8.elementsEqual(previous.utf8)
       if changed {
         finishFieldStep()
         if !conversing, arriving == nil, command?.descriptor?.restoresUnfilteredView == true {
@@ -924,10 +924,12 @@ final class Navigator {
   /// The input the root's rows were composed for. Until the rows of an edit are there (normally after
   /// `RootCommand.patternHold`), the previous ones still show.
   private var composedInput = ""
-  /// What keyboard Return does with the selected row. At the root it runs the row on screen at once, as
-  /// shown, and a pending `match` never holds it: rows that arrive later only update the list for the
-  /// next press.
-  ///
+  /// Keep the query on the result itself: a menu or a saved screen can outlive its list.
+  private func stalePattern(_ row: Result?) -> Bool {
+    guard let query = row?.patternInput else { return false }
+    return !query.utf8.elementsEqual(input.utf8)
+  }
+  /// Return runs the visible row immediately unless its pattern arguments belong to an earlier edit.
   /// A live command waits for a pending rerun. If the rerun fails, shows a permission gate, or changes
   /// the selected item or its action, the queued Return is dropped. Clicks on items and Return that sends
   /// an agent draft run at once, as do submit commands, conversations, switches and overlays. A Return
@@ -941,6 +943,11 @@ final class Navigator {
     // A compact root hides its card as soon as the query is cleared; until the empty query's rows are
     // there, the selection is a row nobody sees.
     if command == nil, !showsCard, composedInput != input { return .refuse }
+    if command == nil, !replay, let row = selected, stalePattern(row),
+      case .run(let address)? = row.row.actions.first?.kind, address.action != nil
+    {
+      return search.isSearching || search.runningPatterns.contains(row.provider) ? .wait : .refuse
+    }
     if let command {
       if command.visit == calendarPermissionVisit { return .refuse }
       guard !inDetail, !submits else { return .run }
@@ -954,12 +961,12 @@ final class Navigator {
   /// and an empty list is not "No results".
   var awaitsPattern: Bool { command == nil && !conversing && !search.runningPatterns.isEmpty }
   /// A waiting Return holds the row and action it would have run when pressed (`replayReturn`).
-  private var pendingReturn: (id: String, action: RowAction)?
+  private var pendingReturn: (row: Result, action: RowAction)?
   /// The form field selected when a submit cleared the selection, for a reply that keeps the form.
   private var submittedField: String?
-  private var returnTarget: (id: String, action: RowAction)? {
+  private var returnTarget: (row: Result, action: RowAction)? {
     guard let row = selected ?? viewRow, let action = row.row.actions.first else { return nil }
-    return (row.id, applyingDraft(to: action))
+    return (row, applyingDraft(to: action))
   }
 
   /// A click runs the row and action the user saw, even if a replacement view is on its way.
@@ -1362,19 +1369,37 @@ final class Navigator {
       draft.rootExtensionRow == .command,
       draft.keywordArgument == nil || output.input == composedInput,
       !output.results.contains(where: { $0.id == draft.id && $0.rootExtensionRow == .command }),
-      output.results.contains(where: { $0.provider == draft.provider && search.isPatternResult($0) })
+      output.results.contains(where: { $0.provider == draft.provider && $0.patternInput != nil })
     {
       base.draftRow = draft
     } else {
       base.draftRow = nil
     }
-    base.rows = output.results
+    // A slow match can outlast the list hold. Keep its preview available for Return across an empty list.
+    if output.results.isEmpty, let row = selected, stalePattern(row),
+      case .run(let address)? = row.row.actions.first?.kind, address.action != nil,
+      search.runningPatterns.contains(row.provider)
+    {
+      base.rows = [row]
+    } else {
+      base.rows = output.results
+    }
     composedInput = output.input
     rootListProblem = output.firstProblem
     publish(resizing: true)
+    if let pending = pendingReturn, !search.runningPatterns.contains(pending.row.provider) {
+      replayReturn()
+    }
   }
-  /// Runs the row and action the user pressed Return on, still there after the results arrived. Results
-  /// that removed the row or changed its action drop it: nobody saw the new target.
+  /// Only a named pattern action can take fresh arguments. Keep the destination and all run options.
+  private func matchesReturn(_ action: RowAction, pending: RowAction, pattern: Bool) -> Bool {
+    guard pattern, case .run(var old) = pending.kind, case .run(let fresh) = action.kind,
+      old.action != nil
+    else { return action == pending }
+    old.input = fresh.input
+    old.fields = fresh.fields
+    return old == fresh
+  }
   private func replayReturn() {
     guard let pending = pendingReturn else { return }
     switch returnPlan(replay: true) {
@@ -1382,12 +1407,17 @@ final class Navigator {
     case .refuse: pendingReturn = nil
     case .run:
       pendingReturn = nil
-      if let row = results.first(where: { $0.id == pending.id }) {
-        guard row.row.actions.first.map({ applyingDraft(to: $0) }) == pending.action else { return }
+      if let row = results.first(where: { $0.id == pending.row.id }) {
+        let pattern = pending.row.patternInput != nil
+        guard !pattern || row.patternInput != nil, let first = row.row.actions.first,
+          matchesReturn(applyingDraft(to: first), pending: pending.action, pattern: pattern)
+        else { return }
         select(row.id)
       } else {
         // The view's own Return, such as a submission, is not a row.
-        guard let target = returnTarget, target.id == pending.id, target.action == pending.action else {
+        guard pending.row.patternInput == nil, let target = returnTarget, target.row.id == pending.row.id,
+          target.action == pending.action
+        else {
           return
         }
       }
@@ -1582,6 +1612,7 @@ final class Navigator {
     }
     switch action.kind {
     case .run(let address):
+      if address.action != nil, stalePattern(result) { return true }
       if let result { record(result) }
       // Activating a run action is the user's choice; following a link never is.
       let fromItem = result != nil && result?.rootExtensionRow != .command

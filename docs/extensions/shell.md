@@ -1,6 +1,6 @@
 # Shell
 
-Type `>` and a command at the launcher, such as `> ls -la`. The first `>` opens Shell. Any later `>` belongs to the command, as in `> >notes.txt printf hello`. Typing previews the command. Return opens it in your terminal by default. Use ⌘K to choose **Run in Wicket** or **Open in Terminal**.
+Type `>` and a command at the launcher, such as `> ls -la`. The first `>` opens Shell. Any later `>` belongs to the command, as in `> >notes.txt printf hello`. Typing previews the command. Return opens it in your terminal by default. If you edit a command and immediately press Return, Wicket waits for the updated preview and runs the edited command once. Use ⌘K to choose **Run in Wicket** or **Open in Terminal**.
 
 In Settings › Extensions › Shell, set **Run in** to **Wicket** to make it the first action. Commands start in your home folder using your executable `$SHELL`, with zsh as the fallback. In Wicket, zsh also loads its interactive startup files, so aliases and functions from `~/.zshrc` work.
 

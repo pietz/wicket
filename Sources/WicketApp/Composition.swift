@@ -6,6 +6,7 @@ struct Result: Identifiable, Sendable, Equatable {
 
   let provider: String
   let row: Row
+  let patternInput: String?
   let rootExtensionRow: RootExtensionRow?
   let keywordArgument: KeywordQuery.Argument?
   /// The argument field when this pattern result stands in for the matching command row.
@@ -16,8 +17,10 @@ struct Result: Identifiable, Sendable, Equatable {
 
   init(
     provider: String, row: Row, rootExtensionRow: RootExtensionRow? = nil,
-    keywordArgument: KeywordQuery.Argument? = nil, matchedCommandField: String? = nil
+    keywordArgument: KeywordQuery.Argument? = nil, matchedCommandField: String? = nil,
+    patternInput: String? = nil
   ) {
+    self.patternInput = patternInput
     self.provider = provider
     self.row = row
     self.rootExtensionRow = rootExtensionRow
@@ -144,11 +147,12 @@ enum Ranking {
   /// returned. Pattern results at the root also pass the usage learned for this exact input, which
   /// goes between the two. Rows inside a chosen command pass none.
   static func order(
-    _ rows: [Row], provider: String, query input: String, usage: UsageStore = UsageStore(), now: Date = Date()
+    _ rows: [Row], provider: String, query input: String, usage: UsageStore = UsageStore(),
+    now: Date = Date(), pattern: Bool = false
   ) -> [Result] {
     let query = Fold.query(input)
     return rows.enumerated().map { offset, row -> (Result, Int, Double, Int) in
-      let result = Result(provider: provider, row: row)
+      let result = Result(provider: provider, row: row, patternInput: pattern ? input : nil)
       return (
         result, tier(query, [row.title] + (row.keywords ?? [])),
         usage.frecency(result.id, query: input, now: now), offset
@@ -249,7 +253,7 @@ enum Ranking {
       case .items(let items):
         if !items.isEmpty { answered.insert(id) }
         if !items.isEmpty, reason == nil { reason = "pattern result: " + id }
-        patternRows += order(items, provider: id, query: input, usage: usage, now: now)
+        patternRows += order(items, provider: id, query: input, usage: usage, now: now, pattern: true)
       case .failed(let summary):
         answered.insert(id)
         failures.append(
@@ -388,7 +392,7 @@ enum Ranking {
         guard let prominent else { return shortcut }
         return Result(
           provider: prominent.provider, row: prominent.row,
-          matchedCommandField: shortcut.keywordArgument?.field)
+          matchedCommandField: shortcut.keywordArgument?.field, patternInput: input)
       }
       let ids = Set(matches.map(\.id) + keywordRows.map(\.result.id))
       let ordered =

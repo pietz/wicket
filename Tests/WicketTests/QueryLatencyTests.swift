@@ -143,7 +143,8 @@ func queryLatency() async throws {
     if case .run(let action, _) = effect, action == .copy("probe") { returned = .now }
   }
   for _ in 0..<60 {
-    _ = await type("x")
+    // Return runs the visible name match while Convert checks the last edit.
+    _ = await type("10 frog")
     returned = nil
     let start = ContinuousClock.now
     model.navigator.input = "10 frogs"

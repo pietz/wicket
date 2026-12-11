@@ -55,14 +55,8 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
 
   /// The pattern extensions that matched the input and have not answered yet. What is typed was meant
   /// for them: Ask agent and fallbacks wait for them (`Ranking.compose`). The list itself waits only
-  /// `patternHold`, and Return never does.
+  /// `patternHold`. Return on a stale pattern action waits for its own extension.
   var runningPatterns: Set<String> { matchedPatterns.filter { patterns[$0] == nil } }
-  /// Whether `result` is one of the rows a pattern extension answered this input with, rather than, say,
-  /// the command row of a pattern that answered nothing.
-  func isPatternResult(_ result: Result?) -> Bool {
-    guard let result, case .items(let rows) = patterns[result.provider] else { return false }
-    return rows.contains(result.row)
-  }
   /// Searches for `input`, replacing any search before it. `speaking`: voice is writing the input, so
   /// pattern extensions wait a moment before running. `deliver` gets each list.
   func search(_ input: String, speaking: Bool, deliver: @escaping (Output) -> Void) {

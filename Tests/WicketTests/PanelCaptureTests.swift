@@ -2277,7 +2277,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.navigator.returnAction?.label == actions.first)
   case _ where state.hasPrefix("system-audio-"):
     let nav = model.navigator
-    let results = nav.results.filter { $0.provider == "extension:system" && model.root.isPatternResult($0) }
+    let results = nav.results.filter { $0.provider == "extension:system" && $0.patternInput != nil }
     let result = try #require(results.first)
     #expect(nav.command == nil && results.map(\.row.id) == ["audio-mute"])
     let expected = try #require(systemText[state]?.first)
