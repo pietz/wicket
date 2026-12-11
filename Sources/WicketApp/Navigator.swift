@@ -35,6 +35,10 @@ final class Navigator {
     search = root
     self.store = store
     self.history = history
+    agent.onUnsent = { [weak self] question in
+      guard let self, conversing, input.isEmpty else { return }
+      input = question
+    }
     agent.onChange = { [weak self] in self?.agentChanged() }
     directory.extensions.onCatalogChange = { [weak self] changed in
       if changed.isEmpty { self?.commandDataChanged() } else { self?.sourcesChanged(changed) }

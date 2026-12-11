@@ -158,7 +158,7 @@ func acpFollowUpsResumeOrLoadAndDropTheReplayedHistory(_ capability: String, _ e
   #expect(translator.receive(chunk("New", message: "n1")).events == [.text("New", message: "n1")])
 }
 
-@Test func acpWithoutResumeOrLoadStartsAfreshAndAMissingSessionSaysSo() {
+@Test func acpWithoutResumeOrLoadReportsAMissingSession() {
   var neither = acp(resume: "s1")
   _ = neither.start()
   #expect(neither.receive(initialized()).events == [.sessionMissing("Earlier context was not available")])
@@ -537,15 +537,35 @@ func acpConversationContinuesInAFreshProcessShowingOnlyTheNewAnswer(_ capability
   await peer.finish()
 }
 
-@MainActor @Test func acpSessionTheAgentLostStartsAfreshWithTheNotice() async throws {
+@MainActor @Test(arguments: ["resume", "load"])
+func acpBusyKeepsTheDraftAndRetriesTheOriginalSession(_ capability: String) async throws {
+  let peer = try Peer(["--caps", capability])
+  #expect(await peer.ask("First"))
+  let session = try #require(peer.model.agent.sessionID)
+  try peer.use(["--caps", capability, "--busy"])
+  #expect(await peer.ask("Second"))
+  #expect(peer.model.agent.sessionID == session && peer.model.agent.problem == "Session busy")
+  #expect(peer.model.navigator.input == "Second" && peer.prompts.count == 1)
+  try peer.use(["--caps", capability])
+  #expect(peer.model.activateReturn())
+  #expect(await eventually { !peer.model.agent.busy })
+  #expect(peer.model.agent.sessionID == session && peer.model.agent.notice == nil)
+  #expect(peer.prompts.last == ["Second"])
+  #expect(peer.methods().filter { $0 == "session/" + capability }.count == 2)
+  await peer.finish()
+}
+
+@MainActor @Test func acpSessionTheAgentLostWaitsForExplicitSend() async throws {
   let peer = try Peer(["--caps", "resume,antigravity-append"], agent: .antigravity)
   #expect(await peer.ask("First"))
   try Data("Keep replies short.".utf8).write(to: peer.work.appending(path: "instructions.md"))
   try peer.use(["--caps", "resume,antigravity-append", "--missing"])
   #expect(await peer.ask("Second"))
-  #expect(
-    peer.model.agent.answer == "Answer to: Second"
-      && peer.model.agent.notice == "Earlier context was not available")
+  #expect(peer.model.navigator.input == "Second" && peer.prompts == [["First"]])
+  #expect(peer.model.agent.notice?.contains("new session") == true)
+  #expect(peer.model.activateReturn())
+  #expect(await eventually { !peer.model.agent.busy })
+  #expect(peer.model.agent.answer == "Answer to: Second" && peer.model.agent.notice == nil)
   let starts = peer.received.filter { ["session/new", "session/resume"].contains(method($0)) }
   #expect(starts.map(method) == ["session/new", "session/resume", "session/new"])
   let instructions = starts.compactMap {

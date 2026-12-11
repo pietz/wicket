@@ -195,7 +195,7 @@ func aFollowUpAfterItsRunWasDeletedSavesOnlyTheNewTurn(_ clearAll: Bool) async t
 }
 
 @MainActor @Test(arguments: [true, false])
-func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async throws {
+func aMissingSessionWaitsForReviewBeforeSendingAnEditedDraft(_ claude: Bool) async throws {
   let bench = try Bench()
   let model = bench.model
   if !claude { model.store.update { $0.agent.agent = .codex } }
@@ -208,10 +208,17 @@ func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async
   bench.fakes[0].onEvent(
     .sessionMissing(
       claude ? "No conversation found with session ID: gone" : "no rollout found for thread id gone"))
+  #expect(await eventually { !model.agent.busy && bench.fakes[0].stopped })
+  #expect(bench.starts.map(\.resume) == ["gone"])
+  #expect(model.navigator.input == "And a semaphore?")
+  #expect(model.agent.notice?.contains("new session") == true)
+  #expect(bench.runs.runs.first?.session == "gone" && bench.runs.runs.first?.turns.count == 1)
+  model.navigator.input = "What is a semaphore?"
+  #expect(model.activateReturn())
   #expect(await eventually { bench.fakes.count == 2 && bench.fakes[1].running })
-  #expect(bench.starts.map(\.resume) == ["gone", nil] && bench.fakes[0].stopped)
-  #expect(bench.fakes[1].prompts.map(\.text) == ["And a semaphore?"])
-  #expect(model.agent.notice == "Earlier context was not available" && model.agent.problem == nil)
+  #expect(bench.starts.map(\.resume) == ["gone", nil])
+  #expect(bench.fakes[1].prompts.map(\.text) == ["What is a semaphore?"])
+  #expect(model.agent.notice == nil && model.agent.problem == nil)
   bench.fakes[1].onEvent(.session("fresh"))
   bench.fakes[1].text("A counter")
   bench.fakes[1].end()
@@ -228,6 +235,24 @@ func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async
   await bench.finish()
 }
 
+@MainActor @Test func failedResumeKeepsNewerTypingAndLeavesTheUnsentQuestionSelectable() async throws {
+  let bench = try Bench()
+  let model = bench.model
+  bench.runs.save(run("r1", [("Question", "Answer")], session: "kept"))
+  try await bench.reopen("Question")
+  model.navigator.send("Follow-up")
+  #expect(await eventually { bench.fakes.first?.running == true })
+  model.navigator.input = "Newer typing"
+  bench.fakes[0].onEvent(.failed("Busy"))
+  #expect(model.navigator.input == "Newer typing" && model.agent.question == "Follow-up")
+  #expect(model.activateReturn())
+  #expect(await eventually { bench.fakes.count == 2 && bench.fakes[1].running })
+  bench.fakes[1].onEvent(.session("kept"))
+  bench.fakes[1].end()
+  #expect(bench.runs.runs.first?.turns.map(\.question) == ["Question", "Newer typing"])
+  await bench.finish()
+}
+
 @MainActor @Test func aFailureAfterTheSessionResumedIsShownAndNotRetried() async throws {
   let bench = try Bench()
   let model = bench.model
@@ -238,6 +263,7 @@ func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async
   bench.fakes[0].onEvent(.session("kept"))
   bench.fakes[0].onEvent(.failed("Rate limited"))
   #expect(await eventually { !model.agent.busy })
+  #expect(model.navigator.input.isEmpty)
   #expect(bench.fakes.count == 1 && model.agent.problem == "Rate limited" && model.agent.notice == nil)
   await bench.finish()
 }
@@ -252,12 +278,14 @@ func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async
   // Before the CLI confirmed the session, a failure that does not say the session is gone.
   bench.fakes[0].onEvent(.failed("Codex app-server exited (status 1)"))
   #expect(await eventually { !model.agent.busy })
-  #expect(bench.fakes.count == 1 && model.agent.notice == nil)
+  #expect(bench.fakes.count == 1 && model.agent.notice?.contains("retry") == true)
   #expect(model.agent.problem == "Codex app-server exited (status 1)")
-  #expect(bench.runs.runs.first?.session == "kept" && bench.runs.runs.first?.turns.count == 2)
+  #expect(bench.runs.runs.first?.session == "kept" && bench.runs.runs.first?.turns.count == 1)
   // The next follow-up resumes it again.
-  model.navigator.send("Again")
-  #expect(await eventually { bench.fakes.count == 2 })
+  #expect(model.navigator.input == "Follow-up")
+  #expect(model.activateReturn())
+  #expect(await eventually { bench.fakes.count == 2 && bench.fakes[1].running })
+  #expect(bench.fakes[1].prompts.map(\.text) == ["Follow-up"])
   #expect(bench.starts.map(\.resume) == ["kept", "kept"])
   bench.fakes[1].end()
   #expect(await eventually { !model.agent.busy })
@@ -301,7 +329,7 @@ func aSessionTheCLINoLongerHasStartsAfreshWithOneQuietLine(_ claude: Bool) async
 }
 
 /// What each CLI answered to an unknown session in a live check (16 Nov 2026, Claude Code 2.1.325 and
-/// codex-cli 0.167.1): a missing session before any session, which is what starts the question afresh.
+/// codex-cli 0.167.1): a missing session before any session, which requires review before sending.
 @Test func bothCLIsReportAnUnknownSessionAsAMissingSession() throws {
   var claude = ClaudeTranslator()
   let claudeEvents = feed(
@@ -408,7 +436,8 @@ func aRunResumesOnlyASessionOfTheProtocolItsAgentSpeaks(saved: String?, resumed:
   let model = bench.model
   bench.runs.save(run("r1", [("Question", "Answer")], protocolKind: saved, session: "thread-1"))
   try await bench.reopen("Question")
-  #expect(model.agent.sessionID == resumed && model.agent.notice == nil)
+  #expect(model.agent.sessionID == resumed)
+  #expect((model.agent.notice != nil) == (resumed == nil))
   model.navigator.send("Follow-up")
   #expect(await eventually { bench.fakes.first?.running == true })
   #expect(bench.starts.map(\.resume) == [resumed])

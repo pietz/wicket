@@ -9,6 +9,7 @@ parser.add_argument("--caps", default="")  # resume, load, antigravity-append, c
 parser.add_argument("--options", default="none")  # config, modes, none
 parser.add_argument("--protocol", type=int, default=1)
 parser.add_argument("--permission", default="none")  # none, ask, always-only
+parser.add_argument("--busy", action="store_true")
 parser.add_argument("--missing", action="store_true")  # resume and load find no session
 args, _ = parser.parse_known_args()
 caps = set(filter(None, args.caps.split(",")))
@@ -106,6 +107,8 @@ def handle(message):
         send({"id": id, "result": {"sessionId": session, **options()}})
     elif method in ("session/resume", "session/load"):
         session = params["sessionId"]
+        if args.busy:
+            return send({"id": id, "error": {"code": -32602, "message": "Session busy"}})
         if args.missing or session not in sessions:
             return send({"id": id, "error": {"code": -32002, "message": "Resource not found: " + session}})
         if method == "session/load":

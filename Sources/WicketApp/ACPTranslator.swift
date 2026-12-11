@@ -141,8 +141,13 @@ struct ACPTranslator: Translator {
       if let error {
         if let step = signedOut(error) { return step }
         // Real ACP CLIs report a pruned or unknown session with varying codes (-32002 per spec, -32602 in
-        // OpenCode and pi-acp). Any non-auth resume/load error starts afresh once (clearing sessionID).
-        if resume != nil {
+        // OpenCode and pi-acp). Invalid params alone says nothing about whether the session still exists.
+        if resume != nil,
+          error["code"] == .number(-32002)
+            || failure?.localizedCaseInsensitiveContains("session not found") == true
+            || failure?.localizedCaseInsensitiveContains("unknown sessionId:") == true
+            || failure?.localizedCaseInsensitiveContains("unknown session:") == true
+        {
           return end(.sessionMissing(failure ?? "Session not found"))
         }
         return end(.failed(failure ?? "\(descriptor.product) could not start a session"))
@@ -235,8 +240,7 @@ struct ACPTranslator: Translator {
     return Step(events: [event])
   }
 
-  /// Resumes the session if the agent can, else loads it, else starts a new one. A session it can do
-  /// neither with starts afresh, as one it no longer has does.
+  /// Never substitute a new session for a requested resume or load.
   private mutating func setUp() -> Step {
     if resume != nil, !canResume, !loadSession {
       return end(.sessionMissing("Earlier context was not available"))

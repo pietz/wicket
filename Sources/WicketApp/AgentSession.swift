@@ -66,9 +66,13 @@ final class AgentSession {
   /// The agent of a run reopened from Agent History; nil otherwise. A run of another agent than the one
   /// configured is only shown: follow-ups go to the configured agent, which can't resume its session.
   private(set) var reopened: AgentID?
-  /// One quiet line under the question: a reopened run of another agent is view only (`restore`), or the
-  /// session could not be resumed, so the answer started afresh.
   private(set) var notice: String?
+  private static let freshNotice =
+    "Earlier context is unavailable. Review your question before pressing Return to start a new session."
+  /// An unsent question stays selectable even if newer typing already occupies the input.
+  private enum Delivery { case resuming, unsent, normal }
+  private var delivery = Delivery.normal
+  var onUnsent: ((String) -> Void)?
   /// What the current question sends, context included.
   private var prompt = ""
   private var connection: (any AgentConnection)?
@@ -146,10 +150,11 @@ final class AgentSession {
     let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !busy, !input.isEmpty else { return }
     if chosen.agent != settings.agent { reset() }
-    if active, !question.isEmpty {
+    if active, !question.isEmpty, delivery != .unsent {
       previous.append(Turn(question: question, answer: answer))
       previous = Array(previous.suffix(10))
     }
+    delivery = sessionID == nil ? .normal : .resuming
     continuing = false
     cancelDeadline?.cancel()
     turnID = UUID().uuidString
@@ -209,16 +214,6 @@ final class AgentSession {
       }
     }
   }
-  /// The CLI no longer has the session (deleted or expired): the question starts a new one, and the
-  /// answers already shown stay. Both CLIs say so at once (checked 16 Nov 2026: Claude Code 2.1.325
-  /// in 0.8 s, codex-cli 0.167.1 in 0.1 s).
-  private func startAfresh() {
-    release("resume failed; starting afresh")
-    sessionID = nil
-    notice = "Earlier context was not available"
-    launch()
-    onChange?()
-  }
   /// A turn that never starts or never ends fails instead of waiting forever.
   private func arm(_ limit: Duration) {
     deadline?.cancel()
@@ -233,9 +228,16 @@ final class AgentSession {
   }
   /// The turn failed: show why and end the turn. `outcome` is what the run's log says if the CLI
   /// itself said nothing about it.
-  private func fail(_ message: String, outcome: String? = nil) {
-    status = message
-    problem = message
+  private func fail(_ message: String, outcome: String? = nil, missing: Bool = false) {
+    if delivery == .resuming {
+      generation += 1
+      delivery = .unsent
+      if missing { sessionID = nil }
+      notice = missing ? Self.freshNotice : "Couldn’t resume. Press Return to retry with the same session."
+      onUnsent?(question)
+    }
+    status = delivery == .unsent && missing ? "Question not sent." : message
+    problem = status
     finishTurn(outcome ?? "failed: \(message)")
   }
 
@@ -246,9 +248,11 @@ final class AgentSession {
     case .activity:
       return
     case .session(let id):
+      delivery = .normal
       sessionID = id
     case .text(var text, let id):
       guard acceptingUpdates, !text.isEmpty else { return }
+      delivery = .normal
       let boundary = id != messageID
       if boundary {
         publishAnswer()
@@ -273,6 +277,7 @@ final class AgentSession {
       }
     case .tool(let title):
       guard acceptingUpdates else { return }
+      delivery = .normal
       // The answer is what follows the last tool call; what came before it was narration.
       if !answer.isEmpty || !pendingAnswer.isEmpty {
         narration = answer + pendingAnswer
@@ -294,6 +299,7 @@ final class AgentSession {
         connection?.decide(permission.id, cancelling ? .cancelled : .deny)
         return
       }
+      delivery = .normal
       permissions.append(permission)
       if hiddenAt != nil { waiting = true }
       // The CLI is silent while it waits for the user's decision.
@@ -311,9 +317,7 @@ final class AgentSession {
     case .sessionMissing(let message):
       guard busy else { return }
       if cancelling { return finishTurn(cancelled: true) }
-      // Any other failure keeps the session: the next question resumes it again.
-      if sessionID != nil { return startAfresh() }
-      fail(message)
+      fail(message, missing: true)
       return
     }
     onChange?()
@@ -389,6 +393,7 @@ final class AgentSession {
   /// Settles the answer as the turn leaves it (what was held back, or the narration when nothing followed
   /// it) and saves the run with every turn it holds to Agent History.
   private func saveTurn() {
+    guard delivery != .unsent else { return }
     publishAnswer()
     if answer.isEmpty { answer = narration }
     // Earlier turns were saved, but their run is gone (deleted or cleared): they stay deleted, and this
@@ -435,6 +440,7 @@ final class AgentSession {
     deadline?.cancel()
     release("conversation reset or app quit")
     active = false
+    delivery = .normal
     previous = []
     continuing = false
     busy = false
@@ -458,11 +464,10 @@ final class AgentSession {
   }
   /// Reopens a run from Agent History as it was left: its last answer under its question, the earlier
   /// turns kept for the next save, and Continuing conversation. A follow-up resumes its session, unless
-  /// the session belongs to another protocol than the agent speaks now: then it starts a new one.
+  /// the session belongs to another protocol than the agent speaks now: then warn before sending.
   func restore(_ run: AgentHistory.Run, settings: AgentConfiguration, notice: String?) {
     reset()
     guard let last = run.turns.last else { return }
-    self.notice = notice
     chosen = settings
     chosen.agent = run.agent
     runID = run.id
@@ -470,6 +475,7 @@ final class AgentSession {
     reopened = run.agent
     let resumable = AgentDescriptor.find(run.agent)?.protocolTag == (run.protocolKind ?? "direct")
     sessionID = resumable ? run.session : nil
+    self.notice = notice ?? (sessionID == nil ? Self.freshNotice : nil)
     previous = Array(run.turns.dropLast())
     question = last.question
     source = run.turns.count == 1 ? run.source : nil
