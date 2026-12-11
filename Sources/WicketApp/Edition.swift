@@ -41,11 +41,11 @@ enum Edition: Equatable {
   }
 
   /// Where private state the agent must not read lives: `~/Library/Application Support/app.wicket.Wicket`
-  /// (`.dev` for Wicket Dev), a folder name 0.0.x never used. An alternate working folder gets a sibling
-  /// `<folder>-private`. Explicitly naming the usual folder still shares the app's history.
+  /// (`.dev` for Wicket Dev), a folder name 0.0.x never used. With `WICKET_CONFIG_DIR` set it is a sibling
+  /// of that folder, `<folder>-private`, so a test copy never touches the real one.
   func privateDirectory(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-    let folder = configDirectory(environment: environment).standardizedFileURL
-    if folder != configFolder, !Self.sameFolder(folder, configFolder) {
+    if let path = environment["WICKET_CONFIG_DIR"], !path.isEmpty {
+      let folder = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
       return folder.deletingLastPathComponent().appending(
         path: folder.lastPathComponent + "-private", directoryHint: .isDirectory)
     }
@@ -53,9 +53,17 @@ enum Edition: Equatable {
       path: self == .dev ? "app.wicket.Wicket.dev" : "app.wicket.Wicket", directoryHint: .isDirectory)
   }
 
+  /// Ranking and extension data follow the working folder even when a CLI names the default explicitly.
+  /// Clipboard, agent history and logs keep their separate locations for overridden launches.
+  func sharedPrivateDirectory(environment: [String: String]) -> URL {
+    let folder = configDirectory(environment: environment).standardizedFileURL
+    let standard = folder == configFolder || Self.sameFolder(folder, configFolder)
+    return privateDirectory(environment: standard ? [:] : environment)
+  }
+
   /// Extension state is a sibling of private history, outside the watched extension folders.
   func extensionDataDirectory(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-    let history = privateDirectory(environment: environment)
+    let history = sharedPrivateDirectory(environment: environment)
     let scratch = history != privateDirectory(environment: [:])
     let suffix = self == .dev && scratch ? "-extension-data.dev" : "-extension-data"
     return history.deletingLastPathComponent().appending(

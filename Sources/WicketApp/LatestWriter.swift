@@ -38,7 +38,7 @@ final class UsageHistory {
   {
     let edition = Edition.current
     self.init(
-      url: edition.privateDirectory(environment: environment).appending(path: "usage.json"),
+      url: edition.sharedPrivateDirectory(environment: environment).appending(path: "usage.json"),
       legacy: edition.configDirectory(environment: environment).appending(path: "usage.json"),
       migrate: migrate)
   }

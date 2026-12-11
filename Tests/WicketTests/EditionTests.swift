@@ -37,13 +37,19 @@ import Testing
 }
 
 @Test(arguments: [Edition.release, .dev])
-func explicitlyChoosingTheDefaultWorkingFolderSharesPrivateAndExtensionData(_ edition: Edition) {
+func explicitlyChoosingTheDefaultWorkingFolderSharesRankingAndExtensionData(_ edition: Edition) {
   let implicit = edition.extensionDataDirectory(environment: [:])
   let workingFolder = edition.configFolder.path
   let environment = ["WICKET_CONFIG_DIR": workingFolder + "/./"]
   let explicit = edition.extensionDataDirectory(environment: environment)
   #expect(implicit == explicit)
-  #expect(edition.privateDirectory(environment: environment) == edition.privateDirectory(environment: [:]))
+  #expect(
+    edition.sharedPrivateDirectory(environment: environment) == edition.privateDirectory(environment: [:]))
+  #expect(edition.privateDirectory(environment: environment).path == workingFolder + "-private")
+  let alternate = ["WICKET_CONFIG_DIR": "/tmp/custom"]
+  #expect(
+    edition.sharedPrivateDirectory(environment: alternate) == edition.privateDirectory(environment: alternate)
+  )
   let otherEdition: Edition = edition == .release ? .dev : .release
   #expect(otherEdition.extensionDataDirectory(environment: ["WICKET_CONFIG_DIR": workingFolder]) != implicit)
 }
