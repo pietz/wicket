@@ -4,7 +4,6 @@ Native macOS launcher built with Swift, AppKit and SwiftUI. See the [design map]
 
 ## Working here
 
-- Use your judgment about when and how to delegate.
 - Stage files by name. Never push, tag or release without explicit approval.
 - Prefer modern Apple APIs and existing dependencies. Explain necessary workarounds. Introduce abstractions only for two real uses.
 - Remove what the change replaces. Keep tests, docs, examples and agent instructions in sync with behavior. Put extension authoring rules in the [contract](Sources/WicketApp/Resources/extension-contract.md).
