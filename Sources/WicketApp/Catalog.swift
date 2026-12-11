@@ -131,15 +131,31 @@ struct Catalog: Sendable {
     try await place(entry, as: .replace(install, restoring: true))
   }
 
-  /// Deletes the recorded files and prunes their empty directories.
-  static func remove(_ id: String, in folder: URL, onlyUnchanged: Bool = false) throws {
+  static func moveToTrash(_ url: URL) throws {
+    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+  }
+
+  enum Removal: String, Encodable { case removedFiles, trashedFolder }
+
+  /// Settings confirms file removal separately from moving the whole folder to Trash.
+  @discardableResult
+  static func remove(_ id: String, in folder: URL, trashEdits: ((URL) throws -> Void)? = nil) throws
+    -> Removal
+  {
+    var removal = Removal.removedFiles
     try mutate(in: folder) { lock in
-      guard let install = lock.installs[id] else {
+      guard !id.isEmpty, id != ".", id != "..", !id.contains("/"), let install = lock.installs[id] else {
         throw ExtensionFailure("“\(id)” is not installed from the catalog")
       }
       let target = folder.appending(path: "extensions/" + id)
-      if onlyUnchanged, changed(target, from: install) {
-        throw ExtensionFailure("“\(id)” has edits. Use Move to Trash to preserve them.")
+      if try kind(at: target) != nil, changed(target, from: install) {
+        guard let trashEdits else {
+          throw ExtensionFailure("“\(id)” has edits. Use Move to Trash to preserve them.")
+        }
+        try trashEdits(target)
+        lock.installs[id] = nil
+        removal = .trashedFolder
+        return
       }
       // Off first, so an unfinished adoption of the formerly bundled extensions doesn't bring it back
       // and an unreadable config leaves the removal to retry. Install turns it on again.
@@ -149,6 +165,7 @@ struct Catalog: Sendable {
       try prune(target)
       lock.installs[id] = nil
     }
+    return removal
   }
 
   private static let bundledIn011 = [

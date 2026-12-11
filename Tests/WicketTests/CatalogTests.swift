@@ -602,7 +602,7 @@ func settingsRestoreOriginalRequiresConfirmation(confirm: Bool) async throws {
 
   try Data("echo 1.0.0".utf8).write(to: script)
   var remove = try Catalog(folder: folder, index: index)
-  remove.willPlace = { try? Catalog.remove("echo", in: folder) }
+  remove.willPlace = { _ = try? Catalog.remove("echo", in: folder) }
   await remove.update()
   #expect(!exists(script.deletingLastPathComponent()))
   #expect(Catalog.installs(in: folder).isEmpty)
@@ -994,10 +994,53 @@ let testCatalog: Void = {
       == Data(contentsOf: officialExtensions.appending(path: "calculator/README.md")))
   let restoredConfig = try Configuration.load(at: root.appending(path: "config.json"))
   #expect(!restoredConfig.isEnabled("extension:calculator", extensions: ["extension:calculator"]))
-  let (removed, _) = try await cli(root, ["--remove", "calculator"], official: false)
+  let (removed, result) = try await cli(root, ["--remove", "calculator"], official: false)
   #expect(removed == 0)
+  #expect(result["removal"] == .string("removedFiles"))
   #expect(try FileManager.default.contentsOfDirectory(atPath: target.path) == ["user.json"])
   #expect(try String(contentsOf: personal, encoding: .utf8) == "saved data")
+}
+
+@MainActor @Test func headlessRemovalTrashesEditsAndExtrasTogether() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let catalog = try twoExtensionCatalog(in: root)
+  let folder = catalog.folder
+  try await catalog.install("alpha")
+  try await catalog.install("bravo")
+  let config = folder.appending(path: "config.json")
+  var settings = Configuration()
+  settings.providers = [.init("extension:alpha")]
+  settings.extensions = ["alpha": .object(["color": .string("blue")])]
+  settings.hotkeys = [.init(keys: try Shortcut("ctrl+option+left"), target: .init(target: "extension:alpha"))]
+  try settings.save(at: config)
+  let saved = try Data(contentsOf: config)
+  let source = folder.appending(path: "extensions/alpha")
+  let trash = root.appending(path: "Trash")
+  try Data("edited".utf8).write(to: source.appending(path: "main.sh"))
+  try Data("personal".utf8).write(to: source.appending(path: "personal.json"))
+
+  // Settings may have confirmed Remove just before the edit.
+  #expect(throws: ExtensionFailure.self) { try Catalog.remove("alpha", in: folder) }
+  let args = ["--remove", "extension:alpha"]
+  #expect(throws: CocoaError.self) {
+    try Catalog.remove("alpha", in: folder) { _ in throw CocoaError(.fileWriteNoPermission) }
+  }
+  #expect(try Catalog.lock(in: folder).installs["alpha"] != nil)
+  #expect(try Data(contentsOf: config) == saved)
+
+  // Alpha is installed but absent from the bundled index.
+  let response = try await Headless.catalog(args, in: folder) {
+    try FileManager.default.moveItem(at: $0, to: trash)
+  }
+  let result = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(response))
+  #expect(result["id"] == .string("alpha"))
+  #expect(result["removal"] == .string("trashedFolder"))
+  #expect(!exists(source))
+  #expect(try Data(contentsOf: trash.appending(path: "main.sh")) == Data("edited".utf8))
+  #expect(try Data(contentsOf: trash.appending(path: "personal.json")) == Data("personal".utf8))
+  #expect(try Catalog.lock(in: folder).installs.keys.sorted() == ["bravo"])
+  #expect(try Data(contentsOf: config) == saved)
 }
 
 @Test func catalogReinstallsAnExtensionDeletedByHand() async throws {

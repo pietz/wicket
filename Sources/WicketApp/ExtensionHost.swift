@@ -153,7 +153,7 @@ final class ExtensionHost {
   /// What macOS grants Wicket, checked before a program that declares permissions runs; tests replace it.
   var permissions = Permissions.system
   /// Moves an item to the Trash, so it can be put back; tests replace it.
-  var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+  var moveToTrash: (URL) throws -> Void = Catalog.moveToTrash
   /// The `extensions` of config.json: each folder's saved settings.
   private var settings: [String: JSONValue] = [:]
   private var discoveryProblems: [String: Problem] = [:]

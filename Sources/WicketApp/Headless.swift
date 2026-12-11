@@ -181,7 +181,9 @@ public enum Headless {
   }
 
   /// The catalog's entries with their install state, or the one entry an operation changed.
-  private static func catalog(_ args: [String], in folder: URL) async throws -> any Encodable {
+  static func catalog(
+    _ args: [String], in folder: URL, moveToTrash: @escaping (URL) throws -> Void = Catalog.moveToTrash
+  ) async throws -> any Encodable {
     struct Listing: Encodable {
       let id: String
       let name: String
@@ -193,13 +195,15 @@ public enum Headless {
       let installed: String?
       let changed: Bool
       let updateAvailable: Bool
+      let removal: Catalog.Removal?
     }
     let catalog = try Catalog(folder: folder)
     let id = args.count == 2 ? String(args[1].trimmingPrefix("extension:")) : nil
+    var removal: Catalog.Removal?
     switch args[0] {
     case "--install": try await catalog.install(id!)
     case "--restore-original": try await catalog.restoreOriginal(id!)
-    case "--remove": try Catalog.remove(id!, in: folder)
+    case "--remove": removal = try Catalog.remove(id!, in: folder, trashEdits: moveToTrash)
     default: break
     }
     let installs = Catalog.installs(in: folder)
@@ -212,10 +216,12 @@ public enum Headless {
         permissions: entry.manifest.permissions, installed: install?.version,
         changed: install.map { Catalog.changed(folder.appending(path: "extensions/" + entry.id), from: $0) }
           ?? false,
-        updateAvailable: install.map(entry.hasUpdate) ?? false)
+        updateAvailable: install.map(entry.hasUpdate) ?? false, removal: removal)
     }
     // A removed extension may have left the catalog.
-    return id == nil ? listings : listings.first.map { $0 as any Encodable } ?? ["id": id]
+    guard let id else { return listings }
+    if let listing = listings.first { return listing }
+    return ["id": id, "removal": removal?.rawValue]
   }
 
   private static func printJSON<T: Encodable>(_ value: T) throws {

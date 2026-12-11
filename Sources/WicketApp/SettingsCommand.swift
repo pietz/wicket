@@ -148,7 +148,7 @@ import ServiceManagement
       try extensions.trash(id)
     } else {
       defer { extensions.rescan() }
-      try Catalog.remove(name, in: configFolder, onlyUnchanged: true)
+      try Catalog.remove(name, in: configFolder)
     }
     return Self.address("extensions", focus: "item:" + id)
   }

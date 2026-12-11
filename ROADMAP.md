@@ -35,7 +35,6 @@ The navigation tests pin today's behavior and must keep passing.
 ## 5. Settings through one path
 
 - The agent changes settings through the same headless writer as the panel, not by editing `config.json` itself.
-- Headless `--remove` keeps edited extensions the way Settings does.
 
 ## 6. Drafts
 
