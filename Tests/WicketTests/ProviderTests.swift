@@ -10,6 +10,13 @@ import Testing
   #expect(try JSONDecoder().decode(ProviderView.self, from: JSONEncoder().encode(view)) == view)
 }
 
+@Test func customActionTitlesKeepTheOriginalSymbol() {
+  let agent = RowAction.agent("hello", title: "Summarize")
+  #expect(agent.label == "Summarize" && agent.symbol == "sparkles")
+  let settings = RowAction.run(Address(id: "settings"))
+  #expect(settings.label == "Open" && settings.symbol == "arrow.right")
+}
+
 @Test(arguments: [
   #"{"type":"list"}"#, #"{"items":{}}"#, #"{"body":1}"#,
   #"{"items":[{"id":"x","actions":[]}]}"#,

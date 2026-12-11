@@ -134,25 +134,25 @@ struct ConfigurationFile {
       object["agent"] = agent.isEmpty ? nil : agent
     }
   }
-  /// Sets or, with nil, removes one of `agent`'s options, dropping objects left empty.
+
+  /// Passing nil removes the option.
   func setAgentOption(_ key: String, to value: String?, for agent: AgentID) throws {
-    try edit { object in
-      var group = Self.movingLegacyOptions(object["agent"] as? [String: Any] ?? [:])
-      var options = group["options"] as? [String: Any] ?? [:]
-      var own = options[agent.rawValue] as? [String: Any] ?? [:]
-      own[key] = value
-      options[agent.rawValue] = own.isEmpty ? nil : own
-      group["options"] = options.isEmpty ? nil : options
-      object["agent"] = group.isEmpty ? nil : group
+    try editAgentOptions(for: agent) { $0[key] = value }
+  }
+
+  func clearAgentOptions(_ keys: [String], for agent: AgentID) throws {
+    try editAgentOptions(for: agent) { options in
+      for key in keys { options[key] = nil }
     }
   }
-  /// Removes `keys` from `agent`'s saved options, dropping objects left empty.
-  func clearAgentOptions(_ keys: [String], for agent: AgentID) throws {
+
+  /// Migrate first so clearing a legacy option cannot bring it back on the next load.
+  private func editAgentOptions(for agent: AgentID, _ change: (inout [String: Any]) -> Void) throws {
     try edit { object in
       var group = Self.movingLegacyOptions(object["agent"] as? [String: Any] ?? [:])
       var options = group["options"] as? [String: Any] ?? [:]
       var own = options[agent.rawValue] as? [String: Any] ?? [:]
-      for key in keys { own[key] = nil }
+      change(&own)
       options[agent.rawValue] = own.isEmpty ? nil : own
       group["options"] = options.isEmpty ? nil : options
       object["agent"] = group.isEmpty ? nil : group

@@ -68,6 +68,19 @@ private func withSettings(_ json: String = "{}", _ test: (ConfigurationFile) thr
   }
 }
 
+@Test func clearingAgentOptionsMigratesFirstAndPreservesUnrelatedSettings() throws {
+  try withSettings(
+    #"{"agent":{"name":"codex","model":"old","future":"keep","options":{"codex":{"mode":"review","other":"x"},"pi":{"model":"y"}}}}"#
+  ) { file in
+    try file.clearAgentOptions(["model", "mode"], for: .codex)
+    let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file.url))
+    #expect(json["agent"]["model"] == .null)
+    #expect(json["agent"]["future"] == .string("keep"))
+    #expect(json["agent"]["options"]["codex"] == .object("other", .string("x")))
+    #expect(json["agent"]["options"]["pi"] == .object("model", .string("y")))
+  }
+}
+
 /// Options an earlier version saved beside `name` belong to the agent selected then. The next write
 /// moves them under it, keeping what is already there and every key this version doesn't know.
 @Test(arguments: [false, true])

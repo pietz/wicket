@@ -842,56 +842,35 @@ extension RowAction {
     default: nil
     }
   }
-  /// The action's own title, or the label of its kind.
-  var label: String {
-    if let title { return title }
-    return switch kind {
-    case .open: "Open"
-    case .copy: "Copy"
-    case .paste: "Paste into previous app"
-    case .reveal: "Reveal in Finder"
-    case .run(let address):
-      address.extensionName == nil ? "Run" : address.targetID == "agent" ? "Ask agent…" : "Open"
-    case .send, .ask: "Ask"
-    case .detail: "Show details"
-    case .confirm: "Review"
-    case .decideConfirmation(let allowed): allowed ? "Confirm" : "Cancel"
-    case .showConfirmationDetails(let show): show ? "Show details" : "Hide details"
-    case .clearAgentHistory: "Clear History"
-    case .field: "Change value"
-    case .clip(_, let paste): paste ? "Paste into previous app" : "Copy"
-    case .hotkey(_, let record): record ? "Set Hotkey…" : "Remove Hotkey"
-    case .loginItems: "Open"
-    case .checkForUpdates: "Show What's New"
-    case .dismissNotice: "Dismiss"
-    case .save: "Save…"
-    case .removeExtension(_, let trash): trash ? "Move to Trash" : "Remove"
-    case .restoreExtension: "Restore Original"
-    }
-  }
-  /// The SF Symbol of its kind: its row in the action panel, and a page's target row without an icon.
-  var symbol: String {
+
+  var label: String { title ?? presentation.label }
+  /// The SF Symbol for the action panel and for a page's target row without an icon.
+  var symbol: String { presentation.symbol }
+
+  private var presentation: (label: String, symbol: String) {
     switch kind {
-    case .open: "link"
-    case .copy: "doc.on.doc"
-    case .paste: "doc.on.clipboard"
-    case .reveal: "folder"
-    case .run(let address): address.targetID == "agent" ? "sparkles" : "arrow.right"
-    case .send, .ask: "sparkles"
-    case .detail: "text.page"
-    case .confirm: "exclamationmark.circle"
-    case .decideConfirmation(let allowed): allowed ? "checkmark" : "xmark"
-    case .showConfirmationDetails: "text.page"
-    case .clearAgentHistory: "trash"
-    case .field: "slider.horizontal.3"
-    case .hotkey(_, let record): record ? "keyboard" : "xmark.circle"
-    case .loginItems: "arrow.up.right.square"
-    case .clip(_, let paste): paste ? "doc.on.clipboard" : "doc.on.doc"
-    case .checkForUpdates: "arrow.down.circle"
-    case .dismissNotice: "xmark.circle"
-    case .save: "square.and.arrow.down"
-    case .removeExtension: "trash"
-    case .restoreExtension: "arrow.counterclockwise"
+    case .open: ("Open", "link")
+    case .copy, .clip(_, false): ("Copy", "doc.on.doc")
+    case .paste, .clip(_, true): ("Paste into previous app", "doc.on.clipboard")
+    case .reveal: ("Reveal in Finder", "folder")
+    case .run(let address) where address.targetID == "agent": ("Ask agent…", "sparkles")
+    case .run(let address): (address.extensionName == nil ? "Run" : "Open", "arrow.right")
+    case .send, .ask: ("Ask", "sparkles")
+    case .detail, .showConfirmationDetails(true): ("Show details", "text.page")
+    case .showConfirmationDetails(false): ("Hide details", "text.page")
+    case .confirm: ("Review", "exclamationmark.circle")
+    case .decideConfirmation(true): ("Confirm", "checkmark")
+    case .decideConfirmation(false): ("Cancel", "xmark")
+    case .clearAgentHistory: ("Clear History", "trash")
+    case .field: ("Change value", "slider.horizontal.3")
+    case .hotkey(_, true): ("Set Hotkey…", "keyboard")
+    case .hotkey(_, false): ("Remove Hotkey", "xmark.circle")
+    case .loginItems: ("Open", "arrow.up.right.square")
+    case .checkForUpdates: ("Show What's New", "arrow.down.circle")
+    case .dismissNotice: ("Dismiss", "xmark.circle")
+    case .save: ("Save…", "square.and.arrow.down")
+    case .removeExtension(_, let trash): (trash ? "Move to Trash" : "Remove", "trash")
+    case .restoreExtension: ("Restore Original", "arrow.counterclockwise")
     }
   }
 }
