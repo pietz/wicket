@@ -1013,13 +1013,13 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.1.0"
+        "version" : "1.1.1"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "e1439a6d3598885616194fff3fe153b5c23b1052e1552bb2860e2649cb9b12d1",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.0\/shell.zip"
+      "sha256" : "623386fadf6d439222dd6cd69b98d2b4bd5a0e59fe1b40d3e95b9f22dd340413",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.1\/shell.zip"
     }
   ],
-  "serial" : 5
+  "serial" : 6
 }
