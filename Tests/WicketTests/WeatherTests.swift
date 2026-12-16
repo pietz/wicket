@@ -84,21 +84,21 @@ private func weatherFixture(
 }
 
 @Test(arguments: [
-  (0, "Clear", "sun.max"), (1, "Mostly clear", "cloud.sun"), (2, "Partly cloudy", "cloud.sun"),
-  (3, "Overcast", "cloud"), (45, "Fog", "cloud.fog"), (48, "Fog", "cloud.fog"),
-  (53, "Drizzle", "cloud.drizzle"), (57, "Freezing drizzle", "cloud.sleet"),
-  (61, "Rain", "cloud.rain"), (65, "Heavy rain", "cloud.heavyrain"),
-  (67, "Freezing rain", "cloud.sleet"), (77, "Snow", "snowflake"),
-  (82, "Rain showers", "cloud.rain"), (86, "Snow showers", "cloud.snow"),
-  (95, "Thunderstorm", "cloud.bolt"), (97, "Heavy thunderstorm", "cloud.bolt"),
-  (99, "Thunderstorm with hail", "cloud.bolt.rain"),
-  (255, "Conditions unavailable", "cloud"),
+  (0, "Clear", "sun.max.fill"), (1, "Mostly clear", "cloud.sun.fill"), (2, "Partly cloudy", "cloud.sun.fill"),
+  (3, "Overcast", "cloud.fill"), (45, "Fog", "cloud.fog.fill"), (48, "Fog", "cloud.fog.fill"),
+  (53, "Drizzle", "cloud.drizzle.fill"), (57, "Freezing drizzle", "cloud.sleet.fill"),
+  (61, "Rain", "cloud.rain.fill"), (65, "Heavy rain", "cloud.heavyrain.fill"),
+  (67, "Freezing rain", "cloud.sleet.fill"), (77, "Snow", "snowflake"),
+  (82, "Rain showers", "cloud.rain.fill"), (86, "Snow showers", "cloud.snow.fill"),
+  (95, "Thunderstorm", "cloud.bolt.fill"), (97, "Heavy thunderstorm", "cloud.bolt.fill"),
+  (99, "Thunderstorm with hail", "cloud.bolt.rain.fill"),
+  (255, "Conditions unavailable", "cloud.fill"),
 ])
 func weatherConditionsUseWMOCodes(_ code: Int, _ title: String, _ icon: String) {
   #expect(condition(code).title == title)
-  #expect(condition(code).icon == icon)
-  #expect(condition(0, night: true).icon == "moon.stars")
-  #expect(condition(2, night: true).icon == "cloud.moon")
+  #expect(condition(code).tileIcon == icon)
+  #expect(condition(0, night: true).tileIcon == "moon.stars.fill")
+  #expect(condition(2, night: true).tileIcon == "cloud.moon.fill")
 }
 
 @Test(arguments: [false, true])
@@ -122,10 +122,10 @@ func weatherForecastRendersTilesAndUpcomingLocalHours(_ fahrenheit: Bool) async 
   #expect(columns.dropFirst().map { $0.components(separatedBy: "<tile ").count - 1 } == [6, 5])
   let hours = body.matches(of: #/<tile label="([0-9]{2}:[0-9]{2})"/#).map { String($0.1) }
   #expect(hours == ["00:00", "02:00", "04:00", "06:00", "08:00", "10:00"])
-  #expect(body.contains(#"<tile label="00:00" icon="cloud" title="8°" subtitle="20%"/>"#))
-  #expect(body.contains(#"<tile label="02:00" icon="cloud.moon" title="7°"/>"#))
-  #expect(body.contains(#"<tile label="06:00" icon="cloud.moon" title="7°" subtitle="50%"/>"#))
-  #expect(body.contains(#"<tile label="Tue" icon="cloud.sun" title="↑15° ↓8°"/>"#))
+  #expect(body.contains(#"<tile label="00:00" icon="cloud.fill" title="8°" subtitle="20%"/>"#))
+  #expect(body.contains(#"<tile label="02:00" icon="cloud.moon.fill" title="7°"/>"#))
+  #expect(body.contains(#"<tile label="06:00" icon="cloud.moon.fill" title="7°" subtitle="50%"/>"#))
+  #expect(body.contains(#"<tile label="Tue" icon="cloud.sun.fill" title="↑15° ↓8°"/>"#))
   #expect(body.hasSuffix("</columns>"))
   #expect(!body.contains("23:00"))
   #expect(result.actions.first?.label == "Copy forecast")

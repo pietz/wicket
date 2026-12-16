@@ -108,7 +108,7 @@ final class AgentHistory: HostCommand {
   }
 
   /// Newest first, each word of the input somewhere in the run's questions or answers, ignoring case
-  /// and diacritics. The title is the first question, the subtitle its age and agent.
+  /// and diacritics. The title is the first question, the trailing status its agent and age.
   func rows(matching input: String, now: Date = Date()) -> [Row] {
     expire(now: now)
     let words = input.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -125,14 +125,14 @@ final class AgentHistory: HostCommand {
     return matches.map { run in
       let title = (run.turns.first?.question ?? "").prefix(300).split(whereSeparator: \.isWhitespace)
         .joined(separator: " ")
-      return Row(
-        id: run.id, title: title,
-        subtitle: "\(ages.localizedString(for: run.used, relativeTo: now)) · \(run.agent.title)",
-        icon: "clock.arrow.circlepath",
+      var row = Row(
+        id: run.id, title: title, icon: "bubble.left.and.bubble.right",
         actions: [
           .run(Address(fields: ["id": run.id], action: "open"), title: "Reopen"),
           .run(Address(fields: ["id": run.id], action: "delete"), title: "Delete"),
         ])
+      row.status = "\(run.agent.title) · \(ages.localizedString(for: run.used, relativeTo: now))"
+      return row
     }
   }
 

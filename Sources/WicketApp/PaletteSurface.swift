@@ -69,6 +69,11 @@ struct PalettePresentation: Equatable {
   }
   /// The title of the action panel; nil while it is closed.
   var actionsTitle: String?
+  var actionsSource: Result?
+  var showsFooter: Bool {
+    actionsTitle == nil || voiceStatus != nil || footerMessage != nil || agent?.busy == true
+      || agent?.footer.isEmpty == false
+  }
   /// The agent's screen, nil while another one shows.
   var agent: AgentPresentation?
   var headerHeight: CGFloat = 32
@@ -149,7 +154,7 @@ extension Navigator {
       voiceStatus: speech?.status, hidesSearch: hidesSearch,
       rows: results, selection: selection, selected: selected, sizedRows: sizedRows,
       rowHeight: configuration.textSize.rowHeight, preview: preview,
-      actionsTitle: actionsTitle, agent: agentScreen,
+      actionsTitle: actionsTitle, actionsSource: actionsSource, agent: agentScreen,
       headerHeight: conversationHeaderHeight,
       command: command?.id, commandName: commandName,
       viewTitle: viewTitle,

@@ -84,6 +84,15 @@ private var two: [String: Any] {
   model.navigator.toggleActions()
   #expect(
     model.navigator.actionsTitle == "Two" && !model.navigator.offersActions && model.navigator.sizedRows == 3)
+  var shown = model.navigator.presentation
+  #expect(shown.actionsSource == item)
+  let height = PaletteLayout.listHeight(shown)
+  #expect(PaletteLayout.cardHeight(shown, answer: 300, cap: 500) == height)
+  shown.footerProblem = "Failed"
+  #expect(PaletteLayout.cardHeight(shown, answer: 300, cap: 500) == height + PaletteLayout.footer)
+  shown.footerProblem = nil
+  shown.voiceStatus = "Listening…"
+  #expect(shown.showsFooter)
   #expect(model.navigator.results.map(\.row.title) == ["Copy", "Open", "Delete"])
   #expect(model.navigator.results.allSatisfy { $0.row.actions.count == 1 })
   #expect(model.navigator.returnAction == .copy("2"))

@@ -171,7 +171,8 @@ private let states =
     "calendar-waiting", "calendar-denied",
     "extension-targets", "extension-form-error", "extension-detail-larger", "asking", "asking-extension",
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
-    "fields-long", "fields-three", "history", "history-reopened", "clipboard", "clipboard-image",
+    "fields-long", "fields-three", "history", "history-larger", "history-reopened",
+    "clipboard", "clipboard-larger", "clipboard-image",
   ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
   + setupText.keys.sorted() + systemText.keys.sorted() + shellText.keys.sorted()
 
@@ -239,10 +240,10 @@ private func expectedText(_ name: String) -> [String] {
   if name == "extension-quicklinks-empty" { return ["Quicklinks", "Add Bookmark", "Add Site Search"] }
   if name.contains("clipboard-image") {
     // Text recognition reads × as x, now and then.
-    return ["Clipboard", "Image 1200", "Dimensions", "File size", "Copied", "50m ago"]
+    return ["Clipboard", "Image 1200", "Dimensions", "File size", "50m ago"]
   }
   if name.contains("clipboard") {
-    return ["Clipboard", "func greet", "Hello", "Copied", "Lines", "Characters", "Paste"]
+    return ["Clipboard", "func greet", "Hello", "2m ago", "Lines", "Characters", "Paste"]
   }
   if name.contains("permission-high") {
     return ["Allow Claude to delete files", "Deletes", "Show details", "Allow deletion"]
@@ -310,7 +311,7 @@ private func expectedText(_ name: String) -> [String] {
       "Actions",
     ]
   }
-  if name.contains("actions") { return ["Actions for Settings", "Open", "Set Hotkey", "esc Back"] }
+  if name.contains("actions") { return ["Settings", "Actions", "Open", "Set Hotkey", "esc Back"] }
   if name == "extension-form-error" {
     return ["Name Chart", "Title required", "Enter a chart title", "Save"]
   }
@@ -344,10 +345,10 @@ private let transitionText = [
   "arrival-back-held": ["Notes", "Groceries", "Ideas"],
   "arrival-typed": ["fin", "Running", "Slow list"],
   "arrival-dictated": ["Finished yet", "Running", "Listening"],
-  "extension-actions": ["Actions for Weekly report", "Copy", "Refresh", "esc Back"],
-  "answer-actions": ["Actions for Swift Testing", "Open", "esc Back"],
+  "extension-actions": ["Weekly report", "Actions", "Copy", "Refresh", "esc Back"],
+  "answer-actions": ["Swift Testing", "Actions", "Open", "esc Back"],
   "extension-nested-detail": ["Known issues", "Two open problems remain", "Esc Back"],
-  "extension-copy-actions": ["Actions for Known issues", "Copy", "Show details", "esc Back"],
+  "extension-copy-actions": ["Known issues", "Actions", "Copy", "Show details", "esc Back"],
   "extension-actions-back": ["Weekly report", "Release notes", "Owner"],
   "answer-actions-back": ["Ask a follow-up", "Swift Testing", "Open", "End conversation"],
   "asking-running-command": ["Ask about Slow list", "Esc Back"],

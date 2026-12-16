@@ -352,6 +352,7 @@ final class Navigator {
   private var overlay: ActionPresentation?
   /// The title of the action panel; nil while it is closed.
   var actionsTitle: String? { overlay?.title }
+  var actionsSource: Result? { overlay?.source }
   /// What can be done with a row: its own actions, then the host's (Set Hotkey…, and Remove Hotkey when
   /// one is set). The context menu and the action panel list exactly these.
   func actions(of result: Result) -> [RowAction] {

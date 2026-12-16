@@ -188,14 +188,14 @@ import Testing
 
 @Test func aLongTextsDetailShowsItsBeginning() {
   let lines = (1...500).map { "line \($0)" }.joined(separator: "\n")
-  let detail = ClipboardHistory.detail(lines, lines: 500, age: "now").map(\.renderedText).joined(
+  let detail = ClipboardHistory.detail(lines, lines: 500).map(\.renderedText).joined(
     separator: "\n")
   #expect(detail.contains("line 200\n") && !detail.contains("line 201"))
   #expect(detail.contains("Shows the beginning") && detail.contains("500"))
   let long = String(repeating: "x", count: 20_000)
-  #expect(ClipboardHistory.detail(long, lines: 1, age: "now").first?.renderedText.count ?? .max < 6000)
+  #expect(ClipboardHistory.detail(long, lines: 1).first?.renderedText.count ?? .max < 6000)
   #expect(
-    !ClipboardHistory.detail("short", lines: 1, age: "now").contains {
+    !ClipboardHistory.detail("short", lines: 1).contains {
       $0.renderedText.contains("Shows the beginning")
     })
 }

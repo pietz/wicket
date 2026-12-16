@@ -217,7 +217,10 @@ func testImage(_ width: Int, _ height: Int, seed: Int = 0, as type: NSBitmapImag
   #expect(history.rows(matching: "BERLIN grusse").map(\.title) == ["Grüße aus Berlin"])
   #expect(history.rows(matching: "berlin notes").map(\.title) == ["meeting notes berlin"])
   let row = try #require(history.rows(matching: "zeile").first)
-  #expect(row.subtitle?.hasSuffix("2 lines") == true)
+  #expect(row.icon == "text.alignleft")
+  #expect(row.subtitle?.isEmpty == false && row.subtitle?.contains("·") == false)
+  #expect(row.detailBlocks?.flatMap(\.rows).contains(PageItem(label: "Lines", value: "2")) == true)
+  #expect(row.detailBlocks?.flatMap(\.rows).contains { $0.label == "Copied" } == false)
   #expect(
     row.actions == [
       .paste("Grüße aus Berlin\nzweite Zeile"), .copy("Grüße aus Berlin\nzweite Zeile"),
@@ -569,6 +572,7 @@ private func pngs(_ folder: URL) -> Set<String> {
   let row = try #require(history.rows(matching: "image").first)
   #expect(history.rows(matching: "image").count == 1)
   #expect(row.title == "Image 64×48" && row.icon == "photo")
+  #expect(row.subtitle?.isEmpty == false && row.subtitle?.contains("·") == false)
   #expect(
     row.actions.map(\.kind) == [.clip(row.id, paste: true), .clip(row.id, paste: false), row.actions[2].kind])
   #expect(row.actions.map(\.label) == ["Paste into previous app", "Copy", "Delete"])

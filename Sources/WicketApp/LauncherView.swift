@@ -331,9 +331,11 @@ struct LauncherView: View {
   }
   private var pill: some View {
     HStack(spacing: 12) {
-      Image(systemName: agent != nil ? "sparkles" : "magnifyingglass").font(
-        .system(size: 19, weight: .medium)
-      ).foregroundStyle(.secondary).frame(width: 24)
+      if shown.actionsTitle == nil {
+        Image(systemName: agent != nil ? "sparkles" : "magnifyingglass").font(
+          .system(size: 19, weight: .medium)
+        ).foregroundStyle(.secondary).frame(width: 24)
+      }
       InputBar {
         inputField
         ForEach(navigator.fieldSlots, id: \.name) { fieldSlot($0) }
@@ -342,12 +344,17 @@ struct LauncherView: View {
       // The free space after the slots belongs to the input.
       .contentShape(Rectangle())
       .onTapGesture { navigator.focusedField = nil }
-      if let status = input.bluetoothHint ?? shown.pillStatus {
+      // Keep the same native editor for paste, input methods and typing out of the menu.
+      .opacity(shown.actionsTitle == nil ? 1 : 0)
+      .overlay {
+        if let title = shown.actionsTitle { actionsHeader(title) }
+      }
+      if shown.actionsTitle == nil, let status = input.bluetoothHint ?? shown.pillStatus {
         Text(status).font(.system(size: 12)).foregroundStyle(.secondary)
           .lineLimit(1).frame(maxWidth: PaletteLayout.width / 2, alignment: .trailing).fixedSize()
           .help(status)
       }
-      if input.offersVoice {
+      if input.offersVoice && (shown.actionsTitle == nil || input.speaking) {
         Button {
           input.toggle()
         } label: {
@@ -361,6 +368,35 @@ struct LauncherView: View {
     }
     .padding(.horizontal, 18).frame(height: PaletteLayout.search)
   }
+  private func actionsHeader(_ title: String) -> some View {
+    HStack(spacing: 10) {
+      Group {
+        if let source = shown.actionsSource {
+          icon(source, tiled: true)
+        } else {
+          Image(systemName: "lock.shield").foregroundStyle(.secondary)
+        }
+      }.frame(width: 26, height: 26).accessibilityHidden(true)
+      Text(title).lineLimit(1).help(title)
+      Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium))
+        .foregroundStyle(.secondary).accessibilityHidden(true)
+      Text("Actions").foregroundStyle(.secondary).fixedSize()
+      Spacer(minLength: 0)
+      Button {
+        _ = navigator.escape()
+      } label: {
+        HStack(spacing: 5) {
+          Text("esc").padding(.horizontal, 5).padding(.vertical, 2)
+            .background(.primary.opacity(0.09), in: .rect(cornerRadius: 5))
+          Text("Back")
+        }
+        .font(.system(size: 12)).foregroundStyle(.secondary)
+      }
+      .buttonStyle(.plain).fixedSize().accessibilityLabel("Back").help("Back (Escape)")
+    }
+    .font(.system(size: 20))
+  }
+
   private var card: some View {
     VStack(spacing: 0) {
       // The action panel lists over a conversation or page, which stay as they were, hidden, for Escape.
@@ -372,10 +408,10 @@ struct LauncherView: View {
         }
         if actions || !hasPageContent { list }
       }
-      .frame(height: actions ? cardHeight - PaletteLayout.footer : nil, alignment: .top).clipped()
+      .frame(height: actions ? PaletteLayout.listHeight(shown) : nil, alignment: .top).clipped()
       if shown.waitingForAnswer, let agent {
         waitingFooter(agent)
-      } else {
+      } else if shown.showsFooter {
         Divider()
         HStack(spacing: 12) {
           footerItems
@@ -404,7 +440,7 @@ struct LauncherView: View {
     } label: {
       HStack(spacing: 8) {
         Text("Cancel")
-        if !shown.inDetail && !shown.returnsOnEscape && !recorder.isRecording {
+        if shown.actionsTitle == nil && !shown.inDetail && !shown.returnsOnEscape && !recorder.isRecording {
           Text("esc").foregroundStyle(.secondary)
         }
       }
@@ -470,8 +506,7 @@ struct LauncherView: View {
       }
       if shown.permissionPending, !allowSelected { Text("⌘↩ " + confirmation.allow) }
     } else if shown.actionsTitle != nil {
-      if let label = shown.returnLabel { Text("↩ " + label) }
-      Text("esc Back")
+      if agent?.busy == true, !shown.inDetail { cancelButton }
     } else if let agent {
       if let action = shown.selected?.row.actions.first {
         if shown.inlinePageReturn == nil { Text("↩ " + action.label) }
@@ -625,7 +660,15 @@ struct LauncherView: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { navigator.runRow(result) }
         .onTapGesture { if navigator.click(result.id) { navigator.runRow(result) } }
-      if let label = action {
+      if selected, shown.actionsTitle != nil, let label = shown.returnLabel, !recorder.isRecording {
+        Button {
+          navigator.runRow(result)
+        } label: {
+          Image(systemName: "return").font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary).frame(width: 28, height: 22)
+            .background(.primary.opacity(0.09), in: .rect(cornerRadius: 6))
+        }.buttonStyle(.plain).fixedSize().accessibilityLabel(label).help(label)
+      } else if let label = action {
         Button {
           navigator.runRow(result)
         } label: {
@@ -681,19 +724,29 @@ struct LauncherView: View {
         }
         .font(.system(size: 14 * textSize.scale)).lineLimit(1)
       } else {
-        Text(result.row.title).font(.system(size: textSize.points, weight: selected ? .medium : .regular))
-          .lineLimit(1)
-          .foregroundStyle(
-            (result.row.tone ?? result.row.actions.first?.tone) == .destructive
-              ? Ink.destructive : Ink.primary
-          )
-          .layoutPriority(1)
-        // Beside a detail the list is narrow, and the detail says more.
-        if let subtitle = result.row.subtitle, subtitle != action, result.provider != "apps",
-          shown.preview == nil
-        {
-          Text(subtitle).font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary)
-            .lineLimit(1)
+        let title = Text(result.row.title).font(
+          .system(size: textSize.points, weight: selected ? .medium : .regular)
+        )
+        .lineLimit(1)
+        .foregroundStyle(
+          (result.row.tone ?? result.row.actions.first?.tone) == .destructive
+            ? Ink.destructive : Ink.primary
+        )
+        .layoutPriority(1)
+        if let subtitle = result.row.subtitle, subtitle != action, result.provider != "apps" {
+          if shown.preview != nil {
+            VStack(alignment: .leading, spacing: 0) {
+              title
+              Text(subtitle).font(.system(size: 12 * textSize.scale)).foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+          } else {
+            title
+            Text(subtitle).font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+        } else {
+          title
         }
       }
       Spacer(minLength: 8)

@@ -493,6 +493,7 @@ private struct PageTile: View {
         .modifier(PageBox(selected: selected))
       }
     }
+    .symbolRenderingMode(.multicolor)
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
     .accessibilityElement(children: .combine)

@@ -46,13 +46,15 @@ func weatherView(
     let feels = degrees(current.apparentTemperature)
     if rootMatch {
       let title = "\(place.name) · \(temperature), \(weather.title.lowercased())"
+      let rowIcon = weather.tileIcon.replacingOccurrences(
+        of: ".fill", with: "", options: [.anchored, .backwards])
       // Keep the host's keyword argument as typed, so this row takes the keyword row's place.
       let typed =
         input.range(of: "weather ", options: [.anchored, .caseInsensitive])
         .map { String(input[$0.upperBound...]) } ?? city
       return #"""
         {"items":[{"id":"weather","title":\#(quoted(title)),"subtitle":\#(quoted(range)),
-        "icon":\#(quoted(weather.icon)),"prominent":true,"metrics":[
+        "icon":\#(quoted(rowIcon)),"prominent":true,"metrics":[
         {"label":"Feels like","value":\#(quoted(feels)),"icon":"thermometer.medium"},
         {"label":"Wind","value":\#(quoted(wind)),"icon":"wind"}],"actions":[
         {"type":"run","title":"Show Forecast","action":"submit","fields":{"city":\#(quoted(typed))}}]}]}
@@ -99,7 +101,8 @@ private func forecastPage(
       let chance = hourly.precipitationProbability[ifPresent: index] ?? nil
       let precipitation = chance.flatMap { $0 >= 20 ? "\($0)%" : nil }
       let subtitle = precipitation.map { #" subtitle="\#($0)""# } ?? ""
-      tiles.append(#"<tile label="\#(hour)" icon="\#(weather.icon)" title="\#(temperature)"\#(subtitle)/>"#)
+      tiles.append(
+        #"<tile label="\#(hour)" icon="\#(weather.tileIcon)" title="\#(temperature)"\#(subtitle)/>"#)
       let rain = precipitation.map { " · \($0) precipitation" } ?? ""
       hourlyLines.append("\(hour) · \(weather.title) · \(temperature)\(rain)")
     }
@@ -118,7 +121,7 @@ private func forecastPage(
     let day = format.string(from: Date(timeIntervalSince1970: date))
     let weather = condition(code)
     tiles.append(
-      #"<tile label="\#(day)" icon="\#(weather.icon)" title="↑\#(degrees(high)) ↓\#(degrees(low))"/>"#)
+      #"<tile label="\#(day)" icon="\#(weather.tileIcon)" title="↑\#(degrees(high)) ↓\#(degrees(low))"/>"#)
     dailyLines.append("\(day) · \(weather.title) · H: \(degrees(high)) L: \(degrees(low))")
   }
   if !tiles.isEmpty {
@@ -146,25 +149,25 @@ private func whole(_ value: Double) -> String {
 
 private func degrees(_ value: Double?) -> String { value.map { whole($0) + "°" } ?? "—" }
 
-func condition(_ code: Int?, night: Bool = false) -> (title: String, icon: String) {
+func condition(_ code: Int?, night: Bool = false) -> (title: String, tileIcon: String) {
   switch code {
-  case 0: ("Clear", night ? "moon.stars" : "sun.max")
-  case 1: ("Mostly clear", night ? "cloud.moon" : "cloud.sun")
-  case 2: ("Partly cloudy", night ? "cloud.moon" : "cloud.sun")
-  case 3: ("Overcast", "cloud")
-  case 45, 48: ("Fog", "cloud.fog")
-  case 51, 53, 55: ("Drizzle", "cloud.drizzle")
-  case 56, 57: ("Freezing drizzle", "cloud.sleet")
-  case 61, 63: ("Rain", "cloud.rain")
-  case 65: ("Heavy rain", "cloud.heavyrain")
-  case 66, 67: ("Freezing rain", "cloud.sleet")
+  case 0: ("Clear", night ? "moon.stars.fill" : "sun.max.fill")
+  case 1: ("Mostly clear", night ? "cloud.moon.fill" : "cloud.sun.fill")
+  case 2: ("Partly cloudy", night ? "cloud.moon.fill" : "cloud.sun.fill")
+  case 3: ("Overcast", "cloud.fill")
+  case 45, 48: ("Fog", "cloud.fog.fill")
+  case 51, 53, 55: ("Drizzle", "cloud.drizzle.fill")
+  case 56, 57: ("Freezing drizzle", "cloud.sleet.fill")
+  case 61, 63: ("Rain", "cloud.rain.fill")
+  case 65: ("Heavy rain", "cloud.heavyrain.fill")
+  case 66, 67: ("Freezing rain", "cloud.sleet.fill")
   case 71, 73, 75, 77: ("Snow", "snowflake")
-  case 80, 81, 82: ("Rain showers", "cloud.rain")
-  case 85, 86: ("Snow showers", "cloud.snow")
-  case 95: ("Thunderstorm", "cloud.bolt")
-  case 97: ("Heavy thunderstorm", "cloud.bolt")
-  case 96, 99: ("Thunderstorm with hail", "cloud.bolt.rain")
-  default: ("Conditions unavailable", "cloud")
+  case 80, 81, 82: ("Rain showers", "cloud.rain.fill")
+  case 85, 86: ("Snow showers", "cloud.snow.fill")
+  case 95: ("Thunderstorm", "cloud.bolt.fill")
+  case 97: ("Heavy thunderstorm", "cloud.bolt.fill")
+  case 96, 99: ("Thunderstorm with hail", "cloud.bolt.rain.fill")
+  default: ("Conditions unavailable", "cloud.fill")
   }
 }
 

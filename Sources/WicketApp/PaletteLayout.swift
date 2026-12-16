@@ -58,7 +58,7 @@ extension PaletteLayout {
   /// `answer` is the renderer's measured page height, `cap` the most a command's page may take.
   static func cardHeight(_ screens: PalettePresentation, answer: CGFloat, cap: Double) -> CGFloat {
     guard screens.showsCard else { return 0 }
-    let list = listHeight(screens) + footer
+    let list = listHeight(screens) + (screens.showsFooter ? footer : 0)
     // The action panel is a list, over whatever it was opened on.
     if screens.actionsTitle != nil { return list }
     if let agent = screens.agent {

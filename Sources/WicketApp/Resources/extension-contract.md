@@ -58,7 +58,7 @@ Views can set `title`, header `actions`, and arrival `focus`. Use `item:<id>` (`
 
 ### Items and actions
 
-An item needs a stable unique `id` and a `title`. Optional keys are `subtitle`, `value`, `icon`, `keywords`, `prominent`, `tone:"destructive"`, Markdown `detail`, and `actions`, which defaults to `[]`. Return on a page item with detail opens it first.
+An item needs a stable unique `id` and a `title`. Optional keys are `subtitle`, `value`, `icon`, `keywords`, `prominent`, `tone:"destructive"`, Markdown `detail`, and `actions`, which defaults to `[]`. In a command list with a detail preview, the subtitle appears below the title. Keep it short and use `value` for trailing text. Return on a page item with detail opens it first.
 
 Set `prominent: true` for an inline answer. When it leads the results, Wicket gives its title more space. Keep the essential context in `subtitle`. Use optional `metrics` for extra facts that can disappear together when space is tight. For example, Weather adds `[{"label":"Wind","value":"6 km/h","icon":"wind"}]`. Wicket considers the first four entries. Each needs a single-line nonempty `label` and `value`, and can include an SF Symbol name in `icon`. Keep each string within 64 UTF-8 bytes. Older hosts still show the title and subtitle.
 

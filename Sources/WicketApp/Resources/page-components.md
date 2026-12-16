@@ -22,7 +22,7 @@ Extension pages can place declared JSON items with `<row item="standup"/>`, `<ti
   `<row layout="featured" label="09:30" title="Standup" value="Now" open="https://zoom.us/j/123" action="Join Zoom"/>`
 - **Summary tile** gives one short value the most space, with the title and supporting text beside it. Use a standalone summary above a breakdown. It stays separate from adjacent tiles in an agent answer.
   `<tile layout="summary" value="3°" title="Overcast" subtitle="Berlin · Feels like -1° · Wind 6 km/h"/>`
-- **`tile`**: box. 1–3 across: label, large title, subtitle, corner icon (options, prices, figures). 4–7 across: centered label, icon, title (forecasts, series).
+- **`tile`**: box. 1–3 across: label, large title, subtitle, corner icon (options, prices, figures). 4–7 across: centered label, icon, title (forecasts, series). Tiles use native multicolor rendering for SF Symbols. Choose the exact symbol name, such as `cloud.sun.fill` for a filled icon.
   `<tile label="Yearly" icon="calendar" title="€240" subtitle="€20 a month"/>`
 - **`progress`**: thin bar (`label`, `value`, `percent` 0–100) for capacity, shares, and progress. Consecutive bars share a line. Self-closing, no detail.
   `<progress label="Disk" value="420 of 600 GB" percent="70"/>`

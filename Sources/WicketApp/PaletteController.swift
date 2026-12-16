@@ -272,7 +272,9 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     var updated = presentation
     updated.footerProblem = problem
     updated.voiceStatus = voice
+    let resizeCard = updated.showsFooter != presentation.showsFooter
     presentation = updated
+    if resizeCard { resize() }
   }
   var isShown: Bool { isOpen }
   func tileGrid(containing target: String, turn: String) -> PageTileGrid? {

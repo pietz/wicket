@@ -341,12 +341,12 @@ final class ClipboardHistory: HostCommand {
       if let image = clip.image {
         let size = ByteCountFormatter.string(fromByteCount: Int64(image.bytes), countStyle: .file)
         var row = Row(
-          id: clip.id, title: Self.title(image), subtitle: "\(age) · \(size)", icon: "photo",
+          id: clip.id, title: Self.title(image), subtitle: age, icon: "photo",
           actions: [RowAction(.clip(clip.id, paste: true)), RowAction(.clip(clip.id, paste: false)), delete],
           picture: imageURL(clip.id))
         row.detailBlocks = [
           Self.properties([
-            ("Dimensions", "\(image.width)×\(image.height)"), ("File size", size), ("Copied", age),
+            ("Dimensions", "\(image.width)×\(image.height)"), ("File size", size),
           ])
         ]
         return row
@@ -356,10 +356,9 @@ final class ClipboardHistory: HostCommand {
         .split(whereSeparator: \.isWhitespace).joined(separator: " ")
       let lines = clip.text.utf8.reduce(1) { $0 + ($1 == 10 ? 1 : 0) }
       var row = Row(
-        id: clip.id, title: title, subtitle: lines > 1 ? "\(age) · \(lines) lines" : age,
-        icon: "doc.on.clipboard",
+        id: clip.id, title: title, subtitle: age, icon: "text.alignleft",
         actions: [.paste(clip.text), .copy(clip.text), delete])
-      row.detailBlocks = Self.detail(clip.text, lines: lines, age: age)
+      row.detailBlocks = Self.detail(clip.text, lines: lines)
       return row
     }
   }
@@ -369,7 +368,7 @@ final class ClipboardHistory: HostCommand {
   nonisolated static let detailLimit = (bytes: 5000, lines: 200)
 
   /// A literal code block and its properties, built for each row.
-  nonisolated static func detail(_ text: String, lines: Int, age: String) -> [PageBlock] {
+  nonisolated static func detail(_ text: String, lines: Int) -> [PageBlock] {
     let bytes = text.utf8
     var end = bytes.startIndex
     var newlines = 0
@@ -386,7 +385,7 @@ final class ClipboardHistory: HostCommand {
     if end < bytes.endIndex {
       blocks.append(.paragraph(PageInline("Shows the beginning; Return pastes all of it.")))
     }
-    blocks.append(properties([("Copied", age), ("Lines", count(lines)), ("Characters", count(text.count))]))
+    blocks.append(properties([("Lines", count(lines)), ("Characters", count(text.count))]))
     return blocks
   }
   nonisolated private static func count(_ value: Int) -> String {
