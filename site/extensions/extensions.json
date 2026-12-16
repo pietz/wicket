@@ -1,46 +1,6 @@
 {
   "entries" : [
     {
-      "id" : "caffeinate",
-      "manifest" : {
-        "command" : [
-          ".\/main"
-        ],
-        "contract" : 3,
-        "description" : "Keep your Mac and display awake",
-        "fields" : [
-          {
-            "description" : "Hours",
-            "name" : "hours",
-            "placeholder" : "Hours",
-            "type" : "text"
-          },
-          {
-            "description" : "Minutes",
-            "min" : 0,
-            "name" : "minutes",
-            "placeholder" : "Minutes",
-            "type" : "number"
-          },
-          {
-            "description" : "Seconds",
-            "min" : 0,
-            "name" : "seconds",
-            "placeholder" : "Seconds",
-            "type" : "number"
-          }
-        ],
-        "icon" : "cup.and.saucer",
-        "keyword" : "caff",
-        "name" : "Caffeinate",
-        "version" : "1.0.3"
-      },
-      "minimumApp" : "0.13.0",
-      "order" : 3,
-      "sha256" : "2dd37a3431bba419cb082bc828221da16411d6add93f157400df9d8d2b58b0fb",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/caffeinate.zip"
-    },
-    {
       "id" : "calculator",
       "manifest" : {
         "command" : [
@@ -263,6 +223,119 @@
       "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/links-search.zip"
     },
     {
+      "id" : "caffeinate",
+      "manifest" : {
+        "command" : [
+          ".\/main"
+        ],
+        "contract" : 3,
+        "description" : "Keep your Mac and display awake",
+        "fields" : [
+          {
+            "description" : "Hours",
+            "name" : "hours",
+            "placeholder" : "Hours",
+            "type" : "text"
+          },
+          {
+            "description" : "Minutes",
+            "min" : 0,
+            "name" : "minutes",
+            "placeholder" : "Minutes",
+            "type" : "number"
+          },
+          {
+            "description" : "Seconds",
+            "min" : 0,
+            "name" : "seconds",
+            "placeholder" : "Seconds",
+            "type" : "number"
+          }
+        ],
+        "icon" : "cup.and.saucer",
+        "keyword" : "caff",
+        "name" : "Caffeinate",
+        "version" : "1.0.4"
+      },
+      "minimumApp" : "0.13.0",
+      "order" : 3,
+      "sha256" : "889f0f9dfcb938913e886111da5685403f36433ea9fbbc0293441483055ca737",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/caffeinate.zip"
+    },
+    {
+      "id" : "shell",
+      "manifest" : {
+        "command" : [
+          ".\/main"
+        ],
+        "contract" : 3,
+        "description" : "Run shell commands in Wicket or your chosen terminal",
+        "fields" : [
+          {
+            "description" : "Preview a shell command",
+            "name" : "query",
+            "placeholder" : "Shell command",
+            "type" : "text"
+          }
+        ],
+        "icon" : "terminal",
+        "match" : "^>",
+        "name" : "Shell",
+        "settings" : [
+          {
+            "default" : "default",
+            "description" : "App to run Shell commands. System default uses the macOS handler for .command files.",
+            "name" : "terminal",
+            "options" : [
+              {
+                "label" : "System default",
+                "value" : "default"
+              },
+              {
+                "label" : "Terminal",
+                "requiresApp" : "com.apple.Terminal",
+                "value" : "com.apple.Terminal"
+              },
+              {
+                "label" : "iTerm2",
+                "requiresApp" : "com.googlecode.iterm2",
+                "value" : "com.googlecode.iterm2"
+              },
+              {
+                "label" : "Ghostty",
+                "requiresApp" : "com.mitchellh.ghostty",
+                "value" : "com.mitchellh.ghostty"
+              }
+            ],
+            "placeholder" : "Terminal app",
+            "type" : "choice"
+          },
+          {
+            "default" : "terminal",
+            "description" : "Where Return runs a command. Both destinations are available in the action menu.",
+            "name" : "runIn",
+            "options" : [
+              {
+                "label" : "Terminal",
+                "value" : "terminal"
+              },
+              {
+                "label" : "Wicket",
+                "value" : "wicket"
+              }
+            ],
+            "placeholder" : "Run in",
+            "type" : "choice"
+          }
+        ],
+        "version" : "1.1.2"
+      },
+      "minimumApp" : "0.13.0",
+      "order" : null,
+      "sha256" : "4e3b07d7a7c861d88c999ef7951b4b54d9be9b3dbf7844f3ced7358d6c2fb9aa",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/shell.zip"
+    },
+    {
       "id" : "system",
       "manifest" : {
         "command" : [
@@ -377,12 +450,12 @@
         "permissions" : [
 
         ],
-        "version" : "1.1.2"
+        "version" : "1.1.3"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "65b1b69f01d3e11d9924acfa0d9562b748eefdadf2a1c1b66106ca97a2c8b1fd",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/system.zip"
+      "sha256" : "4bf9b0f68bdf6d0e1e4381e8befe6ea8aeb776869772421592c63b10f94a40b9",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/system.zip"
     },
     {
       "id" : "units",
@@ -590,12 +663,12 @@
             "type" : "bool"
           }
         ],
-        "version" : "1.0.4"
+        "version" : "1.0.5"
       },
       "minimumApp" : "0.13.0",
       "order" : 1,
-      "sha256" : "1e4d0070095db03004518dc253caf00a2af6d65a0d1e90c21065ffee43c949f0",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/units.zip"
+      "sha256" : "9169a477dd91a6aadde49ae1a1057d3bad46b74d5cd0a71191ff7a2d2ebfd0a8",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/units.zip"
     },
     {
       "id" : "weather",
@@ -636,12 +709,12 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.0.2"
+        "version" : "1.0.3"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "9c3e5ab215eb58ba53d5959446c046dad3a8e8f2f76dc26d45a96d2dff132d81",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/weather.zip"
+      "sha256" : "3de2fcd0860d7447e9399b92b05613d1da4be914695022dd9260592729108738",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/weather.zip"
     },
     {
       "id" : "window",
@@ -940,86 +1013,13 @@
             "type" : "list"
           }
         ],
-        "version" : "1.0.4"
+        "version" : "1.0.5"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "a9167a0c167de3d0b6e433c179defb791bf1526561b45293766ae6b2f1d86f56",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/window.zip"
-    },
-    {
-      "id" : "shell",
-      "manifest" : {
-        "command" : [
-          ".\/main"
-        ],
-        "contract" : 3,
-        "description" : "Run shell commands in Wicket or your chosen terminal",
-        "fields" : [
-          {
-            "description" : "Preview a shell command",
-            "name" : "query",
-            "placeholder" : "Shell command",
-            "type" : "text"
-          }
-        ],
-        "icon" : "terminal",
-        "match" : "^>",
-        "name" : "Shell",
-        "settings" : [
-          {
-            "default" : "default",
-            "description" : "App to run Shell commands. System default uses the macOS handler for .command files.",
-            "name" : "terminal",
-            "options" : [
-              {
-                "label" : "System default",
-                "value" : "default"
-              },
-              {
-                "label" : "Terminal",
-                "requiresApp" : "com.apple.Terminal",
-                "value" : "com.apple.Terminal"
-              },
-              {
-                "label" : "iTerm2",
-                "requiresApp" : "com.googlecode.iterm2",
-                "value" : "com.googlecode.iterm2"
-              },
-              {
-                "label" : "Ghostty",
-                "requiresApp" : "com.mitchellh.ghostty",
-                "value" : "com.mitchellh.ghostty"
-              }
-            ],
-            "placeholder" : "Terminal app",
-            "type" : "choice"
-          },
-          {
-            "default" : "terminal",
-            "description" : "Where Return runs a command. Both destinations are available in the action menu.",
-            "name" : "runIn",
-            "options" : [
-              {
-                "label" : "Terminal",
-                "value" : "terminal"
-              },
-              {
-                "label" : "Wicket",
-                "value" : "wicket"
-              }
-            ],
-            "placeholder" : "Run in",
-            "type" : "choice"
-          }
-        ],
-        "version" : "1.1.1"
-      },
-      "minimumApp" : "0.13.0",
-      "order" : null,
-      "sha256" : "623386fadf6d439222dd6cd69b98d2b4bd5a0e59fe1b40d3e95b9f22dd340413",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.1\/shell.zip"
+      "sha256" : "8e363c72205feba4266e37f8cf2d54241f4e81a1c1278a993dc766378a549069",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/window.zip"
     }
   ],
-  "serial" : 6
+  "serial" : 7
 }

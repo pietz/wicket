@@ -6,6 +6,20 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.14.2</title>
+      <pubDate>Wed, 16 Dec 2026 10:38:50 +0000</pubDate>
+      <sparkle:version>79</sparkle:version>
+      <sparkle:shortVersionString>0.14.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Better answers when extensions fail**
+
+- Ask Wicket why a currency conversion or weather lookup failed. It can now distinguish timeouts, offline requests, rate limits and invalid responses, even when an extension showed a cached result.
+- Shell, Caffeinate, System and Windows also report selected problems, including failed terminal launches, disk ejections and window capture timeouts.
+- These diagnostic counts stay on your Mac for seven days. They exclude typed text, commands, amounts and locations. Updated official extensions install automatically on unmodified copies.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.14.2</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.14.2/Wicket-0.14.2.dmg" type="application/octet-stream" sparkle:edSignature="lAb3CxYZWu9q8CGZVmzpgGK8ieMLPOnj/PRtnlVPAScJDHnWoyv1kP3XMeUxpZlDUyfgAcJVDz3/h3JeujLaBw==" length="3477183"/>
+    </item>
+    <item>
       <title>Wicket 0.14.1</title>
       <pubDate>Fri, 11 Dec 2026 21:48:39 +0000</pubDate>
       <sparkle:version>78</sparkle:version>
