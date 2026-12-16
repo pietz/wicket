@@ -641,9 +641,8 @@ struct LauncherView: View {
   private func resultContent(_ result: Result, prominent: Bool, selected: Bool, action: String?) -> some View
   {
     let root = shown.command == nil && shown.actionsTitle == nil && shown.agent == nil
-    let side: CGFloat = prominent ? 36 : 26
     return HStack(spacing: 10) {
-      icon(result, tile: root ? side : nil).frame(width: side, height: side)
+      icon(result, tiled: root).frame(width: 26, height: 26)
       if prominent {
         VStack(alignment: .leading, spacing: 1) {
           Text(result.row.title).font(
@@ -779,13 +778,13 @@ struct LauncherView: View {
       options: [.usesLineFragmentOrigin], attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]
     ).height > 34
   }
-  @ViewBuilder private func icon(_ result: Result, tile: CGFloat?) -> some View {
+  @ViewBuilder private func icon(_ result: Result, tiled: Bool) -> some View {
     if let url = ExtensionIcons.nativeFile(for: result.row) {
       Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
     } else if let command = navigator.extensions.commands[result.row.iconProvider ?? result.provider] {
-      ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions, tile: tile)
-    } else if let tile, result.provider == "agent" {
-      ResultSymbol(symbol: "sparkles", color: .purple, side: tile)
+      ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions, tiled: tiled)
+    } else if tiled, result.provider == "agent" {
+      ResultSymbol(symbol: "sparkles", color: .purple)
     } else {
       Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(.secondary)
     }
@@ -866,13 +865,12 @@ private struct AnswerCaption: View {
 private struct ResultSymbol: View {
   let symbol: String
   let color: Color
-  let side: CGFloat
 
   var body: some View {
     Image(systemName: symbol).resizable().scaledToFit()
       .fontWeight(.medium).foregroundStyle(.white)
-      .padding(side * 0.19).frame(width: side, height: side)
-      .background(color.gradient, in: .rect(cornerRadius: side * 0.26))
+      .frame(maxWidth: .infinity, maxHeight: .infinity).padding(5)
+      .background(color.gradient, in: .rect(cornerRadius: 7))
       .accessibilityHidden(true)
   }
 }
@@ -881,7 +879,7 @@ struct ExtensionIcon: View {
   let value: String?
   let command: ExtensionCommand
   let host: ExtensionHost
-  let tile: CGFloat?
+  let tiled: Bool
 
   private var color: Color {
     switch command.id {
@@ -901,8 +899,8 @@ struct ExtensionIcon: View {
   var body: some View {
     let scope = host.iconScope(for: command)
     let (paths, fallback) = ExtensionIcons.choices(value, manifest: scope.manifest)
-    if paths.isEmpty, let tile {
-      ResultSymbol(symbol: fallback, color: color, side: tile)
+    if paths.isEmpty, tiled {
+      ResultSymbol(symbol: fallback, color: color)
     } else if paths.isEmpty {
       Image(systemName: fallback).font(.system(size: 20)).foregroundStyle(.secondary)
     } else {

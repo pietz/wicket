@@ -355,7 +355,7 @@ private let transitionText = [
   "history-back": ["Agent History", "How is the launch going", "What should I build next"],
   "conversation-back-command": ["Notes", "Groceries", "Ideas"],
   "hotkey-command-error": ["Mover", "exited with status 1", "REPAIR: no window to move"],
-  "hotkey-binding": ["Slow list", "Left half", "Mover"],
+  "hotkey-binding": ["Slow list", "Left Half", "Windows"],
 ]
 
 private let launchAnswer =
@@ -922,7 +922,9 @@ private func reportedExtensions() throws -> URL {
     let model = scenario.model
     let controller = try #require(scenario.controller)
     // The hotkey's failing program is in `reportedExtensions`.
-    try installTransitionExtensions(model.agent.folder, mover: name != "hotkey-command-error")
+    // The binding fixture uses the official Windows item, so it only shows one Left Half.
+    try installTransitionExtensions(
+      model.agent.folder, mover: !["hotkey-command-error", "hotkey-binding"].contains(name))
     model.extensions.onCatalogChange = nil
     await model.extensions.reload()
     controller.show(orderFront: false, listen: false)
@@ -1017,7 +1019,7 @@ private func reportedExtensions() throws -> URL {
     case "hotkey-binding":
       model.store.bind(try Shortcut("ctrl+option+s"), to: HotkeyTarget(target: "extension:slow"))
       model.store.bind(
-        try Shortcut("ctrl+option+left"), to: HotkeyTarget(target: "extension:mover", item: "left"))
+        try Shortcut("ctrl+option+left"), to: HotkeyTarget(target: "extension:window", item: "left"))
       model.navigator.input = "l"
       await model.navigator.settled()
     default: Issue.record("No transition named \(name)")
@@ -2064,6 +2066,10 @@ func scenariosSetUpTheirState(_ state: String) async throws {
       model.navigator.command?.id == "extension:mover"
         && model.navigator.command?.problem?.contains("REPAIR") == true)
   case "hotkey-binding":
+    #expect(
+      model.navigator.results.filter { $0.row.title.lowercased() == "left half" }.map(\.provider) == [
+        "extension:window"
+      ])
     #expect(model.navigator.results.compactMap { model.navigator.hotkey(of: $0) }.count == 2)
   case "settings-quicklinks-add", "settings-quicklinks-edit", "settings-quicklinks-search",
     "settings-window-add", "settings-window-invalid":
