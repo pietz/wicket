@@ -115,8 +115,9 @@ func finishTurn(_ session: AgentSession, _ question: String, _ answer: String) a
   /// Up unless a test says otherwise; hiding and showing it change it.
   var shown = true
   var isShown: Bool { next?.isShown ?? shown }
+  let tileGrids = PageTileGrids()
   func tileGrid(containing target: String, turn: String) -> PageTileGrid? {
-    next?.tileGrid(containing: target, turn: turn)
+    next?.tileGrid(containing: target, turn: turn) ?? tileGrids[target]
   }
   /// How often the panel was shown.
   var shows = 0

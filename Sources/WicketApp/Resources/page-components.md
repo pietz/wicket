@@ -43,7 +43,14 @@ Extension pages can place declared JSON items with `<row item="standup"/>`, `<ti
   <span lane="Mon" from="09:00" to="09:30" title="Standup"/>
   </timeline>
   ```
-- **`columns`**: side-by-side equal cells for tiles, cards, or charts.
+- **`columns`**: equal-width cells for tiles, cards, or charts. Cells sit side by side and wrap when space runs out. Wrap a comparison in `<columns>` and put each tile on its own line. Adjacent top-level tiles in an agent reply also form columns automatically. Prose and other blocks separate tile groups. A lone tile fills its block. Extension pages use `<columns>` for side-by-side tiles.
+
+  ```
+  <columns>
+  <tile label="Monthly" icon="calendar" title="€25" subtitle="Billed monthly"/>
+  <tile label="Yearly" icon="calendar" title="€240" subtitle="€20 a month"/>
+  </columns>
+  ```
 - **`card`**: inset box for one object (record, status, confirmation draft, changed setting). Use a heading when it needs one. Consecutive rows share a platter with separators and subtitles beneath their titles. Rows that open a detail or command have a disclosure chevron. A card can have a corner `icon`. Keep long lists as rows and avoid nesting boxes. Soft breaks in cards and columns become hard breaks.
 
 ```

@@ -530,6 +530,30 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   await model.finish()
 }
 
+@MainActor @Test func arrowKeysSkipPlainTilesWithinAnAnswerRow() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  try await finishTurn(
+    model, "Returns",
+    """
+    <tile title="Copy" copy="42"/>
+    <tile title="42"/>
+    <tile title="Ask" ask="Why?"/>
+    """)
+  surface.tileGrids.record(["#0", nil, "#1"], columns: 3)
+  nav.move(1)
+  #expect(nav.selectedTarget == "#0")
+  #expect(nav.stepField(1))
+  #expect(nav.selectedTarget == "#1")
+  #expect(nav.stepField(-1))
+  #expect(nav.selectedTarget == "#0")
+  await model.finish()
+}
+
 @MainActor @Test func aSelectionSurvivesStreamingAndAStaleClickIsIgnored() async throws {
   let root = try scratch()
   defer { try? FileManager.default.removeItem(at: root) }

@@ -103,6 +103,85 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   #expect(runs.runs.allSatisfy { $0.link == nil } && text.plain == "x <b>raw</b>")
 }
 
+@MainActor @Test func streamedAnswerTilesFormColumnsAsTheTagsFinish() {
+  let first = #"<tile title="One"/>"#
+  let second = #"<tile title="Two""#
+  let partial = first + "\n" + second
+  let complete = partial + "/>"
+  let renderer = NativePageRenderer()
+  renderer.update(Page(body: partial, streaming: true, owner: .answer), turn: "tiles", streaming: true)
+  #expect(kinds(renderer.document.blocks) == ["tile"])
+  #expect(renderer.streamLength == partial.utf8.count)
+
+  renderer.update(Page(body: complete, streaming: true, owner: .answer), turn: "tiles", streaming: true)
+  #expect(kinds(renderer.document.blocks) == ["columns(tile,tile)"])
+  #expect(renderer.streamLength == complete.utf8.count)
+
+  let finished = Page(body: complete, owner: .answer)
+  #expect(finished.blocks == renderer.document.blocks)
+  let explicit = Page(body: "<columns>\n\(complete)\n</columns>", owner: .answer)
+  #expect(finished.blocks == explicit.blocks)
+}
+
+@MainActor @Test func implicitAnswerTileColumnsStayWithinTopLevelRuns() {
+  let body = """
+    <tile title="One"/>
+    <tile title="Two"/>
+    <columns>
+    <tile title="Explicit"/>
+    </columns>
+    <tile title="Three"/>
+    <tile title="Four"/>
+
+    Separate result:
+
+    <tile title="Single"/>
+    <card>
+    <tile title="Nested one"/>
+    <tile title="Nested two"/>
+    </card>
+    """
+  let answer = Page(body: body, owner: .answer)
+  #expect(
+    kinds(answer.blocks) == [
+      "columns(tile,tile)", "columns(tile)", "columns(tile,tile)", "p", "tile", "card(:tile,tile)",
+    ])
+  let extensionPage = Page(body: body, owner: .command("example"))
+  #expect(
+    kinds(extensionPage.blocks) == [
+      "tile", "tile", "columns(tile)", "tile", "tile", "p", "tile", "card(:tile,tile)",
+    ])
+}
+
+@MainActor @Test func implicitAnswerTileColumnsPreserveTargetsAndActions() throws {
+  let page = Page(
+    body: """
+      <tile title="Plain"/>
+      <tile id="named" title="Copy" copy="example"/>
+      <tile title="Draft" ask="Follow up"/>
+      """,
+    owner: .answer)
+  let ids = ["#row:named", "#0"]
+  #expect(page.targets.map(\.id) == ids)
+  #expect(page.ownedTargets.map(\.owner) == [.answer, .answer])
+  #expect(page.targets.first?.actions.first?.kind == .copy("example"))
+  #expect(page.targets.last?.actions.first?.kind == .run(Address(extensionName: "agent", input: "Follow up")))
+  let group = try #require(page.blocks.first)
+  #expect(ids.allSatisfy { group.holds($0) })
+
+  let grids = PageTileGrids()
+  let host = NSHostingView(
+    rootView: PageBody(document: page)
+      .environment(\.page, PageContext(tileGrids: grids))
+      .frame(width: 640))
+  host.frame.size = host.fittingSize
+  host.layoutSubtreeIfNeeded()
+  for id in ids {
+    let grid = try #require(grids[id])
+    #expect(grid.targets == [nil, "#row:named", "#0"] && grid.columns == 3)
+  }
+}
+
 @MainActor @Test func theNativeRendererMeasuresAtOnceAndStreamingKeepsItsHeight() {
   let renderer = NativePageRenderer()
   let long = Page(

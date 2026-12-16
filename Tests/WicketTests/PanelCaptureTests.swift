@@ -156,7 +156,8 @@ private let states =
   [
     "empty", "apps", "actions", "math", "ask", "answer", "answer-badges", "listening",
     "conversation-multi", "conversation-reopen", "conversation-long", "conversation-long-expanded",
-    "working", "working-text", "streaming-long", "canvas-fields", "permission-routine", "permission-high",
+    "working", "working-text", "streaming-long", "streaming-tiles",
+    "canvas-fields", "permission-routine", "permission-high",
     "answer-opaque", "answer-small", "answer-large", "answer-larger", "apps-larger",
     "permission-routine-larger", "permission-command", "permission-command-selected",
     "permission-command-details",
@@ -276,6 +277,9 @@ private func expectedText(_ name: String) -> [String] {
     return ["What should I build next", "Build something useful", "Cancel"]
   }
   if name.contains("working") { return ["What should I build next", "Cancel"] }
+  if name == "streaming-tiles" {
+    return ["1 month", "3 months", "Year to date", "Opening balance", "Closing balance", "Cancel"]
+  }
   if name == "streaming-long" { return ["Next steps", "swift build", "Cancel"] }
   if name == "canvas-text-fields" { return ["Connection Preferences", "Server", "sync.example.com", "8443"] }
   if name == "canvas-text-invalid" { return ["Connection Preferences", "Enter a number from 1 to 65535"] }
@@ -359,6 +363,18 @@ private let badgeAnswer = """
   <badge label="Draft"/> <badge label="Passing" tone="positive"/> <badge label="Delayed" tone="warning"/> <badge label="Failed" tone="negative"/>
 
   Build <badge label="Queued"/>, notes <badge label="Synced" tone="positive"/>, feed <badge label="Offline" tone="negative"/>. Export <badge label="Needs attention" tone="warning"/>.
+  """
+
+// Include two plain tiles outside the grid. A shared nil scroll ID can hide the second one.
+private let tileAnswer = """
+  Returns
+  <tile label="1 month" title="−0.60%" icon="arrow.down.right"/>
+  <tile label="3 months" title="+1.41%" icon="arrow.up.right"/>
+  <tile label="Year to date" title="+15.97%" icon="arrow.up.right"/>
+  Account summary
+  <tile label="Opening balance" title="€10,000"/>
+  After fees
+  <tile label="Closing balance" title="€11,597"/>
   """
 
 private let streamingAnswer =
@@ -534,7 +550,8 @@ private func reportedExtensions() throws -> URL {
     model.store.update {
       $0.voice.listenOnOpen = name == "listening" || name == "arrival-dictated"
       $0.textSize = size
-      $0.agent.streamAnswers = ["working-text", "chart-pending", "streaming-long"].contains(name)
+      $0.agent.streamAnswers = ["working-text", "chart-pending", "streaming-long", "streaming-tiles"]
+        .contains(name)
       if name == "answer-opaque" { $0.opacity = 1 }
     }
     let panel = CapturePanel()
@@ -693,7 +710,7 @@ private func reportedExtensions() throws -> URL {
       if name == "conversation-long-expanded" { model.navigator.toggleQuestion() }
     case "chart-nested":
       try await configureExtension(name, model)
-    case "streaming-long":
+    case "streaming-long", "streaming-tiles":
       // Mount the page as the reply arrives, as it would be during a real turn.
       controller.show(orderFront: false, listen: false)
       let agent = FakeAgent()
@@ -703,7 +720,8 @@ private func reportedExtensions() throws -> URL {
       #expect(await eventually { agent.running })
       // In pieces, as a reply arrives, each drawn before the next.
       var sent = ""
-      for piece in streamingAnswer.split(separator: "\n", omittingEmptySubsequences: false) {
+      let answer = name == "streaming-tiles" ? tileAnswer : streamingAnswer
+      for piece in answer.split(separator: "\n", omittingEmptySubsequences: false) {
         let delta = (sent.isEmpty ? "" : "\n") + piece
         sent += delta
         agent.text(delta)
@@ -2156,6 +2174,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     #expect(model.agent.busy && model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt == nil)
   case "working-text":
     #expect(model.agent.busy && !model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt != nil)
+  case "streaming-tiles": #expect(model.agent.busy && model.agent.answer == tileAnswer)
   case "streaming-long": #expect(model.agent.busy && model.agent.answer == streamingAnswer)
   case "canvas-text-fields":
     #expect(model.navigator.page?.textFields.map(\.name) == ["host", "port"])

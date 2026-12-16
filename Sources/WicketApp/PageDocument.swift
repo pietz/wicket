@@ -144,7 +144,7 @@ extension Page {
         iconScope: iconScope)
       let blocks = builder.blocks(in: tree.root)
       var page = builder.page
-      page.blocks = blocks
+      page.blocks = owner == .answer ? groupAnswerTiles(blocks) : blocks
       for field in controls where page.fields[field.name] == nil {
         let block = page.addField(field, owner: owner)
         PageBlock.append(block, to: &page.blocks)
@@ -155,6 +155,27 @@ extension Page {
       }
       return page
     }
+  }
+
+  /// Consecutive top-level answer tiles use the same layout as explicit columns.
+  private static func groupAnswerTiles(_ blocks: [PageBlock]) -> [PageBlock] {
+    var grouped: [PageBlock] = []
+    var tiles: [PageBlock] = []
+    func flushTiles() {
+      guard !tiles.isEmpty else { return }
+      grouped.append(tiles.count == 1 ? tiles[0] : .columns(tiles))
+      tiles.removeAll()
+    }
+    for block in blocks {
+      if case .tile = block {
+        tiles.append(block)
+      } else {
+        flushTiles()
+        grouped.append(block)
+      }
+    }
+    flushTiles()
+    return grouped
   }
 }
 

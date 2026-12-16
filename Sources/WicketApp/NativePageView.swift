@@ -435,7 +435,7 @@ private struct PageTile: View {
 
   var body: some View {
     let selected = item.target != nil && item.target == selection
-    ViewThatFits(in: .horizontal) {
+    let tile = ViewThatFits(in: .horizontal) {
       wide.frame(
         minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -445,7 +445,12 @@ private struct PageTile: View {
     .onTapGesture { if let target = item.target { context.click(target) } }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(item.target == nil ? [] : selected ? [.isButton, .isSelected] : .isButton)
-    .id(item.target)
+    // Plain tiles inherit their block identity. An explicit nil ID is shared by every plain tile.
+    if let target = item.target {
+      tile.id(target)
+    } else {
+      tile
+    }
   }
 
   private var wide: some View {

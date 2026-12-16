@@ -792,11 +792,15 @@ final class Navigator {
       let selected = selectedRow
     else { return false }
     if let tile = tilePosition(selected.row.id) {
-      let next = tile.index + delta
-      if tile.grid.targets.indices.contains(next), next / tile.grid.columns == tile.index / tile.grid.columns,
-        let target = tile.grid.targets[next], let row = results.first(where: { $0.row.id == target })
+      var next = tile.index + delta
+      while tile.grid.targets.indices.contains(next),
+        next / tile.grid.columns == tile.index / tile.grid.columns
       {
-        select(row.id)
+        if let target = tile.grid.targets[next], let row = results.first(where: { $0.row.id == target }) {
+          select(row.id)
+          break
+        }
+        next += delta
       }
       return true
     }
