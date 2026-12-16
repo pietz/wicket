@@ -13,7 +13,8 @@ enum NetworkFailure: String, Error {
       case .notConnectedToInternet: self = .offline
       default: self = .connection
       }
-    default: self = .invalidResponse
+    case is DecodingError: self = .invalidResponse
+    default: self = .connection
     }
   }
 

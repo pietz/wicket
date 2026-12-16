@@ -172,6 +172,8 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
 @Test func currencyDiagnosticsOnlyCountRealFetchFailures() async throws {
   let directory = try scratch()
   defer { try? FileManager.default.removeItem(at: directory) }
+  #expect(NetworkFailure(POSIXError(.EPERM)) == .connection)
+  #expect(NetworkFailure(URLError(.notConnectedToInternet)) == .offline)
   var issues: [NetworkFailure] = []
   let now = Date.now
   for delay in [0.0, 1, 60] {
