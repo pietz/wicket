@@ -77,6 +77,11 @@ struct PalettePresentation: Equatable {
     return agent.working && !agent.question.isEmpty && agent.permission == nil && agent.problem == nil
       && !inDetail && actionsTitle == nil
   }
+  var showsTurnOrb: Bool {
+    guard let agent, agent.turnStartedAt != nil else { return false }
+    if agent.working { return waitingForAnswer }
+    return agent.permission == nil && !inDetail && actionsTitle == nil
+  }
   /// Only replace the header action when both routes open the same URL.
   var hasInlineViewLink: Bool {
     guard let link = page?.inlineLink, viewActions.count == 1, let action = viewActions.first else {

@@ -119,9 +119,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   @ObservationIgnored private var footerUpdates: Task<Void, Never>?
   /// Between `show` and `hide`. A hidden panel renders nothing, so the renderer can release its page.
   private var isOpen = false
-  /// A fixed moment of a turn, for captures: the agent's light and the elapsed time draw it instead of
-  /// the clock. A recording steps it frame by frame.
-  var frozenLightElapsed: TimeInterval?
+  /// Drives the timer and orb from a fixed capture time or a stepped recording.
+  var frozenTurnElapsed: TimeInterval?
   private enum Handoff {
     case command
     case permission(Permission)
@@ -131,7 +130,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
   /// `drawsGlass` false leaves the surfaces' backing alone, for offscreen renders, which cannot show glass.
   init(
     model: LauncherModel, drawsGlass: Bool = true, panel: PalettePanel = PalettePanel(),
-    frozenLightElapsed: TimeInterval? = nil,
+    frozenTurnElapsed: TimeInterval? = nil,
     transcriber: @escaping () -> any Transcriber = { AppleTranscriber() },
     pauseHotkeys: @escaping (Bool) -> Void = { _ in },
     openURL: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
@@ -142,7 +141,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     }
   ) {
     self.panel = panel
-    self.frozenLightElapsed = frozenLightElapsed
+    self.frozenTurnElapsed = frozenTurnElapsed
     self.openApplication = openApplication
     self.model = model
     self.openURL = openURL

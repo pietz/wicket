@@ -241,7 +241,7 @@ private let demoPage = (
     let wallpaper = try #require(frames.last?.file)
     var list = "ffconcat version 1.0\n"
     for frame in [(file: wallpaper, seconds: seconds)] + frames {
-      // The image demuxer defaults to 25 fps, which would round away steps of the thinking light.
+      // The image demuxer defaults to 25 fps, which would round away steps of the orb.
       list += "file '\(frame.file)'\noption framerate 60\nduration \(String(format: "%.6f", frame.seconds))\n"
     }
     list += "file '\(wallpaper)'\noption framerate 60\n"
@@ -295,7 +295,7 @@ func demoCapture(dark: Bool) async throws {
   controller.show(listen: false)
   stage.place(under: panel)
 
-  /// A blinking caret would be caught on or off at random, and flickers where the light is stepped.
+  /// A blinking caret would be caught on or off at random, and flickers where the orb is stepped.
   func steadyCaret(in view: NSView?) {
     (view as? NSTextInsertionIndicator)?.displayMode = .visible
     for child in view?.subviews ?? [] { steadyCaret(in: child) }
@@ -331,7 +331,7 @@ func demoCapture(dark: Bool) async throws {
     await leave()
     try await shot(0.25)
   }
-  /// A question typed and sent, the light while the agent works, then its answer.
+  /// A question typed and sent, the orb while the agent works, then its answer.
   func ask(
     _ turn: (question: String, answer: String), workingSteps: Int, reading seconds: Double,
     working: () async throws -> Void = {}
@@ -348,15 +348,15 @@ func demoCapture(dark: Bool) async throws {
       try #require(model.activateReturn())
     }
     #expect(await eventually { agent.running })
-    // The light is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
+    // The orb is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
     // about twenty uneven frames a second, which stutters.
     for step in 0..<workingSteps {
-      controller.frozenLightElapsed = Double(step) / 60
+      controller.frozenTurnElapsed = Double(step) / 60
       steadyCaret(in: panel.contentView)
       try await Task.sleep(for: .milliseconds(50))
       try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
     }
-    controller.frozenLightElapsed = nil
+    controller.frozenTurnElapsed = nil
     try await working()
     agent.text(turn.answer)
     agent.end()

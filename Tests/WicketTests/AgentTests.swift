@@ -942,14 +942,13 @@ func sessionStreamsMergesPermissionsAndEveryQuestionStartsItsOwnProcessThatResum
   first.text("world")
   #expect(session.answer == "Hello world" && session.sessionID == "recorded-session")
   let streaming = AgentPresentation(session, AgentScreen(back: .refresh), actionProblem: nil)
-  #expect(streaming.turnTiming?.streamingAt != nil && !streaming.working && streaming.footer.isEmpty)
+  #expect(streaming.turnStartedAt != nil && !streaming.working && streaming.footer.isEmpty)
   first.tool("Write allowed.txt")
   #expect(session.status == "Write allowed.txt")
   // The running tool's status is available for VoiceOver. Action problems still appear in the footer.
   let shown = AgentPresentation(session, AgentScreen(back: .refresh), actionProblem: nil)
   #expect(shown.working && shown.status == "Write allowed.txt" && shown.footer.isEmpty)
-  // What streamed before the tool was narration: the light dims again only for the answer.
-  #expect(shown.turnTiming?.streamingAt == nil)
+  #expect(shown.turnStartedAt == streaming.turnStartedAt)
   let problem = AgentPresentation(session, AgentScreen(back: .refresh), actionProblem: "Could not open")
   #expect(problem.footer == "Could not open")
   first.ask(7)
@@ -1167,11 +1166,7 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
   #expect(await eventually { fake.running })
   fake.ask(1)
   session.cancel()
-  let ending = session.turnTiming?.ending
-  guard case .cancelled? = ending else {
-    Issue.record("The light should end when Cancel is pressed")
-    return
-  }
+  #expect(session.turnStartedAt == nil)
   #expect(session.busy)
   // Settled as cancelled, after the CLI heard of the cancel.
   #expect(
@@ -1187,7 +1182,7 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
   // The CLI may report the turn as completed after the cancel: the user's cancel still wins.
   fake.end(cancelled: false)
   #expect(await eventually { !session.busy })
-  #expect(session.status == "Cancelled" && session.turnTiming?.ending == ending)
+  #expect(session.status == "Cancelled" && session.turnStartedAt == nil)
   await session.shutdown()
 }
 

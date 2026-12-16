@@ -275,14 +275,6 @@ struct InputBar: Layout {
   }
 }
 
-/// Where the card's footer divider is, for the agent's light to run along.
-private struct FooterDividerBounds: PreferenceKey {
-  static let defaultValue: Anchor<CGRect>? = nil
-  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-    value = nextValue() ?? value
-  }
-}
-
 /// The panel's content: the input and its slots, then the card with the screen shown. It draws the
 /// presentation the panel committed (`PaletteController.presentation`), reads what is typed and filled in
 /// as it is, and sends what the user does to the panel (`PaletteController`) or the navigator.
@@ -300,7 +292,7 @@ struct LauncherView: View {
   /// The agent's screen, nil while another one shows.
   private var agent: AgentPresentation? { shown.agent }
   private var textSize: Configuration.TextSize { model.configuration.textSize }
-  private var frozenLightElapsed: TimeInterval? { panel?.frozenLightElapsed }
+  private var frozenTurnElapsed: TimeInterval? { panel?.frozenTurnElapsed }
   init(panel: PaletteController, drawsGlass: Bool) {
     self.panel = panel
     self.drawsGlass = drawsGlass
@@ -370,9 +362,7 @@ struct LauncherView: View {
     .padding(.horizontal, 18).frame(height: PaletteLayout.search)
   }
   private var card: some View {
-    let showsTurn =
-      panel?.isShown == true && shown.actionsTitle == nil && !shown.inDetail && agent?.permission == nil
-    return VStack(spacing: 0) {
+    VStack(spacing: 0) {
       // The action panel lists over a conversation or page, which stay as they were, hidden, for Escape.
       let actions = shown.actionsTitle != nil
       let hasPageContent = agent != nil || shown.problem != nil || shown.page != nil || shown.preview != nil
@@ -386,7 +376,7 @@ struct LauncherView: View {
       if shown.waitingForAnswer, let agent {
         waitingFooter(agent)
       } else {
-        Divider().anchorPreference(key: FooterDividerBounds.self, value: .bounds) { $0 }
+        Divider()
         HStack(spacing: 12) {
           footerItems
         }
@@ -395,16 +385,6 @@ struct LauncherView: View {
       }
     }
     .frame(height: cardHeight)
-    .overlayPreferenceValue(FooterDividerBounds.self) { divider in
-      if let agent, let timing = agent.turnTiming, timing.streamingAt != nil, let divider {
-        GeometryReader { geometry in
-          AgentSweepLight(
-            timing: timing, dividerY: geometry[divider].midY, visible: showsTurn,
-            frozen: frozenLightElapsed.map { timing.start.addingTimeInterval($0) })
-        }
-        .allowsHitTesting(false)
-      }
-    }
     // The running status stays readable with the actions panel or a detail over the turn.
     .overlay(alignment: .top) {
       if panel?.isShown == true, let agent, agent.busy, agent.permission == nil {
@@ -434,12 +414,16 @@ struct LauncherView: View {
     .buttonStyle(.plain)
   }
 
+  private var turnOrb: some View {
+    TurnOrb(visible: panel?.isShown == true, elapsed: frozenTurnElapsed)
+  }
+
   private func waitingFooter(_ agent: AgentPresentation) -> some View {
     HStack(spacing: 9) {
-      WaitingOrb(animated: panel?.isShown == true && frozenLightElapsed == nil)
+      if shown.showsTurnOrb { turnOrb }
       if let status = shown.voiceStatus ?? (agent.footer.isEmpty ? nil : agent.footer) {
         Text(status).lineLimit(1)
-      } else if let start = agent.turnTiming?.start {
+      } else if let start = agent.turnStartedAt {
         elapsedTimer(from: start)
       }
       Spacer()
@@ -458,10 +442,15 @@ struct LauncherView: View {
         ?? (shown.footerMessage
           ?? (shown.page == nil ? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
     // A running turn's elapsed time takes the status's place, which says how the turn ended once it has.
-    if status.isEmpty, panel?.isShown == true, let agent, agent.busy, let timing = agent.turnTiming,
-      timing.ending == nil
-    {
-      elapsedTimer(from: timing.start)
+    if panel?.isShown == true, let start = agent?.turnStartedAt {
+      HStack(spacing: 9) {
+        if shown.showsTurnOrb { turnOrb }
+        if status.isEmpty {
+          elapsedTimer(from: start)
+        } else {
+          Text(status).lineLimit(1).help(status)
+        }
+      }
     } else {
       Text(status).lineLimit(1).help(
         shown.voiceStatus ?? agent.map { $0.footer } ?? shown.footerMessage ?? "")
@@ -516,8 +505,8 @@ struct LauncherView: View {
   }
 
   @ViewBuilder private func elapsedTimer(from start: Date) -> some View {
-    if let frozenLightElapsed {
-      elapsedLabel(frozenLightElapsed)
+    if let frozenTurnElapsed {
+      elapsedLabel(frozenTurnElapsed)
     } else {
       TimelineView(.periodic(from: start, by: 1)) {
         elapsedLabel($0.date.timeIntervalSince(start))
@@ -846,22 +835,28 @@ struct LauncherView: View {
   }
 }
 
-private struct WaitingOrb: View {
-  let animated: Bool
+private struct TurnOrb: View {
+  let visible: Bool
+  let elapsed: TimeInterval?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let pulse = animated && !reduceMotion
+    let pulse = visible && !reduceMotion
+    let duration = 1.1
+    let phase = ((elapsed ?? 0) / duration).truncatingRemainder(dividingBy: 2)
+    let dim = UnitCurve.easeInOut.value(at: min(phase, 2 - phase))
     Circle().fill(
       LinearGradient(colors: [.cyan, .blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
     )
     .frame(width: 10, height: 10)
     .shadow(color: .blue.opacity(0.65), radius: 4)
     .shadow(color: .purple.opacity(0.35), radius: 7)
-    .phaseAnimator(pulse ? [false, true] : [false]) { orb, bright in
+    // Step the same bright and dim endpoints without running a live animation during captures.
+    .opacity(pulse ? 1 - 0.35 * dim : 1)
+    .phaseAnimator(pulse && elapsed == nil ? [false, true] : [false]) { orb, bright in
       orb.opacity(bright ? 0.65 : 1)
     } animation: { _ in
-      .easeInOut(duration: 1.1)
+      .easeInOut(duration: duration)
     }
     .accessibilityHidden(true)
   }
@@ -1071,7 +1066,11 @@ enum Ink {
   /// The accent's hue family, numbered like `AppleAccentColor`, so charts skip the matching system colour.
   /// Read from the resolved colour: hardware-matched accents have their own indices. Neutral is empty.
   @MainActor static func accentFamily() -> String {
-    guard let color = NSColor.accentSRGB(dark: false) else { return "" }
+    var accent: NSColor?
+    NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
+      accent = NSColor.controlAccentColor.usingColorSpace(.sRGB)
+    }
+    guard let color = accent else { return "" }
     return accentFamily(hue: color.hueComponent * 360, saturation: color.saturationComponent)
   }
   nonisolated static func accentFamily(hue: CGFloat, saturation: CGFloat) -> String {

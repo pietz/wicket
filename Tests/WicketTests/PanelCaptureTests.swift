@@ -559,9 +559,8 @@ private func reportedExtensions() throws -> URL {
     }
     let panel = CapturePanel()
     panel.appearance = appearance
-    let lightMoments = ["working": 4.4, "working-text": 4.4]
     let controller = PaletteController(
-      model: model, drawsGlass: drawsGlass, panel: panel, frozenLightElapsed: lightMoments[name],
+      model: model, drawsGlass: drawsGlass, panel: panel, frozenTurnElapsed: 4.4,
       transcriber: { transcriber })
     let scenario = Scenario(
       model: model, controller: controller, view: panel.contentView!, folder: folder)
@@ -2173,6 +2172,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case _ where state.hasPrefix("permission"):
     let nav = model.navigator
     #expect(model.agent.permissions.count == 1)
+    #expect(!nav.presentation.showsTurnOrb)
     #expect(nav.page?.blocks.flatMap(\.rows).compactMap(\.target) == nav.results.map(\.row.id))
     switch state {
     case "permission-command-selected": #expect(nav.selectedTarget == "#confirm")
@@ -2181,11 +2181,18 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     }
   case "working":
     let nav = model.navigator
-    #expect(model.agent.busy && model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt == nil)
-    #expect(nav.presentation.waitingForAnswer)
+    #expect(model.agent.busy && model.agent.answer.isEmpty && model.agent.turnStartedAt != nil)
+    #expect(nav.presentation.waitingForAnswer && nav.presentation.showsTurnOrb)
     #expect(PaletteLayout.cardHeight(nav.presentation, answer: 80, cap: 500) == 78)
   case "working-text":
-    #expect(model.agent.busy && !model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt != nil)
+    #expect(model.agent.busy && !model.agent.answer.isEmpty && model.agent.turnStartedAt != nil)
+    var shown = model.navigator.presentation
+    #expect(!shown.waitingForAnswer && shown.showsTurnOrb)
+    shown.actionsTitle = "Actions"
+    #expect(!shown.showsTurnOrb)
+    shown.actionsTitle = nil
+    shown.inDetail = true
+    #expect(!shown.showsTurnOrb)
   case "streaming-tiles": #expect(model.agent.busy && model.agent.answer == tileAnswer)
   case "streaming-long": #expect(model.agent.busy && model.agent.answer == streamingAnswer)
   case "canvas-text-fields":

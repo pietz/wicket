@@ -167,7 +167,7 @@ struct AgentPresentation: Equatable {
   /// A turn with no answer to lay out yet.
   let working: Bool
   let streaming: Bool
-  let turnTiming: AgentTurnTiming?
+  let turnStartedAt: Date?
   let expanded: Bool
   /// The footer's line: what the last action could not do (`Navigator.actionProblem`), else "Continuing
   /// conversation" for a kept or reopened conversation, else the turn's status once it ends.
@@ -182,7 +182,7 @@ struct AgentPresentation: Equatable {
     busy = session.busy
     working = session.busy && session.answer.isEmpty
     streaming = session.streaming
-    turnTiming = session.turnTiming
+    turnStartedAt = session.turnStartedAt
     expanded = screen.expanded
     let continuing = session.continuing && !session.busy && !session.question.isEmpty
     footer = actionProblem ?? (continuing ? "Continuing conversation" : busy ? "" : status)
