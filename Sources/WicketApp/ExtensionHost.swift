@@ -6,6 +6,26 @@ struct ExtensionCommand: Sendable, Equatable {
   let id: String
   let folder: URL
   let manifest: ExtensionManifest
+  let iconColor: UInt32
+
+  /// FNV-1a keeps the palette choice stable across launches, unlike Swift's randomized Hasher.
+  static func automaticColor(for id: String) -> UInt32 {
+    let palette: [UInt32] = [0x2563EB, 0x7C3AED, 0xBE185D, 0xC2410C, 0x047857, 0x0E7490, 0x4F46E5, 0xB91C1C]
+    let hash = id.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+    return palette[Int(hash) % palette.count]
+  }
+
+  /// Keep white symbols where they have at least 3:1 contrast against the base tile.
+  let usesDarkSymbol: Bool
+
+  private static func needsDarkSymbol(_ iconColor: UInt32) -> Bool {
+    func linear(_ byte: UInt32) -> Double {
+      let value = Double(byte & 255) / 255
+      return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(iconColor >> 16) + 0.7152 * linear(iconColor >> 8) + 0.0722 * linear(iconColor)
+      > 0.3
+  }
   /// The manifest's items followed by items generated from its list settings.
   let items: [Row]
   private let itemIndex: SearchIndex
@@ -18,6 +38,8 @@ struct ExtensionCommand: Sendable, Equatable {
     self.id = id
     self.folder = folder
     self.manifest = manifest
+    iconColor = manifest.color ?? Self.automaticColor(for: id)
+    usesDarkSymbol = Self.needsDarkSymbol(iconColor)
     var items = manifest.items ?? []
     var problems: [String] = []
     let values: [String: JSONValue]

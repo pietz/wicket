@@ -1,10 +1,11 @@
 {
   "contract": 3,
-  "version": "1.0.4",
+  "version": "1.0.5",
   "name": "Caffeinate",
   "description": "Keep your Mac and display awake",
   "keyword": "caff",
   "icon": "cup.and.saucer",
+  "color": "#A2845E",
   "command": ["./main"],
   "fields": [
     {"name": "hours", "type": "text", "description": "Hours", "placeholder": "Hours"},

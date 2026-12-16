@@ -15,6 +15,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   /// The program that answers the command.
   let command: [String]?
   let icon: String?
+  let color: UInt32?
   private let match: MatchPattern?
   /// A pattern takes the place of a named command page unless the manifest also declares a keyword.
   var hasCommandPage: Bool { match == nil || keyword != nil }
@@ -57,7 +58,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   static let maxSearchFields = 3
 
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case name, description, keyword, command, icon, match, fallback, items, mode, fields, features,
+    case name, description, keyword, command, icon, color, match, fallback, items, mode, fields, features,
       settings, permissions, contract, version
   }
   enum ContractError: Error, CustomStringConvertible {
@@ -98,6 +99,12 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     keyword = try c.decodeIfPresent(String.self, forKey: .keyword)
       .flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
     icon = try c.decodeIfPresent(String.self, forKey: .icon)
+    if c.contains(.color), try !c.decodeNil(forKey: .color) {
+      color = (try? c.decode(String.self, forKey: .color)).flatMap(UInt32.init(hexRGB:))
+      if color == nil { warnings.append("Expected #RRGGBB for color. Using an automatic icon color.") }
+    } else {
+      color = nil
+    }
     let pattern = try c.decodeIfPresent(String.self, forKey: .match)
     fallback = try c.decodeIfPresent(Bool.self, forKey: .fallback) ?? false
     items = try c.decodeIfPresent([Row].self, forKey: .items)

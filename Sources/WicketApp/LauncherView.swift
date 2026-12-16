@@ -865,10 +865,11 @@ private struct AnswerCaption: View {
 private struct ResultSymbol: View {
   let symbol: String
   let color: Color
+  var darkSymbol = false
 
   var body: some View {
     Image(systemName: symbol).resizable().scaledToFit()
-      .fontWeight(.medium).foregroundStyle(.white)
+      .fontWeight(.medium).foregroundStyle(darkSymbol ? Color.black : Color.white)
       .frame(maxWidth: .infinity, maxHeight: .infinity).padding(5)
       .background(color.gradient, in: .rect(cornerRadius: 7))
       .accessibilityHidden(true)
@@ -881,26 +882,11 @@ struct ExtensionIcon: View {
   let host: ExtensionHost
   let tiled: Bool
 
-  private var color: Color {
-    switch command.id {
-    case "extension:calculator": Color(red: 0.91, green: 0.40, blue: 0.04)
-    case "extension:units": Color(red: 0, green: 0.53, blue: 0.52)
-    case "extension:calendar": .red
-    case "extension:links-search": .indigo
-    case "extension:caffeinate": .brown
-    case "extension:shell": .black
-    case "extension:system": .gray
-    case "extension:weather": .blue
-    case "extension:window": Color(red: 0.02, green: 0.52, blue: 0.74)
-    default: .accentColor
-    }
-  }
-
   var body: some View {
     let scope = host.iconScope(for: command)
     let (paths, fallback) = ExtensionIcons.choices(value, manifest: scope.manifest)
     if paths.isEmpty, tiled {
-      ResultSymbol(symbol: fallback, color: color)
+      ResultSymbol(symbol: fallback, color: Color(rgb: command.iconColor), darkSymbol: command.usesDarkSymbol)
     } else if paths.isEmpty {
       Image(systemName: fallback).font(.system(size: 20)).foregroundStyle(.secondary)
     } else {

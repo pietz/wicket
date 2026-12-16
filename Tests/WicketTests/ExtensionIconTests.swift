@@ -243,3 +243,33 @@ import Testing
   #expect(await ExtensionIcons.load(after).image != nil)
   await host.shutdown()
 }
+
+@Test func extensionSymbolColorsRespectLegacyManifestsAndContrast() throws {
+  func command(_ color: Any? = nil, id: String = "extension:echo") throws -> ExtensionCommand {
+    var fields: [String: Any] = ["name": "Echo", "items": []]
+    fields["color"] = color
+    let decoder = JSONDecoder()
+    let warnings = ExtensionWarnings()
+    decoder.userInfo[ExtensionWarnings.key] = warnings
+    let manifest = try decoder.decode(
+      ExtensionManifest.self, from: JSONSerialization.data(withJSONObject: fields))
+    #expect(warnings.messages.isEmpty)
+    return ExtensionCommand(id: id, folder: URL(filePath: "/unused"), manifest: manifest)
+  }
+
+  let legacy = try command()
+  #expect(legacy.iconColor == 0x7C3AED)
+  #expect(legacy.manifest.warnings.isEmpty)
+  #expect(try command(NSNull()) == legacy)
+  #expect(try command(id: "extension:demo").iconColor == 0xB91C1C)
+  #expect(try command("#aBcD09").iconColor == 0xABCD09)
+  #expect(try command("#FFFFFF").usesDarkSymbol)
+  #expect(try !command("#000000").usesDarkSymbol)
+  for value: Any in [
+    "blue", "#fff", "#000000FF", "123456", "#12345g", " #112233", "#112233\n", 42, true, ["red"],
+  ] {
+    let invalid = try command(value)
+    #expect(invalid.iconColor == legacy.iconColor)
+    #expect(invalid.manifest.warnings.count == 1)
+  }
+}

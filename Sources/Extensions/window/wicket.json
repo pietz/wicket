@@ -3,11 +3,12 @@
   "keyword": "window",
   "description": "Move and resize the focused window",
   "icon": "macwindow",
+  "color": "#0585BD",
   "command": ["./main"],
   "permissions": ["accessibility"],
   "contract": 3,
   "mode": "items",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "fields": [{"name": "query", "type": "text", "description": "Filter window moves"}],
   "settings": [
     {"name": "gap", "label": "Gap (points)", "default": 0, "type": "number", "min": 0, "max": 200, "description": "Space at the screen edges and between tiled windows"},

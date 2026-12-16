@@ -1,11 +1,12 @@
 {
   "contract": 3,
-  "version": "1.0.6",
+  "version": "1.0.7",
   "name": "Quicklinks",
   "description": "Open your saved links and site searches",
   "keyword": "links",
   "command": ["./main"],
   "icon": "globe",
+  "color": "#5856D6",
   "mode": "items",
   "fields": [{"name":"query","type":"text","description":"Query","placeholder":"Search query"}],
   "settings": [

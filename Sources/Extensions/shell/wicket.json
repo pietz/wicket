@@ -2,10 +2,11 @@
   "name": "Shell",
   "description": "Run shell commands in Wicket or your chosen terminal",
   "icon": "terminal",
+  "color": "#000000",
   "command": ["./main"],
   "match": "^>",
   "contract": 3,
-  "version": "1.1.2",
+  "version": "1.1.3",
   "fields": [
     {"name": "query", "type": "text", "placeholder": "Shell command", "description": "Preview a shell command"}
   ],

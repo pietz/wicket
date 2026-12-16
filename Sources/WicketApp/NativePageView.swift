@@ -305,12 +305,16 @@ struct PageBox: ViewModifier {
   }
 }
 
-extension PageItem {
-  var accent: Color? {
-    color.map {
-      Color(red: Double($0 >> 16) / 255, green: Double(($0 >> 8) & 255) / 255, blue: Double($0 & 255) / 255)
-    }
+extension Color {
+  init(rgb: UInt32) {
+    self.init(
+      .sRGB, red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+      blue: Double(rgb & 255) / 255)
   }
+}
+
+extension PageItem {
+  var accent: Color? { color.map(Color.init(rgb:)) }
 }
 
 /// An extension's image, a file's own icon, or a symbol in grey.

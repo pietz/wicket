@@ -69,7 +69,9 @@ func catalogReleaseRequiresHigherVersionPrecedence(old: String, new: String, inc
   let sources = root.appending(path: "source")
   func release(_ version: String) throws -> [URL] {
     try ids.map {
-      try extensionFolder(sources, name: $0, script: "echo \(version)", fields: ["version": version])
+      var fields = ["version": version]
+      if version == "2.0.0" { fields["color"] = "#123abc" }
+      return try extensionFolder(sources, name: $0, script: "echo \(version)", fields: fields)
     }
   }
   try writeCatalog(try release("1.0.0"), to: bundled, serial: 1)
@@ -99,6 +101,11 @@ func catalogReleaseRequiresHigherVersionPrecedence(old: String, new: String, inc
   }
   await maintenance.request()?.value
 
+  for id in ["stock", "edited", "local", "new-app"] {
+    let file = folder.appending(path: "extensions/\(id)/wicket.json")
+    let manifest = try JSONDecoder().decode(ExtensionManifest.self, from: Data(contentsOf: file))
+    #expect(manifest.color == (id == "stock" ? 0x123ABC : nil))
+  }
   let installs = Catalog.installs(in: folder).mapValues(\.version)
   #expect(installs == ["stock": "2.0.0", "edited": "1.0.0", "new-app": "1.0.0"])
   #expect(try String(contentsOf: edited, encoding: .utf8) == "my edits")

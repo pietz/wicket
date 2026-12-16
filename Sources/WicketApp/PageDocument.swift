@@ -2,6 +2,13 @@ import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
 
+extension UInt32 {
+  init?(hexRGB: String) {
+    guard hexRGB.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil else { return nil }
+    self.init(hexRGB.dropFirst(), radix: 16)
+  }
+}
+
 indirect enum PageBlock: Equatable, Sendable {
   case heading(Int, PageInline)
   case paragraph(PageInline)
@@ -382,9 +389,7 @@ private struct Builder {
         ?? (name == "row" && row.map(Page.discloses) == true),
       value: value("value")?.singleLineInput, percent: value("percent").flatMap(Double.init),
       tone: name == "row" && tone.flatMap(ActionTone.init) == nil ? nil : tone,
-      color: value("color").flatMap {
-        $0.wholeMatch(of: /#[0-9a-fA-F]{6}/) == nil ? nil : UInt32($0.dropFirst(), radix: 16)
-      },
+      color: value("color").flatMap(UInt32.init(hexRGB:)),
       icon: name != "span" || spanAction ? row?.icon ?? icon : icon, file: row.flatMap(Page.file))
   }
 

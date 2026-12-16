@@ -5,10 +5,10 @@ Put `wicket.json`, any program, and assets in `extensions/<folder>/`. Start with
 ## Manifest
 
 ```json
-{"contract":3,"name":"Echo","keyword":"echo","command":["wicket-js","main.js"],"fields":[{"name":"text","type":"text","label":"Text to echo"}]}
+{"contract":3,"name":"Echo","keyword":"echo","icon":"waveform","color":"#2563EB","command":["wicket-js","main.js"],"fields":[{"name":"text","type":"text","label":"Text to echo"}]}
 ```
 
-Require a nonempty `name` and a `command`, `items`, or list setting with an `item`. Folder names `agent`, `settings`, `clipboard`, `history`, and `onboarding` are reserved. Optional metadata is `description`, `keyword`, `icon`, and semantic `version`. Declare `features` if you depend on named additions to the contract. Wicket refuses unavailable features.
+Require a nonempty `name` and a `command`, `items`, or list setting with an `item`. Folder names `agent`, `settings`, `clipboard`, `history`, and `onboarding` are reserved. Optional metadata is `description`, `keyword`, `icon`, `color`, and semantic `version`. Declare `features` if you depend on named additions to the contract. Wicket refuses unavailable features.
 
 `command` is literal argv. Use `wicket-js`, an executable on Wicket's PATH, or an executable path (relative paths start in the extension folder). Script files executed directly need a shebang and execute permission.
 
@@ -19,6 +19,8 @@ Require a nonempty `name` and a `command`, `items`, or list setting with an `ite
 - `match` is an ICU regex on raw root text and the only trigger that starts a process during root typing. Use anchored patterns. Limits are 512 UTF-8 bytes for the pattern, 4,096 for the text, and 5 ms at progress callbacks. New typing cancels the last run. Items appear directly. Return runs the visible row immediately unless a named run action comes from a previous input. In that case Return waits for that extension’s updated match and uses its fresh input and fields only if the same item ID still leads with the same action and destination. A hint without actions can declare that destination in `pendingRun` (e.g. `{"action":"go"}`) to handle Return immediately after typing. The hint itself never runs. Stale menu picks are ignored. A body shows one Show Details row that opens a view. A prominent pattern item can take the keyword row's place if both run the same action and fields.
 - `fallback:true` offers a `submit` row for a nonempty root query with no strong or pending pattern match.
 - Declare `permissions:["accessibility"]` or `["calendar"]` for grants Wicket holds. Wicket asks for these when you turn on or install the extension in the panel and checks again before a program runs. Missing grants skip root matches and leave indexed browsing available.
+
+Top-level `color` sets the tile behind SF Symbols in root results. Use only a six-digit sRGB string such as `"#2563EB"` (case-insensitive). Omit it or use `null` for a stable color derived from the extension ID. Invalid values, including color names, produce a warning and use the same automatic color. Wicket chooses a light or dark symbol for contrast. File icons and PNG/SVG artwork keep their own colors.
 
 Wicket discovers new folders and symlinks live. Replace manifests atomically. Icons are SF Symbols or readable PNG/SVG files up to 256 KiB inside the extension or its data directory (use `data:` for the latter). Wicket resolves symlinks before checking boundaries.
 
