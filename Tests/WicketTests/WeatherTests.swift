@@ -244,6 +244,11 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
   let row = try #require(result.items.first)
   #expect(row.title == "Berlin · 12°C, partly cloudy" && row.subtitle == "H: 15° L: 8°")
   #expect(row.prominent == true && row.icon == "cloud.sun")
+  #expect(
+    row.metrics == [
+      .init(label: "Feels like", value: "10°", icon: "thermometer.medium"),
+      .init(label: "Wind", value: "14 km/h", icon: "wind"),
+    ])
   #expect(row.actions == [.run(Address(fields: ["city": "Berl"], action: "submit"), title: "Show Forecast")])
 }
 

@@ -67,3 +67,43 @@ import Testing
   #expect(await eventually { (offset() ?? 1) <= 0 }, "offset \(offset() ?? .nan)")
   await model.finish()
 }
+
+@Test func inlineHintFollowsTheSelectedRootAction() {
+  let answer = Result(
+    provider: "extension:example", row: Row(id: "answer", title: "42", actions: [.copy("42")]))
+  var panel = PalettePresentation(rows: [answer], selection: answer.id, selected: answer, returnLabel: "Copy")
+  #expect(panel.inlineReturnLabel == "Copy")
+  panel.selection = nil
+  #expect(panel.inlineReturnLabel == nil)
+  panel.selection = answer.id
+  panel.command = answer.provider
+  #expect(panel.inlineReturnLabel == nil)
+  panel.command = nil
+  panel.actionsTitle = "Actions"
+  #expect(panel.inlineReturnLabel == nil)
+  panel.actionsTitle = nil
+  panel.returnLabel = "Copy the complete answer"
+  #expect(panel.inlineReturnLabel == nil)
+  panel.returnLabel = nil
+  #expect(panel.inlineReturnLabel == nil)
+}
+
+@Test func answerMetricsAreOptionalAndBounded() throws {
+  func decode(_ metrics: String, prominent: Bool = true) throws -> Row {
+    let source = #"""
+      {"id":"a","title":"Answer","subtitle":"Offline","prominent":\#(prominent),
+       "metrics":\#(metrics),"actions":[{"type":"copy","text":"42"}]}
+      """#
+    return try JSONDecoder().decode(Row.self, from: Data(source.utf8))
+  }
+  let metric = #"{"label":"Wind","value":"5 km/h","icon":"wind"}"#
+  let five = "[" + Array(repeating: metric, count: 5).joined(separator: ",") + "]"
+  let row = try decode(five)
+  #expect(row.metrics?.count == 4)
+  #expect(try JSONDecoder().decode(Row.self, from: JSONEncoder().encode(row)) == row)
+  #expect(try decode(five, prominent: false).metrics == nil)
+  #expect(try decode(#"[{"label":"Wind","value":"one\ntwo"}]"#).metrics?.isEmpty == true)
+  let malformed = try decode(#"[{"label":17}]"#)
+  #expect(malformed.metrics == nil && malformed.subtitle == "Offline")
+  #expect(malformed.actions == [.copy("42")])
+}

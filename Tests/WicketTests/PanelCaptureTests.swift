@@ -163,7 +163,8 @@ private let states =
     "permission-command-details",
     "extension-pattern", "extension-list", "extension-quicklinks-empty", "extension-detail", "extension-both",
     "extension-image-icons", "extension-quicklinks-icons",
-    "weather-keyword", "weather-root", "weather-page", "weather-default", "convert-cached-rate",
+    "weather-keyword", "weather-root", "weather-root-larger", "weather-page", "weather-default",
+    "convert-cached-rate",
     "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on",
     "caffeinate-started", "caffeinate-refreshed",
     "calendar-agenda", "calendar-clock-change", "calendar-week", "calendar-empty-day", "calendar-detail",
@@ -199,8 +200,10 @@ private func expectedText(_ name: String) -> [String] {
     ]
   }
   if name == "weather-keyword" { return ["weather", "Ask agent"] }
-  if name == "weather-root" { return ["Berlin", "overcast", "Ask agent"] }
-  if name == "convert-cached-rate" { return ["80 EUR", "Cached rate"] }
+  if name.hasPrefix("weather-root") {
+    return ["Berlin", "overcast", "Feels like", "Wind", "Show Forecast", "Ask agent"]
+  }
+  if name == "convert-cached-rate" { return ["80 EUR", "Cached rate", "1 USD", "Copy"] }
   if name == "caffeinate-keyword" { return ["caff 2", "Caffeinate", "Minutes", "Seconds"] }
   if name == "caffeinate-off" { return ["Caffeinate", "Keep Awake", "Until you turn it off"] }
   if name == "caffeinate-draft" { return ["Keep Awake for 2 h 30 min", "Until"] }
@@ -328,7 +331,7 @@ private func expectedText(_ name: String) -> [String] {
   if name.contains("answer") {
     return ["Ask a follow-up", "A good start", "Extensions", "Done in 12s"]
   }
-  if name.contains("math") { return ["200", "28", "Ask agent"] }
+  if name.contains("math") { return ["200", "28", "Calculator", "Copy", "Ask agent"] }
   if name.contains("ask") { return ["rainbows", "Ask agent"] }
   if name.contains("empty") { return ["Search", "Calculator", "Ask agent", "Open", "Close"] }
   return ["cal", "Calculator", "Calendar", "Ask agent", "Open", "Close"]
@@ -2342,7 +2345,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "weather-keyword":
     #expect(model.navigator.command == nil && model.navigator.fieldSlots.isEmpty)
     #expect(model.navigator.input == "weather " && model.navigator.hasFieldNavigation)
-  case "weather-root":
+  case "weather-root", "weather-root-larger":
     #expect(
       model.navigator.command == nil && model.navigator.results.first?.row.prominent == true
         && model.navigator.fieldSlots.isEmpty)

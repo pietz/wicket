@@ -58,6 +58,8 @@ Views can set `title`, header `actions`, and arrival `focus`. Use `item:<id>` (`
 
 An item needs a stable unique `id` and a `title`. Optional keys are `subtitle`, `value`, `icon`, `keywords`, `prominent`, `tone:"destructive"`, Markdown `detail`, and `actions`, which defaults to `[]`. Return on a page item with detail opens it first.
 
+Set `prominent: true` for an inline answer. When it leads the results, Wicket gives its title more space. Keep the essential context in `subtitle`. Use optional `metrics` for extra facts that can disappear together when space is tight. For example, Weather adds `[{"label":"Wind","value":"6 km/h","icon":"wind"}]`. Wicket considers the first four entries. Each needs a single-line nonempty `label` and `value`, and can include an SF Symbol name in `icon`. Keep each string within 64 UTF-8 bytes. Older hosts still show the title and subtitle.
+
 Every action has a `type` and can provide a display `title` and `tone:"destructive"`.
 
 - `run` targets its own command or an `extension` folder. Omit `action` to open a view. Supply `input`, `fields`, or `focus` as needed. Fields merge in place (`""` clears). Cross-extension and pushed runs start with their supplied fields. `push:true` takes a new screen and Escape restores and refreshes the parent. With a named action, `background:true` hides the panel until there is something to show, and never pushes, not even to prompt. `require:["query"]` prompts in the panel for blank slots before executing. Headless `--action` runs without the prompt.

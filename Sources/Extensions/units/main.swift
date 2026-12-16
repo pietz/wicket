@@ -16,6 +16,7 @@ func conversion(onFailure: (NetworkFailure) -> Void) async -> String {
   let unit: String
   let currency: Bool
   var stale = false
+  var metrics = ""
   if let result = quantity.unitResult {
     (value, unit) = result
     currency = false
@@ -37,6 +38,14 @@ func conversion(onFailure: (NetworkFailure) -> Void) async -> String {
     unit = target
     currency = true
     stale = rate.stale
+    if source != target {
+      let perUnit = marks.format(rate.value, places: 6)
+      if perUnit != "0" {
+        let label = quoted("1 \(source) ≈")
+        let amount = quoted("\(perUnit) \(target)")
+        metrics = #""metrics":[{"label":\#(label),"value":\#(amount)}],"#
+      }
+    }
   }
   guard value.isFinite else { return #"{"items":[]}"# }
 
@@ -49,7 +58,7 @@ func conversion(onFailure: (NetworkFailure) -> Void) async -> String {
   let subtitle = (stale ? "Cached rate · " : "") + (includeUnit ? "Copy conversion" : "Copy value")
   let icon = currency ? "banknote" : "ruler"
   return
-    #"{"items":[{"id":"result","title":\#(quoted(title)),"subtitle":\#(quoted(subtitle)),"icon":\#(quoted(icon)),"prominent":true,"actions":[{"type":"copy","text":\#(quoted(text))}]}]}"#
+    #"{"items":[{"id":"result","title":\#(quoted(title)),"subtitle":\#(quoted(subtitle)),"icon":\#(quoted(icon)),"prominent":true,\#(metrics)"actions":[{"type":"copy","text":\#(quoted(text))}]}]}"#
 }
 
 var failure: NetworkFailure?

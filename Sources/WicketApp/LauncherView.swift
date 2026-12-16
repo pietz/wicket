@@ -466,12 +466,17 @@ struct LauncherView: View {
       let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
       if shown.returnAsksAgent {
         Text("↩ " + ask).lineLimit(1)
-      } else if let label = shown.returnLabel {
+      } else if let label = shown.returnLabel, shown.inlineReturnLabel == nil {
         Text("↩ " + label).lineLimit(1)
       }
       if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
       // The one hint that may grow with a name: it gives way first.
-      if shown.agentConnected, !shown.returnAsksAgent { Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1) }
+      if shown.agentConnected, !shown.returnAsksAgent,
+        !(shown.command == nil && shown.rows.count <= shown.sizedRows
+          && shown.rows.contains { $0.provider == "agent" })
+      {
+        Text("⌘↩ " + ask).lineLimit(1).layoutPriority(-1)
+      }
       Text(shown.command == nil ? "esc Close" : "esc Back")
     }
   }
@@ -588,14 +593,64 @@ struct LauncherView: View {
   }
   /// One row of the native list. A page draws its own rows in the same metrics.
   private func resultRow(_ result: Result) -> some View {
-    HStack(spacing: 10) {
-      icon(result).frame(width: 26, height: 26)
-      if result.row.prominent == true, result.id == shown.rows.first?.id {
-        VStack(alignment: .leading, spacing: 0) {
+    let prominent = result.row.prominent == true && result.id == shown.rows.first?.id
+    let selected = result.id == shown.selection
+    let action = selected && !recorder.isRecording ? shown.inlineReturnLabel : nil
+    return HStack(spacing: 8) {
+      resultContent(result, prominent: prominent, selected: selected, action: action)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { navigator.runRow(result) }
+        .onTapGesture { if navigator.click(result.id) { navigator.runRow(result) } }
+      if let label = action {
+        Button {
+          navigator.runRow(result)
+        } label: {
+          HStack(spacing: 6) {
+            Text(label).lineLimit(1)
+            Image(systemName: "return").imageScale(.small).accessibilityHidden(true)
+          }
+          .font(.system(size: 12 * textSize.scale, weight: .medium))
+          .padding(.horizontal, 9).padding(.vertical, 4)
+          .background(.primary.opacity(0.09), in: .rect(cornerRadius: 7))
+        }
+        .buttonStyle(.plain).fixedSize().help(label)
+      }
+    }
+    .padding(.horizontal, 10).frame(
+      height: prominent ? textSize.rowHeight + 20 : textSize.rowHeight
+    )
+    .background {
+      if selected {
+        RoundedRectangle(cornerRadius: PaletteLayout.rowRadius, style: .continuous).fill(Ink.selection)
+      }
+    }
+    .contentShape(Rectangle()).id(result.id)
+    .contextMenu {
+      ForEach(Array(navigator.actions(of: result).enumerated()), id: \.offset) { _, action in
+        Button(action.label, role: action.tone == .destructive ? .destructive : nil) {
+          navigator.runRow(result, action: action)
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(
+      selected ? [.isSelected, .isButton] : .isButton)
+  }
+
+  private func resultContent(_ result: Result, prominent: Bool, selected: Bool, action: String?) -> some View
+  {
+    let root = shown.command == nil && shown.actionsTitle == nil && shown.agent == nil
+    let side: CGFloat = prominent ? 36 : 26
+    return HStack(spacing: 10) {
+      icon(result, tile: root ? side : nil).frame(width: side, height: side)
+      if prominent {
+        VStack(alignment: .leading, spacing: 1) {
           Text(result.row.title).font(
-            .system(size: 24 * textSize.scale, weight: .medium).monospacedDigit())
-          Text(result.row.subtitle ?? "").font(.system(size: 12)).foregroundStyle(
-            .secondary)
+            .system(size: 25 * textSize.scale, weight: .semibold).monospacedDigit()
+          )
+          .minimumScaleFactor(0.7)
+          AnswerCaption(row: result.row, scale: textSize.scale)
         }.lineLimit(1)
       } else if result.row.permission == .accessibility, let subtitle = result.row.subtitle {
         VStack(alignment: .leading, spacing: 0) {
@@ -604,20 +659,25 @@ struct LauncherView: View {
         }
         .font(.system(size: 14 * textSize.scale)).lineLimit(1)
       } else {
-        Text(result.row.title).font(.system(size: 14 * textSize.scale)).lineLimit(1)
+        Text(result.row.title).font(.system(size: textSize.points, weight: selected ? .medium : .regular))
+          .lineLimit(1)
           .foregroundStyle(
             (result.row.tone ?? result.row.actions.first?.tone) == .destructive
               ? Ink.destructive : Ink.primary
           )
           .layoutPriority(1)
         // Beside a detail the list is narrow, and the detail says more.
-        if let subtitle = result.row.subtitle, result.provider != "apps", shown.preview == nil {
-          Text(subtitle).font(.system(size: 14 * textSize.scale)).foregroundStyle(.secondary)
+        if let subtitle = result.row.subtitle, subtitle != action, result.provider != "apps",
+          shown.preview == nil
+        {
+          Text(subtitle).font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary)
             .lineLimit(1)
         }
       }
       Spacer(minLength: 8)
-      if result.provider == "apps", let subtitle = result.row.subtitle {
+      if result.provider == "apps", let subtitle = result.row.subtitle,
+        action == nil
+      {
         Text(subtitle).font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary)
           .lineLimit(1)
       }
@@ -632,34 +692,13 @@ struct LauncherView: View {
         Text(status).font(.system(size: 13 * textSize.scale))
           .foregroundStyle(.secondary).fixedSize()
       }
-      if result.provider == "settings", Page.discloses(result.row) {
+      if result.provider == "settings", Page.discloses(result.row), action == nil {
         Image(systemName: "chevron.right").font(.system(size: 10 * textSize.scale, weight: .semibold))
           .foregroundStyle(.secondary).accessibilityHidden(true)
       }
     }
-    .padding(.horizontal, 10).frame(
-      height: (result.row.prominent == true)
-        && result.id == shown.rows.first?.id ? textSize.rowHeight + 20 : textSize.rowHeight
-    )
-    .background {
-      if result.id == shown.selection {
-        RoundedRectangle(cornerRadius: PaletteLayout.rowRadius, style: .continuous).fill(Ink.selection)
-      }
-    }
-    .contentShape(Rectangle()).id(result.id)
-    .onTapGesture(count: 2) { navigator.runRow(result) }
-    .onTapGesture { if navigator.click(result.id) { navigator.runRow(result) } }
-    .contextMenu {
-      ForEach(Array(navigator.actions(of: result).enumerated()), id: \.offset) { _, action in
-        Button(action.label, role: action.tone == .destructive ? .destructive : nil) {
-          navigator.runRow(result, action: action)
-        }
-      }
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(
-      result.id == shown.selection ? [.isSelected, .isButton] : .isButton)
   }
+
   private var cardHeight: CGFloat {
     PaletteLayout.cardHeight(shown, answer: renderer.height, cap: renderer.cap)
   }
@@ -740,11 +779,13 @@ struct LauncherView: View {
       options: [.usesLineFragmentOrigin], attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]
     ).height > 34
   }
-  @ViewBuilder private func icon(_ result: Result) -> some View {
+  @ViewBuilder private func icon(_ result: Result, tile: CGFloat?) -> some View {
     if let url = ExtensionIcons.nativeFile(for: result.row) {
       Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
     } else if let command = navigator.extensions.commands[result.row.iconProvider ?? result.provider] {
-      ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions)
+      ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions, tile: tile)
+    } else if let tile, result.provider == "agent" {
+      ResultSymbol(symbol: "sparkles", color: .purple, side: tile)
     } else {
       Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(.secondary)
     }
@@ -791,22 +832,84 @@ private struct ResultList<Content: View>: View {
   }
 }
 
+/// Keep the entire subtitle, including warnings such as a stale exchange rate, ahead of extras.
+/// The caption never wraps or changes the height the panel reserved for the answer.
+private struct AnswerCaption: View {
+  let row: Row
+  let scale: CGFloat
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      if let metrics = row.metrics, !metrics.isEmpty {
+        HStack(spacing: 14) {
+          if let subtitle = row.subtitle { Text(subtitle) }
+          ForEach(metrics.indices, id: \.self) { index in
+            let metric = metrics[index]
+            HStack(spacing: 4) {
+              if let icon = metric.icon,
+                let image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+              {
+                Image(nsImage: image).accessibilityHidden(true)
+              }
+              Text(metric.label)
+              Text(metric.value).fontWeight(.medium).monospacedDigit().foregroundStyle(Ink.primary)
+            }
+          }
+        }.fixedSize()
+      }
+      Text(row.subtitle ?? "")
+    }
+    .font(.system(size: 12 * scale)).foregroundStyle(.secondary).lineLimit(1)
+  }
+}
+
+private struct ResultSymbol: View {
+  let symbol: String
+  let color: Color
+  let side: CGFloat
+
+  var body: some View {
+    Image(systemName: symbol).resizable().scaledToFit()
+      .fontWeight(.medium).foregroundStyle(.white)
+      .padding(side * 0.19).frame(width: side, height: side)
+      .background(color.gradient, in: .rect(cornerRadius: side * 0.26))
+      .accessibilityHidden(true)
+  }
+}
+
 struct ExtensionIcon: View {
   let value: String?
   let command: ExtensionCommand
   let host: ExtensionHost
-  var symbolSize: CGFloat = 20
+  let tile: CGFloat?
+
+  private var color: Color {
+    switch command.id {
+    case "extension:calculator": Color(red: 0.91, green: 0.40, blue: 0.04)
+    case "extension:units": Color(red: 0, green: 0.53, blue: 0.52)
+    case "extension:calendar": .red
+    case "extension:links-search": .indigo
+    case "extension:caffeinate": .brown
+    case "extension:shell": .black
+    case "extension:system": .gray
+    case "extension:weather": .blue
+    case "extension:window": Color(red: 0.02, green: 0.52, blue: 0.74)
+    default: .accentColor
+    }
+  }
 
   var body: some View {
     let scope = host.iconScope(for: command)
     let (paths, fallback) = ExtensionIcons.choices(value, manifest: scope.manifest)
-    if paths.isEmpty {
-      Image(systemName: fallback).font(.system(size: symbolSize)).foregroundStyle(.secondary)
+    if paths.isEmpty, let tile {
+      ResultSymbol(symbol: fallback, color: color, side: tile)
+    } else if paths.isEmpty {
+      Image(systemName: fallback).font(.system(size: 20)).foregroundStyle(.secondary)
     } else {
       let _ = host.iconRevision
       RowImage(
         version: ExtensionIcons.Request(paths: paths, scope: scope).version,
-        fallback: fallback, symbolSize: symbolSize)
+        fallback: fallback, symbolSize: 20)
     }
   }
 }

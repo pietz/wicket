@@ -42,6 +42,8 @@ func weatherView(
     let high = degrees(forecast.daily.highs.first ?? nil)
     let low = degrees(forecast.daily.lows.first ?? nil)
     let range = "H: \(high) L: \(low)"
+    let wind = "\(whole(current.windSpeed)) km/h"
+    let feels = degrees(current.apparentTemperature)
     if rootMatch {
       let title = "\(place.name) · \(temperature), \(weather.title.lowercased())"
       // Keep the host's keyword argument as typed, so this row takes the keyword row's place.
@@ -50,13 +52,14 @@ func weatherView(
         .map { String(input[$0.upperBound...]) } ?? city
       return #"""
         {"items":[{"id":"weather","title":\#(quoted(title)),"subtitle":\#(quoted(range)),
-        "icon":\#(quoted(weather.icon)),"prominent":true,"actions":[
+        "icon":\#(quoted(weather.icon)),"prominent":true,"metrics":[
+        {"label":"Feels like","value":\#(quoted(feels)),"icon":"thermometer.medium"},
+        {"label":"Wind","value":\#(quoted(wind)),"icon":"wind"}],"actions":[
         {"type":"run","title":"Show Forecast","action":"submit","fields":{"city":\#(quoted(typed))}}]}]}
         """#
     }
     let title = "\(degrees(current.temperature)) \(weather.title)"
-    let wind = "\(whole(current.windSpeed)) km/h"
-    let details = "H \(high) L \(low) · Feels like \(degrees(current.apparentTemperature)) · Wind \(wind)"
+    let details = "H \(high) L \(low) · Feels like \(feels) · Wind \(wind)"
     return forecastPage(
       title: title, copyTitle: "\(temperature) \(weather.title)", location: place.location,
       details: details, forecast: forecast)

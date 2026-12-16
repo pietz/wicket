@@ -747,7 +747,7 @@ private func result(_ expression: Expression, marks: Marks) throws -> String {
     #"{"type":"run","extension":"","title":"Use Result","input":\#(quoted("=" + continuation))}"#)
   let title = quoted((approximate ? "≈ " : "") + visible)
   return
-    #"{"id":"result","title":\#(title),"subtitle":"Copy result","icon":"equal","prominent":true,"actions":[\#(actions.joined(separator: ","))]}"#
+    #"{"id":"result","title":\#(title),"subtitle":"Calculator","icon":"equal","prominent":true,"actions":[\#(actions.joined(separator: ","))]}"#
 }
 
 private func row(_ input: String, marks: Marks, rootMatch: Bool) -> String? {

@@ -189,6 +189,12 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var pendingRun: Address?
   let keywords: [String]?
   let prominent: Bool?
+  struct Metric: Codable, Equatable, Sendable {
+    let label: String
+    let value: String
+    let icon: String?
+  }
+  var metrics: [Metric]?
   /// Markdown with the six tags, like a tag row's content: in a command's list it shows beside the list
   /// while the item is selected, and on a page Return opens it.
   let detail: String?
@@ -226,7 +232,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     self.picture = picture
   }
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case id, title, subtitle, icon, actions, pendingRun, keywords, prominent, detail, tone
+    case id, title, subtitle, icon, actions, pendingRun, keywords, prominent, metrics, detail, tone
     case status = "value"
   }
   init(from decoder: any Decoder) throws {
@@ -241,6 +247,15 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
       prominent: try c.decodeIfPresent(Bool.self, forKey: .prominent),
       detail: try c.decodeIfPresent(String.self, forKey: .detail),
       tone: try c.decodeIfPresent(ActionTone.self, forKey: .tone))
+    // Decorative metadata must never cost a result its action or its plain subtitle.
+    if prominent == true, let values = try? c.decode([Metric].self, forKey: .metrics) {
+      metrics = Array(
+        values.prefix(4).filter {
+          !$0.label.isEmpty && !$0.value.isEmpty && $0.label.utf8.count <= 64 && $0.value.utf8.count <= 64
+            && ($0.icon?.utf8.count ?? 0) <= 64
+            && !$0.label.contains(where: \.isNewline) && !$0.value.contains(where: \.isNewline)
+        })
+    }
     pendingRun = try c.decodeIfPresent(Address.self, forKey: .pendingRun)
     status = try c.decodeIfPresent(String.self, forKey: .status)
   }

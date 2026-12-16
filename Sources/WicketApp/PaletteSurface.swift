@@ -98,6 +98,18 @@ struct PalettePresentation: Equatable {
   var returnAsksAgent = false
   var askingName = ""
   var returnLabel: String?
+  /// Only move the Return hint when it belongs to a visible, full-width search result.
+  /// Forms, menus, long action names and busy states keep the footer available.
+  var inlineReturnLabel: String? {
+    guard command == nil, actionsTitle == nil, agent == nil, page == nil, preview == nil,
+      !returnAsksAgent, let selected, selected.id == selection,
+      selected.row.actions.first != nil, selected.row.status == nil,
+      let returnLabel, !returnLabel.isEmpty, returnLabel.utf8.count <= 20,
+      !returnLabel.contains(where: \.isNewline)
+    else { return nil }
+    return returnLabel
+  }
+
   var surfaceStyle: PaletteSurfaceStyle?
 }
 

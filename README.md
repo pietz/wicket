@@ -59,6 +59,8 @@ Apps and Files work out of the box, Clipboard history is opt-in, and Setup offer
 
 ## Keys
 
+In search, click the action beside the selected result or press Return. Longer action names appear in the footer. Press ⌘K for other actions.
+
 | Key | Does |
 | --- | --- |
 | ⌥Space | Open or close Wicket |

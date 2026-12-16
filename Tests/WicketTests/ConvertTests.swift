@@ -52,6 +52,7 @@ private func convert(
   let de = ProviderRequest.NumberMarks(decimal: ",", grouping: ".")
   let currency = try #require(try await convert("1.500,53 usd to eur", locale: de))
   #expect(currency.title == "1.200,42 EUR" && currency.subtitle == "Copy value")
+  #expect(currency.metrics == [.init(label: "1 USD ≈", value: "0,8 EUR", icon: nil)])
   #expect(currency.actions == [.copy("1200,42")] && currency.prominent == true)
   let withCode = try await convert(
     "1.500,53 usd to eur", settings: ["decimals": "3", "includeUnit": "true"], locale: de)
@@ -84,7 +85,8 @@ private func convert(
   #expect(
     try await convert("$100 to usd", settings: ["homeCurrency": "CAD"], rate: rate, pair: ("CAD", "USD"))?
       .title == "75 USD")
-  #expect(try await convert("100 usd", rate: "invalid")?.title == "100 USD")
+  let same = try #require(try await convert("100 usd", rate: "invalid"))
+  #expect(same.title == "100 USD" && same.metrics == nil)
   #expect(try await convert("100 usd to frogs") == nil)
 }
 
@@ -125,6 +127,7 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
 @Test func cachedCurrencyRateIsLabeledAndCanStillBeCopied() async throws {
   let row = try #require(try await convert("100 usd to eur", stale: true))
   #expect(row.title == "80 EUR" && row.subtitle == "Cached rate · Copy value")
+  #expect(row.metrics == [.init(label: "1 USD ≈", value: "0.8 EUR", icon: nil)])
   #expect(row.actions == [.copy("80")])
 }
 
