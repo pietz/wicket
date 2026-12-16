@@ -15,7 +15,7 @@ Native macOS launcher built with Swift, AppKit and SwiftUI. See the [design map]
 - Share ranking between the panel and CLI. Match quality comes first, usage breaks ties within a tier. Keep all Settings actions available through files or headless commands.
 - Use native page components and stock regular `NSGlassEffectView`. Show the owner light and dark offscreen `panelCapture` fixtures for approval before shipping extension UI.
 - Enabled extensions run with the user's access. Require a recognized `event: "action"` for effects and explicit choice for anything requiring review. URLs only open views.
-- Use `Edition.configDirectory()` for the working folder and `Edition.privateDirectory()` for histories. Preserve unknown keys through the single `config.json` writer. Never import or delete 0.0.x data.
+- Use `Edition.configDirectory()` for the working folder and `Edition.privateDirectory()` for histories. Preserve unknown keys through the single `config.json` writer. Never import or delete legacy Wicket data from before the [current directory layout](Sources/WicketApp/Edition.swift).
 - Public logs may contain only counts and timings.
 
 ## Test headlessly
