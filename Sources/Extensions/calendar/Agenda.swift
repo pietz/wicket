@@ -97,7 +97,7 @@ enum CalendarLayout: String, CaseIterable, Codable {
       #"{"name":"view","type":"choice","description":\#(quoted(caption)),"value":"\#(rawValue)","options":[\#(options)],"action":"\#(Self.switchAction)"}"#
   }
 
-  static let marker = #"<field name="view"/>"#
+  static let marker = #"<field name="view" placement="header"/>"#
 }
 
 /// The agent's read without access: it fails, so the agent can tell it from an empty agenda.
@@ -242,18 +242,19 @@ private struct Agenda {
       lines += ["", "### Today", "Nothing else today"]
     }
     var shownDay: Date?
-    for event in events {
+    let join = joinNow
+    for (index, event) in events.enumerated() {
       let day = day(event)
       if day != shownDay {
         lines += ["", "### " + heading(day)]
         shownDay = day
       }
-      lines.append(row(event))
+      lines.append(row(event, featured: index == join?.index))
     }
     if total > events.count { lines += ["", "Showing the first \(events.count) of \(total) events."] }
     let count = total == 1 ? "1 event" : "\(total) events"
     let label = query.isEmpty ? "View" : "\(count) matching “\(query)”"
-    return page(lines, label: label, action: joinNow)
+    return page(lines, label: label, action: join?.action)
   }
 
   private func page(_ lines: [String], label: String, action: String? = nil) -> String {
@@ -313,18 +314,19 @@ private struct Agenda {
   private func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
 
   /// Return with nothing selected joins a call that is on or about to start.
-  private var joinNow: String? {
+  private var joinNow: (index: Int, action: String)? {
     guard query.isEmpty else { return nil }
-    for event in events where !event.isAllDay && event.start.timeIntervalSince(now) <= joinLead {
+    for (index, event) in events.enumerated()
+    where !event.isAllDay && event.start.timeIntervalSince(now) <= joinLead {
       if let link = meetingLinks(in: event).first {
-        return openAction("Join \(title(event))", link.url.absoluteString)
+        return (index, openAction("Join \(title(event))", link.url.absoluteString))
       }
     }
     return nil
   }
 
   /// An event’s row with its facts and links in the detail, and Join first in Agenda when it fits.
-  private func row(_ event: AgendaEvent, span: String? = nil) -> String {
+  private func row(_ event: AgendaEvent, span: String? = nil, featured: Bool = false) -> String {
     let links = meetingLinks(in: event)
     let kind = span == nil ? "row" : "span"
     let timeLabel = layout == .agenda || event.isAllDay ? label(event) : time(event.start)
@@ -337,11 +339,15 @@ private struct Agenda {
     var primary: MeetingLink?
     if layout == .agenda {
       let status = !event.isAllDay && event.start <= now ? "Now" : nil
-      let value = [status, service == "Microsoft Teams" ? "Teams" : service]
+      let platform = service == "Microsoft Teams" ? "Teams" : service
+      let value = [status, featured ? nil : platform]
         .compactMap { $0 }.joined(separator: " · ")
       if !value.isEmpty { tag += #" value="\#(value)""# }
       if let link = links.first {
-        let join = tag + #" open="\#(link.url.absoluteString)" action="Join" action-first="true""#
+        let action = featured ? "Join \(platform ?? link.service)" : "Join"
+        let layout = featured ? #" layout="featured""# : ""
+        let join =
+          tag + #" open="\#(link.url.absoluteString)" action="\#(action)" action-first="true"\#(layout)"#
         if join.utf8.count < 4096 {
           tag = join
           primary = link

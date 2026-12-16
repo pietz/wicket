@@ -72,6 +72,28 @@ struct PalettePresentation: Equatable {
   /// The agent's screen, nil while another one shows.
   var agent: AgentPresentation?
   var headerHeight: CGFloat = 32
+  var waitingForAnswer: Bool {
+    guard let agent else { return false }
+    return agent.working && !agent.question.isEmpty && agent.permission == nil && agent.problem == nil
+      && !inDetail && actionsTitle == nil
+  }
+  /// Only replace the header action when both routes open the same URL.
+  var hasInlineViewLink: Bool {
+    guard let link = page?.inlineLink, viewActions.count == 1, let action = viewActions.first else {
+      return false
+    }
+    return action.kind == .open(link.url) && action.tone == nil
+  }
+  var inlinePageReturn: String? {
+    guard let link = page?.inlineLink, returnLabel != nil, !returnAsksAgent,
+      let selected, selected.row.actions.first?.kind == .open(link.url),
+      selectedTarget == link.target || hasInlineViewLink && selected == viewRow
+    else { return nil }
+    return link.target
+  }
+  var showsActionsShortcutInHeader: Bool {
+    viewActions.count > 1 && viewRow != nil && selectedTarget == nil && offersActions
+  }
   var permissionPending: Bool { actionsTitle == nil && agent?.permission != nil }
   /// The open command: its id, name, failure, whether it is running and has for long enough to say so
   /// (`Navigator.showsBusy`), and its view's own actions.

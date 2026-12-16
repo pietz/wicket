@@ -123,6 +123,47 @@ private func kinds(_ blocks: [PageBlock]) -> [String] {
   #expect(finished.blocks == explicit.blocks)
 }
 
+@Test func featuredRowsUseOnlyTheirRealPrimaryLink() throws {
+  let row =
+    #"<row layout="featured" title="Review" value="Now" open="https://example.com/room" action="Join"/>"#
+  let answer = Page(body: row, owner: .answer)
+  let link = try #require(answer.inlineLink)
+  #expect(link.target == answer.targets.first?.id && link.label == "Join")
+  #expect(answer.targets.first?.actions.first?.kind == .open(link.url))
+  let detail = row.replacingOccurrences(of: "/>", with: ">Notes</row>")
+  #expect(Page(body: detail, owner: .answer).inlineLink == nil)
+  #expect(Page(body: "<card>\n" + row + "\n</card>", owner: .answer).inlineLink == nil)
+  var shown = PalettePresentation()
+  shown.page = answer
+  shown.viewActions = [.open(URL(string: "https://example.com/other")!)]
+  #expect(!shown.hasInlineViewLink)
+  shown.viewActions = [.open(link.url)]
+  #expect(shown.hasInlineViewLink)
+  shown.viewActions.append(.open(link.url))
+  #expect(!shown.hasInlineViewLink)
+}
+
+@Test func summaryTileStaysSeparateFromTheFollowingAnswerTiles() {
+  let body = """
+    <tile layout="summary" value="82%" title="Charged" subtitle="2 hours left" copy="82%"/>
+    <tile title="Phone"/>
+    <tile title="Keyboard"/>
+    """
+  for streaming in [true, false] {
+    let answer = Page(body: body, streaming: streaming, owner: .answer)
+    guard case .tile(let summary)? = answer.blocks.first, case .columns(let tiles)? = answer.blocks.last
+    else {
+      Issue.record("Expected a standalone summary and a tile grid")
+      return
+    }
+    #expect(summary.summary && summary.value == "82%" && summary.title == "Charged")
+    #expect(tiles.count == 2)
+    if !streaming { #expect(answer.targets.first?.id == summary.target && summary.target != nil) }
+  }
+  let legacy = Page(body: #"<tile layout="other" value="2"/><tile layout="summary" title="No value"/>"#)
+  #expect(legacy.blocks == Page(body: #"<tile value="2"/><tile title="No value"/>"#).blocks)
+}
+
 @MainActor @Test func implicitAnswerTileColumnsStayWithinTopLevelRuns() {
   let body = """
     <tile title="One"/>

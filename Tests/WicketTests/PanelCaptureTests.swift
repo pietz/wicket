@@ -213,7 +213,7 @@ private func expectedText(_ name: String) -> [String] {
   }
   if name == "calendar-agenda" {
     return [
-      "Calendar", "View", "Agenda", "Week", "Today", "Design review", "13:30", "14:30", "Now", "Zoom",
+      "Calendar", "Join", "Agenda", "Week", "Today", "Design review", "13:30", "14:30", "Now", "Zoom",
       "Focus time", "15:00", "17:00", "Tomorrow",
     ]
   }
@@ -222,7 +222,7 @@ private func expectedText(_ name: String) -> [String] {
     return ["Agenda", "Week", "Mon 30", "Sun 6", "Team offsite", "Design review", "Focus time", "Climbing"]
   }
   if name == "calendar-empty-day" {
-    return ["View", "Agenda", "Week", "Nothing else today", "Tomorrow", "Team offsite"]
+    return ["Agenda", "Week", "Nothing else today", "Tomorrow", "Team offsite"]
   }
   if name == "calendar-detail" {
     return ["Design review", "When", "Mon 30 Nov", "Calendar", "Work", "Join", "Onboarding flow"]
@@ -559,7 +559,7 @@ private func reportedExtensions() throws -> URL {
     }
     let panel = CapturePanel()
     panel.appearance = appearance
-    let lightMoments = ["working": 0.62, "working-text": 4.4]
+    let lightMoments = ["working": 4.4, "working-text": 4.4]
     let controller = PaletteController(
       model: model, drawsGlass: drawsGlass, panel: panel, frozenLightElapsed: lightMoments[name],
       transcriber: { transcriber })
@@ -2180,7 +2180,10 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     default: #expect(nav.selectedTarget == "#cancel" && nav.page?.blocks.last?.isProse == false)
     }
   case "working":
+    let nav = model.navigator
     #expect(model.agent.busy && model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt == nil)
+    #expect(nav.presentation.waitingForAnswer)
+    #expect(PaletteLayout.cardHeight(nav.presentation, answer: 80, cap: 500) == 78)
   case "working-text":
     #expect(model.agent.busy && !model.agent.answer.isEmpty && model.agent.turnTiming?.streamingAt != nil)
   case "streaming-tiles": #expect(model.agent.busy && model.agent.answer == tileAnswer)

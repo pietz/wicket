@@ -82,6 +82,7 @@ struct PageItem: Equatable, Sendable {
   var label: String?
   var title: String?
   var subtitle: String?
+  var summary = false
   var highlighted = false
   var disclosure = false
   var value: String?
@@ -174,7 +175,7 @@ extension Page {
       tiles.removeAll()
     }
     for block in blocks {
-      if case .tile = block {
+      if case .tile(let item) = block, !item.summary {
         tiles.append(block)
       } else {
         flushTiles()
@@ -273,7 +274,9 @@ private struct Builder {
                 open.append(Container(name: name, values: tag.values))
                 if tag.selfClosing { close() }
               }
-            } else if let item = pageItem(tag, detail: detail, action: action) {
+            } else if let item = pageItem(
+              tag, detail: detail, action: action, topLevel: parent == tree.root && open.isEmpty)
+            {
               switch name {
               case "span":
                 let span =
@@ -286,8 +289,17 @@ private struct Builder {
               }
             }
           case .chart(let chart, let pending): add(.chart(chart, pending: pending))
-          case .field(let name):
-            if let field = controls[name] { add(page.addField(field, owner: owner)) }
+          case .field(let name, let header):
+            if let field = controls[name] {
+              let block = page.addField(field, owner: owner)
+              if header, case .command = owner, parent == tree.root, open.isEmpty, page.headerChoice == nil,
+                case .choice = field.control
+              {
+                page.headerChoiceName = name
+              } else {
+                add(block)
+              }
+            }
           }
           continue
         }
@@ -337,7 +349,9 @@ private struct Builder {
     values.first { $0.0 == key }?.1
   }
 
-  mutating func pageItem(_ tag: AnswerMarkdown.Tag, detail: String? = nil, action: Page.Named? = nil)
+  mutating func pageItem(
+    _ tag: AnswerMarkdown.Tag, detail: String? = nil, action: Page.Named? = nil, topLevel: Bool = false
+  )
     -> PageItem?
   {
     let name = tag.name
@@ -373,6 +387,12 @@ private struct Builder {
       case .target(let target):
         if let named { namedRows.insert(named) } else { position += 1 }
         page.addTarget(target, owner: owner)
+        if topLevel, name == "row", value("layout") == "featured", page.inlineLink == nil,
+          let link = target.actions.first, case .open(let url) = link.kind, link.tone == nil,
+          !link.label.isEmpty, link.label.utf8.count <= 24, !link.label.contains(where: \.isNewline)
+        {
+          page.inlineLink = Page.InlineLink(target: target.id, label: link.label, url: url)
+        }
         row = target
       }
     }
@@ -384,6 +404,7 @@ private struct Builder {
     return PageItem(
       target: row?.id, label: value("label")?.singleLineInput, title: value("title")?.singleLineInput,
       subtitle: value("subtitle")?.singleLineInput,
+      summary: name == "tile" && value("layout") == "summary" && value("value") != nil,
       highlighted: value("highlighted") == "true",
       disclosure: value("disclosure").map { $0 == "true" }
         ?? (name == "row" && row.map(Page.discloses) == true),

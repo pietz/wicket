@@ -58,10 +58,10 @@ func weatherView(
         {"type":"run","title":"Show Forecast","action":"submit","fields":{"city":\#(quoted(typed))}}]}]}
         """#
     }
-    let title = "\(degrees(current.temperature)) \(weather.title)"
     let details = "H \(high) L \(low) · Feels like \(feels) · Wind \(wind)"
     return forecastPage(
-      title: title, copyTitle: "\(temperature) \(weather.title)", location: place.location,
+      value: degrees(current.temperature), conditions: weather.title,
+      copyTitle: "\(temperature) \(weather.title)", location: place.location,
       details: details, forecast: forecast)
   } catch {
     return NetworkFailure(error).reporting(in: rootMatch ? noWeatherItems : weatherUnavailable)
@@ -71,15 +71,15 @@ func weatherView(
 private func message(_ title: String) -> String { #"{"body":\#(quoted(title))}"# }
 
 private func forecastPage(
-  title: String, copyTitle: String, location: String, details: String, forecast: Forecast
+  value: String, conditions: String, copyTitle: String, location: String, details: String, forecast: Forecast
 ) -> String {
-  // Escape Markdown punctuation and squeeze line breaks so place names stay plain text.
+  // Attribute contents are literal. A place name cannot close the quote or exceed the tag limit.
   let place = location.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-  let syntax = CharacterSet(charactersIn: "!\"#&'()*+-.<>[\\]_`{|}~:")
-  let literal = place.unicodeScalars.map {
-    syntax.contains($0) ? "&#\($0.value);" : String($0)
-  }.joined()
-  var body = ["# \(title)", "\(literal) · \(details)"]
+  let literal = String(place.unicodeScalars.prefix(256))
+    .replacingOccurrences(of: "\"", with: "”")
+  var body = [
+    #"<tile layout="summary" value="\#(value)" title="\#(conditions)" subtitle="\#(literal) · \#(details)"/>"#
+  ]
   var copy = [copyTitle, "\(place) · \(details)"]
 
   let offset = TimeZone(secondsFromGMT: forecast.utcOffsetSeconds) ?? .gmt

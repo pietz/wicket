@@ -145,9 +145,9 @@ private func detailOf(_ row: Row?) -> String? {
   }
   #expect(
     body.contains(
-      ##"<row label="13:30–14:30" title="Design review" color="#6476D9" value="Now · Zoom" open="##))
+      ##"<row label="13:30–14:30" title="Design review" color="#6476D9" value="Now" open="##))
   #expect(body.contains(##"<row label="15:00–17:00" title="Focus time" color="#6476D9">"##))
-  #expect(targets[0].actions.map(\.label) == ["Join", "Show details"])
+  #expect(targets[0].actions.map(\.label) == ["Join Zoom", "Show details"])
   #expect(opened(targets[0].actions.first)?.absoluteString == zoom)
   #expect(targets[1].actions.map(\.label) == ["Show details"])
   #expect(
@@ -239,6 +239,7 @@ private func detailOf(_ row: Row?) -> String? {
   // Five minutes ahead, Return joins it.
   let soon = try week.view(minutes: 55, snapshot: .loaded(calendars: work, events: [call]))
   #expect(soon.actions.map(\.title) == ["Join Board call"])
+  #expect(try page(soon).inlineLink == nil)
   #expect(opened(soon.actions.first)?.absoluteString == long)
 }
 
@@ -484,6 +485,17 @@ private func detailOf(_ row: Row?) -> String? {
   }
   try await openFromRoot()
   #expect(navigator.page?.blocks.contains(.heading(3, "Tomorrow")) == true)
+  let page = try #require(navigator.page)
+  let choice = try #require(page.headerChoice)
+  #expect(choice.name == "view" && choice.value == "agenda")
+  #expect(page.targets.first?.id == choice.id && !page.blocks.contains(.fields(["view"])))
+  let join = try #require(page.inlineLink)
+  #expect(join.label == "Join Zoom" && navigator.presentation.inlinePageReturn == join.target)
+  #expect(
+    navigator.returnAction?.kind == page.targets.first(where: { $0.id == join.target })?.actions.first?.kind)
+  navigator.select(try #require(navigator.results.first { $0.row.id == choice.id }).id)
+  #expect(navigator.presentation.inlinePageReturn == nil)
+  #expect(navigator.returnAction?.kind == .field("view"))
 
   navigator.changeField(.init(name: "view", value: switched, phase: .commit), turn: navigator.pageTurn)
   await navigator.settled()
@@ -491,6 +503,7 @@ private func detailOf(_ row: Row?) -> String? {
   #expect(try request().isAction)
   #expect(try request().action == "set-view")
   #expect(navigator.page?.blocks.contains(where: \.isTimeline) == true)
+  #expect(navigator.page?.headerChoice?.value == "week" && navigator.page?.inlineLink == nil)
 
   let event = try #require(navigator.results.first { $0.row.title == "Design review" })
   navigator.select(event.id)

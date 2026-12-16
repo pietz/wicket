@@ -37,6 +37,15 @@ struct Page: Equatable, Sendable {
   var confirmation: ConfirmationContent? {
     if case .confirmation(let content) = blocks.first { content } else { nil }
   }
+  var headerChoiceName: String?
+  var headerChoice: Control? { headerChoiceName.flatMap { fields[$0] } }
+  struct InlineLink: Equatable, Sendable {
+    let target: String
+    let label: String
+    let url: URL
+  }
+  var inlineLink: InlineLink?
+
   var hasTextFields: Bool { fields.values.contains(where: \.isText) }
 
   init(blocks: [PageBlock] = [], picture: URL? = nil) {
@@ -141,12 +150,12 @@ struct Page: Equatable, Sendable {
 
   /// The slots each tag shows. Rows, tiles, and spans can be targets.
   static let slots: [String: Set<String>] = [
-    "row": ["label", "title", "subtitle", "value", "tone", "disclosure", "highlighted", "color"],
-    "tile": ["label", "title", "subtitle", "value"],
+    "row": ["label", "title", "subtitle", "value", "layout", "tone", "disclosure", "highlighted", "color"],
+    "tile": ["label", "title", "subtitle", "value", "layout"],
     "span": ["label", "title", "subtitle", "value", "lane", "from", "to", "color"],
     "timeline": ["lanes", "from", "to", "now", "now-lane"],
     "progress": ["label", "value", "percent"], "badge": ["label", "tone"], "columns": [], "card": [],
-    "field": ["name"],
+    "field": ["name", "placement"],
   ]
   static let actionable: Set = ["row", "tile", "span"]
   static let containers: Set = ["columns", "card", "timeline"]

@@ -33,6 +33,7 @@ struct PageContext: Equatable, Sendable {
   var focusedField: String?
   var textReplacement = 0
   var fields: [String: Page.Control] = [:]
+  var inlineLink: Page.InlineLink?
   var icons: [String: ExtensionIcons.Version] = [:]
   var tileGrids: PageTileGrids?
   enum TextEvent {
@@ -52,7 +53,8 @@ struct PageContext: Equatable, Sendable {
     a.scale == b.scale && a.rowHeight == b.rowHeight && a.width == b.width
       && a.revision == b.revision && a.turn == b.turn && a.focusedField == b.focusedField
       && a.textReplacement == b.textReplacement
-      && a.fields == b.fields && a.icons == b.icons && a.tileGrids === b.tileGrids
+      && a.inlineLink == b.inlineLink && a.fields == b.fields && a.icons == b.icons
+      && a.tileGrids === b.tileGrids
   }
 
   func size(_ points: CGFloat) -> CGFloat { points * scale }
@@ -64,6 +66,7 @@ private enum PageContextKey: EnvironmentKey { static let defaultValue = PageCont
 private enum PageSelectionKey: EnvironmentKey { static let defaultValue: String? = nil }
 
 extension EnvironmentValues {
+  @Entry var pageReturnTarget: String?
   var page: PageContext {
     get { self[PageContextKey.self] }
     set { self[PageContextKey.self] = newValue }
@@ -340,12 +343,26 @@ struct PageIcon: View {
 /// Rows outside a card use the launcher's list rhythm.
 private struct PageRows: View {
   let items: [PageItem]
+  @Environment(\.page) private var context
+
+  /// Align a run of labels, including longer intervals with explicit time zones.
+  private var labelWidth: CGFloat {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: context.size(14), weight: .regular)
+    var width = context.size(48)
+    for item in items {
+      guard let label = item.label else { continue }
+      if item.color != nil { width = max(width, context.size(94)) }
+      width = max(width, (label as NSString).size(withAttributes: [.font: font]).width.rounded(.up))
+    }
+    return min(context.width * 0.45, width)
+  }
 
   var body: some View {
+    let width = labelWidth
     let icons = items.contains { $0.icon != nil || $0.file != nil }
     VStack(spacing: 2) {
       ForEach(items.indices, id: \.self) {
-        PageRow(item: items[$0], showsIcon: icons, grouped: false)
+        PageRow(item: items[$0], showsIcon: icons, grouped: false, labelWidth: width)
       }
     }
     .padding(.horizontal, -10)
@@ -356,6 +373,12 @@ private struct PageRow: View {
   let item: PageItem
   var showsIcon = false
   let grouped: Bool
+  var labelWidth: CGFloat?
+  @Environment(\.pageReturnTarget) private var returnTarget
+  private var inlineLink: Page.InlineLink? {
+    guard let link = context.inlineLink, item.target == link.target else { return nil }
+    return link
+  }
   @Environment(\.page) private var context
   @Environment(\.pageSelection) private var selection
 
@@ -375,7 +398,8 @@ private struct PageRow: View {
       }
       if let label = item.label {
         Text(label).foregroundStyle(.secondary).lineLimit(1)
-          .frame(minWidth: context.size(PageMetrics.bodySize) * 3.4, alignment: .leading)
+          .monospacedDigit()
+          .frame(minWidth: labelWidth ?? context.size(48), alignment: .leading)
       }
       VStack(alignment: .leading, spacing: 2) {
         if let title = item.title {
@@ -385,9 +409,23 @@ private struct PageRow: View {
         if grouped, item.subtitle != nil { subtitle }
       }
       .layoutPriority(1)
+      if inlineLink != nil, let value = item.value {
+        PageBadge(item: PageItem(label: value)).lineLimit(1)
+      }
       if !grouped, item.subtitle != nil { subtitle }
       Spacer(minLength: 8)
-      if let value = item.value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
+      if inlineLink == nil, let value = item.value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
+      if let link = inlineLink {
+        HStack(spacing: 6) {
+          Text(link.label)
+          if returnTarget == link.target {
+            Image(systemName: "return").imageScale(.small).accessibilityHidden(true)
+          }
+        }
+        .font(.system(size: context.size(12), weight: .medium)).fixedSize()
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(.primary.opacity(0.09), in: .rect(cornerRadius: 7))
+      }
       if grouped, item.disclosure {
         Image(systemName: "chevron.right").font(.system(size: context.size(10), weight: .semibold))
           .foregroundStyle(.secondary).accessibilityHidden(true)
@@ -397,7 +435,7 @@ private struct PageRow: View {
     .padding(.horizontal, grouped ? 14 : 10).padding(.vertical, grouped ? 6 : 0)
     .frame(minHeight: context.rowHeight)
     .background {
-      if selected || item.target == nil && item.highlighted {
+      if selected || item.target == nil && item.highlighted || inlineLink != nil && selection == nil {
         if grouped { Ink.selection } else { RoundedRectangle(cornerRadius: 12).fill(Ink.selection) }
       }
     }
@@ -439,12 +477,22 @@ private struct PageTile: View {
 
   var body: some View {
     let selected = item.target != nil && item.target == selection
-    let tile = ViewThatFits(in: .horizontal) {
-      wide.frame(
-        minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    let tile = Group {
+      if item.summary, let value = item.value {
+        ViewThatFits(in: .horizontal) {
+          summary(value)
+          wide
+        }
+        .background { if selected { RoundedRectangle(cornerRadius: 12).fill(Ink.selection) } }
+      } else {
+        ViewThatFits(in: .horizontal) {
+          wide.frame(
+            minWidth: 150, idealWidth: 150, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          narrow.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .modifier(PageBox(selected: selected))
+      }
     }
-    .modifier(PageBox(selected: selected))
     .contentShape(.rect)
     .onTapGesture { if let target = item.target { context.click(target) } }
     .accessibilityElement(children: .combine)
@@ -454,6 +502,21 @@ private struct PageTile: View {
       tile.id(target)
     } else {
       tile
+    }
+  }
+
+  private func summary(_ value: String) -> some View {
+    HStack(spacing: context.size(16)) {
+      Text(value).font(.system(size: context.size(44), weight: .medium))
+        .lineHeight(PageMetrics.lineHeight(PageMetrics.headline)).fixedSize()
+      if item.icon != nil { PageIcon(item: item, size: context.size(26)) }
+      VStack(alignment: .leading, spacing: context.size(3)) {
+        if let label = item.label { Text(label).font(context.small).foregroundStyle(.secondary) }
+        if let title = item.title { Text(title).font(.system(size: context.size(18), weight: .semibold)) }
+        if let subtitle = item.subtitle { Text(subtitle).foregroundStyle(.secondary) }
+      }
+      .frame(
+        minWidth: context.size(160), idealWidth: context.size(160), maxWidth: .infinity, alignment: .leading)
     }
   }
 
@@ -637,7 +700,7 @@ private struct PageGroup: View {
   }
 }
 
-private struct PageControl: View {
+struct PageControl: View {
   let control: Page.Control
   @Environment(\.page) private var context
   /// A slider's value while it is dragged, ahead of the page that will show it.

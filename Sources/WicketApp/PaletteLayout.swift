@@ -16,6 +16,10 @@ enum PaletteLayout {
   static let splitList: CGFloat = 260
   static let splitDetail: CGFloat = pageWidth - splitList - 1
   static let search: CGFloat = 56, gap: CGFloat = 8, header: CGFloat = 40, footer: CGFloat = 35
+  // The cancel control's text is inset four points further than the question's visible first line.
+  static let questionInset: CGFloat = 16
+  static let waitingGap: CGFloat = 10, cancelHeight: CGFloat = 24, waitingBottom: CGFloat = questionInset - 4
+  static let waitingFooter = waitingGap + cancelHeight + waitingBottom
   static let cardRadius: CGFloat = 22, searchRadius: CGFloat = 28
   /// The list's margin to the card's edge on every side.
   static let listInset: CGFloat = 10
@@ -59,8 +63,8 @@ extension PaletteLayout {
     if screens.actionsTitle != nil { return list }
     if let agent = screens.agent {
       if agent.question.isEmpty { return answerMin + footer }
-      let content = agent.working && !screens.permissionPending ? answerMin : answer
-      return min(560, screens.headerHeight + content) + footer
+      if screens.waitingForAnswer { return min(560, screens.headerHeight) + waitingFooter }
+      return min(560, screens.headerHeight + answer) + footer
     }
     if screens.problem != nil { return header + error + footer }
     if let page = screens.page {

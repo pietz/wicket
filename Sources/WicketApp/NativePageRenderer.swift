@@ -42,7 +42,7 @@ final class NativePageRenderer {
     return PageContext(
       scale: textSize.scale, rowHeight: textSize.rowHeight, width: width, revision: revision, turn: turn,
       focusedField: focusedField, textReplacement: textReplacement, fields: document.fields,
-      icons: icons, tileGrids: tileGrids,
+      inlineLink: document.inlineLink, icons: icons, tileGrids: tileGrids,
       text: { [weak self] name, event in self?.onText?(name, event, turn) },
       open: open,
       click: { [weak self] id in

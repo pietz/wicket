@@ -21,6 +21,11 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
   model.navigator.send("Invent some fictional city names.")
   let turn = surface.presentation.pageTurn
   #expect(surface.presentation.agent?.working == true)
+  let waiting = surface.presentation
+  #expect(waiting.waitingForAnswer)
+  #expect(
+    PaletteLayout.cardHeight(waiting, answer: 350, cap: 500) == waiting.headerHeight
+      + PaletteLayout.waitingFooter)
 
   func checkAnswer(_ markdown: String, _ items: [String], busy: Bool) async {
     let blocks: [PageBlock] = [.list(ordered: true, start: 1, items: items.map { [.paragraph($0)] })]
@@ -30,6 +35,7 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
           && surface.presentation.page?.blocks == blocks
       })
     #expect(surface.presentation.pageTurn == turn && surface.presentation.agent?.working == false)
+    #expect(!surface.presentation.waitingForAnswer)
     #expect(surface.presentation.agent?.streaming == true)
     #expect(controller.renderer.renderedTurn == turn)
     #expect(controller.renderer.document.blocks == blocks)

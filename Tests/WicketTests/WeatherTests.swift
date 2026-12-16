@@ -108,7 +108,14 @@ func weatherForecastRendersTilesAndUpcomingLocalHours(_ fahrenheit: Bool) async 
     "Berlin", submitted: true, settings: settings, fetch: weatherFixture(fahrenheit: fahrenheit))
   let body = try #require(result.body)
   #expect(result.items.isEmpty)
-  #expect(body.hasPrefix(fahrenheit ? "# 54° Partly cloudy" : "# 12° Partly cloudy"))
+  let page = Page(body: body, owner: .answer)
+  guard case .tile(let summary)? = page.blocks.first else {
+    Issue.record("Missing summary")
+    return
+  }
+  #expect(summary.summary && summary.value == (fahrenheit ? "54°" : "12°"))
+  #expect(summary.title == "Partly cloudy")
+  #expect(page.blocks == Page(body: body, owner: .command("weather")).blocks)
   #expect(body.contains("Berlin, Germany · H 15° L 8° · Feels like 10° · Wind 14 km/h"))
   let columns = body.components(separatedBy: "<columns>")
   #expect(columns.count == 3)
@@ -225,7 +232,7 @@ func openingWeatherShowsTheDefaultForecastWithAnEmptyCity(_ hotkey: Bool) async 
 
 @Test func weatherPlaceNamesStayLiteralInForecasts() async throws {
   let place = #"""
-    {"results":[{"name":"**Town**\n<row title='hi' copy='test'/>","latitude":52.52,"longitude":13.41}]}
+    {"results":[{"name":"**Town**\n<row title='hi' copy='test'/> \"/><row title=\"trap\" copy=\"hidden\"/>","latitude":52.52,"longitude":13.41}]}
     """#
   let result = try await view("Berlin", submitted: true, fetch: weatherFixture(place: place))
   let page = Page(body: try #require(result.body))

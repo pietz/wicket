@@ -383,16 +383,20 @@ struct LauncherView: View {
         if actions || !hasPageContent { list }
       }
       .frame(height: actions ? cardHeight - PaletteLayout.footer : nil, alignment: .top).clipped()
-      Divider().anchorPreference(key: FooterDividerBounds.self, value: .bounds) { $0 }
-      HStack(spacing: 12) {
-        footerItems
+      if shown.waitingForAnswer, let agent {
+        waitingFooter(agent)
+      } else {
+        Divider().anchorPreference(key: FooterDividerBounds.self, value: .bounds) { $0 }
+        HStack(spacing: 12) {
+          footerItems
+        }
+        .font(.system(size: 12)).foregroundStyle(.secondary)
+        .padding(.horizontal, 20).frame(height: PaletteLayout.footer - 1)
       }
-      .font(.system(size: 12)).foregroundStyle(.secondary)
-      .padding(.horizontal, 20).frame(height: PaletteLayout.footer - 1)
     }
     .frame(height: cardHeight)
     .overlayPreferenceValue(FooterDividerBounds.self) { divider in
-      if let agent, let timing = agent.turnTiming, let divider {
+      if let agent, let timing = agent.turnTiming, timing.streamingAt != nil, let divider {
         GeometryReader { geometry in
           AgentSweepLight(
             timing: timing, dividerY: geometry[divider].midY, visible: showsTurn,
@@ -412,6 +416,39 @@ struct LauncherView: View {
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: PaletteLayout.cardRadius, style: .continuous))
+  }
+
+  private var cancelButton: some View {
+    Button {
+      navigator.cancelTurn()
+    } label: {
+      HStack(spacing: 8) {
+        Text("Cancel")
+        if !shown.inDetail && !shown.returnsOnEscape && !recorder.isRecording {
+          Text("esc").foregroundStyle(.secondary)
+        }
+      }
+      .padding(.horizontal, 9).frame(height: PaletteLayout.cancelHeight)
+      .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7))
+    }
+    .buttonStyle(.plain)
+  }
+
+  private func waitingFooter(_ agent: AgentPresentation) -> some View {
+    HStack(spacing: 9) {
+      WaitingOrb(animated: panel?.isShown == true && frozenLightElapsed == nil)
+      if let status = shown.voiceStatus ?? (agent.footer.isEmpty ? nil : agent.footer) {
+        Text(status).lineLimit(1)
+      } else if let start = agent.turnTiming?.start {
+        elapsedTimer(from: start)
+      }
+      Spacer()
+      cancelButton
+      if shown.returnsOnEscape { Text("esc Back") }
+    }
+    .font(.system(size: 12, weight: .medium))
+    .padding(.horizontal, 20).padding(.top, PaletteLayout.waitingGap).padding(
+      .bottom, PaletteLayout.waitingBottom)
   }
 
   @ViewBuilder private var footerItems: some View {
@@ -448,28 +485,25 @@ struct LauncherView: View {
       Text("esc Back")
     } else if let agent {
       if let action = shown.selected?.row.actions.first {
-        Text("↩ " + action.label)
-      } else if agent.busy {
-        Button("Cancel") { navigator.cancelTurn() }.buttonStyle(.plain)
-      } else if agent.question.isEmpty {
-        Text("↩ Ask")
-      } else {
-        Text("↩ Follow up")
+        if shown.inlinePageReturn == nil { Text("↩ " + action.label) }
+      } else if !agent.busy {
+        Text(agent.question.isEmpty ? "↩ Ask" : "↩ Follow up")
       }
       if shown.offersActions { Text("⌘K Actions") }
-      Text(
-        shown.inDetail || shown.returnsOnEscape
-          ? "Esc Back"
-          : agent.busy
-            ? "Esc Cancel" : agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
+      if agent.busy, !shown.inDetail { cancelButton }
+      if shown.inDetail || shown.returnsOnEscape {
+        Text("Esc Back")
+      } else if !agent.busy {
+        Text(agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
+      }
     } else {
       let ask = shown.askingAbout.map { "Ask about \($0)" } ?? "Ask agent"
       if shown.returnAsksAgent {
         Text("↩ " + ask).lineLimit(1)
-      } else if let label = shown.returnLabel, shown.inlineReturnLabel == nil {
+      } else if let label = shown.returnLabel, shown.inlineReturnLabel == nil, shown.inlinePageReturn == nil {
         Text("↩ " + label).lineLimit(1)
       }
-      if shown.offersActions { Text("⌘K Actions").lineLimit(1) }
+      if shown.offersActions, !shown.showsActionsShortcutInHeader { Text("⌘K Actions").lineLimit(1) }
       // The one hint that may grow with a name: it gives way first.
       if shown.agentConnected, !shown.returnAsksAgent,
         !(shown.command == nil && shown.rows.count <= shown.sizedRows
@@ -493,8 +527,7 @@ struct LauncherView: View {
 
   private func elapsedLabel(_ elapsed: TimeInterval) -> some View {
     Text(AgentTurnTiming.formatElapsed(elapsed))
-      .monospacedDigit().foregroundStyle(.tertiary).accessibilityHidden(elapsed < 3)
-      .opacity(elapsed >= 3 ? 1 : 0).animation(.easeInOut(duration: 0.45), value: elapsed >= 3)
+      .monospacedDigit().foregroundStyle(.secondary)
   }
   /// The main input, sized by a hidden copy of its text (or placeholder) so the slots can follow it; the
   /// field itself never sizes itself. The first 200 characters are enough to fill any width.
@@ -583,6 +616,7 @@ struct LauncherView: View {
             if let conversation { conversationContent(conversation) }
             if pageHeight > 0 {
               NativePageView(renderer: renderer).frame(height: pageHeight)
+                .environment(\.pageReturnTarget, recorder.isRecording ? nil : shown.inlinePageReturn)
             }
           }
         }
@@ -703,23 +737,47 @@ struct LauncherView: View {
   }
   private var extensionContent: some View {
     VStack(spacing: 0) {
-      HStack {
+      HStack(spacing: 8) {
+        if let id = shown.command, let command = navigator.extensions.commands[id] {
+          ExtensionIcon(value: nil, command: command, host: navigator.extensions, tiled: true)
+            .frame(width: 26, height: 26)
+        }
         Text(shown.viewTitle ?? shown.commandName ?? "Extension")
           .font(.system(size: textSize.points, weight: .semibold))
           .lineLimit(1)
         Spacer()
+        if let choice = shown.page?.headerChoice, shown.problem == nil {
+          if choice.label.caseInsensitiveCompare(choice.name) != .orderedSame {
+            Text(choice.label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+          }
+          PageControl(control: choice).environment(\.page, renderer.context)
+            .padding(3).background {
+              if shown.selectedTarget == choice.id { RoundedRectangle(cornerRadius: 8).fill(Ink.selection) }
+            }
+        }
         if shown.showsBusy { ProgressView().controlSize(.small) }
         if let error = shown.problem {
           Button("Copy") { Pasteboard.write(error) }
           if shown.agentConnected { Button("Ask agent") { navigator.send(error) } }
-        } else if shown.viewActions.count == 1, let action = shown.viewActions.first {
+        } else if shown.viewActions.count == 1, !shown.hasInlineViewLink, let action = shown.viewActions.first
+        {
           Button(action.label) { navigator.run(action, fromView: true) }
             .buttonStyle(.bordered).controlSize(.small)
             .foregroundStyle(action.tone == .destructive ? Ink.destructive : Ink.primary)
-        } else if !shown.viewActions.isEmpty {
-          Button("Actions") { navigator.toggleActions(shown.viewRow) }
+        } else if shown.viewActions.count > 1 {
+          Button {
+            navigator.toggleActions(shown.viewRow)
+          } label: {
+            HStack(spacing: 8) {
+              Text("Actions")
+              if shown.showsActionsShortcutInHeader { Text("⌘K").foregroundStyle(.secondary) }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7))
+          }
         }
-      }.buttonStyle(.plain).padding(.horizontal, 20).frame(height: PaletteLayout.header)
+      }.buttonStyle(.plain).padding(.horizontal, 20).padding(.top, 12).frame(height: PaletteLayout.header)
       if let error = shown.problem {
         ScrollView {
           Text(error).font(.system(size: 13)).textSelection(.enabled).frame(
@@ -756,20 +814,17 @@ struct LauncherView: View {
       if let notice = agent.notice {
         Text(notice).font(.system(size: 11)).foregroundStyle(.tertiary)
       }
-    }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 2)
+    }.padding(.horizontal, 20).padding(.top, shown.waitingForAnswer ? PaletteLayout.questionInset : 14)
+      .padding(.bottom, shown.waitingForAnswer ? 0 : 2)
       .onGeometryChange(for: CGFloat.self) {
         $0.size.height
       } action: {
         navigator.conversationHeaderHeight = $0
       }
-    if agent.permission == nil {
-      if let problem = agent.problem {
-        Text(problem).font(.system(size: textSize.points)).textSelection(.enabled)
-          .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
-          .frame(minHeight: renderer.height)
-      } else if agent.working {
-        Color.clear.frame(height: PaletteLayout.answerMin)
-      }
+    if agent.permission == nil, let problem = agent.problem {
+      Text(problem).font(.system(size: textSize.points)).textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 18)
+        .frame(minHeight: renderer.height)
     }
   }
   private static func isLong(_ question: String) -> Bool {
@@ -788,6 +843,27 @@ struct LauncherView: View {
     } else {
       Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(.secondary)
     }
+  }
+}
+
+private struct WaitingOrb: View {
+  let animated: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let pulse = animated && !reduceMotion
+    Circle().fill(
+      LinearGradient(colors: [.cyan, .blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+    )
+    .frame(width: 10, height: 10)
+    .shadow(color: .blue.opacity(0.65), radius: 4)
+    .shadow(color: .purple.opacity(0.35), radius: 7)
+    .phaseAnimator(pulse ? [false, true] : [false]) { orb, bright in
+      orb.opacity(bright ? 0.65 : 1)
+    } animation: { _ in
+      .easeInOut(duration: 1.1)
+    }
+    .accessibilityHidden(true)
   }
 }
 

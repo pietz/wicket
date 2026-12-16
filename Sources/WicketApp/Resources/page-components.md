@@ -14,10 +14,14 @@ An inline item takes at most one action (run on Return, labelled by `action`):
 
 Content between opening and closing tags becomes the item's detail screen using the same Markdown and tags. Return opens it with any action at the end. Use `action-first="true"` to run a detail item's action on Return while keeping Show details in ⌘K. Items with an action or detail require a title. Two actions or a refused link drops the item. A titled row or tile with `id` is selectable and can be focused by address. IDs are unique per page, 1–64 ASCII letters, digits, periods, underscores, or hyphens.
 
-Extension pages can place declared JSON items with `<row item="standup"/>`, `<tile item="weather"/>`, or `<span item="meeting" lane="Mon" from="09:00" to="09:30"/>`. A placement uses the item's slots, detail and actions. Other tag attributes are ignored. IDs are shared with inline items and each declared item can be placed once. Missing or repeated references are dropped. Unplaced items follow the body. Place a declared control with `<field name="view"/>`. Unplaced controls follow the body before unplaced items.
+Extension pages can place declared JSON items with `<row item="standup"/>`, `<tile item="weather"/>`, or `<span item="meeting" lane="Mon" from="09:00" to="09:30"/>`. A placement uses the item's slots, detail and actions. Other tag attributes are ignored. IDs are shared with inline items and each declared item can be placed once. Missing or repeated references are dropped. Unplaced items follow the body. Place a declared control with `<field name="view"/>`. To put a view switch beside the page title, use `<field name="view" placement="header"/>` at the top level. Only one choice control can go there. Its label stays accessible and appears beside the switch if it differs from the field name ignoring case. Unplaced controls follow the body before unplaced items.
 
 - **`row`** groups with adjacent rows. With only `label` and `value`, it displays a wrapping, selectable property. A titled row supports a leading dot via `color="#6476D9"` and can use `highlighted="true"` for a decorative selection background.
   `<row label="09:30" title="Standup" subtitle="Zoom" value="15 min" open="https://zoom.us/j/123" action="Join in Zoom"/>`
+- **Featured row** puts a short link action on the row and shows its `value` as a badge. Use once at the top level, with `open` as the first action and a short action name (up to 24 UTF-8 bytes). In an extension the row can also carry the page’s single matching Open shortcut.
+  `<row layout="featured" label="09:30" title="Standup" value="Now" open="https://zoom.us/j/123" action="Join Zoom"/>`
+- **Summary tile** gives one short value the most space, with the title and supporting text beside it. Use a standalone summary above a breakdown. It stays separate from adjacent tiles in an agent answer.
+  `<tile layout="summary" value="3°" title="Overcast" subtitle="Berlin · Feels like -1° · Wind 6 km/h"/>`
 - **`tile`**: box. 1–3 across: label, large title, subtitle, corner icon (options, prices, figures). 4–7 across: centered label, icon, title (forecasts, series).
   `<tile label="Yearly" icon="calendar" title="€240" subtitle="€20 a month"/>`
 - **`progress`**: thin bar (`label`, `value`, `percent` 0–100) for capacity, shares, and progress. Consecutive bars share a line. Self-closing, no detail.
@@ -43,7 +47,7 @@ Extension pages can place declared JSON items with `<row item="standup"/>`, `<ti
   <span lane="Mon" from="09:00" to="09:30" title="Standup"/>
   </timeline>
   ```
-- **`columns`**: equal-width cells for tiles, cards, or charts. Cells sit side by side and wrap when space runs out. Wrap a comparison in `<columns>` and put each tile on its own line. Adjacent top-level tiles in an agent reply also form columns automatically. Prose and other blocks separate tile groups. A lone tile fills its block. Extension pages use `<columns>` for side-by-side tiles.
+- **`columns`**: equal-width cells for tiles, cards, or charts. Cells sit side by side and wrap when space runs out. Wrap a comparison in `<columns>` and put each tile on its own line. Adjacent regular top-level tiles in an agent reply also form columns automatically. Prose and other blocks separate tile groups. A lone tile fills its block. Extension pages use `<columns>` for side-by-side tiles.
 
   ```
   <columns>

@@ -36,7 +36,7 @@ enum AnswerMarkdown {
   enum Native {
     case tag(Tag, detail: String? = nil, action: Page.Named? = nil)
     case chart(Chart, pending: Bool)
-    case field(String)
+    case field(String, header: Bool)
   }
 
   struct Reading {
@@ -365,7 +365,7 @@ enum AnswerMarkdown {
         if selfClosing, !closing, names.count == 1, controls.contains(names[0].1),
           placed.insert(names[0].1).inserted
         {
-          emit(.field(names[0].1))
+          emit(.field(names[0].1, header: tag.values.contains { $0 == ("placement", "header") }))
         }
       } else if keepDetails {
         add(name == "badge" ? nonce : "\n\n\(nonce)\n\n")
