@@ -516,3 +516,37 @@ private func diagnosticsAttributesPermissionChecksAndRegistrations(_ writer: Dia
   await recorder.finish()
   #expect(!(try String(contentsOf: url, encoding: .utf8)).contains(sentinel))
 }
+
+@MainActor @Test func handledIssuesArePrivateBoundedAndSurviveRestart() async throws {
+  let root = try scratch()
+  defer { try? FileManager.default.removeItem(at: root) }
+  let url = root.appending(path: "runtime.json")
+  let recorder = RuntimeRecorder(url: url)
+  let model = LauncherModel(
+    history: UsageHistory(url: root.appending(path: "usage.json")), folder: root, runtime: recorder)
+  for code in ["timeout", "private-sentinel"] {
+    _ = try extensionFolder(
+      root, name: code == "timeout" ? "rates" : "unknown",
+      script: #"cat >/dev/null; echo '{"body":"private-sentinel","diagnostic":"\#(code)"}'"#)
+  }
+  await model.extensions.reload()
+  for name in ["rates", "unknown", "rates"] {
+    model.navigator.go(Address(id: "extension:" + name, input: "private-sentinel"))
+    await model.navigator.settled()
+  }
+  #expect(recorder.record.recentFailures.isEmpty)
+  #expect(recorder.record.extensionIssues?.first?.code == .timeout)
+  #expect(recorder.record.extensionIssues?.first?.count == 2)
+  await model.finish()
+  #expect(try !String(contentsOf: url, encoding: .utf8).contains("private-sentinel"))
+  let restarted = RuntimeRecorder(url: url)
+  #expect(restarted.record.extensionIssues?.count == 1)
+  #expect(restarted.record.extensionIssues?.first?.extensionID == "extension:rates")
+  #expect(restarted.record.extensionIssues?.first?.count == 2)
+  let future = Date.now.addingTimeInterval(8 * 86400)
+  restarted.observeDiagnostic("extension:weather", code: .offline, at: future)
+  #expect(restarted.record.extensionIssues?.count == 1)
+  for i in 0..<70 { restarted.observeDiagnostic("extension:\(i)", code: .timeout, at: future) }
+  #expect(restarted.record.extensionIssues?.count == 64)
+  await restarted.finish()
+}

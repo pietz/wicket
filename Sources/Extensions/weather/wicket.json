@@ -1,6 +1,6 @@
 {
   "contract": 3,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "name": "Weather",
   "description": "Current weather and five-day forecasts",
   "keyword": "weather",

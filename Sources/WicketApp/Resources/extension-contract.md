@@ -50,6 +50,8 @@ Exit within 10 seconds. Wicket stops the process tree on completion, cancellatio
 - **Save:** `{"save":{"setting":"moves","values":{"title":"Left Half"}}}` answers an action and opens the native editor for review.
 - **Done:** Empty stdout after a successful action closes the panel. View and match requests need something to show.
 
+When a request fails but you can still show a useful view, include one optional top-level code, e.g. `{"items":[],"diagnostic":"timeout"}`. Report a failed attempt once, even if you show cached data. Omit it on cache hits, suppressed retries, invalid input, no matches and cancellation. Never include request data or error text. Wicket 0.14.2 recognizes `timeout`, `offline`, `connection`, `rateLimited`, `httpClient`, `httpServer`, `invalidResponse`, `storage`, `launch`, `systemAction`, `diskScan`, `eject` and `accessibility`. Unknown codes are ignored.
+
 Views can set `title`, header `actions`, and arrival `focus`. Use `item:<id>` (`row:<id>` is an alias) or `field:<name>`. With no selection, a live page uses its first header action. Pending live results delay Return and drop it if the selected item or action changes. ⌘Return asks the agent.
 
 ### Items and actions

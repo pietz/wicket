@@ -301,7 +301,7 @@ func weatherRootSkipsShortCityNames(_ city: String) async throws {
   let cached = try await view("weather nowhere", root: true, cacheDirectory: cache, fetch: unexpectedFetch)
   #expect(cached == ProviderView())
   let unavailable = try await view("weather Berlin", root: true) { _ in throw URLError(.timedOut) }
-  #expect(unavailable == ProviderView())
+  #expect(unavailable.items.isEmpty && unavailable.body == nil && unavailable.diagnostic == .timeout)
 }
 
 private func unexpectedFetch(_ url: URL) throws -> Data {

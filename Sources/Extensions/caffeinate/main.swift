@@ -213,8 +213,9 @@ func answer(
   // Without the lock two requests could each replace the record and leave a keeper nobody can stop.
   if submitted, lock < 0 || flock(lock, LOCK_EX) != 0 {
     return
-      "{\"items\":[\(row("failed", "Could not keep your Mac awake", "Its state file is not writable", icon: "exclamationmark.triangle"))]}"
+      "{\"diagnostic\":\"storage\",\"items\":[\(row("failed", "Could not keep your Mac awake", "Its state file is not writable", icon: "exclamationmark.triangle"))]}"
   }
+  var diagnostic = ""
   var awake = running(in: folder)
   if submitted {
     // A row's Keep Awake, or the search bar submitted with a duration (`caff 2` at the root); entering
@@ -227,6 +228,7 @@ func answer(
       default: nil
       }
     if let seconds = startFor {
+      diagnostic = #""diagnostic":"launch","#
       if let pid = launch(seconds), let begun = startTime(of: pid) {
         let started = Awake(pid: pid, start: begun, until: seconds.map(now.after))
         if record(started, in: folder) {
@@ -236,6 +238,7 @@ func answer(
           let active = row("stop", state.title, state.subtitle, icon: "cup.and.saucer.fill", action: "stop")
           return "{\"items\":[\(active)]}"
         }
+        diagnostic = #""diagnostic":"storage","#
         kill(pid, SIGTERM)
       }
       rows.append(
@@ -255,7 +258,7 @@ func answer(
   } else {
     rows.append(preview)
   }
-  return "{\"items\":[" + rows.joined(separator: ",") + "]}"
+  return "{" + diagnostic + "\"items\":[" + rows.joined(separator: ",") + "]}"
 }
 
 print(

@@ -432,6 +432,10 @@ final class ExtensionHost {
     return try await withTaskCancellationHandler {
       do {
         let view = try await task.value
+        try Task.checkCancellation()
+        if let code = view?.diagnostic {
+          runtime?.observeDiagnostic(command.id, code: code)
+        }
         runtime?.extensionWarnings(command.id, view?.warnings ?? [])
         return view
       } catch {

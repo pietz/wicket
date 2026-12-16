@@ -38,10 +38,13 @@ func captureWindows<AX: WindowCaptureAccessibility>(
   _ apps: [CaptureApp<AX>], displays: [Display], commandName: String
 ) -> String {
   let deadline = ContinuousClock.now + .seconds(7)
-  func denied() -> String { answer(problem: accessibilityProblem(commandName), commands: "") }
+  func denied() -> String {
+    answer(problem: accessibilityProblem(commandName), commands: "", diagnostic: "accessibility")
+  }
   func timedOut() -> String {
     answer(
-      problem: problem("Window capture timed out", "Close any unresponsive apps and try again"), commands: "")
+      problem: problem("Window capture timed out", "Close any unresponsive apps and try again"), commands: "",
+      diagnostic: "timeout")
   }
   var captured: [CapturedWindow] = []
   for app in apps where !app.hidden {
@@ -78,7 +81,9 @@ func captureWindows<AX: WindowCaptureAccessibility>(
 func saveCurrentWindow<AX: WindowAccessibility>(
   _ ax: AX, displays: [Display], commandName: String, layout: Layout
 ) -> String {
-  func denied() -> String { answer(problem: accessibilityProblem(commandName), commands: "") }
+  func denied() -> String {
+    answer(problem: accessibilityProblem(commandName), commands: "", diagnostic: "accessibility")
+  }
   func unavailable() -> String {
     answer(problem: problem("Focus a standard window to save its position"), commands: "")
   }

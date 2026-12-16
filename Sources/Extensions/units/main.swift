@@ -10,7 +10,7 @@ let marks = NumberMarks(request?["locale"])
 let settings = request?["settings"]
 let input = request?["input"]?.string ?? ""
 
-func conversion() async -> String {
+func conversion(onFailure: (NetworkFailure) -> Void) async -> String {
   guard let quantity = Quantity(input, marks: marks) else { return #"{"items":[]}"# }
   let value: Double
   let unit: String
@@ -28,7 +28,7 @@ func conversion() async -> String {
     let directory = ProcessInfo.processInfo.environment["WICKET_DATA_DIR"].map {
       URL(filePath: $0, directoryHint: .isDirectory)
     }
-    guard let rate = await exchangeRate(from: source, to: target, in: directory) else {
+    guard let rate = await exchangeRate(from: source, to: target, in: directory, onFailure: onFailure) else {
       let pair = quoted("\(source) → \(target)")
       return
         #"{"items":[{"id":"rates-unavailable","title":"Exchange rate unavailable","subtitle":\#(pair),"actions":[]}]}"#
@@ -52,4 +52,6 @@ func conversion() async -> String {
     #"{"items":[{"id":"result","title":\#(quoted(title)),"subtitle":\#(quoted(subtitle)),"icon":\#(quoted(icon)),"prominent":true,"actions":[{"type":"copy","text":\#(quoted(text))}]}]}"#
 }
 
-print(await conversion())
+var failure: NetworkFailure?
+let view = await conversion { failure = $0 }
+print(failure?.reporting(in: view) ?? view)

@@ -75,8 +75,9 @@ func resultPage(_ command: String, output: CommandOutput) -> String {
     """
 }
 
-let failed =
-  #"{"items":[{"id":"failed","title":"Could not open the terminal","icon":"exclamationmark.triangle","actions":[]}]}"#
+func failed(_ diagnostic: String) -> String {
+  #"{"diagnostic":"\#(diagnostic)","items":[{"id":"failed","title":"Could not open the terminal","icon":"exclamationmark.triangle","actions":[]}]}"#
+}
 
 // MARK: - The terminal
 
@@ -193,7 +194,7 @@ func answer(
   }
   sweep(temporary)
   let script = terminalScript(command, folder: homeFolder(), shell: loginShell())
-  guard let path = writeCommandFile(script, in: temporary) else { return failed }
+  guard let path = writeCommandFile(script, in: temporary) else { return failed("storage") }
   if let bundleID = request?["settings"]?["terminal"]?.string, bundleID != "default",
     open(["/usr/bin/open", "-b", bundleID, path])
   {
@@ -201,7 +202,7 @@ func answer(
   }
   guard open(["/usr/bin/open", path]) else {
     unlink(path)
-    return failed
+    return failed("launch")
   }
   return ""
 }

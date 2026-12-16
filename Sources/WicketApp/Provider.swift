@@ -83,6 +83,11 @@ struct ProviderView: Codable, Sendable, Equatable {
   var form: Form?
   var save: Save?
   var focus: String?
+  enum Diagnostic: String, Codable, Sendable {
+    case timeout, offline, connection, rateLimited, httpClient, httpServer, invalidResponse
+    case storage, launch, systemAction, diskScan, eject, accessibility
+  }
+  var diagnostic: Diagnostic?
   var warnings: [String] = []
   let fields: [Field]?
   /// A host command can supply the native page directly. Never part of the wire format.
@@ -120,7 +125,7 @@ struct ProviderView: Codable, Sendable, Equatable {
 
   struct Empty: Error {}
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case body, items, actions, fields, title, form, save, focus
+    case body, items, actions, fields, title, form, save, focus, diagnostic
   }
   init(from decoder: any Decoder) throws {
     ExtensionWarnings.check(decoder, CodingKeys.self)
@@ -150,6 +155,8 @@ struct ProviderView: Codable, Sendable, Equatable {
       fields: fields,
       title: try c.decodeIfPresent(String.self, forKey: .title)
     )
+    // Ignore unsupported codes. A diagnostic must never break an otherwise valid reply.
+    diagnostic = try? c.decodeIfPresent(Diagnostic.self, forKey: .diagnostic)
     self.form = form
     self.save = save
     focus = try c.decodeIfPresent(String.self, forKey: .focus)
@@ -158,6 +165,7 @@ struct ProviderView: Codable, Sendable, Equatable {
   func encode(to encoder: any Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     if let save { return try c.encode(save, forKey: .save) }
+    try c.encodeIfPresent(diagnostic, forKey: .diagnostic)
     try c.encodeIfPresent(body, forKey: .body)
     try c.encode(items, forKey: .items)
     try c.encode(actions, forKey: .actions)

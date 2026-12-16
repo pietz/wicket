@@ -61,7 +61,7 @@ func weatherView(
       title: title, copyTitle: "\(temperature) \(weather.title)", location: place.location,
       details: details, forecast: forecast)
   } catch {
-    return rootMatch ? noWeatherItems : weatherUnavailable
+    return NetworkFailure(error).reporting(in: rootMatch ? noWeatherItems : weatherUnavailable)
   }
 }
 

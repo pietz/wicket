@@ -195,7 +195,7 @@ func systemHiddenFilesOffersTheActionForTheCurrentState(_ query: String, _ shown
   let response = answer(SystemRequest(event: "action", action: "eject"), using: system)
   let view = try #require(response)
   let rows = try #require(view["items"] as? [SystemView])
-  #expect(scanDeadlines.count == 1 && view.keys.sorted() == ["items"])
+  #expect(scanDeadlines.count == 1 && view["diagnostic"] as? String == "eject")
   #expect(rows.compactMap { $0["title"] as? String } == ["Archive, Backup", "Wicket Installer", "Work"])
   #expect(
     rows.compactMap { $0["subtitle"] as? String } == [

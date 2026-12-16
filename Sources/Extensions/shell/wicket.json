@@ -5,7 +5,7 @@
   "command": ["./main"],
   "match": "^>",
   "contract": 3,
-  "version": "1.1.1",
+  "version": "1.1.2",
   "fields": [
     {"name": "query", "type": "text", "placeholder": "Shell command", "description": "Preview a shell command"}
   ],

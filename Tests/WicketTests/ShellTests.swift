@@ -56,6 +56,7 @@ private func request(
     _ in false
   }
   #expect(refused.contains("Could not open the terminal"))
+  #expect(try JSONDecoder().decode(ProviderView.self, from: Data(refused.utf8)).diagnostic == .launch)
   #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path).count == 2)
 }
 

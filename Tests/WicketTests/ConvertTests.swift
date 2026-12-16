@@ -168,3 +168,29 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
   }
   await model.finish()
 }
+
+@Test func currencyDiagnosticsOnlyCountRealFetchFailures() async throws {
+  let directory = try scratch()
+  defer { try? FileManager.default.removeItem(at: directory) }
+  var issues: [NetworkFailure] = []
+  let now = Date.now
+  for delay in [0.0, 1, 60] {
+    _ = await exchangeRate(
+      from: "GBP", to: "EUR", in: directory, now: now.addingTimeInterval(delay),
+      fetch: { _, _ in
+        if delay == 0 { throw URLError(.timedOut) }
+        return Data("invalid".utf8)
+      }, onFailure: { issues.append($0) })
+  }
+  #expect(issues == [.timeout, .invalidResponse])
+  for (status, expected) in [(429, NetworkFailure.rateLimited), (503, .httpServer), (403, .httpClient)] {
+    let response = try #require(
+      HTTPURLResponse(
+        url: URL(string: "https://example.org")!, statusCode: status,
+        httpVersion: nil, headerFields: nil))
+    #expect(throws: expected) { try NetworkFailure.check(response) }
+    let json = expected.reporting(in: #"{"items":[]}"#)
+    let view = try JSONDecoder().decode(ProviderView.self, from: Data(json.utf8))
+    #expect(view.diagnostic?.rawValue == expected.rawValue)
+  }
+}

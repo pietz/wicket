@@ -544,7 +544,10 @@ func perform<AX: WindowAccessibility>(
 
 /// What the program prints: a problem alone, since the panel orders a command's items by what is typed
 /// and a matching command would rank above it, else the commands (a JSON array's contents).
-func answer(problem: String?, commands: String) -> String { #"{"items":["# + (problem ?? commands) + "]}" }
+func answer(problem: String?, commands: String, diagnostic: String? = nil) -> String {
+  let field = diagnostic.map { #""diagnostic":"\#($0)","# } ?? ""
+  return "{" + field + #""items":["# + (problem ?? commands) + "]}"
+}
 
 /// Nil is a successful hidden move. Non-submitted requests only browse the stock commands.
 @MainActor func windowAnswer(

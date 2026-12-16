@@ -18,7 +18,8 @@ private struct CachedRate: Codable {
 
 func exchangeRate(
   from source: String, to target: String, in directory: URL?, now: Date = .now,
-  fetch: (String, String) async -> Data? = fetchRate
+  fetch: (String, String) async throws -> Data? = fetchRate,
+  onFailure: (NetworkFailure) -> Void = { _ in }
 ) async -> ExchangeRate? {
   if source == target { return ExchangeRate(value: 1) }
   let file = directory?.appending(path: "rate-\(source)-\(target).json")
@@ -40,9 +41,14 @@ func exchangeRate(
   {
     return stale
   }
-  guard let data = await fetch(source, target), let latest = try? decoder.decode(Rate.self, from: data),
-    latest.base == source, latest.quote == target, latest.rate.isFinite, latest.rate > 0
-  else {
+  let latest: Rate
+  do {
+    guard let data = try await fetch(source, target) else { throw NetworkFailure.connection }
+    latest = try decoder.decode(Rate.self, from: data)
+    guard latest.base == source, latest.quote == target, latest.rate.isFinite, latest.rate > 0
+    else { throw NetworkFailure.invalidResponse }
+  } catch {
+    onFailure(NetworkFailure(error))
     if let retry { try? JSONEncoder().encode(now).write(to: retry, options: .atomic) }
     return stale
   }
@@ -53,12 +59,11 @@ func exchangeRate(
   return ExchangeRate(value: latest.rate)
 }
 
-private func fetchRate(_ source: String, _ target: String) async -> Data? {
+private func fetchRate(_ source: String, _ target: String) async throws -> Data? {
   let session = URLSession(configuration: .ephemeral)
   defer { session.finishTasksAndInvalidate() }
-  guard let url = URL(string: "https://api.frankfurter.dev/v2/rate/\(source)/\(target)"),
-    let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 4)),
-    (response as? HTTPURLResponse)?.statusCode == 200
-  else { return nil }
+  let url = URL(string: "https://api.frankfurter.dev/v2/rate/\(source)/\(target)")!
+  let (data, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: 4))
+  try NetworkFailure.check(response)
   return data
 }

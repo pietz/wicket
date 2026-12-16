@@ -53,7 +53,8 @@ func answer(_ request: SystemRequest, using system: SystemActions) -> SystemView
   case "eject":
     return eject(using: system)
   default:
-    return request.event == "action" ? failure("Unknown System action.") : ["items": []]
+    guard request.event == "action" else { return ["items": []] }
+    return ["items": [statusRow("failed", "Unknown System action.", icon: "exclamationmark.triangle")]]
   }
 }
 
@@ -94,18 +95,21 @@ private func statusRow(_ id: String, _ title: String, icon: String, subtitle: St
 }
 
 private func failure(_ title: String) -> SystemView {
-  ["items": [statusRow("failed", title, icon: "exclamationmark.triangle")]]
+  ["diagnostic": "systemAction", "items": [statusRow("failed", title, icon: "exclamationmark.triangle")]]
 }
 
 private func eject(using system: SystemActions) -> SystemView {
   // Leave two seconds for the reply before Wicket stops the extension.
   let deadline = DispatchTime.now() + .seconds(8)
   guard let disks = system.disks(deadline) else {
-    return failure(DispatchTime.now() >= deadline ? "Disk scan timed out." : "Could not read mounted disks.")
+    let expired = DispatchTime.now() >= deadline
+    var view = failure(expired ? "Disk scan timed out." : "Could not read mounted disks.")
+    view["diagnostic"] = expired ? "timeout" : "diskScan"
+    return view
   }
   guard !disks.isEmpty else { return ["items": [statusRow("empty", "No disks to eject", icon: "eject")]] }
   let errors = system.eject(disks, deadline)
-  return [
+  var view: SystemView = [
     "items": disks.map { disk in
       let error = errors[disk.device]
       return statusRow(
@@ -113,4 +117,6 @@ private func eject(using system: SystemActions) -> SystemView {
         subtitle: error ?? "Ejected")
     }
   ]
+  if !errors.isEmpty { view["diagnostic"] = "eject" }
+  return view
 }

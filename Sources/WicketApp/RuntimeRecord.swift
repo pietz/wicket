@@ -19,6 +19,13 @@ struct RuntimeRecord: Codable, Sendable {
     case backgroundRun = "hidden run"
     case rootPattern = "root pattern"
   }
+  struct ExtensionIssue: Codable, Sendable {
+    let extensionID: String
+    let code: ProviderView.Diagnostic
+    let count: Int
+    let lastSeen: Date
+  }
+
   struct ExtensionFailure: Codable, Sendable {
     let at: Date
     let extensionID: String
@@ -60,6 +67,11 @@ struct RuntimeRecord: Codable, Sendable {
   var lastVoiceFailure: VoiceFailure?
   var recentFailures: [ExtensionFailure] = []
   var extensionWarnings: [String: [String]]?
+  var extensionIssues: [ExtensionIssue]?
+
+  mutating func pruneIssues(at now: Date) {
+    extensionIssues?.removeAll { now.timeIntervalSince($0.lastSeen) >= 7 * 86400 }
+  }
 
   func isLive(process: (Int32) -> ProcessIdentity?) -> Bool {
     guard let executablePath, let processStartTimeMicroseconds else { return false }
@@ -75,7 +87,9 @@ struct RuntimeRecord: Codable, Sendable {
   static func read(_ url: URL) throws -> Self {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try decoder.decode(Self.self, from: Data(contentsOf: url))
+    var record = try decoder.decode(Self.self, from: Data(contentsOf: url))
+    record.pruneIssues(at: .now)
+    return record
   }
 }
 
@@ -93,6 +107,8 @@ final class RuntimeRecorder {
       pid: pid, executablePath: process?.executablePath ?? Bundle.main.executableURL?.path,
       bundlePath: Bundle.main.bundleURL.path, processStartTimeMicroseconds: process?.startTimeMicroseconds,
       updatedAt: Date())
+    // Carry only the bounded, content-free counts across launches, never process state or stderr.
+    if let url { record.extensionIssues = (try? RuntimeRecord.read(url))?.extensionIssues }
     writer = url.map { url in
       LatestWriter { record in
         let encoder = JSONEncoder()
@@ -157,6 +173,22 @@ final class RuntimeRecorder {
     var recorded = record.extensionWarnings ?? [:]
     recorded[id] = messages.isEmpty ? nil : messages
     record.extensionWarnings = recorded
+    save()
+  }
+
+  func observeDiagnostic(_ id: String, code: ProviderView.Diagnostic, at now: Date = .now) {
+    record.pruneIssues(at: now)
+    var issues = record.extensionIssues ?? []
+    // One entry per UTC day and cause. Repeated failures cannot evict other causes while typing.
+    let day = floor(now.timeIntervalSince1970 / 86400)
+    var count = 1
+    if let index = issues.firstIndex(where: {
+      $0.extensionID == id && $0.code == code && floor($0.lastSeen.timeIntervalSince1970 / 86400) == day
+    }) {
+      count += issues.remove(at: index).count
+    }
+    issues.append(.init(extensionID: id, code: code, count: count, lastSeen: now))
+    record.extensionIssues = Array(issues.suffix(64))
     save()
   }
 
