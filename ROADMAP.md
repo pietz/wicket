@@ -81,7 +81,9 @@ UI cleanup leftovers, done only when a change already touches that code and only
 
 ## To decide
 
-- **Agent turns in the background.** Escape leaves the conversation and the turn keeps running, as when the panel hides. ⌘. and the Cancel button cancel the turn. The launcher stays usable while it runs.
+- **Agent turns in the background.** Let Escape return to search while the turn keeps running. Keep ⌘. and Cancel for stopping it. Try running items first in the existing canvas. With recommendations off and an empty query, show only active items. Compare this with a status in the search strip and a pill above it. Keep the idle compact launcher to one search strip.
+- **Timers.** Revisit once background activities have a home. A timer extension could handle a spoken request such as “set a timer for two minutes” through the agent and show the remaining time alongside other activities.
+- **Agent-generated workflows.** Revisit after trying real requests as ordinary extensions. For example, the agent could build a command to preview and rename downloaded invoices. If running it by hand proves limiting, explore a schedule or folder trigger with explicit opt-in. Defer a separate workflow editor.
 - **macOS 26:** whether to support macOS 26 as well as 27, and what that costs in older APIs.
 - **Detailed permission prompts:** show what an agent's request will do (the command, file or change) before Allow.
 - **Root ranking.** Should a single close app match rank above Ask agent for typos and abbreviations such as `sfari` and `act mon`? Should learned usage apply before file search trims to eight results, so an often-opened file can still rank when eight newer files share its name?
