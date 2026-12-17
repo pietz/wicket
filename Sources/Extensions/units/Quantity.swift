@@ -1,6 +1,6 @@
 import Darwin
 
-/// Each unit's dimension and size in that dimension's base unit (metre, kilogram, litre, km/h).
+/// Each unit's dimension and size in that dimension's base unit (metre, kilogram, litre, km/h, second).
 /// Temperatures convert through kelvin instead.
 let units: [String: (dimension: String, size: Double)] = [
   "mm": ("length", 0.001), "cm": ("length", 0.01), "m": ("length", 1), "km": ("length", 1000),
@@ -8,6 +8,7 @@ let units: [String: (dimension: String, size: Double)] = [
   "g": ("mass", 0.001), "kg": ("mass", 1), "oz": ("mass", 0.028349523125), "lb": ("mass", 0.45359237),
   "ml": ("volume", 0.001), "l": ("volume", 1), "gal": ("volume", 3.785411784),
   "kmh": ("speed", 1), "mph": ("speed", 1.609344),
+  "ms": ("duration", 0.001), "s": ("duration", 1), "min": ("duration", 60), "h": ("duration", 3600),
   "c": ("temperature", 0), "f": ("temperature", 0), "k": ("temperature", 0),
 ]
 let temperatures = ["c": "°C", "f": "°F", "k": "K"]
@@ -19,6 +20,7 @@ let unitAliases: [String: String] = {
     "metre": "m", "kilometer": "km", "kilometre": "km", "inch": "in", "yard": "yd", "mile": "mi",
     "gram": "g", "kilogram": "kg", "ounce": "oz", "pound": "lb", "milliliter": "ml", "millilitre": "ml",
     "liter": "l", "litre": "l", "gallon": "gal",
+    "millisecond": "ms", "second": "s", "minute": "min", "hour": "h",
   ]
   for (name, symbol) in names {
     aliases[name] = symbol

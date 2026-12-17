@@ -168,7 +168,7 @@ private let states =
     "extension-pattern", "extension-list", "extension-quicklinks-empty", "extension-detail", "extension-both",
     "extension-image-icons", "extension-quicklinks-icons",
     "weather-keyword", "weather-root", "weather-root-larger", "weather-page", "weather-default",
-    "convert-cached-rate",
+    "calculator-percent", "convert-duration", "convert-cached-rate",
     "caffeinate-keyword", "caffeinate-off", "caffeinate-draft", "caffeinate-on",
     "caffeinate-started", "caffeinate-refreshed",
     "calendar-agenda", "calendar-clock-change", "calendar-week", "calendar-empty-day", "calendar-detail",
@@ -207,6 +207,10 @@ private func expectedText(_ name: String) -> [String] {
   if name == "weather-keyword" { return ["weather", "Ask agent"] }
   if name.hasPrefix("weather-root") {
     return ["Berlin", "overcast", "Feels like", "Wind", "Show Forecast", "Ask agent"]
+  }
+  if name == "calculator-percent" { return ["30%", "120", "36", "Calculator", "Copy"] }
+  if name == "convert-duration" {
+    return ["90 min", "1\(ProviderRequest.NumberMarks.current.decimal)5 hours", "Copy"]
   }
   if name == "convert-cached-rate" { return ["80 EUR", "Cached rate", "1 USD", "Copy"] }
   if name == "caffeinate-keyword" { return ["caff 2", "Caffeinate", "Minutes", "Seconds"] }
@@ -585,9 +589,14 @@ private func reportedExtensions() throws -> URL {
     }
     switch name {
     case "apps": model.navigator.input = "cal"
-    case "math":
+    case "math", "calculator-percent", "convert-duration":
       await model.extensions.reload()
-      model.navigator.input = "200*10%+2^3"
+      model.navigator.input =
+        switch name {
+        case "calculator-percent": "30% of 120"
+        case "convert-duration": "90 min in hours"
+        default: "200*10%+2^3"
+        }
       await model.navigator.settled()
     case "convert-cached-rate":
       let runner = ExtensionRunner(dataDirectory: folder.appending(path: "extension-data"))

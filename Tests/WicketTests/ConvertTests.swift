@@ -136,7 +136,9 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
   defer { try? FileManager.default.removeItem(at: folder) }
   let units = try official("units").manifest
   let calculator = try official("calculator").manifest
-  for input in ["10 km", "100 usd", "100 usd * 3", "€50 to gbp", "50€ to gbp", "10km in mi"] {
+  for input in [
+    "10 km", "100 usd", "100 usd * 3", "€50 to gbp", "50€ to gbp", "10km in mi", "90 min in hours",
+  ] {
     #expect(units.matches(input), "\(input)")
     #expect(!calculator.matches(input), "\(input)")
   }
@@ -158,6 +160,8 @@ func conversionShowsAnUnavailableRateWithoutActions(rate: String) async throws {
   let decimal = ProviderRequest.NumberMarks.current.decimal
   for (input, provider, title, copy) in [
     ("10 km in mi", "units", "6\(decimal)2137 mi", "6\(decimal)2137 mi"),
+    ("90 min in hours", "units", "1\(decimal)5 hours", "1\(decimal)5 hours"),
+    ("30% of 120", "calculator", "36", "36"),
     ("100 usd to eur", "units", "80 EUR", "80 EUR"),
     ("100 usd", "units", "80 EUR", "80 EUR"),
     ("=sqrt(2)", "calculator", "≈ 1\(decimal)4142", "1\(decimal)4142"),

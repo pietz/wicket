@@ -98,14 +98,16 @@ func queryLatency() async throws {
     "queryLatency: first list \(String(format: "%.2f", cold.first)) ms, first result \(String(format: "%.2f", cold.result ?? .nan)) ms; warm \(summary(warm)); typing \(summary(fast))"
   )
 
-  let units = try official("units").manifest
-  for query in ["10 km in mi"] where units.matches(query) {
+  for (query, provider) in [
+    ("10 km in mi", "extension:units"), ("90 min in hours", "extension:units"),
+    ("30% of 120", "extension:calculator"),
+  ] {
     var times: [Double] = []
     var rapid: [Double] = []
-    _ = await type(query, provider: "extension:units")
+    _ = await type(query, provider: provider)
     for _ in 0..<60 {
       _ = await type("x")
-      let (_, _, result) = await type(query, provider: "extension:units")
+      let (_, _, result) = await type(query, provider: provider)
       times.append(try #require(result))
     }
     for _ in 0..<20 {
@@ -114,7 +116,7 @@ func queryLatency() async throws {
         model.navigator.input = String(query.prefix(count))
         try await Task.sleep(for: .milliseconds(4))
       }
-      let (_, _, result) = await type(query, provider: "extension:units")
+      let (_, _, result) = await type(query, provider: provider)
       rapid.append(try #require(result))
     }
     print("queryLatency: \(query), warm \(summary(times)); typing \(summary(rapid))")
