@@ -1179,6 +1179,8 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
   #expect(fake.decisions.count == 2)
   session.cancel()
   #expect(fake.cancels == 1 && session.status == "Cancelling…")
+  let cancelling = AgentPresentation(session, AgentScreen(back: .refresh), actionProblem: nil)
+  #expect(cancelling.footer == "Cancelling…")
   // The CLI may report the turn as completed after the cancel: the user's cancel still wins.
   fake.end(cancelled: false)
   #expect(await eventually { !session.busy })

@@ -516,7 +516,7 @@ struct LauncherView: View {
       if shown.offersActions { Text("⌘K Actions") }
       if agent.busy, !shown.inDetail { cancelButton }
       if shown.inDetail || shown.returnsOnEscape {
-        Text("Esc Back")
+        Text("esc Back")
       } else if !agent.busy {
         Text(agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
       }
@@ -653,37 +653,35 @@ struct LauncherView: View {
   private func resultRow(_ result: Result) -> some View {
     let prominent = result.row.prominent == true && result.id == shown.rows.first?.id
     let selected = result.id == shown.selection
-    let action = selected && !recorder.isRecording ? shown.inlineReturnLabel : nil
-    return HStack(spacing: 8) {
+    let menu = shown.actionsTitle != nil
+    let action =
+      selected && !recorder.isRecording ? (menu ? shown.returnLabel : shown.inlineReturnLabel) : nil
+    return HStack(spacing: 0) {
       resultContent(result, prominent: prominent, selected: selected, action: action)
+        .padding(.horizontal, 10)
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { navigator.runRow(result) }
         .onTapGesture { if navigator.click(result.id) { navigator.runRow(result) } }
-      if selected, shown.actionsTitle != nil, let label = shown.returnLabel, !recorder.isRecording {
-        Button {
-          navigator.runRow(result)
-        } label: {
-          Image(systemName: "return").font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.secondary).frame(width: 28, height: 22)
-            .background(.primary.opacity(0.09), in: .rect(cornerRadius: 6))
-        }.buttonStyle(.plain).fixedSize().accessibilityLabel(label).help(label)
-      } else if let label = action {
+      if let label = action {
         Button {
           navigator.runRow(result)
         } label: {
           HStack(spacing: 6) {
-            Text(label).lineLimit(1)
-            Image(systemName: "return").imageScale(.small).accessibilityHidden(true)
+            if !menu { Text(label).lineLimit(1) }
+            Image(systemName: "return").imageScale(menu ? .medium : .small)
           }
           .font(.system(size: 12 * textSize.scale, weight: .medium))
+          .foregroundStyle(menu ? Color.secondary : Color.primary)
           .padding(.horizontal, 9).padding(.vertical, 4)
           .background(.primary.opacity(0.09), in: .rect(cornerRadius: 7))
+          .padding(.trailing, 10).frame(maxHeight: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).fixedSize().help(label)
+        .buttonStyle(.plain).fixedSize(horizontal: true, vertical: false).accessibilityLabel(label).help(
+          label)
       }
     }
-    .padding(.horizontal, 10).frame(
+    .frame(
       height: prominent ? textSize.rowHeight + 20 : textSize.rowHeight
     )
     .background {
@@ -972,7 +970,8 @@ private struct AnswerCaption: View {
               if let icon = metric.icon,
                 let image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
               {
-                Image(nsImage: image).accessibilityHidden(true)
+                Image(nsImage: image).resizable().scaledToFit().frame(width: 14 * scale, height: 14 * scale)
+                  .accessibilityHidden(true)
               }
               Text(metric.label)
               Text(metric.value).fontWeight(.medium).monospacedDigit().foregroundStyle(Ink.primary)

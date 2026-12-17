@@ -351,7 +351,6 @@ private struct PageRows: View {
     var width = context.size(48)
     for item in items {
       guard let label = item.label else { continue }
-      if item.color != nil { width = max(width, context.size(94)) }
       width = max(width, (label as NSString).size(withAttributes: [.font: font]).width.rounded(.up))
     }
     return min(context.width * 0.45, width)
@@ -435,7 +434,7 @@ private struct PageRow: View {
     .padding(.horizontal, grouped ? 14 : 10).padding(.vertical, grouped ? 6 : 0)
     .frame(minHeight: context.rowHeight)
     .background {
-      if selected || item.target == nil && item.highlighted || inlineLink != nil && selection == nil {
+      if selected || item.target == nil && item.highlighted {
         if grouped { Ink.selection } else { RoundedRectangle(cornerRadius: 12).fill(Ink.selection) }
       }
     }

@@ -170,7 +170,7 @@ struct AgentPresentation: Equatable {
   let turnStartedAt: Date?
   let expanded: Bool
   /// The footer's line: what the last action could not do (`Navigator.actionProblem`), else "Continuing
-  /// conversation" for a kept or reopened conversation, else the turn's status once it ends.
+  /// conversation" for a kept or reopened conversation, else the turn’s status when the timer stops.
   let footer: String
   @MainActor init(_ session: AgentSession, _ screen: AgentScreen, actionProblem: String?) {
     question = session.question
@@ -185,6 +185,6 @@ struct AgentPresentation: Equatable {
     turnStartedAt = session.turnStartedAt
     expanded = screen.expanded
     let continuing = session.continuing && !session.busy && !session.question.isEmpty
-    footer = actionProblem ?? (continuing ? "Continuing conversation" : busy ? "" : status)
+    footer = actionProblem ?? (continuing ? "Continuing conversation" : turnStartedAt == nil ? status : "")
   }
 }
