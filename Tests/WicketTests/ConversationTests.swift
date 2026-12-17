@@ -812,6 +812,46 @@ func backgroundTurnYieldsToSearchAndReviewRequiresItsOwnDecision(_ compact: Bool
   await model.finish()
 }
 
+@MainActor @Test func backgroundPermissionLeavesReturnWithTheTypedResult() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder, official: true)
+  try writeQuicklinks(in: folder)
+  model.store.load()
+  model.store.update {
+    $0.resultsOnlyWhenTyping = true
+    $0.aliases["vid"] = "wicket://links-search?entry=searches/youtube"
+  }
+  await model.extensions.reload()
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Summarize my notes")
+  try #require(await eventually { fake.running })
+  try #require(nav.escape())
+  nav.editInput("vid 30% of 120")
+  await nav.settled()
+  #expect(nav.selected?.row.id == "entry:searches/youtube")
+  #expect(nav.selected?.keywordArgument?.text == "30% of 120")
+  nav.editInput("30% of 120")
+  await nav.settled()
+  let calculation = try #require(nav.selected)
+  fake.ask()
+  nav.run()
+  #expect(surface.effects == [.run(.copy("36"), from: calculation)])
+  nav.editInput("2 hours to minutes")
+  await nav.settled()
+  #expect(nav.selected?.row.title == "120 minutes")
+  nav.editInput("")
+  await nav.settled()
+  #expect(nav.results.map(\.row.id) == [model.agent.turnID])
+  nav.run()
+  #expect(nav.presentation.permissionPending && fake.decisions.isEmpty && fake.prompts.count == 1)
+  await model.finish()
+}
+
 @MainActor @Test func aBackgroundTurnKeepsContextAndNeverReplaysTheCommand() async throws {
   let folder = try scratch()
   defer { removeHeadlessScratch(folder) }

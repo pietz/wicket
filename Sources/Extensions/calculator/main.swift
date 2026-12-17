@@ -509,7 +509,7 @@ private struct Parser {
         left = .binary(.multiply, left, try unary(depth: depth))
       } else if take("/") {
         left = .binary(.divide, left, try unary(depth: depth))
-      } else if fullGrammar && left.isPercent {
+      } else if left.isPercent {
         let saved = position
         guard readWord() == "of" else {
           position = saved
@@ -603,6 +603,20 @@ private struct Parser {
 // MARK: - Root screening
 
 private func isBareCalculation(_ text: ArraySlice<Character>, marks: Marks) -> Bool {
+  // Only a signed number on each side of "% of" may use a word without "=".
+  // Leave the word and locale-specific number parsing to Parser.
+  if let percent = text.firstIndex(of: "%"), text.contains(where: \.isLetter) {
+    func numeric(_ operand: ArraySlice<Character>) -> Bool {
+      let digits = operand.dropFirst(operand.first == "+" || operand.first == "-" ? 1 : 0)
+      return digits.first?.isWhitespace == false && digits.contains(where: isDigit)
+        && digits.allSatisfy { isDigit($0) || marks.isMark($0) || $0.isWhitespace }
+    }
+    let suffix = text[(percent + 1)...]
+    let word = suffix.drop(while: \.isWhitespace)
+    let afterWord = word.drop(while: \.isLetter)
+    return suffix.first?.isWhitespace == true && afterWord.first?.isWhitespace == true
+      && numeric(text[..<percent]) && numeric(afterWord.drop(while: \.isWhitespace))
+  }
   let operators = "+-*/^%"
   guard text.contains(where: isDigit), text.contains(where: { operators.contains($0) }),
     text.allSatisfy({

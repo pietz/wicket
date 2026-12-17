@@ -193,6 +193,8 @@ func arithmetic(input: String, expected: String) async throws {
   ("200 + (10% + 5%)", "200.15"),
   ("(100 + 10%) + 10%", "121"), ("200 + 10% * 2", "200.2"), ("100 / 10%", "1,000"),
   ("200 + -10%", "180"), ("=-10% of 200", "-20"),
+  ("30% of 120", "36"), (" −12.5 % OF 80 ", "-10"), (".5% of -200", "-1"),
+  ("٣٠% of ١٢٠", "36"), ("=10% of (200 + 50)", "25"),
 ])
 func percentages(input: String, expected: String) async throws {
   #expect(try await calculate(input)?.title == expected)
@@ -203,6 +205,7 @@ func percentages(input: String, expected: String) async throws {
   ("1,000 + 1", "1001", "2"), ("1.000 + 1", "2", "1001"), ("1,000,000 / 2", "500000", "500000"),
   ("1.000.000 / 2", "500000", "500000"), ("0,500 * 2", "1", "1"), ("1,5 + 1.5", "3", "3"),
   ("10,5%", "0.1", "0.1"), ("1234,500 * 2", "2469", "2469"),
+  ("12,5% of 100", "12.5", "12.5"),
 ])
 func decimalMarks(input: String, inUS: String, inGermany: String) async throws {
   #expect(try await calculate(input, us)?.copy == inUS)
@@ -277,16 +280,30 @@ func datesVersionsAndPhonesAreNotMath(input: String) async throws {
   let manifest = try official("calculator").manifest
   for input in [
     "12*7", "200 + 10%", "=10% of 200", "12 ÷ 3 × 2 − 1", "(2+3)*4", "1.234,5 + 0", "15%",
-    " =sqrt(9)", "=1e6", "=", "١٬٢٣٤٫٥ + 0",
+    " =sqrt(9)", "=1e6", "=", "١٬٢٣٤٫٥ + 0", "30% of 120", " −12,5 % OF 80 ", ".5% of -200",
+    "٣٠% of ١٢٠", "12,5% of 1\u{202F}000", "10% of 1,234.50",
   ] {
     #expect(manifest.matches(input), "\(input)")
   }
   for input in [
     "", "123", "hello", "saf", "10 km", "10 km in mi", "10 km + 5 mi", "100 usd in eur",
-    "100 usd * 3", "what is 2+2", "10% of 200", "12 times 7", "sqrt(9)", "1e6+2",
+    "100 usd * 3", "what is 2+2", "12 times 7", "sqrt(9)", "1e6+2",
   ] {
     #expect(!manifest.matches(input), "\(input)")
   }
+}
+
+@Test(
+  .serialized,
+  arguments: [
+    "30% of", "30% of -", "30% of 12.", "30% off 120", "30% of sales", "30% of 120 USD",
+    "30% of120", "30%of 120", "30%% of 120", "30% of 120%", "30% of 120 + 1", "10+20% of 120",
+    "30% of 1.2.3", "30% of 1 2", "30% of (120)", "30% of 2026-01-01", "30% of 555-1234", "30% of 1e2",
+    "30% of pi",
+  ])
+func barePercentOfRequiresTwoNumbers(input: String) async throws {
+  #expect(try !official("calculator").manifest.matches(input))
+  #expect(try await calculatorRow(input) == nil)
 }
 
 @Test(arguments: [
@@ -331,6 +348,7 @@ func explicitArithmetic(input: String, expected: String) async throws {
   ("=1e-200^2", "Result out of range"),
   ("=sqrt(-1)", "Undefined for this input"), ("=log(0)", "Undefined for this input"),
   ("=2+", "Finish the expression"), ("=1/0)", "Enter a valid expression"),
+  ("=30% of", "Finish the expression"),
   ("=10 km", "Use Convert for units and currencies"),
   ("=100 usd * 3", "Use Convert for units and currencies"),
   ("=€50", "Use Convert for units and currencies"),
@@ -462,6 +480,10 @@ func calculatorStatusesHaveNoCopyAction(input: String, title: String) async thro
   ("5 km in miles", "3.11 miles"), ("5km to Miles", "3.11 miles"), ("2 kilometres in feet", "6561.68 feet"),
   ("1 foot to inches", "12 inches"), ("10 pounds in kg", "4.54 kg"), ("3 lbs to grams", "1360.78 grams"),
   ("20 celsius in fahrenheit", "68 °F"), ("1 gallon in liters", "3.79 liters"),
+  ("90 min in hours", "1.5 hours"), ("2 hours to minutes", "120 minutes"), ("1500 ms to s", "1.5 s"),
+  ("1 hour in seconds", "3600 seconds"), ("1 minute to ms", "60000 ms"),
+  ("1 second in milliseconds", "1000 milliseconds"),
+  ("30min to h", "0.5 h"),
 ])
 func unitsConvert(input: String, expected: String) async throws {
   let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: us))
@@ -498,6 +520,7 @@ func unitsAcceptFrenchGroupingSpaces(_ space: String) async throws {
 @Test(arguments: [
   "10 km", "10 km in kg", "1\(String(repeating: "0", count: 400)) km in mm",
   "1e5 km in mi", "abc", "10 km in", "10 km to frogs", "10 km + 5 mi",
+  "90 min", "90 m in hours", "2 hours to m", "1500 ms in metres",
 ])
 func unitsWithoutAResultGiveNoRow(input: String) async throws {
   let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: us))
