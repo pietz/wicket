@@ -1,6 +1,6 @@
 #!/bin/sh
 # Records the landing page from the real panel: site/assets/demo-{light,dark}.mp4, the stills shown before
-# they play, the picture shared links show (og.jpg), the grid's answer picture (answer-*), and the
+# they play, the picture shared links show (og.jpg), the grid pictures (answer-*, glass-shot-*), and the
 # README's animation (readme-*.gif). Needs ffmpeg and cwebp, and Screen Recording allowed for the
 # terminal. It shows two windows on the main display, which `caffeinate -u` wakes even under a closed lid.
 set -eu
@@ -28,4 +28,6 @@ split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer
     -vf "crop=2080:1092:0:0,scale=1200:630:flags=lanczos" -q:v 3 "$root/site/assets/og.jpg"
   # The grid's answer picture, cut to the panel.
   cwebp -quiet -q 96 -crop 340 44 1400 1170 answer.png -o "$root/site/assets/answer-$theme.webp"
+  # A close-up of the search field and the leading icons in the results.
+  cwebp -quiet -q 96 -crop 140 0 850 606 glass.png -o "$root/site/assets/glass-shot-$theme.webp"
 done

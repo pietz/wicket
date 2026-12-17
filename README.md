@@ -24,7 +24,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/readme-dark.gif">
-    <img src="site/assets/readme-light.gif" width="960" alt="Wicket converts USD to EUR, charts Mac disk usage, opens the Berlin forecast, builds a Stocks extension and charts AAPL and NVDA, switches Calendar from Agenda to Week, and sets panel opacity to 40% and then 60% by request.">
+    <img src="site/assets/readme-light.gif" width="960" alt="Wicket converts minutes to hours, charts disk usage and opens the Berlin forecast. While the agent builds a Stocks extension, Wicket calculates 30% of 120. The demo shows AAPL and NVDA charts, Calendar’s agenda and week views, and panel opacity changing to 40% and then 60%.">
   </picture>
 </p>
 

@@ -3,8 +3,6 @@ import ScreenCaptureKit
 import Testing
 
 @testable import WicketApp
-@testable import calendar
-@testable import units
 
 // Opt-in recording of the launcher for the landing page (`site/`): the real panel with real glass over a
 // wallpaper, one PNG per moment and an ffmpeg list saying how long each moment lasts.
@@ -21,19 +19,12 @@ import Testing
 private let demoDirectory = ProcessInfo.processInfo.environment["WICKET_DEMO_DIR"]
 private let demoWallpaper = ProcessInfo.processInfo.environment["WICKET_DEMO_WALLPAPER"]
 
-private let demoRate = #"{"date":"2026-11-27","base":"USD","quote":"EUR","rate":0.8642}"#
-
-private func seedDemoRate(in directory: URL) async {
-  _ = await exchangeRate(from: "USD", to: "EUR", in: directory, now: .now) { _, _ in Data(demoRate.utf8) }
-}
-
 /// The storage and Stocks answers, with sample figures.
 private let demoTurns: [(question: String, answer: String)] = [
   (
     "What is taking up space on my Mac?",
     """
-    # 212 GB free
-    Your 1 TB disk is 79% full. Photos and movies take the most.
+    <tile layout="summary" value="212 GB" title="Free space" subtitle="Your 1 TB disk is 79% full."/>
     <chart title="Macintosh HD" unit="GB">
     <share label="Photos" value="286"/>
     <share label="Movies" value="164"/>
@@ -50,14 +41,14 @@ private let demoTurns: [(question: String, answer: String)] = [
     "Make an extension for stock prices",
     """
     # Stocks is ready
-    Type `stocks` and a ticker, such as `stocks AAPL`. It answers on its own, without me.
+    Type `stocks` and a ticker, such as `stocks AAPL`, to look up a price.
     <card icon="chart.line.uptrend.xyaxis">
     ## Stocks
     <row label="Keyword" value="stocks"/>
     <row label="Shows" value="Price, day change and a chart by month"/>
     <row label="Saved in" value="extensions/stocks"/>
     </card>
-    <row icon="arrow.right.circle" title="Try it now" subtitle="Open Stocks" open="wicket://stocks"/>
+    <row layout="featured" icon="chart.line.uptrend.xyaxis" title="Try a ticker" open="wicket://stocks" action="Open Stocks"/>
     """
   ),
 ]
@@ -76,7 +67,7 @@ private func installDemoStocks(in folder: URL) throws {
   let program = #"""
     #!/bin/sh
     case "$(cat)" in
-    *'"input":"AAPL"'*)
+    *'"ticker":"AAPL"'*)
       cat <<'PAGE'
     # $284.15
     Apple Inc. · AAPL <badge label="+1.2% today" tone="positive"/>
@@ -84,8 +75,8 @@ private func installDemoStocks(in folder: URL) throws {
     <card icon="chart.line.uptrend.xyaxis">
     ## Key figures
     <row label="Open" value="281.02"/>
-    <row label="Day range" value="280.40 – 285.10"/>
-    <row label="52 weeks" value="201.50 – 291.40"/>
+    <row label="Day low" value="280.40"/>
+    <row label="52W high" value="291.40"/>
     <row label="Market cap" value="$4.2T"/>
     </card>
     <chart title="Change by month" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
@@ -94,7 +85,7 @@ private func installDemoStocks(in folder: URL) throws {
     </columns>
     PAGE
       ;;
-    *'"input":"NVDA"'*)
+    *'"ticker":"NVDA"'*)
       cat <<'PAGE'
     # $183.42
     NVIDIA Corp. · NVDA <badge label="-1.6% today" tone="negative"/>
@@ -102,8 +93,8 @@ private func installDemoStocks(in folder: URL) throws {
     <card icon="chart.line.uptrend.xyaxis">
     ## Key figures
     <row label="Open" value="186.30"/>
-    <row label="Day range" value="181.65 – 187.10"/>
-    <row label="52 weeks" value="112.80 – 212.16"/>
+    <row label="Day low" value="181.65"/>
+    <row label="52W high" value="212.16"/>
     <row label="Market cap" value="$4.5T"/>
     </card>
     <chart title="Change by month" unit="%" labels="Dec,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
@@ -124,13 +115,10 @@ private func installDemoStocks(in folder: URL) throws {
 private let demoPage = (
   question: "How is the S&P 500 doing this year?",
   answer: """
-  # Up 14.2% this year
-  The S&P 500 closed at 6,712 on Friday, just below its high for the year.
-  <columns>
+  <tile layout="summary" value="6,712" title="S&P 500" subtitle="Friday’s close, just below the yearly high."/>
   <tile label="Year to date" icon="chart.line.uptrend.xyaxis" title="+14.2%" subtitle="5,877 → 6,712"/>
   <tile label="High" icon="arrow.up.right" title="6,790" subtitle="12 November"/>
   <tile label="Low" icon="arrow.down.right" title="5,480" subtitle="8 April"/>
-  </columns>
   <chart title="Return since January" unit="%" labels="Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov">
   <area values="1.1,0.1,-4.5,-5.2,0.6,5.5,7.9,9.9,13.8,14.7,14.2"/>
   </chart>
@@ -271,8 +259,8 @@ func demoCapture(dark: Bool) async throws {
   try FileManager.default.createDirectory(at: output, withIntermediateDirectories: false)
 
   let model = LauncherModel.testing(in: folder, official: true)
-  // Show Design review 15 minutes before it starts, outside the agenda's Join window.
-  try installCalendarFixture(CalendarWeek.recorded(), in: folder, minutes: -40)
+  // The recorded meeting is in progress, so Calendar features its Join Zoom action.
+  try installCalendarFixture(CalendarWeek.recorded(), in: folder)
   model.store.update {
     $0.resultsOnlyWhenTyping = true
     $0.voice.listenOnOpen = false
@@ -282,10 +270,6 @@ func demoCapture(dark: Bool) async throws {
   model.store.start()
   let runner = ExtensionRunner(dataDirectory: folder.appending(path: "extension-data"))
   try await seedRecordedWeather(in: runner.dataDirectory(for: "extension:weather"))
-  // A rate as if fetched just now, so the conversion neither waits on the network nor says it is cached.
-  let rates = runner.dataDirectory(for: "extension:units")
-  try FileManager.default.createDirectory(at: rates, withIntermediateDirectories: true)
-  await seedDemoRate(in: rates)
   await model.extensions.reload()
   let transcriber = FakeTranscriber()
   let panel = PalettePanel()
@@ -294,6 +278,10 @@ func demoCapture(dark: Bool) async throws {
   let stage = try DemoStage(wallpaper: URL(fileURLWithPath: try #require(demoWallpaper)), output: output)
   controller.show(listen: false)
   stage.place(under: panel)
+
+  // The time shown when a turn completes must match the reel, independent of capture speed.
+  var time = Date.now
+  model.agent.turnNow = { time }
 
   /// A blinking caret would be caught on or off at random, and flickers where the orb is stepped.
   func steadyCaret(in view: NSView?) {
@@ -307,6 +295,7 @@ func demoCapture(dark: Bool) async throws {
     steadyCaret(in: panel.contentView)
     try await Task.sleep(for: .milliseconds(160))
     try stage.add(try await stage.capture(windows ?? [stage.window, panel]), for: seconds)
+    time += seconds
   }
   func type(_ text: String) async throws {
     // Keep an uneven rhythm. Long questions go faster and skip the extra pause at spaces.
@@ -334,7 +323,7 @@ func demoCapture(dark: Bool) async throws {
   /// A question typed and sent, the orb while the agent works, then its answer.
   func ask(
     _ turn: (question: String, answer: String), workingSteps: Int, reading seconds: Double,
-    working: () async throws -> Void = {}
+    background: Bool = false, working: () async throws -> Void = {}
   ) async throws {
     try await type(turn.question)
     try await shot(0.35)
@@ -351,17 +340,34 @@ func demoCapture(dark: Bool) async throws {
     // The orb is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
     // about twenty uneven frames a second, which stutters.
     for step in 0..<workingSteps {
+      if background && step == workingSteps / 2 {
+        try #require(model.navigator.escape())
+        await model.navigator.settled()
+        try #require(model.navigator.presentation.inlineReturnLabel == "Resume")
+      }
       controller.frozenTurnElapsed = Double(step) / 60
       steadyCaret(in: panel.contentView)
       try await Task.sleep(for: .milliseconds(50))
       try stage.add(try await stage.capture([stage.window, panel]), for: 1.0 / 60)
     }
+    time += Double(workingSteps) / 60
     controller.frozenTurnElapsed = nil
+    if background {
+      try await type("30% of 120")
+      try #require(model.navigator.selected?.row.title == "36")
+      try await shot(1.6)
+    }
     try await working()
     agent.text(turn.answer)
     agent.end()
     #expect(await eventually { !model.agent.busy && agent.stopped })
     try #require(model.agent.answer == turn.answer, "The turn did not end with its answer")
+    if background {
+      model.navigator.input = ""
+      try await shot(1.2)
+      try #require(model.navigator.presentation.inlineReturnLabel == "Read")
+      try #require(model.activateReturn())
+    }
     try await Task.sleep(for: .milliseconds(400))
     try await shot(seconds)
   }
@@ -372,7 +378,8 @@ func demoCapture(dark: Bool) async throws {
 
   try await home()
 
-  try await type("100 usd to eur")
+  try await type("90 min in hours")
+  try #require(model.navigator.selected?.row.title == "1.5 hours")
   try await shot(1.6)
   try await home()
 
@@ -380,13 +387,16 @@ func demoCapture(dark: Bool) async throws {
   stage.keepAsStill()
   try await home()
 
-  try await type("weather Berlin")
-  try await shot(0.8)
+  // Complete the city in one edit so only the seeded Berlin forecast is requested.
+  try await type("weather ")
+  model.navigator.input = "weather Berlin"
+  try await shot(1.6)
+  try #require(model.navigator.selected?.row.id == "weather")
   try #require(model.activateReturn())
   try await shot(2.3)
   try await home()
 
-  try await ask(demoTurns[1], workingSteps: 180, reading: 1.3) {
+  try await ask(demoTurns[1], workingSteps: 144, reading: 1.6, background: true) {
     try installDemoStocks(in: folder)
     await model.extensions.reload()
   }
@@ -436,16 +446,23 @@ func demoCapture(dark: Bool) async throws {
   controller.hide()
   try await shot(0.05, of: [stage.window])
 
-  // The grid's answer picture is drawn as a page outside the recording, back at the default opacity.
+  // Draw both grid pictures outside the recording, back at the default opacity.
   try await setOpacity(0)
   controller.show(listen: false)
   await leave()
-  try await finishTurn(model, demoPage.question, demoPage.answer)
-  await model.navigator.settled()
-  panel.contentView?.layoutSubtreeIfNeeded()
-  steadyCaret(in: panel.contentView)
-  try await Task.sleep(for: .milliseconds(400))
-  try stage.write(try await stage.capture([stage.window, panel]), named: "answer")
+  func picture(_ name: String) async throws {
+    await model.navigator.settled()
+    panel.contentView?.layoutSubtreeIfNeeded()
+    steadyCaret(in: panel.contentView)
+    try await Task.sleep(for: .milliseconds(400))
+    try stage.write(try await stage.capture([stage.window, panel]), named: name)
+  }
+  model.navigator.input = "cal"
+  try await picture("glass")
+  try #require(model.navigator.results.contains { $0.row.title == "Calendar" })
+  model.navigator.input = ""
+  try await finishTurn(model, demoPage.question, demoPage.answer, elapsed: 3)
+  try await picture("answer")
 
   try stage.finish(openingWithWallpaperFor: 0.05)
   await controller.finish()
