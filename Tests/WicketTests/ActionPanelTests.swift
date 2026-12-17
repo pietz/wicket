@@ -50,19 +50,22 @@ private var two: [String: Any] {
     SettingsCommand.extensionAddress("extension:test", keepingPrevious: true), title: "Settings…")
   #expect(
     model.navigator.actions(of: command)
-      == command.row.actions + [settingsAction, RowAction(.hotkey(target, record: true))])
+      == command.row.actions + [
+        settingsAction, SettingsCommand.aliasAction(target, current: nil),
+        RowAction(.hotkey(target, record: true)),
+      ])
   model.store.bind(try Shortcut("ctrl+option+t"), to: target)
   let remove = RowAction(.hotkey(target, record: false))
   #expect(
     model.navigator.actions(of: command).map(\.label) == [
-      "Open", "Settings…", "Set Hotkey…", "Remove Hotkey",
+      "Open", "Settings…", "Set Alias…", "Set Hotkey…", "Remove Hotkey",
     ])
   #expect(model.navigator.actions(of: command).last == remove)
   #expect(model.navigator.activate(remove, from: command) && model.configuration.hotkeys.isEmpty)
   model.navigator.input = "settings"
   await model.navigator.settled()
   let settings = try #require(model.navigator.results.first { $0.provider == "settings" })
-  #expect(model.navigator.actions(of: settings).map(\.label) == ["Open", "Set Hotkey…"])
+  #expect(model.navigator.actions(of: settings).map(\.label) == ["Open", "Set Alias…", "Set Hotkey…"])
   // Inside a command an item without an address is only its own actions.
   model.navigator.go(Address(id: "test"))
   await model.navigator.settled()

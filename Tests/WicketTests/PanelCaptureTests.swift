@@ -50,6 +50,10 @@ private let setupText = [
 
 private let settingsPanelText = [
   "settings-root": ["Search Settings", "General", "Appearance", "Voice", "Extensions"],
+  "settings-launcher-alias-actions": ["Calendar", "Set Alias", "Set Hotkey"],
+  "settings-launcher-alias-form": ["Calendar", "Alias", "one word", "Save"],
+  "settings-launcher-alias-result": ["Calendar", "Weekly Sync"],
+  "settings-aliases": ["Aliases", "Calendar", "Clipboard", "Unavailable"],
   "settings-root-search": ["opacity", "Appearance"],
   "settings-launcher-extensions": ["Extensions"],
   "settings-launcher-match": ["Opacity", "Settings", "Appearance"],
@@ -311,7 +315,9 @@ private func expectedText(_ name: String) -> [String] {
       "Actions",
     ]
   }
-  if name.contains("actions") { return ["Settings", "Actions", "Open", "Set Hotkey", "esc Back"] }
+  if name.contains("actions") {
+    return ["Settings", "Actions", "Open", "Set Alias", "Set Hotkey", "esc Back"]
+  }
   if name == "extension-form-error" {
     return ["Name Chart", "Title required", "Enter a chart title", "Save"]
   }
@@ -1555,6 +1561,11 @@ private func reportedExtensions() throws -> URL {
     if state == "settings-extension-off" {
       initial.providers.append(.init("extension:window", enabled: false))
     }
+    if state == "settings-aliases" {
+      initial.aliases = [
+        "ag": "wicket://calendar", "cb": "wicket://clipboard", "lh": "wicket://window?item=left",
+      ]
+    }
     if state.hasPrefix("settings-quicklinks") {
       let bookmarks = [
         ["id": "wicket", "title": "Wicket Docs", "url": "https://wicket.app/docs", "keyword": "wd"],
@@ -1603,6 +1614,7 @@ private func reportedExtensions() throws -> URL {
       case "settings-general", "settings-general-larger", "settings-general-recording",
         "settings-general-filter", "settings-hotkey-conflict":
         "general"
+      case "settings-aliases": "aliases"
       case "settings-voice", "settings-voice-returned": "voice"
       case "settings-agent", "settings-agent-codex", "settings-agent-not-installed", "settings-agent-acp",
         "settings-agent-acp-options", "settings-agent-acp-pi", "settings-agent-history",
@@ -1633,6 +1645,21 @@ private func reportedExtensions() throws -> URL {
       if state != "settings-catalog" {
         navigator.runRow(try #require(navigator.results.first { $0.row.id == "system" }))
         if installGate != nil { navigator.run() }
+      }
+    case "settings-launcher-alias-actions", "settings-launcher-alias-form", "settings-launcher-alias-result":
+      navigator.input = "Calendar"
+      await navigator.settled()
+      navigator.toggleActions()
+      let alias = try #require(navigator.results.first { $0.row.title == "Set Alias…" })
+      navigator.select(alias.id)
+      if state != "settings-launcher-alias-actions" {
+        navigator.run()
+        if state == "settings-launcher-alias-result" {
+          navigator.editPageText("alias", to: "ag", turn: navigator.pageTurn)
+          navigator.run()
+          navigator.input = "ag Weekly Sync"
+          await navigator.settled()
+        }
       }
     case "settings-launcher-extensions":
       navigator.input = "extensions"
@@ -2168,6 +2195,14 @@ func scenariosSetUpTheirState(_ state: String) async throws {
     } else {
       #expect(nav.selectedTarget == "#row:install")
     }
+  case "settings-launcher-alias-actions":
+    #expect(model.navigator.selected?.row.title == "Set Alias…")
+  case "settings-launcher-alias-form":
+    #expect(model.navigator.focusedPageField == "alias" && model.navigator.presentation.returnLabel == "Save")
+  case "settings-launcher-alias-result":
+    #expect(
+      model.navigator.selected?.provider == "extension:calendar"
+        && model.navigator.selected?.keywordArgument?.text == "Weekly Sync")
   case _ where settingsPanelText[state] != nil:
     #expect(model.navigator.command?.id == "settings")
   case _ where state.hasPrefix("permission"):
@@ -2237,7 +2272,7 @@ func scenariosSetUpTheirState(_ state: String) async throws {
       model.navigator.page?.blocks.contains(.heading(2, "A useful extension")) == true
         && model.navigator.results.count == 2)
     #expect(model.navigator.selected?.row.id == "detail")
-  case "actions": #expect(model.navigator.actionsTitle == "Settings" && model.navigator.results.count == 2)
+  case "actions": #expect(model.navigator.actionsTitle == "Settings" && model.navigator.results.count == 3)
   case "extension-targets":
     #expect(
       model.navigator.results.count == 9 && model.navigator.selected?.row.title == "10° 7°"

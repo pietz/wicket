@@ -243,6 +243,17 @@ extension HostCommand {
     else { return nil }
     return itemHotkeyTarget(item, in: owner.id)
   }
+  /// Use today's root row, never an action or argument captured when the alias was set.
+  func aliasResult(_ target: HotkeyTarget, in configuration: Configuration) -> Result? {
+    guard let id = target.target, isAvailable(id, in: configuration) else { return nil }
+    guard let command = extensions.commands[id] else { return hostType(id)?.row }
+    if target.item == nil {
+      return command.manifest.hasCommandPage ? Ranking.command(id, command.manifest) : nil
+    }
+    guard let item = command.item(for: target), itemHotkeyTarget(item, in: id) != nil else { return nil }
+    return Result(provider: id, row: command.rootItem(item), rootExtensionRow: .item)
+  }
+
   /// The host's rows at the root, before ranking.
   func rootRows(_ configuration: Configuration) -> [Result] {
     Self.registered.filter {

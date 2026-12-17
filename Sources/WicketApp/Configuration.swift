@@ -88,6 +88,17 @@ struct Configuration: Codable, Equatable, Sendable {
   var agent = AgentConfiguration()
   var hotkey = Shortcut.default
   var hotkeys: [Hotkey] = []
+  /// One literal search word per command, item or list entry. Keys are lowercase after decoding.
+  var aliases: [String: String] = [:]
+  static func validAlias(_ name: String) -> Bool {
+    !name.isEmpty && !name.contains(where: \.isWhitespace)
+      && name.rangeOfCharacter(from: .controlCharacters) == nil
+  }
+  func alias(for target: HotkeyTarget) -> String? {
+    guard !aliases.isEmpty else { return nil }
+    let address = target.description
+    return aliases.first { $0.value == address }?.key
+  }
   /// Each extension's settings by folder name. The manifest validates its own values without affecting other settings.
   var extensions: [String: JSONValue] = [:]
   var appearance = Appearance.system
@@ -104,7 +115,7 @@ struct Configuration: Codable, Equatable, Sendable {
   var runsExtensions = true
   init() {}
   private enum CodingKeys: String, CodingKey {
-    case hotkey, hotkeys, appearance, opacity, providers, agent, voice, textSize,
+    case hotkey, hotkeys, aliases, appearance, opacity, providers, agent, voice, textSize,
       extensions, resultsOnlyWhenTyping, onboarded
   }
   init(from decoder: any Decoder) throws {
@@ -117,6 +128,25 @@ struct Configuration: Codable, Equatable, Sendable {
     if c.contains(.hotkeys), try !c.decodeNil(forKey: .hotkeys) {
       var entries = try c.nestedUnkeyedContainer(forKey: .hotkeys)
       hotkeys = try Hotkey.decodeBindings(&entries)
+    }
+    if let entries = try c.decodeIfPresent([String: String].self, forKey: .aliases) {
+      var used = Set<HotkeyTarget>()
+      for (name, address) in entries {
+        guard Self.validAlias(name), let target = HotkeyTarget(address),
+          target.description == address, target.target != nil, target.target != "agent",
+          target.input == nil, target.item == nil || target.target?.hasPrefix("extension:") == true
+        else {
+          throw DecodingError.dataCorruptedError(
+            forKey: .aliases, in: c,
+            debugDescription:
+              "Expected a single word and a wicket:// command, item or entry address without input")
+        }
+        guard aliases[name.lowercased()] == nil, used.insert(target).inserted else {
+          throw DecodingError.dataCorruptedError(
+            forKey: .aliases, in: c, debugDescription: "Alias names and addresses must be unique")
+        }
+        aliases[name.lowercased()] = address
+      }
     }
     extensions = try c.decodeIfPresent([String: JSONValue].self, forKey: .extensions) ?? extensions
     appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? appearance

@@ -259,6 +259,11 @@ import ServiceManagement
     let view: ProviderView
     switch section {
     case "", "root": view = ProviderView(items: rootRows(), title: Self.title)
+    case "aliases":
+      if let address = request.fields["target"], let target = HotkeyTarget(address) {
+        return aliasForm(target, fields: request.fields)
+      }
+      view = aliases()
     case "general": view = general()
     case "appearance": view = appearance()
     case "extensions": view = ProviderView(items: extensionRows(), title: "Extensions")
@@ -465,6 +470,11 @@ import ServiceManagement
       (
         "general", "General", config.hotkey.symbols + (login == .enabled ? " · Opens at login" : ""),
         "gearshape", .run(Self.address("general", keepingPrevious: true), title: "Open")
+      ),
+      (
+        "aliases", "Aliases",
+        config.aliases.isEmpty ? "Set an alias with ⌘K on a result" : "\(config.aliases.count) saved",
+        "textformat.abc", .run(Self.address("aliases", keepingPrevious: true), title: "Open")
       ),
       (
         "appearance", "Appearance",
@@ -812,6 +822,73 @@ import ServiceManagement
       case .failure(let error): catalogChangeFinished(section, error.localizedDescription)
       }
     }
+  }
+
+  static func aliasAction(_ target: HotkeyTarget, current: String?) -> RowAction {
+    var address = Self.address("", keepingPrevious: true)
+    address.fields = ["section": "aliases", "target": target.description]
+    address.fields?["original"] = current
+    return .run(address, title: current == nil ? "Set Alias…" : "Edit Alias…")
+  }
+
+  private func aliases() -> ProviderView {
+    var page = CommandPage(title: "Aliases")
+    page.paragraph(
+      "Select a command or saved item in search, press ⌘K and choose Set Alias. Type the alias to put that result first."
+    )
+    let rows = config.aliases.sorted { $0.key < $1.key }.compactMap { name, address -> PageBlock? in
+      guard let target = HotkeyTarget(address) else { return nil }
+      let available = directory.aliasResult(target, in: config) != nil
+      return page.row(
+        directory.hotkeyTitle(target) ?? address, id: Self.settingID(address),
+        subtitle: available ? nil : "Unavailable", value: name,
+        action: Self.aliasAction(target, current: name))
+    }
+    if !rows.isEmpty { page.card(rows) }
+    return page.view
+  }
+
+  private func aliasForm(_ target: HotkeyTarget, fields: [String: String]) -> ProviderView {
+    let current = fields["original"]
+    let title = directory.hotkeyTitle(target) ?? target.description
+    var page = CommandPage(title: "Aliases › " + title)
+    let hint =
+      current == nil
+      ? "Use one word. An exact alias takes priority over other results."
+      : "Clear the field and save to remove this alias."
+    page.card(
+      page.field(
+        Field(
+          name: "alias", type: .text, label: "Alias", description: hint,
+          placeholder: "Type an alias", value: fields["alias"] ?? current)))
+    var view = page.view
+    view.form = .init(action: "save-alias", title: "Save", values: nil)
+    return view
+  }
+
+  private func commitAlias(_ fields: [String: String]) -> FormProblem? {
+    if let problem = store.problem { return FormProblem(message: problem) }
+    guard let address = fields["target"], let target = HotkeyTarget(address) else {
+      return FormProblem(message: "This alias is no longer available.")
+    }
+    let name = (fields["alias"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let original = fields["original"]
+    guard Configuration.validAlias(name) || name.isEmpty && original != nil else {
+      return FormProblem(message: "Enter one word without spaces.", field: "alias")
+    }
+    if let other = config.aliases[name.lowercased()], other != address, let owner = HotkeyTarget(other) {
+      return FormProblem(
+        message: "“\(name)” is already assigned to \(directory.hotkeyTitle(owner) ?? other).", field: "alias")
+    }
+    writing = true
+    defer { writing = false }
+    var validation: FormProblem?
+    store.change {
+      do { try $0.setAlias(name, for: target, replacing: original) } catch let problem as FormProblem {
+        validation = problem
+      }
+    }
+    return validation ?? store.writeProblem.map { FormProblem(message: $0) }
   }
 
   private func general() -> ProviderView {
@@ -1200,11 +1277,12 @@ import ServiceManagement
         ? destructive(
           "Move to Trash…", question: "Move “\(title(id))” to the Trash?",
           message:
-            "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.",
+            "Your settings, aliases and hotkeys stay in config.json. You can restore the extension from the Trash.",
           allow: "Move to Trash", then: .init(.removeExtension(id, trash: true)))
         : destructive(
           "Remove", question: "Remove “\(title(id))”?",
-          message: "This removes the catalog’s files. Your settings and hotkeys stay in config.json.",
+          message:
+            "This removes the catalog’s files. Your settings, aliases and hotkeys stay in config.json.",
           allow: "Remove", then: .init(.removeExtension(id, trash: false)))
       page.card([
         restore,
@@ -1269,7 +1347,7 @@ import ServiceManagement
       extra.append(
         destructive(
           "Delete", question: "Delete “\(name)”?",
-          message: "This deletes the saved entry and its hotkey. This can’t be undone.",
+          message: "This deletes the saved entry, its alias and its hotkey. This can’t be undone.",
           then: .run(remove)))
       return page.row(
         name, id: Self.entryID(list, entry),
@@ -1324,9 +1402,11 @@ import ServiceManagement
   }
 
   func saveForm(_ screen: CommandScreen) -> FormProblem? {
-    screen.invalidTextField.map {
+    let fields = screen.request().fields
+    if fields["section"] == "aliases" { return commitAlias(fields) }
+    return screen.invalidTextField.map {
       FormProblem(message: "Enter a valid value for \($0.label).", field: $0.name)
-    } ?? commitEntry(screen.request().fields)
+    } ?? commitEntry(fields)
   }
 
   private func commitEntry(_ fields: [String: String]) -> FormProblem? {

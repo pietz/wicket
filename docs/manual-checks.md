@@ -16,5 +16,6 @@ These checks cover macOS and release behavior beyond the headless tests. Use Wic
 11. **Extensions page:** on the live site, Install opens the extension’s catalog detail with Install selected, both with Wicket running and after quitting it. The download starts only after activating Install in Wicket. Without Wicket installed, the “Nothing happened?” hint appears.
 12. **Extension-only update:** with a catalog-aware release installed, publish a newer compatible extension, reopen the panel after the hourly retry is due, and check that its stock install updates and an edited copy in a second profile keeps its version and edits.
 13. **Search results** — Move between apps and commands with the arrow keys. Click the selected result’s action and check that it runs once. Try a row with argument fields and verify that the button uses the draft. Check Weather and Convert at the largest text size and verify that VoiceOver reads the selected action.
+14. **Search aliases** — Select Calendar, press ⌘K and choose Set Alias. Type `ag` and press Return. Check that `ag meeting` puts Calendar first and Return opens it with the filter filled in. Clear the alias in Settings › Aliases and save.
 
 Report broken or off items with steps; open problems go in [ISSUES.md](../ISSUES.md).

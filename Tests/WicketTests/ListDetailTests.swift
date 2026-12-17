@@ -65,7 +65,7 @@ import Testing
   model.navigator.toggleActions()
   #expect(
     model.navigator.preview == nil
-      && model.navigator.results.map(\.row.title) == ["Copy", "Open", "Set Hotkey…"])
+      && model.navigator.results.map(\.row.title) == ["Copy", "Open", "Set Alias…", "Set Hotkey…"])
   #expect(model.navigator.escape() && model.navigator.preview?.turn == alpha.turn)
   #expect(model.navigator.selected?.row.id == "alpha")
   // Typing filters as in any list; a list left without details is a plain list.

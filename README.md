@@ -73,6 +73,8 @@ In search, click the action beside the selected result or press Return. Longer a
 
 Type a keyword and its text in one go, as in `weather Berlin`, `100 usd to eur`, or `> git status`. Not sure how something works? Press ⌘Return and ask: the agent knows Wicket's settings, extensions, and diagnosis.
 
+Give a command or saved item a shortcut in search with **⌘K › Set Alias…**. Try `cb` for Clipboard, `ag` for Calendar, or `gh` for a GitHub site search. Type `gh swift` to put that search first with “swift” filled in. Return runs the usual action. In **Settings › Aliases**, select an alias to edit it or clear the field and save to remove it.
+
 ## Extensions
 
 Install official extensions from **Settings › Extensions › Get Extensions…**, including Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and [System](docs/extensions/system.md), which adds searchable actions like Mute Audio and Eject Disks.

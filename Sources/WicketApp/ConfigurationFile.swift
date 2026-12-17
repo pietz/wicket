@@ -189,6 +189,26 @@ struct ConfigurationFile {
       object["hotkeys"] = entries.isEmpty ? nil : entries
     }
   }
+  /// Check the original and the new name under the writer lock so a stale form can't steal a binding.
+  func setAlias(_ name: String, for target: HotkeyTarget, replacing original: String?) throws {
+    try edit { object in
+      var aliases = object["aliases"] as? [String: String] ?? [:]
+      let address = target.description
+      let previous = aliases.first { $0.value == address }?.key
+      guard previous?.lowercased() == original else {
+        throw FormProblem(message: "This alias changed. Reopen the editor and try again.")
+      }
+      if let previous { aliases[previous] = nil }
+      if !name.isEmpty {
+        guard !aliases.keys.contains(where: { $0.lowercased() == name.lowercased() }) else {
+          throw FormProblem(message: "“\(name)” is already assigned. Choose another alias.", field: "alias")
+        }
+        aliases[name.lowercased()] = address
+      }
+      object["aliases"] = aliases.isEmpty ? nil : aliases
+    }
+  }
+
   /// Sets or, with nil, removes one of an extension's settings, dropping objects left empty.
   func set(_ key: String, to value: String?, forExtension folder: String) throws {
     try edit { object in
@@ -241,6 +261,12 @@ struct ConfigurationFile {
         }
       } else if let index {
         entries.remove(at: index)
+        if let aliases = object["aliases"] as? [String: String] {
+          let address = HotkeyTarget(target: "extension:" + folder, item: id, entryList: list.name)
+            .description
+          let remaining = aliases.filter { $0.value != address }
+          if remaining.count != aliases.count { object["aliases"] = remaining.isEmpty ? nil : remaining }
+        }
         if let bindings = object["hotkeys"] as? [[String: Any]] {
           let remaining = bindings.filter {
             guard let target = ($0["address"] as? String).flatMap({ HotkeyTarget($0) }) else { return true }

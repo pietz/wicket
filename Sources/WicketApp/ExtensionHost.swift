@@ -83,9 +83,11 @@ struct ExtensionCommand: Sendable, Equatable {
   /// where they have no subtitle, and their ids never meet the command row's.
   func rootItems(_ query: SearchQuery, including exact: ((Row) -> Bool)? = nil) -> [SearchIndex.Match] {
     itemIndex.best(query, limit: Self.rootItems, including: exact).map { match in
-      let row = shown(match.row, atRoot: true, subtitle: match.row.subtitle ?? manifest.name)
-      return .init(row: row, quality: match.quality)
+      .init(row: rootItem(match.row), quality: match.quality)
     }
+  }
+  func rootItem(_ row: Row) -> Row {
+    shown(row, atRoot: true, subtitle: row.subtitle ?? manifest.name)
   }
   /// The manifest's settings: the saved value, else the default; one with neither is left out.
   func settings(_ saved: JSONValue?) -> [String: JSONValue] {

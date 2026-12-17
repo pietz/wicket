@@ -48,11 +48,11 @@ struct KeywordQuery {
     lastText = last
   }
 
-  func argument(for row: Row, from provider: String, fieldsFor: (String) -> [Field])
+  func argument(for row: Row, from provider: String, alias: String? = nil, fieldsFor: (String) -> [Field])
     -> Argument?
   {
     guard
-      let start = row.keywords?.compactMap({ keyword -> String.Index? in
+      let start = (alias.map { [$0] } ?? row.keywords)?.compactMap({ keyword -> String.Index? in
         guard !keyword.isEmpty,
           let end = input.range(of: keyword + " ", options: [.anchored, .caseInsensitive])?.upperBound,
           end <= lastText
@@ -113,6 +113,13 @@ enum Ranking {
       row: Row(
         id: "open", title: title, icon: icon, actions: [.run(Address(extensionName: id))], keywords: keywords)
     )
+  }
+
+  static func command(_ id: String, _ manifest: ExtensionManifest) -> Result {
+    let row = Row(
+      id: "command", title: manifest.name, subtitle: manifest.keyword, icon: manifest.icon,
+      actions: [.run(Address(id: id, input: ""))], keywords: manifest.keyword.map { [$0] })
+    return Result(provider: id, row: row, rootExtensionRow: .command)
   }
 
   /// What a pattern extension did for the current input.
@@ -199,6 +206,7 @@ enum Ranking {
 
   /// The whole list at the root of the launcher, best first:
   ///
+  /// 0. An exact user alias, with text only if the target takes a keyword argument.
   /// 1. Exact keywords with text for an editable field, longest keyword first, then the name matches' tie-breaks.
   /// 2. Pattern extension results, one extension after another by name, each in its own order.
   /// 3. Name matches: apps, extension commands, extension items, the host's rows (Settings, Agent
@@ -228,6 +236,7 @@ enum Ranking {
   static func compose(
     query search: SearchQuery, names: [Names], patterns: [String: Pattern], running: Set<String> = [],
     extensions: [String: ExtensionManifest], problems: [String: ExtensionHost.Problem], hosts: [Result] = [],
+    alias: (name: String, result: Result)? = nil,
     hostFields: (String) -> [Field] = { _ in [] },
     usage: UsageStore, now: Date = Date(), agentConnected: Bool = true
   ) -> Output {
@@ -261,12 +270,13 @@ enum Ranking {
     // Name matches. Every row matches by its title and keywords; empty input matches everything given.
     struct Candidate { let result: Result, kind: Kind, tier: Int, usage: Double, score: Int }
     func candidate(
-      _ result: Result, _ kind: Kind, quality: SearchQuery.Quality? = nil, onlyKeyword: Bool = false
+      _ result: Result, _ kind: Kind, quality: SearchQuery.Quality? = nil, onlyKeyword: Bool = false,
+      aliasName: String? = nil
     ) -> Candidate? {
       if kind == .host || result.rootExtensionRow != nil,
         case .run(var address)? = result.row.actions.first?.kind,
         let argument = keyword?.argument(
-          for: result.row, from: result.provider,
+          for: result.row, from: result.provider, alias: aliasName,
           fieldsFor: {
             extensions[$0]?.fields ?? hostFields($0)
           })
@@ -287,7 +297,7 @@ enum Ranking {
           provider: result.provider, row: row, rootExtensionRow: result.rootExtensionRow,
           keywordArgument: argument)
         return Candidate(
-          result: match, kind: kind, tier: 3,
+          result: match, kind: kind, tier: aliasName == nil ? 3 : 4,
           usage: usage.frecency(result.id, query: argument.keyword, now: now),
           score: 0)
       }
@@ -313,18 +323,26 @@ enum Ranking {
     for id in extensions.keys where keyword != nil || !answered.contains(id) {
       let manifest = extensions[id]!
       guard manifest.hasCommandPage else { continue }
-      let row = Row(
-        id: "command", title: manifest.name, subtitle: manifest.keyword, icon: manifest.icon,
-        actions: [.run(Address(id: id, input: ""))],
-        keywords: manifest.keyword.map { [$0] })
       if let found = candidate(
-        Result(provider: id, row: row, rootExtensionRow: .command), .command,
+        command(id, manifest), .command,
         onlyKeyword: answered.contains(id))
       {
         candidates.append(found)
       }
     }
     if !query.isEmpty { candidates += hosts.compactMap { candidate($0, .host) } }
+    // Resolve separately from fuzzy matches, including items outside the per-extension limit.
+    if let alias {
+      let result = alias.result
+      let kind: Kind =
+        result.rootExtensionRow == .item ? .item : result.rootExtensionRow == .command ? .command : .host
+      if let pinned = candidate(
+        result, kind, quality: .init(tier: 4, score: 0), onlyKeyword: keyword != nil, aliasName: alias.name)
+      {
+        candidates.removeAll { $0.result.id == result.id }
+        candidates.append(pinned)
+      }
+    }
     candidates.sort { a, b in
       if a.tier != b.tier { return a.tier > b.tier }
       if let a = a.result.keywordArgument, let b = b.result.keywordArgument,
@@ -341,8 +359,10 @@ enum Ranking {
       let order = a.result.row.title.localizedStandardCompare(b.result.row.title)
       return order == .orderedSame ? a.result.id < b.result.id : order == .orderedAscending
     }
-    let keywordRows = candidates.prefix { $0.result.keywordArgument != nil }
-    if let first = keywordRows.first {
+    let shortcuts = candidates.prefix { $0.tier >= 3 }
+    if let first = shortcuts.first, first.tier == 4 {
+      reason = "alias: " + first.result.id
+    } else if let first = shortcuts.first {
       reason = "keyword with argument: " + first.result.id
     } else if reason == nil, let first = candidates.first, first.tier >= 1 {
       reason = "title prefix: " + first.result.id
@@ -367,10 +387,10 @@ enum Ranking {
         results: patternRows + (apps + rest).map(\.result) + failures + repairs,
         strongReason: "empty input lists apps first", firstProblem: firstProblem)
     }
-    if !keywordRows.isEmpty {
-      let matches = keywordRows.map { candidate in
+    if !shortcuts.isEmpty {
+      let matches = shortcuts.map { candidate in
         let shortcut = candidate.result
-        guard shortcut.rootExtensionRow == .command,
+        guard candidate.tier == 3, shortcut.rootExtensionRow == .command,
           case .run(let address)? = shortcut.row.actions.first?.kind
         else { return shortcut }
         // The prominent result can take the shortcut's place when Return runs the same request.
@@ -387,12 +407,13 @@ enum Ranking {
           provider: prominent.provider, row: prominent.row,
           matchedCommandField: shortcut.keywordArgument?.field, patternInput: input)
       }
-      let ids = Set(matches.map(\.id) + keywordRows.map(\.result.id))
+      let ids = Set(matches.map(\.id) + shortcuts.map(\.result.id))
       let ordered =
         matches + patternRows.filter { !ids.contains($0.id) }
         + candidates.dropFirst(matches.count).map(\.result)
       return Output(
-        results: ordered + ask + failures + repairs, strongReason: reason, firstProblem: firstProblem)
+        results: ordered + (shortcuts.first?.result.keywordArgument == nil ? [] : ask) + failures + repairs,
+        strongReason: reason, firstProblem: firstProblem)
     }
 
     // Fallbacks replace their extension's own command row when nothing is strong.

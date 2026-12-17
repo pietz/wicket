@@ -617,7 +617,8 @@ func examplesUsedByLinkedExtensionsKeepUserEdits(subfolder: String) throws {
   #expect(nav.selectedTarget == "#cancel")
   #expect(
     nav.page?.confirmation?.body
-      == "Your settings and hotkeys stay in config.json. You can restore the extension from the Trash.")
+      == "Your settings, aliases and hotkeys stay in config.json. You can restore the extension from the Trash."
+  )
   nav.run()
   #expect(nav.actionProblem == nil && host.locations[id] != nil)
   nav.run(remove)

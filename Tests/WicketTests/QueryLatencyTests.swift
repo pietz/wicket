@@ -137,6 +137,22 @@ func queryLatency() async throws {
     print("queryLatency: \(query), first list \(summary(times))")
   }
 
+  // Compare the same item by keyword and by user alias with other saved bindings present.
+  model.store.update { config in
+    for index in 0..<100 { config.aliases["a" + String(index)] = "wicket://example?item=" + String(index) }
+    config.aliases["ytx"] = "wicket://links-search?entry=searches/youtube"
+  }
+  for query in ["opacity", "yt cats", "ytx cats"] {
+    var times: [Double] = []
+    for _ in 0..<60 {
+      _ = await type("x")
+      let (first, _, _) = await type(query)
+      if query != "opacity" { #expect(model.navigator.selected?.row.id == "entry:searches/youtube") }
+      times.append(first)
+    }
+    print("queryLatency: \(query) with aliases, first list \(summary(times))")
+  }
+
   var returns: [Double] = []
   var returned: ContinuousClock.Instant?
   surface.onEffect = { effect in

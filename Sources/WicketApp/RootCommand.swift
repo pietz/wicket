@@ -215,6 +215,15 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     } while seen != generation
   }
 
+  private func alias(for input: String, in configuration: Configuration) -> (String, Result)? {
+    guard !configuration.aliases.isEmpty else { return nil }
+    let word = String(input.prefix { $0 != " " })
+    guard let address = configuration.aliases[word.lowercased()], let target = HotkeyTarget(address),
+      let result = directory.aliasResult(target, in: configuration)
+    else { return nil }
+    return (word, result)
+  }
+
   private func rank(_ query: SearchQuery) -> Ranking.Output {
     let configuration = store.configuration
     let enabled = Set(configuration.sources(extensions: extensions.ids).filter(\.enabled).map(\.id))
@@ -228,7 +237,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       query: query, names: names, patterns: patterns, running: runningPatterns,
       extensions: commands.mapValues(\.manifest),
       problems: extensions.problems.filter { enabled.contains($0.key) },
-      hosts: directory.rootRows(configuration),
+      hosts: directory.rootRows(configuration), alias: alias(for: query.input, in: configuration),
       hostFields: { directory.availableFields($0, in: configuration) },
       usage: history.store, now: Date(), agentConnected: store.agentConnected)
   }

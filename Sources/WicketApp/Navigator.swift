@@ -353,8 +353,7 @@ final class Navigator {
   /// The title of the action panel; nil while it is closed.
   var actionsTitle: String? { overlay?.title }
   var actionsSource: Result? { overlay?.source }
-  /// What can be done with a row: its own actions, then the host's (Set Hotkey…, and Remove Hotkey when
-  /// one is set). The context menu and the action panel list exactly these.
+  /// The context menu and action panel share the row's actions and the host's binding actions.
   func actions(of result: Result) -> [RowAction] {
     let preferences: [RowAction] =
       command == nil && !conversing ? directory.hosts.flatMap { $0.rootActions(for: result) } : []
@@ -368,7 +367,12 @@ final class Navigator {
             title: "Edit in Settings…")
         ]
       } else { [] }
-    return result.row.actions + edit + preferences + [RowAction(.hotkey(target, record: true))]
+    // Returning from Settings reloads the previous screen. Offer the editor at the root and in
+    // static lists, never on a program's own rendering of an item that would rerun it on return.
+    let alias: [RowAction] =
+      command == nil || result.row.indexedItemID != nil
+      ? [SettingsCommand.aliasAction(target, current: configuration.alias(for: target))] : []
+    return result.row.actions + edit + preferences + alias + [RowAction(.hotkey(target, record: true))]
       + (bound ? [RowAction(.hotkey(target, record: false))] : [])
   }
   /// The row ⌘K is about: the selected one, or on a page with nothing selected the view itself.
@@ -1614,7 +1618,7 @@ final class Navigator {
   @discardableResult
   func activate(_ action: RowAction, from result: Result? = nil) -> Bool {
     actionProblem = nil
-    // A host command's form, Settings' entry editor, saves natively.
+    // Host forms save natively.
     if action == formAction, let host = (command?.behavior as? HostScreen)?.host {
       finishPageText()
       if let command, let problem = host.saveForm(command) {

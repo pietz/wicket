@@ -1064,6 +1064,8 @@ extension RowAction {
     case .paste, .clip(_, true): ("Paste into previous app", "doc.on.clipboard")
     case .reveal: ("Reveal in Finder", "folder")
     case .run(let address) where address.targetID == "agent": ("Ask agent…", "sparkles")
+    case .run(let address) where address.targetID == "settings" && address.fields?["section"] == "aliases":
+      ("Set Alias…", "textformat.abc")
     case .run(let address): (address.extensionName == nil ? "Run" : "Open", "arrow.right")
     case .send, .ask: ("Ask", "sparkles")
     case .detail, .showConfirmationDetails(true): ("Show details", "text.page")

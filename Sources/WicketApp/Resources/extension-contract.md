@@ -96,7 +96,13 @@ Both APIs throw on `match` and share the request deadline. `WICKET_DATA_DIR` is 
 
 ## Hotkeys
 
-In `config.json`, `hotkey` opens Wicket and `hotkeys` binds addresses, for example `{"keys":"ctrl+option+e","address":"wicket://echo?input=hello"}`. Add `?item=<id>` for a manifest item's primary action or `?entry=<list>/<id>` for a saved entry's primary action. These selectors only work in hotkeys. A command hotkey and unnamed item run open a view. Preserve other bindings. Use `--diagnose hotkeys` for conflicts.
+In `config.json`, `hotkey` opens Wicket and `hotkeys` binds addresses, for example `{"keys":"ctrl+option+e","address":"wicket://echo?input=hello"}`. Add `?item=<id>` for a manifest item's primary action or `?entry=<list>/<id>` for a saved entry's primary action. These selectors identify items in hotkeys and aliases. Opening a URL still only opens a view. A command hotkey and unnamed item run open a view. Preserve other bindings. Use `--diagnose hotkeys` for conflicts.
+
+## Search aliases
+
+In `config.json`, `aliases` maps single words to command or item addresses without preset input. For example, `{"aliases":{"cb":"wicket://clipboard","ag":"wicket://calendar","lh":"wicket://window?item=left","gh":"wicket://links-search?entry=searches/github"}}` uses an existing Quicklinks site search with ID `github`. Keep other bindings. Each address and each case-insensitive alias must be unique.
+
+An exact alias outranks keywords, patterns and names. With a space and text, it applies only when the row can take a keyword argument. The original keywords and actions still work. Missing or switched-off targets stay in Settings › Aliases and do not match. Deleting a list entry in Settings removes its alias and hotkey. Check the first row with `--query "gh swift"`.
 
 ## Migration
 
