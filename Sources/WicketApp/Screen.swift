@@ -173,7 +173,7 @@ enum AgentActivity: Equatable, Sendable {
     if agent.busy {
       let review = ConfirmationContent(
         title: "Cancel this turn?", body: title, allow: "Cancel Turn", decline: "Keep Running",
-        destructive: true)
+        allowIcon: "stop.circle", declineIcon: "play.circle", destructive: true)
       actions.append(
         RowAction(.confirm(review, then: RowAction(.cancelTurn)), title: "Cancel…", tone: .destructive))
     } else {

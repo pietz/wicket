@@ -7,6 +7,8 @@ struct ConfirmationContent: Equatable, Sendable {
   var details: String?
   var allow = "Allow once"
   var decline = "Don't allow"
+  var allowIcon: String?
+  var declineIcon: String?
   var consequence: String?
   var destructive = false
 

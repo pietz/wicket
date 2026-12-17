@@ -894,6 +894,7 @@ func backgroundTurnYieldsToSearchAndReviewRequiresItsOwnDecision(_ compact: Bool
   nav.move(1)
   nav.run()
   #expect(nav.presentation.returnLabel == "Keep Running" && fake.cancels == 0)
+  #expect(nav.page?.blocks.flatMap(\.rows).compactMap(\.icon) == ["play.circle", "stop.circle"])
   nav.move(1)
   nav.dismiss()
   model.reopen()

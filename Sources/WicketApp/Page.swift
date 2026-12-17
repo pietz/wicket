@@ -56,18 +56,25 @@ struct Page: Equatable, Sendable {
   init(confirmation: ConfirmationContent, owner: Owner, showsDetails: Bool = false) {
     blocks = [.confirmation(confirmation)]
     var rows: [PageItem] = []
-    func add(_ id: String, _ kind: RowAction.Kind, title: String? = nil, tone: ActionTone? = nil) {
+    func add(
+      _ id: String, _ kind: RowAction.Kind, title: String? = nil, icon: String? = nil,
+      tone: ActionTone? = nil
+    ) {
       let action = RowAction(kind, title: title, tone: tone)
       addTarget(Row(id: id, title: action.label, actions: [action], tone: tone), owner: owner)
       // The confirmation labels carry the meaning. The checkmark would also announce selection.
       rows.append(
         PageItem(
-          target: id, title: action.label, tone: tone?.rawValue, icon: action.symbol, decorativeIcon: true))
+          target: id, title: action.label, tone: tone?.rawValue, icon: icon ?? action.symbol,
+          decorativeIcon: true))
     }
     for allowed in [false, true] {
       let title = allowed ? confirmation.allow : confirmation.decline
+      let icon = allowed ? confirmation.allowIcon : confirmation.declineIcon
       let tone: ActionTone? = allowed && confirmation.destructive ? .destructive : nil
-      add(ConfirmationContent.target(allowed), .decideConfirmation(allowed), title: title, tone: tone)
+      add(
+        ConfirmationContent.target(allowed), .decideConfirmation(allowed), title: title, icon: icon,
+        tone: tone)
     }
     if confirmation.details != nil {
       add("#details", .showConfirmationDetails(!showsDetails))
