@@ -6,6 +6,28 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.16.0</title>
+      <pubDate>Thu, 17 Dec 2026 14:41:54 +0000</pubDate>
+      <sparkle:version>81</sparkle:version>
+      <sparkle:shortVersionString>0.16.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Keep working while the agent answers**
+
+- Press Escape while the agent works to return to search. Clear the search field to see your question at the top, even with suggestions off. Press Return to resume, review a permission request, or read the answer. Granting permission still takes a separate action.
+- Once the answer is ready, you can ask a new question. The earlier answer stays in Agent History. If you have an unsent follow-up, Wicket keeps the draft for you.
+- To stop a turn, press ⌘. in the conversation or choose Cancel from the question’s ⌘K menu.
+
+**Give commands short names**
+
+- Select a command or saved item and choose ⌘K → Set Alias. Try `cb` for Clipboard or `gh` for a GitHub search. Type `gh swift` to search for “swift”. Edit or remove shortcuts in Settings → Aliases.
+
+**Quick calculations and conversions**
+
+- Calculator now answers `30% of 120` directly in search. Convert handles durations from milliseconds to hours, including `90 min in hours` and `2 hrs to mins`.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.16.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.16.0/Wicket-0.16.0.dmg" type="application/octet-stream" sparkle:edSignature="yYyv/kCHdYPJoEiGeQoU083N5drmAU1raEg7nNQ4A+KEVOhcjFBTcvbkJFYwM0PNqxxNGBrHJTRSyy9AOrWqCg==" length="3648703"/>
+    </item>
+    <item>
       <title>Wicket 0.15.0</title>
       <pubDate>Thu, 17 Dec 2026 08:43:59 +0000</pubDate>
       <sparkle:version>80</sparkle:version>
