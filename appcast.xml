@@ -6,6 +6,29 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.15.0</title>
+      <pubDate>Thu, 17 Dec 2026 08:43:59 +0000</pubDate>
+      <sparkle:version>80</sparkle:version>
+      <sparkle:shortVersionString>0.15.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**A clearer launcher**
+
+- Search results line up around smaller, colorful icons. The selected result shows what Return will do. Weather and currency conversions show extra details when there’s room.
+- Press ⌘K to see the actions for the selected item. Its name and icon stay visible. Press Escape or click Back to return to your selection.
+- Agent History shows the original question alongside the agent and age. Clipboard shows when each item was copied, even before you select it.
+
+**More room for the answer**
+
+- Weather brings the temperature and conditions together above a forecast with native color symbols. Calendar moves the Agenda and Week switch into the header and puts Join beside the meeting.
+- A small orb and elapsed time stay with the agent as it starts and streams a reply. Agent replies and extension pages can share the new summary and featured row layouts.
+
+**For extension authors**
+
+- Set an optional six-digit hex color for your search icon or let Wicket choose one automatically. Existing extensions keep working. Updated official extensions install automatically on unmodified copies.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.15.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.15.0/Wicket-0.15.0.dmg" type="application/octet-stream" sparkle:edSignature="Ve6dgQedX6mMpmtKm/Dhb/J14xsrVr4b05texmJ1rbBaP/a1GWu0IadgRBp8jHGP39WSd4p4LJcjIa+rZ5YwCQ==" length="3565248"/>
+    </item>
+    <item>
       <title>Wicket 0.14.2</title>
       <pubDate>Wed, 16 Dec 2026 10:38:50 +0000</pubDate>
       <sparkle:version>79</sparkle:version>

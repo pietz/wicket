@@ -1,8 +1,50 @@
 {
   "entries" : [
     {
+      "id" : "caffeinate",
+      "manifest" : {
+        "color" : "#A2845E",
+        "command" : [
+          ".\/main"
+        ],
+        "contract" : 3,
+        "description" : "Keep your Mac and display awake",
+        "fields" : [
+          {
+            "description" : "Hours",
+            "name" : "hours",
+            "placeholder" : "Hours",
+            "type" : "text"
+          },
+          {
+            "description" : "Minutes",
+            "min" : 0,
+            "name" : "minutes",
+            "placeholder" : "Minutes",
+            "type" : "number"
+          },
+          {
+            "description" : "Seconds",
+            "min" : 0,
+            "name" : "seconds",
+            "placeholder" : "Seconds",
+            "type" : "number"
+          }
+        ],
+        "icon" : "cup.and.saucer",
+        "keyword" : "caff",
+        "name" : "Caffeinate",
+        "version" : "1.0.5"
+      },
+      "minimumApp" : "0.13.0",
+      "order" : 3,
+      "sha256" : "c8cf85e9b29a123dd39c3d47fcbd76a524931a5e19281c656c6f9ed10de0c36d",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/caffeinate.zip"
+    },
+    {
       "id" : "calculator",
       "manifest" : {
+        "color" : "#E8660A",
         "command" : [
           ".\/main"
         ],
@@ -50,16 +92,17 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.0.3"
+        "version" : "1.0.5"
       },
       "minimumApp" : "0.13.0",
       "order" : 0,
-      "sha256" : "4b28767b0e29525c30d4db0c4ecb2c858589e4d7af9783fda2753bf5c290ce3e",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/calculator.zip"
+      "sha256" : "7ff7bd4217a8d02d5f5c4e122bc6af3cb9781178983db69b985ec66d9cad2837",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/calculator.zip"
     },
     {
       "id" : "calendar",
       "manifest" : {
+        "color" : "#FF3B30",
         "command" : [
           ".\/main"
         ],
@@ -93,16 +136,17 @@
             "type" : "bool"
           }
         ],
-        "version" : "1.3.3"
+        "version" : "1.3.5"
       },
-      "minimumApp" : "0.13.0",
+      "minimumApp" : "0.15.0",
       "order" : null,
-      "sha256" : "9090c9de58264b919ad9e0d05445c2e2d48c9f4c29cb90ca14c177ae1900f196",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/calendar.zip"
+      "sha256" : "c824fafec3cf0e7cb938732c430cb1bf55ee045624b825e26f07f13763489869",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/calendar.zip"
     },
     {
       "id" : "links-search",
       "manifest" : {
+        "color" : "#5856D6",
         "command" : [
           ".\/main"
         ],
@@ -215,56 +259,17 @@
             "type" : "list"
           }
         ],
-        "version" : "1.0.6"
+        "version" : "1.0.7"
       },
       "minimumApp" : "0.13.0",
       "order" : 2,
-      "sha256" : "2bfc83a09a0912282ade9b50bd7bf961ca3baa564dc31668a8729fb7a3444bc0",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.13.0\/links-search.zip"
-    },
-    {
-      "id" : "caffeinate",
-      "manifest" : {
-        "command" : [
-          ".\/main"
-        ],
-        "contract" : 3,
-        "description" : "Keep your Mac and display awake",
-        "fields" : [
-          {
-            "description" : "Hours",
-            "name" : "hours",
-            "placeholder" : "Hours",
-            "type" : "text"
-          },
-          {
-            "description" : "Minutes",
-            "min" : 0,
-            "name" : "minutes",
-            "placeholder" : "Minutes",
-            "type" : "number"
-          },
-          {
-            "description" : "Seconds",
-            "min" : 0,
-            "name" : "seconds",
-            "placeholder" : "Seconds",
-            "type" : "number"
-          }
-        ],
-        "icon" : "cup.and.saucer",
-        "keyword" : "caff",
-        "name" : "Caffeinate",
-        "version" : "1.0.4"
-      },
-      "minimumApp" : "0.13.0",
-      "order" : 3,
-      "sha256" : "889f0f9dfcb938913e886111da5685403f36433ea9fbbc0293441483055ca737",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/caffeinate.zip"
+      "sha256" : "b52a619ea1f4a7ae928a3a89ca53aa11599b3d4bcd3267bc42898a0d7e87574b",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/links-search.zip"
     },
     {
       "id" : "shell",
       "manifest" : {
+        "color" : "#000000",
         "command" : [
           ".\/main"
         ],
@@ -328,16 +333,17 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.1.2"
+        "version" : "1.1.3"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "4e3b07d7a7c861d88c999ef7951b4b54d9be9b3dbf7844f3ced7358d6c2fb9aa",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/shell.zip"
+      "sha256" : "26708ef4546bcfe57ab4ce3831dd8ea6dfe1b05663e9065a29c416fa8f3458d0",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/shell.zip"
     },
     {
       "id" : "system",
       "manifest" : {
+        "color" : "#8E8E93",
         "command" : [
           ".\/main"
         ],
@@ -450,16 +456,17 @@
         "permissions" : [
 
         ],
-        "version" : "1.1.3"
+        "version" : "1.1.4"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "4bf9b0f68bdf6d0e1e4381e8befe6ea8aeb776869772421592c63b10f94a40b9",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/system.zip"
+      "sha256" : "c998579683789f04f2e5e7b566c9dd83599231232c1372ea9b63fed45e2c18ae",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/system.zip"
     },
     {
       "id" : "units",
       "manifest" : {
+        "color" : "#008785",
         "command" : [
           ".\/main"
         ],
@@ -663,16 +670,17 @@
             "type" : "bool"
           }
         ],
-        "version" : "1.0.5"
+        "version" : "1.0.7"
       },
       "minimumApp" : "0.13.0",
       "order" : 1,
-      "sha256" : "9169a477dd91a6aadde49ae1a1057d3bad46b74d5cd0a71191ff7a2d2ebfd0a8",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/units.zip"
+      "sha256" : "d0fd738c05c30fbe0d1bc6f2b5c15e0f8b7b393cce701fcf5796ab77bd3dc376",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/units.zip"
     },
     {
       "id" : "weather",
       "manifest" : {
+        "color" : "#007AFF",
         "command" : [
           ".\/main"
         ],
@@ -709,16 +717,17 @@
             "type" : "choice"
           }
         ],
-        "version" : "1.0.3"
+        "version" : "1.0.7"
       },
-      "minimumApp" : "0.13.0",
+      "minimumApp" : "0.15.0",
       "order" : null,
-      "sha256" : "3de2fcd0860d7447e9399b92b05613d1da4be914695022dd9260592729108738",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/weather.zip"
+      "sha256" : "59dbf4ae0309ff0171c353fcdc28b947e1a7680463b892e817e353f8aeb45c3b",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/weather.zip"
     },
     {
       "id" : "window",
       "manifest" : {
+        "color" : "#0585BD",
         "command" : [
           ".\/main"
         ],
@@ -1013,13 +1022,13 @@
             "type" : "list"
           }
         ],
-        "version" : "1.0.5"
+        "version" : "1.0.6"
       },
       "minimumApp" : "0.13.0",
       "order" : null,
-      "sha256" : "8e363c72205feba4266e37f8cf2d54241f4e81a1c1278a993dc766378a549069",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.14.2\/window.zip"
+      "sha256" : "4f8bcaf625e64e5c7f50df10f4aaf33f738ff13e7a221109fa590b72e84aea6f",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/window.zip"
     }
   ],
-  "serial" : 7
+  "serial" : 8
 }
