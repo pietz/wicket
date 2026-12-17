@@ -323,7 +323,7 @@ func demoCapture(dark: Bool) async throws {
   /// A question typed and sent, the orb while the agent works, then its answer.
   func ask(
     _ turn: (question: String, answer: String), workingSteps: Int, reading seconds: Double,
-    background: Bool = false, working: () async throws -> Void = {}
+    working: () async throws -> Void = {}
   ) async throws {
     try await type(turn.question)
     try await shot(0.35)
@@ -340,11 +340,6 @@ func demoCapture(dark: Bool) async throws {
     // The orb is stepped a sixtieth of a second at a time: reading the screen back in real time keeps
     // about twenty uneven frames a second, which stutters.
     for step in 0..<workingSteps {
-      if background && step == workingSteps / 2 {
-        try #require(model.navigator.escape())
-        await model.navigator.settled()
-        try #require(model.navigator.presentation.inlineReturnLabel == "Resume")
-      }
       controller.frozenTurnElapsed = Double(step) / 60
       steadyCaret(in: panel.contentView)
       try await Task.sleep(for: .milliseconds(50))
@@ -352,22 +347,11 @@ func demoCapture(dark: Bool) async throws {
     }
     time += Double(workingSteps) / 60
     controller.frozenTurnElapsed = nil
-    if background {
-      try await type("30% of 120")
-      try #require(model.navigator.selected?.row.title == "36")
-      try await shot(1.6)
-    }
     try await working()
     agent.text(turn.answer)
     agent.end()
     #expect(await eventually { !model.agent.busy && agent.stopped })
     try #require(model.agent.answer == turn.answer, "The turn did not end with its answer")
-    if background {
-      model.navigator.input = ""
-      try await shot(1.2)
-      try #require(model.navigator.presentation.inlineReturnLabel == "Read")
-      try #require(model.activateReturn())
-    }
     try await Task.sleep(for: .milliseconds(400))
     try await shot(seconds)
   }
@@ -396,15 +380,15 @@ func demoCapture(dark: Bool) async throws {
   try await shot(2.3)
   try await home()
 
-  try await ask(demoTurns[1], workingSteps: 144, reading: 1.6, background: true) {
+  try await ask(demoTurns[1], workingSteps: 144, reading: 3.2) {
     try installDemoStocks(in: folder)
     await model.extensions.reload()
   }
   // The answer's last row opens what was built; each ticker is looked up with Return.
   model.navigator.move(1)
-  try await shot(0.65)
+  try await shot(1.0)
   try #require(model.activateReturn())
-  try await shot(0.65)
+  try await shot(1.0)
   try await type("AAPL")
   try await shot(0.35)
   try #require(model.activateReturn())
