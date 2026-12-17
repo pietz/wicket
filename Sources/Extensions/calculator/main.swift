@@ -66,7 +66,9 @@ private struct Marks {
     let groups = parts.dropLast(fractional ? 1 : 0)
     let groupMarks = separators.dropLast(fractional ? 1 : 0)
     if groups.count > 1 {
-      guard leadingGroup, groups.dropFirst().allSatisfy({ $0.count == 3 }),
+      // Keep accepting pasted three-digit groups alongside the locale's grouping (e.g. 1,00,000).
+      let standard = leadingGroup && groups.dropFirst().allSatisfy { $0.count == 3 }
+      guard standard || digitGrouping.accepts(groups),
         groupMarks.allSatisfy({ $0 == groupMarks.first }),
         !fractional || groupMarks.first != last,
         groupMarks.allSatisfy({ $0 == "." || $0 == "," || String($0) == grouping })

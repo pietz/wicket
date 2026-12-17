@@ -501,3 +501,39 @@ func aRunResumesOnlyASessionOfTheProtocolItsAgentSpeaks(saved: String?, resumed:
   #expect(model.agent.answer == "Finished" && bench.starts.count == 1)
   await bench.finish()
 }
+
+@MainActor @Test(arguments: [true, false])
+func aNewQuestionLeavesTheUnreadAnswerInHistory(_ typedWhileRunning: Bool) async throws {
+  let bench = try Bench()
+  let model = bench.model
+  let nav = model.navigator
+  nav.send("First")
+  try #require(await eventually { bench.fakes.first?.running == true })
+  let first = bench.fakes[0]
+  first.onEvent(.session("original"))
+  first.text("Saved answer")
+  let id = model.agent.runID
+  try #require(nav.escape())
+  let question = "What makes the sky blue?"
+  if typedWhileRunning {
+    nav.editInput(question)
+    await nav.settled()
+    #expect(nav.results.isEmpty)
+    nav.askAgent()
+    #expect(nav.actionProblem != nil)
+  }
+  first.end()
+  if !typedWhileRunning { nav.editInput(question) }
+  await nav.settled()
+  #expect(nav.hasBackgroundTurn && nav.selected?.row.id == "ask")
+  #expect(nav.actionProblem == nil)
+  #expect(bench.starts.count == 1 && model.agent.waiting)
+  if typedWhileRunning { nav.run() } else { nav.askAgent() }
+  try #require(await eventually { bench.fakes.count == 2 })
+  #expect(bench.starts[1].resume == nil && model.agent.runID != id)
+  #expect(bench.fakes[1].prompts.first?.text == question && model.agent.previous.isEmpty)
+  #expect(!nav.hasBackgroundTurn && !model.agent.waiting)
+  bench.fakes[1].end()
+  #expect(bench.runs.run(id)?.turns.last?.answer == "Saved answer")
+  await bench.finish()
+}

@@ -2,7 +2,7 @@
 
 Convert (`units`) answers single quantities inline at the launcher. It supports length, mass, volume (US gallons), speed, duration, and temperature. Use `in` or `to` with a target in the same dimension, as in `10 km in mi`. Unit conversions work offline. In locales that group digits with whitespace, ASCII space, nonbreaking space, and narrow nonbreaking space all work as grouping marks.
 
-For durations, use milliseconds (`ms`), seconds (`s`), minutes (`min`), or hours (`h`). For example, `90 min in hours` gives `1.5 hours`, `2 hours to minutes` gives `120 minutes`, and `1500 ms to s` gives `1.5 s`. The abbreviation `m` means metres.
+For durations, use milliseconds (`ms`), seconds (`s`), minutes (`min`), or hours (`h`). For example, `90 min in hours` gives `1.5 hours`, `2 hours to minutes` gives `120 minutes`, and `1500 ms to s` gives `1.5 s`. Convert also accepts `sec`, `secs`, `mins`, `hr` and `hrs`. The abbreviation `m` means metres.
 
 Currency input accepts case-insensitive ISO 4217 codes and prefix or suffix symbols, such as `€50 to gbp` or `50€ to gbp`. Convert caches [Frankfurter](https://frankfurter.dev/) reference rates for six hours per currency pair. If a refresh fails, the last known rate appears with a **Cached rate** label. Only the currency codes go to Frankfurter. For different currencies, the answer also shows the approximate rate per unit of the source currency when space permits. The rate uses up to six decimal places and is omitted if it would round to zero. Converting to the same currency needs no lookup.
 

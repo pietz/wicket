@@ -184,7 +184,8 @@ import Testing
     ["cb": "wicket://clipboard", "other": "wicket://clipboard"], ["bad": "wicket://clipboard?input=text"],
     ["bad": "https://example.com"],
   ] {
-    #expect(throws: DecodingError.self) { try file.set("aliases", to: aliases) }
+    let error = try #require(throws: DecodingError.self) { try file.set("aliases", to: aliases) }
+    #expect(aliases.keys.contains { decodingMessage(error).contains($0.debugDescription) })
   }
   #expect(try Configuration.load(at: file.url).aliases == ["cb": "wicket://clipboard"])
 }

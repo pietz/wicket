@@ -72,7 +72,7 @@ In search, click the action beside the selected result or press Return. Longer a
 | Escape | Go back one step. While the agent works, return to search and leave it running. On a permission prompt, decline the request. |
 | ⌘. | Cancel the turn in the open conversation |
 
-Clear search to see the current question first. Return resumes the same turn, opens a permission request for review, or reads the answer. Review never grants permission by itself. Typing or dictating a search gives Return to the search results. Use ⌘K on the question to cancel with confirmation or dismiss a finished answer. Read or dismiss it before asking a new question. Saved runs stay in Agent History.
+Clear search to see the current question first. Return resumes the same turn, opens a permission request for review, or reads the answer. Review never grants permission by itself. Typing or dictating a search gives Return to the search results. Use ⌘K on the question to cancel with confirmation or dismiss a finished answer. You can start a new question as soon as the answer is ready. The earlier answer stays in Agent History. If the turn failed or has an unsent follow-up, open or dismiss it first.
 
 Type a keyword and its text in one go, as in `weather Berlin`, `100 usd to eur`, or `> git status`. Not sure how something works? Press ⌘Return and ask: the agent knows Wicket's settings, extensions, and diagnosis.
 

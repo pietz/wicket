@@ -139,11 +139,13 @@ struct Configuration: Codable, Equatable, Sendable {
           throw DecodingError.dataCorruptedError(
             forKey: .aliases, in: c,
             debugDescription:
-              "Expected a single word and a wicket:// command, item or entry address without input")
+              "Invalid alias \(name.debugDescription). Expected one word and a wicket:// command, item or entry address without input."
+          )
         }
         guard aliases[name.lowercased()] == nil, used.insert(target).inserted else {
           throw DecodingError.dataCorruptedError(
-            forKey: .aliases, in: c, debugDescription: "Alias names and addresses must be unique")
+            forKey: .aliases, in: c,
+            debugDescription: "Alias \(name.debugDescription) repeats a name or address.")
         }
         aliases[name.lowercased()] = address
       }

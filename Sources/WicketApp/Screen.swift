@@ -170,13 +170,13 @@ enum AgentActivity: Equatable, Sendable {
   @MainActor func result(for agent: AgentSession) -> Result {
     let title = agent.question.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     var actions = [RowAction(.showTurn(self))]
-    if agent.busy {
+    if agent.turnStartedAt != nil {
       let review = ConfirmationContent(
         title: "Cancel this turn?", body: title, allow: "Cancel Turn", decline: "Keep Running",
         allowIcon: "stop.circle", declineIcon: "play.circle", destructive: true)
       actions.append(
         RowAction(.confirm(review, then: RowAction(.cancelTurn)), title: "Cancel…", tone: .destructive))
-    } else {
+    } else if !agent.busy {
       actions.append(RowAction(.dismissTurn))
     }
     return Result(

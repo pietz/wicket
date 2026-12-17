@@ -227,6 +227,12 @@ func decimalMarks(input: String, inUS: String, inGermany: String) async throws {
   let arabic = ProviderRequest.NumberMarks(decimal: "٫", grouping: "٬")
   #expect(try await calculate("١٬٢٣٤٫٥ + 0", arabic) == .init(title: "1٬234٫5", copy: "1234٫5"))
   let lakh = ProviderRequest.NumberMarks(decimal: ".", grouping: ",", secondaryGroupingSize: "2")
+  #expect(try official("calculator").manifest.matches("10% of 1,00,000"))
+  #expect(try await calculate("10% of 1,00,000", lakh)?.copy == "10000")
+  #expect(try await calculate("10% of 1,00,000", us) == nil)
+  #expect(try await calculate("10% of 1,000,000", lakh)?.copy == "100000")
+  #expect(try await calculate("10% of 1,00,000.5", lakh)?.copy == "10000.05")
+  #expect(try await calculate("10% of 1,00,00", lakh) == nil)
   #expect(try await calculate("-12345678.5 + 0", lakh) == .init(title: "-1,23,45,678.5", copy: "-12345678.5"))
 }
 
@@ -484,6 +490,8 @@ func calculatorStatusesHaveNoCopyAction(input: String, title: String) async thro
   ("1 hour in seconds", "3600 seconds"), ("1 minute to ms", "60000 ms"),
   ("1 second in milliseconds", "1000 milliseconds"),
   ("30min to h", "0.5 h"),
+  ("90 mins in hr", "1.5 hr"), ("2 hrs to mins", "120 mins"), ("30 sec in ms", "30000 ms"),
+  ("1500 ms to secs", "1.5 secs"),
 ])
 func unitsConvert(input: String, expected: String) async throws {
   let view = try await runOfficial("units", request: ProviderRequest(input: input, locale: us))

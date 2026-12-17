@@ -958,3 +958,119 @@ func backgroundTurnYieldsToSearchAndReviewRequiresItsOwnDecision(_ compact: Bool
   #expect(fake.prompts.count == 2 && !model.agent.waiting)
   await model.finish()
 }
+
+@MainActor @Test func aBackgroundTurnNeverRedirectsAQuestionToAPageAction() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  _ = try extensionFolder(
+    folder, name: "report",
+    script: #"cat >/dev/null; echo '{"body":"Report","actions":[{"type":"copy","text":"report"}]}'"#,
+    fields: ["fields": []])
+  let model = LauncherModel.testing(in: folder)
+  await model.extensions.reload()
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  nav.editInput("Unsent follow-up")
+  try #require(nav.escape())
+  nav.cancelTurn()
+  try #require(nav.inDetail)
+  model.press(HotkeyTarget(target: "extension:report"))
+  await nav.settled()
+  try #require(nav.command?.id == "extension:report")
+  nav.editInput("What does this mean?")
+  nav.run()
+  #expect(nav.returnAsksAgent && surface.effects.isEmpty && nav.actionProblem != nil)
+  fake.text("Finished")
+  fake.end()
+  nav.askAgent()
+  #expect(nav.hasBackgroundTurn && fake.prompts.count == 1)
+  try #require(nav.escape())
+  await nav.settled()
+  #expect(!nav.hidesSearch && !nav.inDetail)
+  nav.run()
+  #expect(nav.input == "Unsent follow-up")
+  await model.finish()
+}
+
+@MainActor @Test func slowCancellationRestoresAskWithoutAnotherKeystroke() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  let nav = model.navigator
+  let fake = FakeAgent()
+  fake.ignoresCancel = true
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  try #require(nav.escape())
+  nav.cancelTurn()
+  nav.move(1)
+  nav.run()
+  try #require(fake.cancels == 1 && model.agent.busy)
+  nav.cancelTurn()
+  #expect(!nav.inDetail)
+  nav.editInput("why is the sky blue")
+  await nav.settled()
+  #expect(nav.results.isEmpty)
+  fake.end(cancelled: true)
+  await nav.settled()
+  #expect(!nav.hasBackgroundTurn && nav.selected?.row.id == "ask")
+  #expect(nav.input == "why is the sky blue" && fake.prompts.count == 1)
+  nav.dismiss()
+  model.reopen()
+  #expect(!nav.hidesSearch && !nav.inDetail)
+  await model.finish()
+}
+
+@MainActor @Test func commandDictationWorksWhileAnAgentRunsInTheBackground() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let mic = FakeTranscriber()
+  let (model, controller) = voicedPanel(in: folder) { mic }
+  let nav = model.navigator
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  try #require(nav.escape())
+  nav.go(SettingsCommand.address(""))
+  await nav.settled()
+  try #require(nav.command != nil && controller.input.offersVoice)
+  controller.input.toggle()
+  try #require(!mic.feeds.isEmpty)
+  mic.feeds[0].yield(.transcript("appearance"))
+  #expect(await eventually { nav.input == "appearance" })
+  #expect(fake.prompts.count == 1 && fake.running)
+  controller.input.stop(.hidden)
+  await model.finish()
+}
+
+@MainActor @Test func backgroundCompletionKeepsTheVisibleMatchAndDoesNotRerunItsProvider() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let provider = try extensionFolder(
+    folder, name: "lookup", script: #"cat >>log.jsonl; echo '{"items":[]}'"#, fields: ["match": "^lup$"])
+  let model = LauncherModel.testing(in: folder)
+  await model.extensions.reload()
+  let nav = model.navigator
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  try #require(nav.escape())
+  nav.editInput("lup")
+  await nav.settled()
+  try #require(nav.selected?.provider == "extension:lookup")
+  fake.text("Finished")
+  fake.end()
+  await nav.settled()
+  #expect(nav.results.first?.row.id == "ask")
+  #expect(nav.selected?.provider == "extension:lookup")
+  #expect(try requests(in: provider).count == 1)
+  await model.finish()
+}

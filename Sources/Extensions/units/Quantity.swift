@@ -29,6 +29,11 @@ let unitAliases: [String: String] = {
   aliases["inches"] = "in"
   aliases["foot"] = "ft"
   aliases["feet"] = "ft"
+  aliases["sec"] = "s"
+  aliases["secs"] = "s"
+  aliases["mins"] = "min"
+  aliases["hr"] = "h"
+  aliases["hrs"] = "h"
   for name in ["celsius": "c", "fahrenheit": "f", "kelvin": "k"] { aliases[name.key] = name.value }
   return aliases
 }()
@@ -65,12 +70,7 @@ struct NumberMarks {
       guard let whole = parts.first, parts.count <= 2 else { return nil }
       let groups = grouping.map { whole.split(separator: $0, omittingEmptySubsequences: false) } ?? [whole]
       guard groups.allSatisfy({ $0.allSatisfy(digit) }) else { return nil }
-      if groups.count > 1 {
-        guard let first = groups.first, (1...digitGrouping.secondary).contains(first.count),
-          first.first != "0", groups.last?.count == digitGrouping.primary,
-          groups.dropFirst().dropLast().allSatisfy({ $0.count == digitGrouping.secondary })
-        else { return nil }
-      }
+      if groups.count > 1, !digitGrouping.accepts(groups) { return nil }
       if parts.count == 1 {
         return Double(String(groups.joined()))
       }

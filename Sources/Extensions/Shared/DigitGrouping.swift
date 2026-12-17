@@ -11,6 +11,14 @@ struct DigitGrouping {
     secondary = size("secondaryGroupingSize") ?? primary
   }
 
+  /// Whole-number groups, from the leading digits to the group immediately before the decimal.
+  func accepts(_ groups: some BidirectionalCollection<ArraySlice<Character>>) -> Bool {
+    guard let first = groups.first, (1...secondary).contains(first.count), first.first != "0",
+      groups.last?.count == primary
+    else { return false }
+    return groups.dropFirst().dropLast().allSatisfy { $0.count == secondary }
+  }
+
   func formatWhole(_ whole: Substring, separator: String) -> String {
     guard !separator.isEmpty else { return String(whole) }
     let count = whole.count

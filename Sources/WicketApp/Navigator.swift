@@ -23,7 +23,7 @@ final class Navigator {
   /// The launcher's footer message, supplied by the model that owns its sources.
   @ObservationIgnored var footerProblem: () -> String? = { nil }
   var configuration: Configuration { store.configuration }
-  var agentConnected: Bool { !hasBackgroundTurn && store.agentConnected }
+  var agentConnected: Bool { !blocksNewQuestion && store.agentConnected }
   var extensions: ExtensionHost { directory.extensions }
 
   init(
@@ -97,6 +97,11 @@ final class Navigator {
   private var conversation: AgentScreen?
   private var background: (conversation: AgentScreen, result: Result)?
   var hasBackgroundTurn: Bool { background != nil }
+  /// History keeps finished answers, but never an unsent follow-up.
+  private var blocksNewQuestion: Bool {
+    guard let background else { return false }
+    return agent.busy || agent.problem != nil || !background.conversation.screen.input.isEmpty
+  }
   private var conversing: Bool { conversation != nil }
   /// The screen shown: the agent's, the open command's, or the root's.
   private var screen: Screen {
@@ -169,7 +174,11 @@ final class Navigator {
       // A cancellation has no unseen result. The partial answer has already gone to History.
       if !agent.busy, agent.cancelledByUser { return dismissTurn() }
       self.background?.result = activity.result(for: agent)
-      if command == nil, input.isEmpty, overlay == nil, !inDetail { draw() }
+      if activity == .ready {
+        updateAfterTurn()
+      } else if command == nil, input.isEmpty, overlay == nil, !inDetail {
+        draw()
+      }
       return
     }
     guard conversing else { return }
@@ -607,11 +616,12 @@ final class Navigator {
     guard let descriptor = command?.descriptor else { return nil }
     if let field = descriptor.inputField { return field.placeholder ?? field.label ?? descriptor.name }
     if descriptor.filtersItems { return "Filter " + descriptor.name }
-    if hasBackgroundTurn { return descriptor.name }
+    if blocksNewQuestion { return descriptor.name }
     return descriptor.asksAbout ? "Ask about \(descriptor.name)…" : "Ask agent…"
   }
   var returnAsksAgent: Bool {
-    agentConnected && !hidesSearch && agentOwnsCommandInput && overlay == nil
+    // A busy agent must not redirect a question to the page's default action.
+    store.agentConnected && !hidesSearch && agentOwnsCommandInput && overlay == nil
       && selectedRow?.row.actions.first == nil && command?.promptedRun == nil
   }
   /// The open command or action prompt waits for Return.
@@ -1166,6 +1176,7 @@ final class Navigator {
   private func showArrival() {
     guard let arrival = arriving else { return }
     overlay = nil
+    if case .cancelTurn = base.details.last?.confirmedAction?.kind { base.closeDetail(over: "") }
     if arrival.pushes { rememberScreen() }
     let conversed = conversing
     if conversed {
@@ -1235,7 +1246,7 @@ final class Navigator {
       return
     }
     cancelWork()
-    search.search(input, speaking: speech?.speaking == true, allowsAgent: !hasBackgroundTurn) { [weak self] in
+    search.search(input, speaking: speech?.speaking == true, allowsAgent: !blocksNewQuestion) { [weak self] in
       self?.show($0)
     }
   }
@@ -1697,7 +1708,9 @@ final class Navigator {
     case .detail(let markdown, let action): openDetail(markdown, action: action, from: result)
     case .confirm(let content, let action):
       // The action menu can outlive the turn it offered to cancel.
-      if case .cancelTurn = action.kind, !agent.busy || result?.id != background?.result.id { return true }
+      if case .cancelTurn = action.kind, agent.turnStartedAt == nil || result?.id != background?.result.id {
+        return true
+      }
       let owner: Page.Owner = conversing ? .answer : command.map { .command($0.id) } ?? .host
       openConfirmation(content, owner: owner, action: action, origin: result)
       draw()
@@ -2003,19 +2016,36 @@ final class Navigator {
 
   private func dismissTurn() {
     guard let background else { return }
-    self.background = nil
-    agent.seen()
-    agent.reset()
+    clearBackgroundTurn()
     // Never transfer Return from a removed row to its neighbor.
     if base.selection.id == background.result.id {
       base.select(Selection(touched: true, reset: false))
     }
-    if command == nil, overlay == nil, !inDetail, input.isEmpty { publish(resizing: true) } else { draw() }
+    updateAfterTurn()
   }
 
-  private func reportBackgroundTurn() {
-    reportActionProblem("Clear search and open the current turn before starting another.")
+  private func clearBackgroundTurn() {
+    background = nil
+    agent.seen()
+    agent.reset()
   }
+
+  private func updateAfterTurn() {
+    if !blocksNewQuestion, actionProblem == Self.backgroundMessage { actionProblem = nil }
+    guard command == nil, arriving == nil else { return draw() }
+    if !input.isEmpty, !blocksNewQuestion, let output = search.enableAgent(for: input) {
+      // Restoring Ask must not move Return away from an already visible result.
+      if let id = base.selection.id, !base.selection.touched, output.results.first?.id != id {
+        base.select(Selection(id: id, touched: true, reset: false))
+      }
+      show(output)
+    } else {
+      publish(resizing: true)
+    }
+  }
+
+  private static let backgroundMessage = "Open the current turn in search before starting another."
+  private func reportBackgroundTurn() { reportActionProblem(Self.backgroundMessage) }
   /// Who Return asks: a draft goes to the agent configured now, since settings apply when it is sent.
   var askingName: String { agent.question.isEmpty ? configuration.agent.agent.title : agent.agentName }
   /// Goes to a conversation that `start` begins: what was over the screen, a switch on its way and the
@@ -2035,7 +2065,7 @@ final class Navigator {
     input = ""
   }
   func send(_ text: String? = nil) {
-    guard !hasBackgroundTurn else { return reportBackgroundTurn() }
+    guard !blocksNewQuestion else { return reportBackgroundTurn() }
     let text = text ?? input
     guard !agent.busy, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     guard canFollowUp() else { return }
@@ -2046,7 +2076,7 @@ final class Navigator {
   /// only shown, since no other agent can resume its session: the attempt says so and keeps the draft.
   /// An agent that isn't ready opens its settings.
   private func canFollowUp() -> Bool {
-    if let reopened = agent.reopened, reopened != configuration.agent.agent {
+    if conversing, let reopened = agent.reopened, reopened != configuration.agent.agent {
       reportActionProblem(Self.viewOnly(reopened))
       return false
     }
@@ -2058,6 +2088,7 @@ final class Navigator {
   }
 
   private func send(_ text: String, settings: AgentConfiguration) {
+    if hasBackgroundTurn { clearBackgroundTurn() }
     // Only a new conversation asked from an extension's command learns what it showed.
     let context =
       conversing
@@ -2081,7 +2112,7 @@ final class Navigator {
   /// screen, which Escape leaves for exactly that screen again.
   func askAgent() {
     guard !confirming, !conversing || arriving?.back != true else { return }
-    guard !hasBackgroundTurn else { return reportBackgroundTurn() }
+    guard !blocksNewQuestion else { return reportBackgroundTurn() }
     let sends = formAction == nil && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     if sends {
       guard canFollowUp() else { return }
@@ -2096,6 +2127,7 @@ final class Navigator {
       return send(input, settings: questionSettings())
     }
     guard !conversing else { return }
+    if hasBackgroundTurn { clearBackgroundTurn() }
     // A switch still on its way is called off with its request, which would otherwise answer into the
     // screen under the question. That screen's own work already stopped when the switch began.
     if arriving != nil {

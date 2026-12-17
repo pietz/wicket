@@ -41,7 +41,7 @@ final class PanelInput: Speech {
   }
 
   var offersVoice: Bool {
-    !navigator.hidesSearch && (agent.takesSpeech || navigator.hasBackgroundTurn && navigator.command == nil)
+    !navigator.hidesSearch && (agent.takesSpeech || navigator.hasBackgroundTurn)
   }
   var bluetoothHint: String? {
     offersVoice && voice?.bluetoothOnly == true ? VoiceError.bluetoothOnly.description : nil

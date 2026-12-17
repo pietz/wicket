@@ -35,6 +35,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   private var matchedPatterns: Set<String> = []
   private var tasks: [Task<Void, Never>] = []
   private var generation = 0
+  private var allowsAgent = true
   /// Sources whose results for this input may still arrive: running pattern extensions and file search.
   private(set) var pending: Set<String> = []
   /// From the start of a search to its first list, or until it is cancelled.
@@ -62,6 +63,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   func search(_ input: String, speaking: Bool, allowsAgent: Bool = true, deliver: @escaping (Output) -> Void)
   {
     cancel()
+    self.allowsAgent = allowsAgent
     isSearching = true
     let current = generation
     let request = ProviderRequest(input: input, event: .match)
@@ -101,9 +103,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     let compose = { [weak self] in
       guard let self else { return }
       isSearching = false
-      let ranked = rank(query, allowsAgent: allowsAgent)
-      strongReason = ranked.strongReason
-      deliver(Output(input: input, results: ranked.results, firstProblem: ranked.firstProblem))
+      deliver(rank(query))
     }
     // The list is delivered once the apps answered and, for up to `patternHold`, the pattern
     // extensions whose regex matched, so a calculation lands with the rest of the list rather than
@@ -225,7 +225,15 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     return (word, result)
   }
 
-  private func rank(_ query: SearchQuery, allowsAgent: Bool) -> Ranking.Output {
+  /// A turn ended while the user was typing. Reuse the current matches without restarting programs.
+  /// If the first list is still pending, it will pick up the change when it arrives.
+  func enableAgent(for input: String) -> Output? {
+    guard !allowsAgent else { return nil }
+    allowsAgent = true
+    return isSearching ? nil : rank(SearchQuery(input))
+  }
+
+  private func rank(_ query: SearchQuery) -> Output {
     let configuration = store.configuration
     let enabled = Set(configuration.sources(extensions: extensions.ids).filter(\.enabled).map(\.id))
     let commands = extensions.commands.filter { enabled.contains($0.key) }
@@ -234,12 +242,14 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
         Ranking.Names(provider: AppsProvider.id, kind: .app, matches: appMatches),
         Ranking.Names(provider: "files", kind: .file, matches: fileMatches),
       ] + indexedNames
-    return Ranking.compose(
+    let ranked = Ranking.compose(
       query: query, names: names, patterns: patterns, running: runningPatterns,
       extensions: commands.mapValues(\.manifest),
       problems: extensions.problems.filter { enabled.contains($0.key) },
       hosts: directory.rootRows(configuration), alias: alias(for: query.input, in: configuration),
       hostFields: { directory.availableFields($0, in: configuration) },
       usage: history.store, now: Date(), agentConnected: allowsAgent && store.agentConnected)
+    strongReason = ranked.strongReason
+    return Output(input: query.input, results: ranked.results, firstProblem: ranked.firstProblem)
   }
 }
