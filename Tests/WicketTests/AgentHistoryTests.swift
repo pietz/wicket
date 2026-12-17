@@ -469,3 +469,35 @@ func aRunResumesOnlyASessionOfTheProtocolItsAgentSpeaks(saved: String?, resumed:
   let encoded = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(first))
   #expect(encoded["protocol"] == .string("acp") && encoded["agent"] == .string("future"))
 }
+
+@MainActor @Test func historyCannotReplaceABackgroundTurnAndDismissKeepsTheRun() async throws {
+  let bench = try Bench()
+  let model = bench.model
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  bench.runs.save(run("old", [("Older", "Saved")]))
+  nav.send("New")
+  try #require(await eventually { bench.fakes.first?.running == true })
+  let fake = bench.fakes[0]
+  let id = model.agent.runID
+  #expect(nav.escape())
+  try await bench.reopen("Older")
+  #expect(model.agent.runID == id && nav.hasBackgroundTurn && fake.running)
+  fake.text("Finished")
+  fake.end()
+  #expect(nav.command?.id == "history" && nav.agentScreen == nil)
+  #expect(nav.escape())
+  await nav.settled()
+  nav.toggleActions()
+  nav.move(1)
+  #expect(nav.presentation.returnLabel == "Dismiss")
+  nav.run()
+  #expect(nav.selection == nil && !nav.hasBackgroundTurn)
+  nav.run()
+  #expect(surface.effects.isEmpty && !model.agent.active)
+  #expect(bench.runs.run(id)?.turns.last?.answer == "Finished" && bench.runs.run("old") != nil)
+  try await bench.reopen("New")
+  #expect(model.agent.answer == "Finished" && bench.starts.count == 1)
+  await bench.finish()
+}

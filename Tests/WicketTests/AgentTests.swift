@@ -1106,7 +1106,7 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
   await model.finish()
 }
 
-@MainActor @Test func escapeCancelsTheTurnThenLeavesTheConversation() async throws {
+@MainActor @Test func escapeReturnsToSearchAndResumeKeepsTheSameTurn() async throws {
   let folder = try scratch()
   defer { try? FileManager.default.removeItem(at: folder) }
   let model = LauncherModel.testing(in: folder)
@@ -1128,8 +1128,18 @@ func agentFooterShowsTheFinishedTurnOutcome(elapsed: TimeInterval, footer: Strin
   #expect(await eventually { fake.running })
   fake.text("Second")
   #expect(model.agent.answer == "Second" && starts == 2)
+  let turn = model.agent.turnID
+  model.navigator.editInput("Draft")
   #expect(model.navigator.escape())
-  #expect(await eventually { !model.agent.busy })
+  #expect(model.navigator.agentScreen == nil && model.navigator.input.isEmpty)
+  #expect(model.agent.busy && fake.cancels == 0)
+  #expect(model.navigator.presentation.inlineReturnLabel == "Resume")
+  model.navigator.run()
+  #expect(model.navigator.input == "Draft" && model.navigator.pageTurn == turn)
+  #expect(model.agent.answer == "Second" && model.agent.previous.first?.answer == "First")
+  #expect(fake.prompts.count == 2)
+  model.navigator.cancelTurn()
+  #expect(fake.cancels == 1 && !model.agent.busy)
   #expect(model.agent.active)
   #expect(model.navigator.escape())
   #expect(!model.agent.active && model.agent.answer.isEmpty)

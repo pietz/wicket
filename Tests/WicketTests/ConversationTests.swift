@@ -90,7 +90,10 @@ func claudeDeltasReachThePaletteBeforeTheTurnEnds() async throws {
   }
   #expect(escape() && model.agent.permissions.isEmpty && model.agent.busy)
   #expect(fake.decisions.last.map { $0.id == .number(1) && $0.decision == .deny } == true)
-  #expect(escape())
+  #expect(escape() && model.navigator.hasBackgroundTurn)
+  model.navigator.run()
+  #expect(model.navigator.input == "Editable while running")
+  #expect(controller.panel.route(voiceKey(47, ".", .command)))
   #expect(await eventually { !model.agent.busy })
   #expect(model.agent.active && model.agent.previous.count == 1)
   #expect(escape() && !model.agent.active && model.agent.previous.isEmpty)
@@ -731,5 +734,186 @@ func immediateAnswerExpiryKeepsARunningTurnAndItsPendingPermission(_ pendingPerm
   fake.end(cancelled: true)
   #expect(await eventually { !model.agent.busy })
   #expect(!model.agent.waiting)
+  await model.finish()
+}
+
+@MainActor @Test(arguments: [true, false])
+func backgroundTurnYieldsToSearchAndReviewRequiresItsOwnDecision(_ compact: Bool) async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let apps = SearchIndex([Row(id: "calc", title: "Calculator", actions: [.copy("cal")])])
+  let model = LauncherModel(
+    apps: { _ in apps }, history: UsageHistory(url: folder.appending(path: "usage.json")), folder: folder)
+  model.store.agentInstalled = { _ in true }
+  model.store.update { $0.resultsOnlyWhenTyping = compact }
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Summarize open pull requests")
+  try #require(await eventually { fake.running })
+  nav.editInput("draft follow-up")
+  try #require(nav.escape())
+  await nav.settled()
+  let activity = try #require(nav.selected)
+  #expect(activity.row.id == model.agent.turnID && nav.presentation.inlineReturnLabel == "Resume")
+  #expect(nav.results.map(\.provider) == (compact ? ["agent"] : ["agent", "apps"]))
+  #expect(nav.showsCard && !nav.escape())
+  nav.editInput("cal")
+  // The app source is asynchronous. Neither the old row nor a queued Return may run.
+  nav.run()
+  nav.runRow(activity)
+  await nav.settled()
+  #expect(nav.results.map(\.provider) == ["apps"] && surface.effects.isEmpty)
+  let selected = nav.selection
+  let frames = surface.changes.count
+  fake.tool("Checking")
+  fake.ask()
+  #expect(model.agent.waiting && surface.changes.count == frames && nav.selection == selected)
+  #expect(!nav.presentation.permissionPending && !nav.presentation.agentConnected)
+  nav.askAgent()
+  nav.go(Address(extensionName: "agent", input: "Other"))
+  nav.send("Other")
+  #expect(nav.input == "cal" && fake.prompts.count == 1 && fake.decisions.isEmpty)
+  nav.run()
+  #expect(surface.effects == [.run(.copy("cal"), from: nav.selected)])
+  nav.editInput("")
+  #expect(nav.selected?.id == activity.id && nav.presentation.inlineReturnLabel == "Review")
+  nav.toggleActions()
+  #expect(nav.results.map(\.row.title) == ["Review", "Cancel…"])
+  nav.run()
+  #expect(nav.presentation.permissionPending && nav.selectedTarget == "#cancel")
+  #expect(nav.input == "draft follow-up" && fake.decisions.isEmpty && !model.agent.waiting)
+  #expect(nav.escape() && fake.cancels == 0)
+  #expect(fake.decisions.map(\.decision) == [.deny])
+  fake.ask(2)
+  nav.decide(true)
+  #expect(fake.decisions.map(\.decision) == [.deny, .allow])
+  #expect(nav.escape())
+  await nav.settled()
+  if !compact { nav.move(1) }
+  let picked = nav.selection
+  fake.text("Done")
+  fake.end()
+  #expect(nav.selection == picked && fake.prompts.count == 1)
+  if !compact { nav.move(-1) }
+  #expect(nav.presentation.inlineReturnLabel == "Read")
+  nav.run()
+  #expect(model.agent.answer == "Done" && nav.input == "draft follow-up")
+  #expect(!model.agent.waiting && !nav.hasBackgroundTurn)
+  #expect(nav.escape())
+  // While the asynchronous app list is on its way, Return must not send the draft we just left.
+  nav.run()
+  nav.askAgent()
+  await nav.settled()
+  #expect(fake.prompts.count == 1)
+  #expect(nav.showsCard != compact && !model.agent.active)
+  await model.finish()
+}
+
+@MainActor @Test func aBackgroundTurnKeepsContextAndNeverReplaysTheCommand() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let (model, runs) = try await cityCommand(folder)
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.go(Address(id: "extension:weather"))
+  await nav.settled()
+  nav.askAgent()
+  nav.send("Will it rain?")
+  try #require(await eventually { fake.running })
+  #expect(nav.escape() && nav.command == nil)
+  fake.onEvent(.session("thread"))
+  fake.text("Dry today")
+  fake.end()
+  nav.run()
+  #expect(nav.agentScreen?.source == "Weather" && model.agent.sessionID == "thread")
+  #expect(nav.escape())
+  await nav.settled()
+  #expect(runs() == [""] && fake.prompts.count == 1 && nav.command == nil)
+  await model.finish()
+}
+
+@MainActor @Test func backgroundCancellationNeedsConfirmationAndNeverDismissesALateAnswer() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let model = LauncherModel.testing(in: folder)
+  let nav = model.navigator
+  let surface = RecordingSurface()
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("Question")
+  try #require(await eventually { fake.running })
+  #expect(nav.escape())
+  nav.toggleActions()
+  nav.move(1)
+  nav.run()
+  #expect(nav.presentation.returnLabel == "Keep Running" && fake.cancels == 0)
+  nav.move(1)
+  nav.dismiss()
+  model.reopen()
+  #expect(!nav.inDetail && nav.presentation.inlineReturnLabel == "Resume")
+  nav.cancelTurn()
+  nav.move(1)
+  fake.text("Answer")
+  fake.end()
+  nav.run()
+  #expect(nav.presentation.inlineReturnLabel == "Read" && fake.cancels == 0)
+  nav.toggleActions()
+  nav.move(1)
+  nav.run()
+  #expect(!model.agent.active && nav.selection == nil && !model.agent.waiting)
+  nav.send("Another question")
+  try #require(await eventually { fake.prompts.count == 2 })
+  #expect(nav.escape())
+  fake.ask()
+  nav.cancelTurn()
+  nav.move(1)
+  nav.run()
+  #expect(fake.cancels == 1 && !model.agent.busy && !nav.hasBackgroundTurn)
+  #expect(!fake.decisions.contains { $0.decision == .allow })
+  await model.finish()
+}
+
+@MainActor @Test func aFailedBackgroundResumeKeepsItsUnsentQuestionSeparateFromDictation() async throws {
+  let folder = try scratch()
+  defer { removeHeadlessScratch(folder) }
+  let mic = FakeTranscriber()
+  let (model, controller) = voicedPanel(in: folder) { mic }
+  model.store.update { $0.agent.answerRetention = .immediately }
+  let nav = model.navigator
+  let surface = RecordingSurface(wrapping: controller)
+  nav.surface = surface
+  let fake = FakeAgent()
+  model.agent.connect = { _, _, _ in fake }
+  nav.send("First")
+  try #require(await eventually { fake.running })
+  fake.onEvent(.session("s"))
+  fake.end()
+  try #require(await eventually { fake.stopped })
+  nav.send("Unsent")
+  try #require(await eventually { fake.running })
+  #expect(nav.escape() && controller.input.offersVoice)
+  controller.input.toggle()
+  try #require(!mic.feeds.isEmpty)
+  mic.feeds[0].yield(.transcript("typed search"))
+  try #require(await eventually { nav.input == "typed search" })
+  fake.onEvent(.sessionMissing("gone"))
+  #expect(nav.input == "typed search" && model.agent.waiting)
+  controller.input.stop(.hidden)
+  nav.dismiss()
+  model.reopen(now: Date().addingTimeInterval(3600))
+  nav.refreshOnReopen()
+  await nav.settled()
+  #expect(nav.selected?.row.actions.first?.kind == .showTurn(.failed))
+  nav.askAgent()
+  nav.run()
+  #expect(nav.input == "Unsent" && nav.agentScreen?.problem == "Question not sent.")
+  #expect(fake.prompts.count == 2 && !model.agent.waiting)
   await model.finish()
 }

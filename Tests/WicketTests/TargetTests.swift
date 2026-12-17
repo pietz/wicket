@@ -338,7 +338,7 @@ func appendedJSONItemsAreOutsideAnUnclosedFence(_ fence: String) {
   navigator.surface = surface
   #expect(await eventually { model.agent.answer == draft })
   #expect(navigator.results.isEmpty)
-  #expect(navigator.escape())
+  navigator.cancelTurn()
   #expect(await eventually { surface.presentation.agent?.busy == false && fake.stopped })
   let page = try #require(surface.presentation.page)
   let blocks = page.blocks

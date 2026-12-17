@@ -59,7 +59,8 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   var runningPatterns: Set<String> { matchedPatterns.filter { patterns[$0] == nil } }
   /// Searches for `input`, replacing any search before it. `speaking`: voice is writing the input, so
   /// pattern extensions wait a moment before running. `deliver` gets each list.
-  func search(_ input: String, speaking: Bool, deliver: @escaping (Output) -> Void) {
+  func search(_ input: String, speaking: Bool, allowsAgent: Bool = true, deliver: @escaping (Output) -> Void)
+  {
     cancel()
     isSearching = true
     let current = generation
@@ -100,7 +101,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     let compose = { [weak self] in
       guard let self else { return }
       isSearching = false
-      let ranked = rank(query)
+      let ranked = rank(query, allowsAgent: allowsAgent)
       strongReason = ranked.strongReason
       deliver(Output(input: input, results: ranked.results, firstProblem: ranked.firstProblem))
     }
@@ -224,7 +225,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     return (word, result)
   }
 
-  private func rank(_ query: SearchQuery) -> Ranking.Output {
+  private func rank(_ query: SearchQuery, allowsAgent: Bool) -> Ranking.Output {
     let configuration = store.configuration
     let enabled = Set(configuration.sources(extensions: extensions.ids).filter(\.enabled).map(\.id))
     let commands = extensions.commands.filter { enabled.contains($0.key) }
@@ -239,6 +240,6 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       problems: extensions.problems.filter { enabled.contains($0.key) },
       hosts: directory.rootRows(configuration), alias: alias(for: query.input, in: configuration),
       hostFields: { directory.availableFields($0, in: configuration) },
-      usage: history.store, now: Date(), agentConnected: store.agentConnected)
+      usage: history.store, now: Date(), agentConnected: allowsAgent && store.agentConnected)
   }
 }

@@ -153,6 +153,26 @@ func queryLatency() async throws {
     print("queryLatency: \(query) with aliases, first list \(summary(times))")
   }
 
+  // The same lookup with a live turn, including the switch between home and typing.
+  let agent = FakeAgent()
+  model.agent.connect = { _, _, _ in agent }
+  model.navigator.send("Background question")
+  try #require(await eventually { agent.running })
+  try #require(model.navigator.escape())
+  var home: [Double] = []
+  var typing: [Double] = []
+  for _ in 0..<60 {
+    typing.append(await type("opacity").first)
+    #expect(model.navigator.selected?.provider == "settings")
+    home.append(await type("").first)
+    #expect(model.navigator.selected?.row.id == model.agent.turnID)
+  }
+  print("queryLatency: background turn, opacity \(summary(typing)), empty \(summary(home))")
+  agent.end()
+  model.navigator.run()
+  try #require(model.navigator.escape())
+  await model.navigator.settled()
+
   var returns: [Double] = []
   var returned: ContinuousClock.Instant?
   surface.onEffect = { effect in

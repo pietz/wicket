@@ -64,7 +64,7 @@ func returnActsOnlyOnFreshPresses(code: Int) {
       keyCode: 8, characters: "c", modifiers: [.command, .shift], hasMarkedText: false) == .consume)
 }
 
-@Test(arguments: [(40, "k", PaletteKeyAction.actions), (43, ",", .settings)])
+@Test(arguments: [(40, "k", PaletteKeyAction.actions), (43, ",", .settings), (47, ".", .cancelTurn)])
 func launcherShortcutsYieldToPermissionPromptsAndInputMethods(
   code: Int, key: String, action: PaletteKeyAction
 ) {

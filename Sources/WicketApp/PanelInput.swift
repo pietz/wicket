@@ -40,7 +40,9 @@ final class PanelInput: Speech {
     navigator.speech = self
   }
 
-  var offersVoice: Bool { agent.takesSpeech }
+  var offersVoice: Bool {
+    !navigator.hidesSearch && (agent.takesSpeech || navigator.hasBackgroundTurn && navigator.command == nil)
+  }
   var bluetoothHint: String? {
     offersVoice && voice?.bluetoothOnly == true ? VoiceError.bluetoothOnly.description : nil
   }
@@ -65,7 +67,7 @@ final class PanelInput: Speech {
       voice = VoiceInput(
         transcriber: makeTranscriber, runtime: runtime,
         write: { [weak self] text in
-          guard let self, agent.takesSpeech else {
+          guard let self, offersVoice else {
             self?.stop(.busy)
             return
           }

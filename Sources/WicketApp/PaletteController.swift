@@ -227,6 +227,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
     case .dismiss: if !navigator.escape() { hide() }
     case .run: run()
     case .send: navigator.askAgent()
+    case .cancelTurn: navigator.cancelTurn()
     case .settings: showSettings()
     case .actions: navigator.toggleActions()
     case .permission(let allow): navigator.decide(allow)
@@ -369,7 +370,7 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
         }
       }
     }
-    model.agent.seen()
+    if !navigator.hasBackgroundTurn { model.agent.seen() }
     presentation = navigator.presentation
     if arriving == nil, returning == nil, presentation.focusedPageField != nil {
       renderer.textReplacement += 1
@@ -482,7 +483,8 @@ final class PaletteController: NSObject, NSWindowDelegate, PaletteKeyTarget, Pal
       recorder.record(
         target, in: panel, store: model.store, pausing: pauseHotkeys,
         finished: { [weak navigator] in navigator?.commandDataChanged() })
-    case .run, .send, .ask, .detail, .field, .hotkey, .checkForUpdates, .dismissNotice,
+    case .showTurn, .cancelTurn, .dismissTurn, .run, .send, .ask, .detail, .field, .hotkey, .checkForUpdates,
+      .dismissNotice,
       .save, .confirm, .decideConfirmation, .showConfirmationDetails, .clearAgentHistory,
       .removeExtension, .restoreExtension:
       return false

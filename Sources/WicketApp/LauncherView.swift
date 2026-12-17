@@ -440,9 +440,7 @@ struct LauncherView: View {
     } label: {
       HStack(spacing: 8) {
         Text("Cancel")
-        if shown.actionsTitle == nil && !shown.inDetail && !shown.returnsOnEscape && !recorder.isRecording {
-          Text("esc").foregroundStyle(.secondary)
-        }
+        Text("⌘.").foregroundStyle(.secondary)
       }
       .padding(.horizontal, 9).frame(height: PaletteLayout.cancelHeight)
       .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7))
@@ -464,7 +462,7 @@ struct LauncherView: View {
       }
       Spacer()
       cancelButton
-      if shown.returnsOnEscape { Text("esc Back") }
+      Text("esc Back")
     }
     .font(.system(size: 12, weight: .medium))
     .padding(.horizontal, 20).padding(.top, PaletteLayout.waitingGap).padding(
@@ -515,9 +513,9 @@ struct LauncherView: View {
       }
       if shown.offersActions { Text("⌘K Actions") }
       if agent.busy, !shown.inDetail { cancelButton }
-      if shown.inDetail || shown.returnsOnEscape {
+      if agent.busy || shown.inDetail || shown.returnsOnEscape {
         Text("esc Back")
-      } else if !agent.busy {
+      } else {
         Text(agent.question.isEmpty ? "Esc Discard" : "Esc End conversation")
       }
     } else {
@@ -761,6 +759,9 @@ struct LauncherView: View {
         Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(.tertiary)
           .lineLimit(1)
       }
+      if case .showTurn(let activity) = result.row.actions.first?.kind {
+        activityStatus(activity)
+      }
       if let status = result.row.status {
         Text(status).font(.system(size: 13 * textSize.scale))
           .foregroundStyle(.secondary).fixedSize()
@@ -770,6 +771,33 @@ struct LauncherView: View {
           .foregroundStyle(.secondary).accessibilityHidden(true)
       }
     }
+  }
+
+  private func activityStatus(_ activity: AgentActivity) -> some View {
+    HStack(spacing: 7) {
+      switch activity {
+      case .running(let start):
+        turnOrb
+        if let start {
+          HStack(spacing: 0) {
+            Text("Running · ")
+            elapsedTimer(from: start)
+          }
+        } else {
+          Text("Cancelling…")
+        }
+      case .permission:
+        Image(systemName: "lock.fill").foregroundStyle(.orange).imageScale(.small)
+        Text("Needs permission")
+      case .ready:
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        Text("Answer ready")
+      case .failed:
+        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        Text("Failed")
+      }
+    }
+    .font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary).fixedSize()
   }
 
   private var cardHeight: CGFloat {
@@ -1068,6 +1096,11 @@ extension RowAction {
       ("Set Alias…", "textformat.abc")
     case .run(let address): (address.extensionName == nil ? "Run" : "Open", "arrow.right")
     case .send, .ask: ("Ask", "sparkles")
+    case .showTurn(.running): ("Resume", "arrow.uturn.backward")
+    case .showTurn(.permission): ("Review", "lock")
+    case .showTurn: ("Read", "text.page")
+    case .cancelTurn: ("Cancel", "xmark.circle")
+    case .dismissTurn: ("Dismiss", "xmark.circle")
     case .detail, .showConfirmationDetails(true): ("Show details", "text.page")
     case .showConfirmationDetails(false): ("Hide details", "text.page")
     case .confirm: ("Review", "exclamationmark.circle")

@@ -387,6 +387,10 @@ struct RowAction: Codable, Sendable, Equatable {
     case send(String)
     /// Host only, never decoded: ask about the current screen.
     case ask
+    // Host-only actions on the existing turn, never decoded from an extension.
+    case showTurn(AgentActivity)
+    case cancelTurn
+    case dismissTurn
     /// Host only, never decoded: show this Markdown as its own page, an item's detail, with the item's
     /// own action as a row at its end, exactly as parsed. Escape returns.
     case detail(String, action: Row? = nil)
@@ -512,6 +516,12 @@ struct RowAction: Codable, Sendable, Equatable {
     case .send(let text):
       try c.encode("send", forKey: .type)
       try c.encode(text, forKey: .text)
+    case .showTurn:
+      try c.encode("showTurn", forKey: .type)
+    case .cancelTurn:
+      try c.encode("cancelTurn", forKey: .type)
+    case .dismissTurn:
+      try c.encode("dismissTurn", forKey: .type)
     case .ask:
       try c.encode("ask", forKey: .type)
     case .detail(let text, _):

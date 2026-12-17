@@ -152,6 +152,38 @@ struct AgentScreen {
   }
 }
 
+/// The only turn search can reopen. No stream text or tool output is needed to draw the row.
+enum AgentActivity: Equatable, Sendable {
+  case running(Date?)
+  case permission, ready, failed
+
+  @MainActor init(_ agent: AgentSession) {
+    if !agent.permissions.isEmpty {
+      self = .permission
+    } else if agent.busy {
+      self = .running(agent.turnStartedAt)
+    } else {
+      self = agent.problem == nil ? .ready : .failed
+    }
+  }
+
+  @MainActor func result(for agent: AgentSession) -> Result {
+    let title = agent.question.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    var actions = [RowAction(.showTurn(self))]
+    if agent.busy {
+      let review = ConfirmationContent(
+        title: "Cancel this turn?", body: title, allow: "Cancel Turn", decline: "Keep Running",
+        destructive: true)
+      actions.append(
+        RowAction(.confirm(review, then: RowAction(.cancelTurn)), title: "Cancel…", tone: .destructive))
+    } else {
+      actions.append(RowAction(.dismissTurn))
+    }
+    return Result(
+      provider: "agent", row: Row(id: agent.turnID, title: title, icon: "sparkles", actions: actions))
+  }
+}
+
 /// The agent's screen as the panel draws it and routes keys by (`Navigator.agentScreen`): the session's
 /// turn and its first permission, with this visit's own state.
 struct AgentPresentation: Equatable {

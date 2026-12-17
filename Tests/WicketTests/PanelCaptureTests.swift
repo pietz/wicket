@@ -156,6 +156,16 @@ private let systemText = [
   ],
 ]
 
+private let activityText = [
+  "activity-compact": ["Summarize open pull requests", "Running", "Resume", "Actions"],
+  "activity-suggestions": ["Summarize open pull requests", "Resume", "Calculator", "Calendar", "Chess"],
+  "activity-typing": ["cal", "Calculator", "Calendar", "Open"],
+  "activity-permission": ["Summarize open pull requests", "Needs permission", "Review"],
+  "activity-ready": ["Summarize open pull requests", "Answer ready", "Read"],
+  "activity-failed": ["Summarize open pull requests", "Failed", "Read"],
+  "activity-cancel": ["Cancel this turn", "Keep Running", "Cancel Turn"],
+]
+
 private let states =
   [
     "empty", "apps", "actions", "math", "ask", "answer", "answer-badges", "listening",
@@ -177,7 +187,8 @@ private let states =
     "extension-error", "fields-empty", "fields-filled", "fields-command", "fields-open",
     "fields-long", "fields-three", "history", "history-larger", "history-reopened",
     "clipboard", "clipboard-larger", "clipboard-image",
-  ] + transitions + ChartFixture.all.keys.sorted() + controlStates + settingsPanelText.keys.sorted()
+  ] + activityText.keys.sorted() + transitions + ChartFixture.all.keys.sorted() + controlStates
+  + settingsPanelText.keys.sorted()
   + setupText.keys.sorted() + systemText.keys.sorted() + shellText.keys.sorted()
 
 /// Draw each transition at its checkpoint so the test catches broken intermediate frames.
@@ -196,6 +207,7 @@ private func expectedText(_ name: String) -> [String] {
   {
     return text
   }
+  if let text = activityText[name] { return text }
   if let chart = ChartFixture.all[name] { return chart.text }
   if name == "answer-badges" {
     return [
@@ -560,6 +572,7 @@ private func reportedExtensions() throws -> URL {
     model.store.update {
       $0.voice.listenOnOpen = name == "listening" || name == "arrival-dictated"
       $0.textSize = size
+      if activityText[name] != nil { $0.resultsOnlyWhenTyping = name != "activity-suggestions" }
       $0.agent.streamAnswers = ["working-text", "chart-pending", "streaming-long", "streaming-tiles"]
         .contains(name)
       if name == "answer-opaque" { $0.opacity = 1 }
@@ -567,7 +580,8 @@ private func reportedExtensions() throws -> URL {
     let panel = CapturePanel()
     panel.appearance = appearance
     let controller = PaletteController(
-      model: model, drawsGlass: drawsGlass, panel: panel, frozenTurnElapsed: 4.4,
+      model: model, drawsGlass: drawsGlass, panel: panel,
+      frozenTurnElapsed: activityText[name] == nil ? 4.4 : 24.2,
       transcriber: { transcriber })
     let scenario = Scenario(
       model: model, controller: controller, view: panel.contentView!, folder: folder)
@@ -584,6 +598,23 @@ private func reportedExtensions() throws -> URL {
       return scenario
     }
     switch name {
+    case _ where activityText[name] != nil:
+      let agent = FakeAgent()
+      scenario.keep.append(agent)
+      model.agent.connect = { _, _, _ in agent }
+      model.navigator.send("Summarize open pull requests")
+      try #require(await eventually { agent.running })
+      try #require(model.navigator.escape())
+      switch name {
+      case "activity-permission": agent.ask()
+      case "activity-ready":
+        agent.text(nextAnswer)
+        agent.end()
+      case "activity-failed": agent.onEvent(.failed("The agent stopped."))
+      case "activity-typing": model.navigator.editInput("cal")
+      case "activity-cancel": model.navigator.cancelTurn()
+      default: break
+      }
     case "apps": model.navigator.input = "cal"
     case "math":
       await model.extensions.reload()

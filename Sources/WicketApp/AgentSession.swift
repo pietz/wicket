@@ -81,13 +81,14 @@ final class AgentSession {
   private var acceptingUpdates = false
   /// Cancel was pressed for this turn: nothing new is prompted or allowed from then on.
   private var cancelling = false
+  private(set) var cancelledByUser = false
   private var generation = 0
   private var task: Task<Void, Never>?
   private var cancelDeadline: Task<Void, Never>?
   private var deadline: Task<Void, Never>?
   /// Every connection that was let go and is still stopping, so `shutdown` can wait for it.
   private var teardown: Task<Void, Never>?
-  /// When the panel last went off screen. Nil while it is visible.
+  /// When the conversation went off screen, including Escape back to search.
   private var hiddenAt: Date?
   var cancelGrace: Duration = .seconds(3)
   /// Nothing at all from a CLI that started, then nothing for this long during the turn: a working
@@ -119,13 +120,12 @@ final class AgentSession {
     if active { continuing = true }
     if !permissions.isEmpty { waiting = true }
   }
-  /// Showing the panel clears the dot and starts a new visit.
+  /// Showing the conversation clears the dot and starts a new visit.
   func seen() {
     hiddenAt = nil
     waiting = false
   }
-  /// Something waits for the user while the panel is hidden, a permission or an ended turn; the menu bar
-  /// icon shows a dot until the panel shows again.
+  /// A permission or an ended turn shows a menu bar dot until the user returns to the conversation.
   private(set) var waiting = false
   /// An empty conversation with these settings, waiting for its first question. No process starts.
   func open(settings: AgentConfiguration) {
@@ -155,6 +155,7 @@ final class AgentSession {
     busy = true
     acceptingUpdates = false
     cancelling = false
+    cancelledByUser = false
     question = input
     self.source = context == nil ? nil : source
     if previous.isEmpty { runSource = self.source }
@@ -364,7 +365,8 @@ final class AgentSession {
     }
     turnStartedAt = nil
     // A turn the user cancelled has nothing to come back for; one cut off at the size limit does.
-    waiting = hiddenAt != nil && (!cancelling || problem != nil)
+    cancelledByUser = cancelling && problem == nil
+    waiting = hiddenAt != nil && !cancelledByUser
     saveTurn()
     declineAll()
     busy = false
@@ -443,6 +445,7 @@ final class AgentSession {
     question = ""
     status = ""
     problem = nil
+    cancelledByUser = false
     cancelling = false
     onChange?()
   }

@@ -427,8 +427,8 @@ private func runs(_ root: URL) throws -> [ProviderRequest] {
   // Drafting a follow-up only fills the input, so it works during the answer.
   model.press(try #require(HotkeyTarget("wicket://agent?input=Summarize")))
   #expect(nav.answering && nav.input == "Summarize" && fake.cancels == 0)
-  #expect(nav.escape())
-  #expect(fake.cancels == 1)
+  #expect(nav.escape() && nav.hasBackgroundTurn)
+  #expect(fake.cancels == 0)
   await model.finish()
 }
 
