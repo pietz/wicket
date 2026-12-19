@@ -29,7 +29,7 @@
 </p>
 
 > [!NOTE]
-> **Beta.** Wicket is at 0.x: expect rough edges and settings that change between versions. Bug reports are welcome as [issues](https://github.com/pietz/wicket/issues).
+> **Beta.** Wicket is at 0.x: expect rough edges and settings that change between versions. [Ask a question, suggest an idea, or report a bug](https://github.com/pietz/wicket/issues).
 
 ## Install
 
