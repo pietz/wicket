@@ -293,7 +293,8 @@ struct ExtensionScreen: CommandScreenBehavior {
     }
     switch directory.extensions.dispatch(
       command, request: request.provider, trigger: request.trigger,
-      browseItems: request.fieldChange == nil && !request.prompting)
+      // A refresh reads the program's own view again, also over a command's static items.
+      browseItems: request.fieldChange == nil && !request.prompting && request.cause != .refresh)
     {
     case .view(let view): return .immediate(.view(view))
     case .gate(let view): return .gate(view)

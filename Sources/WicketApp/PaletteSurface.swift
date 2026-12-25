@@ -67,6 +67,11 @@ struct PalettePresentation: Equatable {
     /// Neighboring items' pictures, prepared ahead of an arrow key.
     let nearbyPictures: [URL]
   }
+  /// How the rows of a view with a `layout` are placed, and the choice field above them.
+  var collection: CollectionLayout?
+  var collectionChoice: Page.Control?
+  /// A grid's cells have no captions, so the footer names the selected one.
+  var gridTitle: String? { collection?.isGrid == true ? selected?.row.title.singleLineInput : nil }
   /// The title of the action panel; nil while it is closed.
   var actionsTitle: String?
   var actionsSource: Result?
@@ -113,6 +118,8 @@ struct PalettePresentation: Equatable {
   var commandPlaceholder: String?
   var problem: String?
   var waitingForRows = false
+  /// An automatic refresh drew the list, so it stays where the user scrolled it.
+  var refreshed = false
   var showsBusy = false
   var viewActions: [RowAction] = []
   var viewRow: Result?
@@ -154,12 +161,14 @@ extension Navigator {
       voiceStatus: speech?.status, hidesSearch: hidesSearch,
       rows: results, selection: selection, selected: selected, sizedRows: sizedRows,
       rowHeight: configuration.textSize.rowHeight, preview: preview,
+      collection: collection, collectionChoice: collectionChoice,
       actionsTitle: actionsTitle, actionsSource: actionsSource, agent: agentScreen,
       headerHeight: conversationHeaderHeight,
       command: command?.id, commandName: commandName,
       viewTitle: viewTitle,
       commandPlaceholder: commandPlaceholder, problem: command?.problem,
-      waitingForRows: command?.busy == true || awaitsPattern,
+      waitingForRows: command?.busy == true && command?.refreshing != true || awaitsPattern,
+      refreshed: visibleCommand?.refreshed == true,
       showsBusy: showsBusy, viewActions: command?.headerActions ?? [],
       viewRow: viewRow,
       page: pageForPresentation, pageTurn: pageTurn, inDetail: inDetail, selectedTarget: selectedTarget,

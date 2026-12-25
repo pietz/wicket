@@ -88,8 +88,19 @@ struct ProviderView: Codable, Sendable, Equatable {
     case storage, launch, systemAction, diskScan, eject, accessibility
   }
   var diagnostic: Diagnostic?
+  /// Asks for one more `view` request this long after the response, while the view is on screen.
+  var refreshAfterMs: Int?
+  /// Wait at least 100 ms between refreshes. The upper bound keeps any number a safe timer.
+  var refreshDelay: Duration? {
+    guard form == nil else { return nil }
+    return refreshAfterMs.map { .milliseconds(min(max($0, 100), 86_400_000)) }
+  }
   var warnings: [String] = []
   let fields: [Field]?
+  /// Shows the items as a collection, in rows or as a grid of icons, with at most one choice field above
+  /// them. Nil is a list, or with fields a page.
+  enum Layout: String, Codable, Sendable { case list, grid }
+  var layout: Layout?
   /// A host command can supply the native page directly. Never part of the wire format.
   var nativePage: Page?
   var keepsTurnOnRefresh = false
@@ -109,7 +120,7 @@ struct ProviderView: Codable, Sendable, Equatable {
     }
   }
   func pageBody(reservedFields: [Field] = []) -> String? {
-    body ?? (pageControls(reservedFields: reservedFields).isEmpty ? nil : "")
+    body ?? (layout != nil || pageControls(reservedFields: reservedFields).isEmpty ? nil : "")
   }
 
   init(
@@ -125,7 +136,7 @@ struct ProviderView: Codable, Sendable, Equatable {
 
   struct Empty: Error {}
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case body, items, actions, fields, title, form, save, focus, diagnostic
+    case body, items, actions, fields, title, form, save, focus, diagnostic, refreshAfterMs, layout
   }
   init(from decoder: any Decoder) throws {
     ExtensionWarnings.check(decoder, CodingKeys.self)
@@ -157,6 +168,30 @@ struct ProviderView: Codable, Sendable, Equatable {
     )
     // Ignore unsupported codes. A diagnostic must never break an otherwise valid reply.
     diagnostic = try? c.decodeIfPresent(Diagnostic.self, forKey: .diagnostic)
+    // A wrong delay costs the view its refresh, never its content.
+    if c.contains(.refreshAfterMs), try !c.decodeNil(forKey: .refreshAfterMs) {
+      if let delay = try? c.decode(Int.self, forKey: .refreshAfterMs), delay > 0 {
+        refreshAfterMs = delay
+      } else {
+        ExtensionWarnings.add(
+          "Expected a positive whole number for refreshAfterMs. The view will not refresh.", to: decoder)
+      }
+    }
+    // Nor does a layout it cannot have.
+    if c.contains(.layout), try !c.decodeNil(forKey: .layout) {
+      let named = (try? c.decode(String.self, forKey: .layout)).flatMap(Layout.init)
+      if named == nil {
+        ExtensionWarnings.add("Expected list or grid for layout. The view ignores it.", to: decoder)
+      } else if items == nil || body != nil || form != nil || (fields?.count ?? 0) > 1
+        || fields?.contains(where: { $0.type != .choice }) == true
+      {
+        ExtensionWarnings.add(
+          "A layout needs items, at most one choice field and no body or form. The view ignores it.",
+          to: decoder)
+      } else {
+        layout = named
+      }
+    }
     self.form = form
     self.save = save
     focus = try c.decodeIfPresent(String.self, forKey: .focus)
@@ -173,6 +208,8 @@ struct ProviderView: Codable, Sendable, Equatable {
     try c.encodeIfPresent(title, forKey: .title)
     try c.encodeIfPresent(form, forKey: .form)
     try c.encodeIfPresent(focus, forKey: .focus)
+    try c.encodeIfPresent(refreshAfterMs, forKey: .refreshAfterMs)
+    try c.encodeIfPresent(layout, forKey: .layout)
   }
 }
 
@@ -182,7 +219,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   let title: String
   var subtitle: String?
   var tone: ActionTone?
-  /// An SF Symbol name or, for an extension, a PNG or SVG path.
+  /// An SF Symbol name, one emoji or, for an extension, a PNG or SVG path.
   var icon: String?
   var actions: [RowAction]
   /// An inert pattern hint may identify the run it will offer once the user supplies an argument.
@@ -212,6 +249,8 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
   var iconProvider: String? = nil
   /// Short trailing text: an item's `value`, or the host's status on a list row.
   var status: String? = nil
+  /// The heading this item and those after it stand under, in a view with a `layout`.
+  var section: String? = nil
   /// Host only, set on permission gate rows by extension dispatch.
   var permission: Permission? = nil
 
@@ -232,7 +271,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     self.picture = picture
   }
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case id, title, subtitle, icon, actions, pendingRun, keywords, prominent, metrics, detail, tone
+    case id, title, subtitle, icon, actions, pendingRun, keywords, prominent, metrics, detail, tone, section
     case status = "value"
   }
   init(from decoder: any Decoder) throws {
@@ -258,6 +297,7 @@ struct Row: Codable, Sendable, Equatable, Identifiable {
     }
     pendingRun = try c.decodeIfPresent(Address.self, forKey: .pendingRun)
     status = try c.decodeIfPresent(String.self, forKey: .status)
+    section = try c.decodeIfPresent(String.self, forKey: .section)
   }
   /// The one rule for a list of items, in a view or a manifest: ids nonempty and unique.
   static func validIDs(_ rows: [Row]) -> Bool {

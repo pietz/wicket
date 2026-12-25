@@ -273,8 +273,36 @@ final class Navigator {
   }
   /// Which page is shown, for the renderer (a new one starts at its top) and its keyed controls.
   var pageTurn: String { openDetails.last?.turn ?? baseTurn }
+  /// The open command's items as the collection it asked for (`ProviderView.layout`), which its choice
+  /// field stands above.
+  private var collecting: CommandScreen? {
+    guard let command = visibleCommand, overlay == nil, page == nil, command.problem == nil,
+      command.shown.view.layout != nil, command.visit != calendarPermissionVisit
+    else { return nil }
+    return command
+  }
+  var collection: CollectionLayout? {
+    guard let command = collecting, let layout = command.shown.view.layout else { return nil }
+    let rows = command.screen.rows
+    // Every key and drawing asks again. Comparing the same rows costs nothing, laying them out does.
+    if let laidOut, laidOut.collection.layout == layout, laidOut.rows == rows { return laidOut.collection }
+    let collection = CollectionLayout(layout, rows: rows)
+    laidOut = (rows, collection)
+    return collection
+  }
+  @ObservationIgnored private var laidOut: (rows: [Result], collection: CollectionLayout)?
+  var collectionChoice: Page.Control? { collecting?.collectionChoice }
+  /// The choice, while the keys are on it.
+  private var selectedChoice: Page.Control? {
+    selection == collecting?.choiceRow?.id ? collectionChoice : nil
+  }
+  /// A control of the page shown or above the collection.
+  private func control(_ name: String) -> Page.Control? {
+    page?.fields[name] ?? collectionChoice.flatMap { $0.name == name ? $0 : nil }
+  }
   private var splits: Bool {
-    guard let command = visibleCommand, overlay == nil, page == nil else { return false }
+    guard let command = visibleCommand, overlay == nil, page == nil, command.shown.view.layout != .grid
+    else { return false }
     return command.screen.rows.contains { $0.row.detail != nil || $0.row.detailBlocks != nil }
   }
   /// Split command lists show the selected item's detail, or an empty pane, without another request.
@@ -340,6 +368,7 @@ final class Navigator {
   @ObservationIgnored weak var surface: (any PaletteSurface)?
   private func draw() {
     surface?.present(.content, presentation)
+    scheduleRead()
   }
 
   // MARK: Layers: details and the action panel
@@ -363,7 +392,7 @@ final class Navigator {
   }
   /// The selected target's id as the page knows it.
   var selectedTarget: String? {
-    page == nil || overlay != nil ? nil : results.first { $0.id == selection }?.row.id
+    page == nil || overlay != nil ? selectedChoice?.id : results.first { $0.id == selection }?.row.id
   }
   /// Opens an item's content as its own page, with no model call and no extension run, and the item's
   /// own action as a row at its end. Its items may run the open command as the page it came from could.
@@ -405,7 +434,9 @@ final class Navigator {
   }
   /// The row ⌘K is about: the selected one, or on a page with nothing selected the view itself.
   private var actionSource: Result? { selectedRow ?? viewRow }
-  private var selectedRow: Result? { results.first { $0.id == selection } }
+  private var selectedRow: Result? {
+    results.first { $0.id == selection } ?? (selectedChoice == nil ? nil : collecting?.choiceRow)
+  }
   /// The open command's page as a row: its title and the view's own actions. Nil in a detail.
   var viewRow: Result? {
     guard !conversing, let command, body != nil, !inDetail else { return nil }
@@ -502,6 +533,8 @@ final class Navigator {
   private func retainSelection() {
     guard overlay == nil else { return }
     var selection = current
+    // The choice is above the rows, not one of them, and keeps the keys while it changes them.
+    if selectedChoice != nil, !selection.reset { return }
     let opensWithPreview = splits && input.isEmpty
     selection.follow(
       results.map(\.id), waits: itemsWait && !opensWithPreview, onPage: page != nil,
@@ -537,7 +570,17 @@ final class Navigator {
     finishPageText()
     if delta > 0 { revealRootResults() }
     let rows = results
-    guard !rows.isEmpty else { return }
+    let choice = collecting?.choiceRow
+    if selectedChoice != nil {
+      if delta > 0, let first = rows.first { select(first.id) } else if delta < 0, itemsWait { select(nil) }
+      return
+    }
+    if rows.isEmpty, delta < 0, let choice { return select(choice.id) }
+    guard !rows.isEmpty else {
+      // Without rows an arrow key still chooses the view's own action again.
+      if current.held { select(nil) }
+      return
+    }
     guard let current = rows.firstIndex(where: { $0.id == selection }) else {
       select(rows[0].id)
       return
@@ -562,16 +605,29 @@ final class Navigator {
       }
       return
     }
-    if current == 0, delta < 0, itemsWait {
-      select(nil)
+    let grid = collection.flatMap { $0.isGrid ? $0 : nil }
+    if let grid {
+      let column = gridColumn?.id == selection ? gridColumn?.column : nil
+      let kept = column ?? grid.line(of: current).map { current - grid.lines[$0].rows.lowerBound } ?? 0
+      if let next = grid.index(from: current, lines: delta, column: kept) {
+        select(rows[next].id)
+        gridColumn = (rows[next].id, kept)
+        return
+      }
+    }
+    if grid != nil || current == 0, delta < 0, choice != nil || itemsWait {
+      select(choice?.id)
       return
     }
+    if grid != nil { return select(rows[current].id) }
     let next = rows[min(max(current + delta, 0), rows.count - 1)]
     select(next.id)
     if case .field(let name)? = next.row.actions.first?.kind, formAction != nil, page?.fields[name] != nil {
       focusPageText(name, turn: pageTurn)
     }
   }
+  /// The column ↑ and ↓ keep across a grid's shorter lines, for the cell they left selected.
+  @ObservationIgnored private var gridColumn: (id: String, column: Int)?
   /// A click on a row: selects it, or on the selected root row with a filled draft, runs it like
   /// Return. True when the caller should run Return.
   func click(_ id: String) -> Bool {
@@ -701,7 +757,9 @@ final class Navigator {
     return (fields.filter { $0.name != bound }, nil)
   }
   var hasFieldNavigation: Bool {
-    guard command == nil else { return !fieldSlots.isEmpty || !pageFieldNames.isEmpty }
+    guard command == nil else {
+      return !fieldSlots.isEmpty || !pageFieldNames.isEmpty || collectionChoice != nil
+    }
     let layout = rootFieldLayout
     return !layout.slots.isEmpty || layout.entry != nil
   }
@@ -752,6 +810,8 @@ final class Navigator {
     }
     pendingReturn = nil
     actionProblem = nil
+    // Like typing, another choice starts at the first match, unless the keys are on the choice.
+    if collectionChoice != nil, selectedChoice == nil { resetSelection() }
     if command?.runningSubmission == true || !advanceCanvasWork() { draw() }
   }
   private var pageFieldNames: [String] {
@@ -794,6 +854,7 @@ final class Navigator {
     guard let edit = pageTextEdit, edit.name == name, edit.turn == turn else { return }
     pageTextEdit?.text = text.singleLineInput
     pageTextEdit?.changed = true
+    if current.held { select(selection) }
   }
 
   func suggestPageText(_ name: String, value: String, turn: String) {
@@ -822,11 +883,19 @@ final class Navigator {
     draw()
   }
 
-  /// Horizontal arrows belong to the search editor until it is empty.
+  /// Horizontal arrows belong to the search editor until it is empty, except in a grid, where they walk
+  /// the cells, and on the choice above a collection.
   func stepField(_ delta: Int) -> Bool {
-    guard input.isEmpty, focusedField == nil, focusedPageField == nil, overlay == nil, arriving == nil,
-      let selected = selectedRow
-    else { return false }
+    guard focusedField == nil, focusedPageField == nil, overlay == nil, arriving == nil else { return false }
+    if selectedChoice == nil, collection?.isGrid == true {
+      let rows = results
+      let current = rows.firstIndex { $0.id == selection }
+      // With no cell selected, the input still has the first say in a submit command or a question.
+      guard !rows.isEmpty, current != nil || !itemsWait else { return false }
+      select(rows[current.map { min(max($0 + delta, 0), rows.count - 1) } ?? 0].id)
+      return true
+    }
+    guard input.isEmpty || selectedChoice != nil, let selected = selectedRow else { return false }
     if let tile = tilePosition(selected.row.id) {
       var next = tile.index + delta
       while tile.grid.targets.indices.contains(next),
@@ -840,7 +909,7 @@ final class Navigator {
       }
       return true
     }
-    guard case .field(let name)? = selected.row.actions.first?.kind, let field = page?.fields[name],
+    guard case .field(let name)? = selected.row.actions.first?.kind, let field = control(name),
       !field.isText
     else { return false }
     let value = field.steppedValue(delta, wrapping: false)
@@ -920,18 +989,27 @@ final class Navigator {
       focusTarget = command?.descriptor?.inputField?.name == field.name ? nil : field.name
       return true
     }
+    let choice = collectionChoice
     let names: [String?] =
       hidesSearch
       ? pageFieldNames.map(Optional.some)
-      : [nil] + fieldSlots.map(\.name) + pageFieldNames
+      : [nil] + fieldSlots.map(\.name) + pageFieldNames + (choice.map { [$0.name] } ?? [])
     guard names.count > 1 || hidesSearch && !names.isEmpty else { return false }
-    let index = names.firstIndex(of: focusedPageField ?? focusedField) ?? (delta > 0 ? -1 : 0)
+    let index =
+      names.firstIndex(of: focusedPageField ?? focusedField ?? selectedChoice?.name) ?? (delta > 0 ? -1 : 0)
     let next = names[(index + delta + names.count) % names.count]
     if let next, pageFieldNames.contains(next) {
       focusPageText(next, turn: pageTurn)
     } else {
+      let leavesChoice = selectedChoice != nil
       finishPageText()
-      focusedField = next
+      focusedField = next == choice?.name ? nil : next
+      if let next, next == choice?.name {
+        select(collecting?.choiceRow?.id)
+      } else if leavesChoice {
+        resetSelection()
+        publish()
+      }
     }
     return true
   }
@@ -991,6 +1069,7 @@ final class Navigator {
     // Escape already left this draft, even if the launcher is still waiting for its first results.
     if conversing, arriving?.back == true { return .refuse }
     if permissionReturnBlocked, openDetails.last?.permissionID != nil { return .refuse }
+    if current.held { return .refuse }
     guard !conversing, arriving == nil, overlay == nil else { return .run }
     // A compact root hides its card as soon as the query is cleared; until the empty query's rows are
     // there, the selection is a row nobody sees.
@@ -1037,6 +1116,7 @@ final class Navigator {
   /// Return, a button or a menu item: the action chosen, else what Return does (`returnPlan`), from the
   /// row it belongs to. What is not the screens' goes to the panel.
   func run(_ chosen: RowAction? = nil, fromView: Bool = false) {
+    if chosen == nil, current.held { return }
     var chosen = chosen
     var fromView = fromView
     if pageTextEdit != nil {
@@ -1274,13 +1354,16 @@ final class Navigator {
     let turn =
       restoredTurn ?? target.flatMap { $0.keepsTurn(for: request) ? $0.turn : nil } ?? UUID().uuidString
     // The user did not cause it by typing, so what it shows becomes its context.
-    let remembered = !typed || request.cause != .rerun
+    let remembered =
+      request.cause == .refresh ? target?.remembersShown == true : !typed || request.cause != .rerun
     switch work {
     case .keepView: return
     case .unavailable(let problem):
+      let bound = request.cause == .refresh ? returnBinding : nil
       pageTextEdit = nil
       target?.unavailable(problem)
       showArrival()
+      if let bound { holdReturn(unlessStill: bound) }
       sizeList()
       publish()
       replayReturn()
@@ -1302,7 +1385,7 @@ final class Navigator {
       let visit = target?.visit
       let task = Task { [weak self] in
         if speaking, (try? await Task.sleep(for: .milliseconds(350))) == nil { return }
-        if self?.generation == version { self?.timeBusy(version) }
+        if self?.generation == version, request.cause != .refresh { self?.timeBusy(version) }
         let outcome = await answered()
         guard let self else { return }
         // A newer request cancelled this one's timer and may have started its own.
@@ -1312,6 +1395,11 @@ final class Navigator {
           !Task.isCancelled && generation == version && target?.visit == visit
         }
         guard current() else { return }
+        if request.cause == .refresh, !canRead {
+          // Covered or edited meanwhile. The read stays due and asks again once that ends.
+          command?.stop()
+          return
+        }
         textSave = nil
         if request.cause == .submission {
           let problem: String? =
@@ -1328,8 +1416,95 @@ final class Navigator {
       {
         textSave = task
       }
-      draw()
+      if request.cause != .refresh { draw() }
     }
+  }
+
+  // MARK: Automatic refresh
+
+  /// Waits for a view's `refreshAfterMs`. Tests pass a clock they advance.
+  @ObservationIgnored var readSleep: @Sendable (Duration) async throws -> Void = {
+    try await Task.sleep(for: $0, tolerance: min($0 / 10, .milliseconds(100)))
+  }
+  /// The timer of the read the open command's view asked for. It only marks the read `due`: one that comes
+  /// due while the view is covered or the user is entering something waits for that to end.
+  @ObservationIgnored private var read: (id: UUID, timer: Task<Void, Never>, due: Bool)?
+  /// Whether the view can be read again unasked: it is on screen with nothing over it, and nothing the
+  /// user is entering is still to be sent.
+  private var canRead: Bool {
+    guard surface?.isShown == true, arriving == nil, !conversing, overlay == nil, !inDetail,
+      pageTextEdit == nil, let command, !command.hasUnsentInput
+    else { return false }
+    return !agentOwnsCommandInput || input.isEmpty
+  }
+  /// Follows what is drawn: a new view starts its timer, leaving it ends the timer, and uncovering it
+  /// lets a read that came due meanwhile go ahead.
+  private func scheduleRead() {
+    guard let next = command?.nextRead else { return stopReading() }
+    if read?.id != next.id {
+      stopReading()
+      let sleep = readSleep
+      let timer = Task { [weak self] in
+        guard (try? await sleep(next.delay)) != nil, let self, read?.id == next.id else { return }
+        read?.due = true
+        readIfDue()
+      }
+      read = (next.id, timer, false)
+    } else if read?.due == true, canRead {
+      // On a later turn: what uncovered the view, such as an action chosen in ⌘K, goes first.
+      Task { [weak self] in self?.readIfDue() }
+    }
+  }
+  private func stopReading() {
+    read?.timer.cancel()
+    read = nil
+  }
+  private func readIfDue() {
+    guard let read, read.due, canRead, let command, command.nextRead?.id == read.id, !command.busy else {
+      return
+    }
+    let request = command.readRequest()
+    answer(command.behavior.work(for: request), for: request, typed: false)
+  }
+  /// What Return does and the selection it does it from, taken before a refresh replaces the view.
+  private struct ReturnBinding {
+    let selection: Selection
+    let action: RowAction?
+    /// The action a field sends when Return changes it.
+    let fieldAction: String?
+  }
+  private var returnBinding: ReturnBinding {
+    let action = returnAction
+    let field: Page.Control? =
+      if case .field(let name)? = action?.kind { control(name) } else { nil }
+    return ReturnBinding(selection: current, action: action, fieldAction: field?.action)
+  }
+  /// The user did not cause a refresh, so Return keeps its row wherever that moved, and does only what it
+  /// did before. With its row gone or its action changed, it does nothing until the user chooses again.
+  private func holdReturn(unlessStill old: ReturnBinding) {
+    var selection = old.selection
+    // Return had nothing to do, so the new view's default takes nothing over.
+    if selection.id == nil, !selection.held, old.action == nil { return }
+    selection.touched = true
+    selection.reset = false
+    if let id = selection.id, id != collecting?.choiceRow?.id, !results.contains(where: { $0.id == id }) {
+      selection.id = nil
+      selection.held = true
+    }
+    // A form that replaced the view already took the keyboard.
+    if let name = pageTextEdit?.name { selection.id = results.first { $0.row.id == "#field:" + name }?.id }
+    screen.select(selection, over: baseTurn)
+    guard !selection.held else { return }
+    let new = returnBinding
+    // Opening a row's detail only shows it, so its live content may change. The id of a row its author did
+    // not name is its position, which can stand for another row now.
+    let showsSameDetail =
+      if case .detail? = old.action?.kind, case .detail? = new.action?.kind, let id = selectedTarget {
+        !(id.hasPrefix("#") && id.dropFirst().allSatisfy(\.isNumber))
+      } else { false }
+    guard !showsSameDetail, new.action != old.action || new.fieldAction != old.fieldAction else { return }
+    selection.held = true
+    screen.select(selection, over: baseTurn)
   }
   /// Starts timing request `version`'s process for `busyDelay`, which a newer request cancels.
   private func timeBusy(_ version: Int) {
@@ -1349,6 +1524,7 @@ final class Navigator {
   ) {
     let submittedField = submittedField
     self.submittedField = nil
+    let bound = request.cause == .refresh ? returnBinding : nil
     switch outcome {
     case .done:
       command = nil
@@ -1373,8 +1549,17 @@ final class Navigator {
         extensions.runtime?.extensionWarnings(id, view.warnings + page.warnings)
       }
       let previousTurn = pageTurn
-      let turn = view.form != nil && hadForm ? previousTurn : turn
+      // A refresh keeps the turn, and with it the scroll position, unless it answers with another kind of view.
+      let replaced =
+        request.cause == .refresh && (view.form != nil || (page == nil) != (command?.page == nil))
+      let turn = view.form != nil && hadForm ? previousTurn : replaced ? UUID().uuidString : turn
       let focused = command?.show(view, page: page, for: request, turn: turn, remembered: remembered) == true
+      if request.input.isEmpty, view.layout == .grid, let id = command?.id,
+        extensions.commands[id]?.manifest.recentItems == true, let rows = command?.screen.rows
+      {
+        // Keep personal ordering out of the original response and automatic agent context.
+        command?.screen.rows = CollectionLayout.promotingRecentItems(rows, using: history.store)
+      }
       if previousTurn != turn {
         pageTextEdit = nil
         if !focused, view.form != nil, let draft = page?.textFields.first {
@@ -1407,6 +1592,7 @@ final class Navigator {
       restore(run)
       return
     }
+    if let bound { holdReturn(unlessStill: bound) }
     sizeList()
     publish()
     replayReturn()
@@ -1738,7 +1924,7 @@ final class Navigator {
       (directory.host("history") as? AgentHistory)?.clear()
       commandDataChanged()
     case .field(let name):
-      if let field = page?.fields[name] {
+      if let field = control(name) {
         if field.isText {
           focusPageText(name, turn: pageTurn)
         } else {
@@ -1798,6 +1984,12 @@ final class Navigator {
   }
   /// Only searchable names can benefit from learning. Pattern rows and failures can contain secrets.
   func record(_ result: Result) {
+    if command?.shown.view.layout == .grid, command?.id == result.provider,
+      extensions.commands[result.provider]?.manifest.recentItems == true
+    {
+      history.record("grid:" + result.id, input: "")
+      return
+    }
     guard command == nil, result.patternInput == nil,
       !result.provider.hasPrefix("extension:") || result.rootExtensionRow != nil,
       result.provider != Self.noticeProvider
@@ -1830,6 +2022,7 @@ final class Navigator {
     if hasBackgroundTurn { return showBackgroundTurnAtHome() }
     backSteps.removeAll()
     command = nil
+    stopReading()
     input = ""
     sizeList(now: true)
   }
@@ -1873,6 +2066,7 @@ final class Navigator {
   /// Quitting: the work of the screens stops, and the agent's screen ends before its session does.
   func finish() {
     cancelWork()
+    defer { stopReading() }
     guard conversing || hasBackgroundTurn else { return }
     background = nil
     closeConversation()
@@ -1902,6 +2096,7 @@ final class Navigator {
       if !arrival.back {
         stopArriving()
         cancelWork()
+        scheduleRead()
       }
       return true
     }

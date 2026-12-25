@@ -27,6 +27,7 @@ let package = Package(
     .executableTarget(name: "window", path: "Sources/Extensions/window", exclude: ["wicket.json"]),
     .executableTarget(name: "system", path: "Sources/Extensions/system", exclude: ["wicket.json"]),
     .executableTarget(name: "shell", path: "Sources/Extensions/shell", exclude: ["wicket.json"]),
+    .executableTarget(name: "emoji", path: "Sources/Extensions/emoji", exclude: ["wicket.json"]),
     .executableTarget(name: "calendar", path: "Sources/Extensions/calendar", exclude: ["wicket.json"]),
     .executableTarget(
       name: "caffeinate", path: "Sources/Extensions/caffeinate", exclude: ["wicket.json"]),
@@ -34,7 +35,9 @@ let package = Package(
       name: "links-search", path: "Sources/Extensions/links-search", exclude: ["wicket.json"]),
     .testTarget(
       name: "WicketTests",
-      dependencies: ["WicketApp", "units", "weather", "window", "shell", "caffeinate", "calendar", "system"],
+      dependencies: [
+        "WicketApp", "units", "weather", "window", "shell", "caffeinate", "calendar", "system", "emoji",
+      ],
       resources: [.copy("Fixtures")]
     ),
   ]

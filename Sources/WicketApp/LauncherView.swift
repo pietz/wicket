@@ -406,7 +406,12 @@ struct LauncherView: View {
         if hasPageContent {
           pageContent.opacity(actions ? 0 : 1).allowsHitTesting(!actions).accessibilityHidden(actions)
         }
-        if actions || !hasPageContent { list }
+        if actions || !hasPageContent {
+          VStack(spacing: 0) {
+            if shown.collectionChoice != nil { extensionHeader }
+            list
+          }
+        }
       }
       .frame(height: actions ? PaletteLayout.listHeight(shown) : nil, alignment: .top).clipped()
       if shown.waitingForAnswer, let agent {
@@ -473,8 +478,8 @@ struct LauncherView: View {
     let status =
       shown.voiceStatus
       ?? (agent.map { $0.footer }
-        ?? (shown.footerMessage
-          ?? (shown.page == nil ? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
+        ?? (shown.footerMessage ?? (shown.collection?.isGrid == true ? recordingPrompt : nil)
+          ?? (shown.page == nil ? shown.gridTitle ?? shown.viewTitle ?? shown.commandName ?? "Wicket" : "")))
     // A running turn's elapsed time takes the status's place, which says how the turn ended once it has.
     if panel?.isShown == true, let start = agent?.turnStartedAt {
       HStack(spacing: 9) {
@@ -604,18 +609,63 @@ struct LauncherView: View {
     let turn = shown.actionsTitle == nil ? "list:" + shown.pageTurn : ""
     return ScrollViewReader { proxy in
       ResultList(
-        turn: turn, ids: shown.rows.map(\.id), selection: shown.selection, renderer: renderer, proxy: proxy
+        turn: turn, ids: shown.rows.map(\.id), selection: shown.selection, collection: shown.collection,
+        refreshed: shown.refreshed, renderer: renderer, proxy: proxy
       ) {
-        LazyVStack(spacing: 2) {
+        LazyVStack(spacing: shown.collection?.isGrid == true ? PaletteLayout.gridSpacing : 2) {
           if shown.rows.isEmpty {
             Text(shown.showsBusy ? "Running…" : shown.waitingForRows ? " " : "No results")
               .foregroundStyle(.secondary).frame(height: PaletteLayout.header)
           }
-          ForEach(shown.rows) { result in resultRow(result) }
+          if let collection = shown.collection {
+            // Lines are built later, as they scroll in: from these rows, never newer ones they do not fit.
+            let rows = shown.rows
+            ForEach(collection.lines) {
+              collectionLine($0, rows: rows[$0.rows], grid: collection.isGrid)
+            }
+          } else {
+            ForEach(shown.rows) { result in resultRow(result) }
+          }
         }
       }
       .frame(height: PaletteLayout.listHeight(shown))
     }
+  }
+  private func collectionLine(
+    _ line: CollectionLayout.Line, rows: ArraySlice<Result>, grid: Bool
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let heading = line.heading {
+        Text(heading).font(.system(size: 12 * textSize.scale, weight: .semibold)).foregroundStyle(.secondary)
+          .lineLimit(1).padding(.horizontal, 10)
+          .frame(height: PaletteLayout.sectionHeading).accessibilityAddTraits(.isHeader)
+      }
+      HStack(spacing: PaletteLayout.gridSpacing) {
+        ForEach(rows) { result in
+          if grid { gridCell(result) } else { resultRow(result) }
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+  /// An item as its icon alone: the footer, a tooltip and VoiceOver say its title.
+  private func gridCell(_ result: Result) -> some View {
+    let selected = result.id == shown.selection
+    let shape = RoundedRectangle(cornerRadius: PaletteLayout.rowRadius, style: .continuous)
+    return icon(result, tiled: false, size: 26 * textSize.scale)
+      .frame(width: 30 * textSize.scale, height: 30 * textSize.scale)
+      .frame(width: PaletteLayout.gridCell, height: PaletteLayout.gridCell)
+      .background { if selected { shape.fill(Ink.selection) } }
+      // Icons bring their own colors, which a fill alone can disappear behind.
+      .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 2) } }
+      .contentShape(Rectangle())
+      .onTapGesture(count: 2) { navigator.runRow(result) }
+      .onTapGesture { if navigator.click(result.id) { navigator.runRow(result) } }
+      .contextMenu { ActionMenu(navigator: navigator, result: result) }
+      .help(result.row.title)
+      .accessibilityElement(children: .ignore).accessibilityLabel(result.row.title)
+      .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+      .accessibilityAction { navigator.runRow(result) }
   }
   private var pageContent: some View {
     let conversation = agent.flatMap { $0.question.isEmpty ? nil : $0 }
@@ -625,7 +675,15 @@ struct LauncherView: View {
       ?? (showsExtension && shown.problem == nil)
     let splitHeight = shown.preview.map { _ in PaletteLayout.listHeight(shown) }
     let pageHeight = splitHeight ?? (showsFullPage ? renderer.height : 0)
-    return HStack(spacing: 0) {
+    return VStack(spacing: 0) {
+      if splitHeight != nil, shown.collectionChoice != nil { extensionHeader }
+      pageColumns(conversation, showsExtension: showsExtension, split: splitHeight, pageHeight: pageHeight)
+    }
+  }
+  private func pageColumns(
+    _ conversation: AgentPresentation?, showsExtension: Bool, split splitHeight: CGFloat?, pageHeight: CGFloat
+  ) -> some View {
+    HStack(spacing: 0) {
       if splitHeight != nil {
         list.frame(width: PaletteLayout.splitList)
         Divider()
@@ -689,11 +747,7 @@ struct LauncherView: View {
     }
     .contentShape(Rectangle()).id(result.id)
     .contextMenu {
-      ForEach(Array(navigator.actions(of: result).enumerated()), id: \.offset) { _, action in
-        Button(action.label, role: action.tone == .destructive ? .destructive : nil) {
-          navigator.runRow(result, action: action)
-        }
-      }
+      ActionMenu(navigator: navigator, result: result)
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(
@@ -753,7 +807,7 @@ struct LauncherView: View {
           .lineLimit(1)
       }
       if recorder.target != nil, recorder.target == navigator.hotkeyTarget(of: result) {
-        Text(recorder.rejected ? "Add ⌘, ⌃ or ⌥ · Esc cancels" : "Press a shortcut · ⌫ removes · Esc cancels")
+        Text(recordingPrompt ?? "")
           .font(.system(size: 13 * textSize.scale)).foregroundStyle(.secondary).lineLimit(1)
       } else if let hotkey = navigator.hotkey(of: result) {
         Text(hotkey.symbols).font(.system(size: 13 * textSize.scale)).foregroundStyle(.tertiary)
@@ -771,6 +825,12 @@ struct LauncherView: View {
           .foregroundStyle(.secondary).accessibilityHidden(true)
       }
     }
+  }
+
+  private var recordingPrompt: String? {
+    guard recorder.target != nil else { return nil }
+    return recorder.rejected
+      ? "Add ⌘, ⌃ or ⌥ · Esc cancels" : "Press a shortcut · ⌫ removes · Esc cancels"
   }
 
   private func activityStatus(_ activity: AgentActivity) -> some View {
@@ -803,49 +863,63 @@ struct LauncherView: View {
   private var cardHeight: CGFloat {
     PaletteLayout.cardHeight(shown, answer: renderer.height, cap: renderer.cap)
   }
+  /// A page's header, or a collection's with its choice field: its items keep their actions in ⌘K.
+  private var extensionHeader: some View {
+    HStack(spacing: 8) {
+      if let id = shown.command, let command = navigator.extensions.commands[id] {
+        ExtensionIcon(value: nil, command: command, host: navigator.extensions, tiled: true)
+          .frame(width: 26, height: 26)
+      }
+      Text(shown.viewTitle ?? shown.commandName ?? "Extension")
+        .font(.system(size: textSize.points, weight: .semibold))
+        .lineLimit(1)
+      Spacer()
+      if let choice = shown.collectionChoice ?? shown.page?.headerChoice, shown.problem == nil {
+        if choice.label.caseInsensitiveCompare(choice.name) != .orderedSame {
+          Text(choice.label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+        }
+        PageControl(control: choice).environment(\.page, headerContext)
+          .padding(3).background {
+            if shown.selectedTarget == choice.id { RoundedRectangle(cornerRadius: 8).fill(Ink.selection) }
+          }
+      }
+      if shown.showsBusy { ProgressView().controlSize(.small) }
+      if let error = shown.problem {
+        Button("Copy") { Pasteboard.write(error) }
+        if shown.agentConnected { Button("Ask agent") { navigator.send(error) } }
+      } else if shown.page != nil, shown.viewActions.count == 1, !shown.hasInlineViewLink,
+        let action = shown.viewActions.first
+      {
+        Button(action.label) { navigator.run(action, fromView: true) }
+          .buttonStyle(.bordered).controlSize(.small)
+          .foregroundStyle(action.tone == .destructive ? Ink.destructive : Ink.primary)
+      } else if shown.page != nil, shown.viewActions.count > 1 {
+        Button {
+          navigator.toggleActions(shown.viewRow)
+        } label: {
+          HStack(spacing: 8) {
+            Text("Actions")
+            if shown.showsActionsShortcutInHeader { Text("⌘K").foregroundStyle(.secondary) }
+          }
+          .font(.system(size: 12, weight: .medium))
+          .padding(.horizontal, 9).padding(.vertical, 4)
+          .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7))
+        }
+      }
+    }.buttonStyle(.plain).padding(.horizontal, 20).padding(.top, 12).frame(height: PaletteLayout.header)
+  }
+  /// The renderer knows only pages. A collection's choice reports the same events for the turn shown.
+  private var headerContext: PageContext {
+    guard shown.collectionChoice != nil else { return renderer.context }
+    let turn = shown.pageTurn
+    return PageContext(
+      scale: textSize.scale, rowHeight: textSize.rowHeight, turn: turn,
+      change: { [weak renderer] in renderer?.onFieldChange?($0, turn) },
+      release: { [weak renderer] in renderer?.onFieldFocus?(turn) })
+  }
   private var extensionContent: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        if let id = shown.command, let command = navigator.extensions.commands[id] {
-          ExtensionIcon(value: nil, command: command, host: navigator.extensions, tiled: true)
-            .frame(width: 26, height: 26)
-        }
-        Text(shown.viewTitle ?? shown.commandName ?? "Extension")
-          .font(.system(size: textSize.points, weight: .semibold))
-          .lineLimit(1)
-        Spacer()
-        if let choice = shown.page?.headerChoice, shown.problem == nil {
-          if choice.label.caseInsensitiveCompare(choice.name) != .orderedSame {
-            Text(choice.label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-          }
-          PageControl(control: choice).environment(\.page, renderer.context)
-            .padding(3).background {
-              if shown.selectedTarget == choice.id { RoundedRectangle(cornerRadius: 8).fill(Ink.selection) }
-            }
-        }
-        if shown.showsBusy { ProgressView().controlSize(.small) }
-        if let error = shown.problem {
-          Button("Copy") { Pasteboard.write(error) }
-          if shown.agentConnected { Button("Ask agent") { navigator.send(error) } }
-        } else if shown.viewActions.count == 1, !shown.hasInlineViewLink, let action = shown.viewActions.first
-        {
-          Button(action.label) { navigator.run(action, fromView: true) }
-            .buttonStyle(.bordered).controlSize(.small)
-            .foregroundStyle(action.tone == .destructive ? Ink.destructive : Ink.primary)
-        } else if shown.viewActions.count > 1 {
-          Button {
-            navigator.toggleActions(shown.viewRow)
-          } label: {
-            HStack(spacing: 8) {
-              Text("Actions")
-              if shown.showsActionsShortcutInHeader { Text("⌘K").foregroundStyle(.secondary) }
-            }
-            .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 7))
-          }
-        }
-      }.buttonStyle(.plain).padding(.horizontal, 20).padding(.top, 12).frame(height: PaletteLayout.header)
+      extensionHeader
       if let error = shown.problem {
         ScrollView {
           Text(error).font(.system(size: 13)).textSelection(.enabled).frame(
@@ -901,15 +975,16 @@ struct LauncherView: View {
       options: [.usesLineFragmentOrigin], attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]
     ).height > 34
   }
-  @ViewBuilder private func icon(_ result: Result, tiled: Bool) -> some View {
+  @ViewBuilder private func icon(_ result: Result, tiled: Bool, size: CGFloat = 20) -> some View {
     if let url = ExtensionIcons.nativeFile(for: result.row) {
       Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
     } else if let command = navigator.extensions.commands[result.row.iconProvider ?? result.provider] {
-      ExtensionIcon(value: result.row.icon, command: command, host: navigator.extensions, tiled: tiled)
+      ExtensionIcon(
+        value: result.row.icon, command: command, host: navigator.extensions, tiled: tiled, size: size)
     } else if tiled, result.provider == "agent" {
       ResultSymbol(symbol: "sparkles", color: .purple)
     } else {
-      Image(systemName: result.row.icon ?? "app").font(.system(size: 20)).foregroundStyle(.secondary)
+      IconSymbol(name: result.row.icon ?? "app", size: size)
     }
   }
 }
@@ -945,6 +1020,8 @@ private struct ResultList<Content: View>: View {
   let turn: String
   let ids: [String]
   let selection: String?
+  let collection: CollectionLayout?
+  let refreshed: Bool
   let renderer: NativePageRenderer
   let proxy: ScrollViewProxy
   @ViewBuilder let content: Content
@@ -965,8 +1042,9 @@ private struct ResultList<Content: View>: View {
       .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, offset in
         if !turn.isEmpty, displayedTurn == turn { renderer.rememberScroll(offset, for: turn, rows: ids) }
       }
-      .onChange(of: Location(turn: turn, ids: ids, selection: selection), initial: true) { _, location in
-        if displayedTurn != location.turn {
+      .onChange(of: Location(turn: turn, ids: ids, selection: selection), initial: true) { old, location in
+        let entered = displayedTurn != location.turn
+        if entered {
           displayedTurn = location.turn
           // An offset from a different row order may hide the restored selection.
           if let offset = renderer.positions[location.turn], offset > 0,
@@ -976,7 +1054,20 @@ private struct ResultList<Content: View>: View {
             return
           }
         }
-        if let id = location.selection { proxy.scrollTo(id) }
+        // Rows that an automatic refresh moved must not pull back a list the user scrolled.
+        guard entered || !refreshed || old.selection != location.selection else { return }
+        if let collection {
+          // A lazy line is found by its own id before its cells are built, and brings its heading along.
+          if let index = location.ids.firstIndex(where: { $0 == location.selection }),
+            let line = collection.line(of: index)
+          {
+            proxy.scrollTo(collection.lines[line].id)
+          } else if entered {
+            position.scrollTo(edge: .top)
+          }
+        } else if let id = location.selection {
+          proxy.scrollTo(id)
+        }
       }
   }
 }
@@ -1013,6 +1104,34 @@ private struct AnswerCaption: View {
   }
 }
 
+/// A row's or cell's actions, looked up only when the menu opens.
+private struct ActionMenu: View {
+  let navigator: Navigator
+  let result: Result
+
+  var body: some View {
+    ForEach(Array(navigator.actions(of: result).enumerated()), id: \.offset) { _, action in
+      Button(action.label, role: action.tone == .destructive ? .destructive : nil) {
+        navigator.runRow(result, action: action)
+      }
+    }
+  }
+}
+
+/// An SF Symbol in grey, or an emoji as text in its own colors.
+struct IconSymbol: View {
+  let name: String
+  let size: CGFloat
+
+  var body: some View {
+    if ExtensionIcons.isEmoji(name) {
+      Text(name).font(.system(size: size)).foregroundStyle(Ink.primary).fixedSize().accessibilityHidden(true)
+    } else {
+      Image(systemName: name).font(.system(size: size)).foregroundStyle(.secondary)
+    }
+  }
+}
+
 private struct ResultSymbol: View {
   let symbol: String
   let color: Color
@@ -1032,19 +1151,20 @@ struct ExtensionIcon: View {
   let command: ExtensionCommand
   let host: ExtensionHost
   let tiled: Bool
+  var size: CGFloat = 20
 
   var body: some View {
     let scope = host.iconScope(for: command)
     let (paths, fallback) = ExtensionIcons.choices(value, manifest: scope.manifest)
-    if paths.isEmpty, tiled {
+    if paths.isEmpty, tiled, !ExtensionIcons.isEmoji(fallback) {
       ResultSymbol(symbol: fallback, color: Color(rgb: command.iconColor), darkSymbol: command.usesDarkSymbol)
     } else if paths.isEmpty {
-      Image(systemName: fallback).font(.system(size: 20)).foregroundStyle(.secondary)
+      IconSymbol(name: fallback, size: size)
     } else {
       let _ = host.iconRevision
       RowImage(
         version: ExtensionIcons.Request(paths: paths, scope: scope).version,
-        fallback: fallback, symbolSize: 20)
+        fallback: fallback, symbolSize: size)
     }
   }
 }
@@ -1061,7 +1181,7 @@ struct RowImage: View {
         Image(decorative: image, scale: 3)
           .resizable().scaledToFit().clipShape(.rect(cornerRadius: 4))
       } else {
-        Image(systemName: fallback).font(.system(size: symbolSize)).foregroundStyle(.secondary)
+        IconSymbol(name: fallback, size: symbolSize)
       }
     }
     .task(id: version) {

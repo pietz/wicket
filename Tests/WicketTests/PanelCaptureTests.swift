@@ -168,7 +168,8 @@ private let activityText = [
 
 private let states =
   [
-    "empty", "apps", "actions", "math", "ask", "answer", "answer-badges", "listening",
+    "emoji-browse", "emoji-search", "empty", "apps", "actions", "math", "ask", "answer", "answer-badges",
+    "listening",
     "conversation-multi", "conversation-reopen", "conversation-long", "conversation-long-expanded",
     "working", "working-text", "streaming-long", "streaming-tiles",
     "canvas-fields", "permission-routine", "permission-high",
@@ -202,6 +203,8 @@ private let transitions = [
 
 /// What text recognition must find, so a blank or broken panel fails.
 private func expectedText(_ name: String) -> [String] {
+  if name == "emoji-browse" { return ["Recent", "Paste"] }
+  if name == "emoji-search" { return ["heart", "Paste"] }
   if let text =
     transitionText[name] ?? settingsPanelText[name] ?? setupText[name] ?? systemText[name] ?? shellText[name]
   {
@@ -619,6 +622,20 @@ private func reportedExtensions() throws -> URL {
       case "activity-cancel": model.navigator.cancelTurn()
       default: break
       }
+    case "emoji-browse", "emoji-search":
+      await model.extensions.reload()
+      let nav = model.navigator
+      nav.go(Address(id: "extension:emoji"))
+      await nav.settled()
+      if name == "emoji-search" {
+        nav.input = "heart"
+      } else {
+        for glyph in ["🎉", "🙌", "😍", "🤔", "🥳", "✨", "🚀", "😅", "🔥", "👍", "😂", "❤️"] {
+          if let item = nav.results.first(where: { $0.row.icon == glyph }) { nav.record(item) }
+        }
+        nav.refresh()
+      }
+      await nav.settled()
     case "apps": model.navigator.input = "cal"
     case "math", "calculator-percent", "convert-duration":
       await model.extensions.reload()
@@ -2075,6 +2092,15 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   let scenario = try await Scenario.make(state, dark: false)
   let model = scenario.model
   switch state {
+  case "emoji-browse", "emoji-search":
+    let nav = model.navigator
+    #expect(nav.command?.id == "extension:emoji")
+    #expect(nav.selected != nil && nav.selected == nav.results.first)
+    if state == "emoji-browse" {
+      #expect(nav.selected?.row.section == "Recent")
+    } else {
+      #expect(nav.selected?.row.title.localizedCaseInsensitiveContains("heart") == true)
+    }
   case "setup-root":
     #expect(!model.navigator.presentation.hidesSearch && model.navigator.visibleCommand == nil)
     #expect(model.navigator.selected?.row.title == "Set up Wicket")

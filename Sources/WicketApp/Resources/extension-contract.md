@@ -14,6 +14,7 @@ Require a nonempty `name` and a `command`, `items`, or list setting with an `ite
 
 - `mode:"live"` (default with a command) reruns on search-bar edits. `mode:"submit"` sends `submit` on Return in the search bar. Both use a declared text field. Without one, the bar drafts a question about the view.
 - `mode:"items"` filters manifest items and indexed list entries locally. This is the only mode without a program. An empty list offers **Add {itemName}…** for each editable list that can be added to.
+- Set `"recentItems":true` only for grids with stable, non-sensitive item IDs. On empty input Wicket moves up to one row of recently used items to a **Recent** section. Search keeps the order you return. Wicket uses its private usage history, stores no query for these picks and sends no history to the extension. Headless output stays in the original order.
 - Declare up to three search-bar fields, all `text` or `number`. The first text field takes the main input and keyword argument. Tab reaches the other fields.
 - A pattern-only command has no named command row. An exact keyword with an argument sends `submit` for programs with a text field. Indexed item keywords fill the first editable text field of the item's run.
 - `match` is an ICU regex on raw root text and the only trigger that starts a process during root typing. Use anchored patterns. Limits are 512 UTF-8 bytes for the pattern, 4,096 for the text, and 5 ms at progress callbacks. New typing cancels the last run. Items appear directly. Return runs the visible row immediately unless a named run action comes from a previous input. In that case Return waits for that extension’s updated match and uses its fresh input and fields only if the same item ID still leads with the same action and destination. A hint without actions can declare that destination in `pendingRun` (e.g. `{"action":"go"}`) to handle Return immediately after typing. The hint itself never runs. Stale menu picks are ignored. A body shows one Show Details row that opens a view. A prominent pattern item can take the keyword row's place if both run the same action and fields.
@@ -22,7 +23,7 @@ Require a nonempty `name` and a `command`, `items`, or list setting with an `ite
 
 Top-level `color` sets the tile behind SF Symbols in root results. Use only a six-digit sRGB string such as `"#2563EB"` (case-insensitive). Omit it or use `null` for a stable color derived from the extension ID. Invalid values, including color names, produce a warning and use the same automatic color. Wicket chooses a light or dark symbol for contrast. File icons and PNG/SVG artwork keep their own colors.
 
-Wicket discovers new folders and symlinks live. Replace manifests atomically. Icons are SF Symbols or readable PNG/SVG files up to 256 KiB inside the extension or its data directory (use `data:` for the latter). Wicket resolves symlinks before checking boundaries.
+Wicket discovers new folders and symlinks live. Replace manifests atomically. Icons are SF Symbols, a single emoji, or readable PNG/SVG files up to 256 KiB inside the extension or its data directory (use `data:` for the latter). Wicket resolves symlinks before checking boundaries.
 
 ## Requests
 
@@ -35,7 +36,7 @@ One process per request. Wicket writes one UTF-8 JSON line to stdin and closes i
 | Event | When it arrives |
 |---|---|
 | `match` | Root typing matched the regex. `input` is the raw root text. |
-| `view` | Opening from a command row, link, or command hotkey, live typing, refresh, control preview, or going back to a parent screen. |
+| `view` | Opening from a command row, link, or command hotkey, live typing, manual or [automatic refresh](#automatic-refresh), control preview, or going back to a parent screen. |
 | `action` | A named run, a form or named control commit, or the reserved `submit` from Return, a keyword argument or fallback. |
 
 `input` also carries the text for commands without a text field. Otherwise the main text travels only in `fields`, a string map from the bar, page and action. `settings` contains declared scalars and lists. The locale grouping sizes are strings giving the rightmost and subsequent group lengths. An empty grouping mark means ungrouped.
@@ -47,6 +48,7 @@ Exit within 10 seconds. Wicket stops the process tree on completion, cancellatio
 ## Responses
 
 - **List:** `{"items":[{"id":"result","title":"42","actions":[{"type":"copy","text":"42"}]}]}`. An empty array is valid.
+- **Collection:** `{"layout":"grid","items":[…]}` shows items as a [list or grid](#collections).
 - **Page:** `body` gives Markdown and `fields` gives controls. Either is sufficient. Plain Markdown stdout is shorthand for `body`. Place JSON items and controls as described in the [page component reference](page-components.md).
 - **Form:** `{"form":{"action":"save-chart","title":"Save","values":{"name":"Weekly"}},"fields":[{"name":"name","type":"text","label":"Name"}]}`. All controls are drafts. Return sends every value after host validation. Escape discards the drafts. Return a form to show a validation error in its body and keep the drafts. A different view closes the form and replaces its parent. A failed process leaves the form open.
 - **Save:** `{"save":{"setting":"moves","values":{"title":"Left Half"}}}` answers an action and opens the native editor for review.
@@ -56,9 +58,40 @@ When a request fails but you can still show a useful view, include one optional 
 
 Views can set `title`, header `actions`, and arrival `focus`. Use `item:<id>` (`row:<id>` is an alias) or `field:<name>`. With no selection, a live page uses its first header action. Pending live results delay Return and drop it if the selected item or action changes. ⌘Return asks the agent.
 
+### Collections
+
+Set `layout` to `"list"` or `"grid"` to keep items a collection that can carry a filter. Selection, Return, ⌘K and the context menu work as in any list. Omit it for a plain list.
+
+```json
+{"layout":"grid","fields":[{"name":"group","type":"choice","options":["All","Animals"],"value":"All"}],"items":[{"id":"cat","icon":"🐱","title":"Cat","section":"Animals","actions":[{"type":"copy","text":"🐱"}]}]}
+```
+
+- `fields` can hold one `choice`, shown above the items. Changing it sends a request with its value and the typed text, or its named `action`. Return the current choice as `value`. ↑ from the first items and Tab reach it, and ←/→ change it. Without `layout`, fields make a page.
+- `section` on an item starts a heading over it and the items after it, up to the next `section`. Send items already grouped. A view without `layout` ignores it.
+- A grid shows only each item's `icon`. The title appears in the footer and tooltip and is read by VoiceOver, so keep it short and specific. Subtitles, values and `detail` are not shown.
+- In a grid, arrow keys move between cells even with a query typed. ⌥ and ⌘ with ←/→ still edit the query. Declare a text field so that typing filters. The first match is selected in `live` mode.
+- A grid and a list with sections keep your order. Other lists rank by match quality.
+- `layout` needs `items` and cannot be combined with `body`, `form` or other fields. Wicket ignores an invalid `layout` with a warning. Root results ignore it too.
+
+### Automatic refresh
+
+A view can ask Wicket to read it once more, for example to follow CPU load or a running job.
+
+```json
+{"body":"<progress label=\"Download\" value=\"4 of 10 MB\" percent=\"40\"/>","refreshAfterMs":1000}
+```
+
+- Wicket waits that long after the response, then sends one `view` request with the current input and fields. Include `refreshAfterMs` in each response to continue and omit it to stop. Use a positive integer in milliseconds. Wicket clamps the delay to 100–86,400,000 ms (one tenth of a second to one day). Invalid values produce a warning and no refresh.
+- The response to a named action can include it. The action itself never repeats, so start work only on the action and return its current snapshot on each `view`. Requests still end within 10 seconds. A longer job needs a detached worker that saves its progress to `WICKET_DATA_DIR`. Start it in its own session with stdin, stdout and stderr on `/dev/null`, or Wicket stops it with the request. The extension is responsible for ending it.
+- Only the open view refreshes. Wicket waits while the action panel, a detail or a question covers it, or the user is editing. Leaving the view, an error or a missing permission stops it. Root matches, forms and `--extension` never repeat a request.
+- With `mode:"items"`, a refresh reaches the program that returned the view instead of the item list.
+- Keep item IDs and field names stable to preserve the selection. If the selected item disappears or its action changes, Return waits for a new choice. This also applies to a changed header action.
+
+Each refresh starts a process. Use the longest useful interval. See `examples/live-progress`.
+
 ### Items and actions
 
-An item needs a stable unique `id` and a `title`. Optional keys are `subtitle`, `value`, `icon`, `keywords`, `prominent`, `tone:"destructive"`, Markdown `detail`, and `actions`, which defaults to `[]`. In a command list with a detail preview, the subtitle appears below the title. Keep it short and use `value` for trailing text. Return on a page item with detail opens it first.
+An item needs a stable unique `id` and a `title`. Optional keys are `subtitle`, `value`, `icon`, `section` (in a [collection](#collections)), `keywords`, `prominent`, `tone:"destructive"`, Markdown `detail`, and `actions`, which defaults to `[]`. In a command list with a detail preview, the subtitle appears below the title. Keep it short and use `value` for trailing text. Return on a page item with detail opens it first.
 
 Set `prominent: true` for an inline answer. When it leads the results, Wicket gives its title more space. Keep the essential context in `subtitle`. Use optional `metrics` for extra facts that can disappear together when space is tight. For example, Weather adds `[{"label":"Wind","value":"6 km/h","icon":"wind"}]`. Wicket considers the first four entries. Each needs a single-line nonempty `label` and `value`, and can include an SF Symbol name in `icon`. Keep each string within 64 UTF-8 bytes. Older hosts still show the title and subtitle.
 

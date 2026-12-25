@@ -333,7 +333,7 @@ struct PageIcon: View {
       } else if let file = item.file {
         Image(nsImage: NSWorkspace.shared.icon(forFile: file.path)).resizable()
       } else if let icon = item.icon {
-        Image(systemName: icon).font(.system(size: size * 20 / 26)).foregroundStyle(.secondary)
+        IconSymbol(name: icon, size: size * 20 / 26)
       }
     }
     .frame(width: size, height: size)
@@ -542,7 +542,7 @@ private struct PageTile: View {
     .padding(.vertical, context.size(12)).padding(.horizontal, context.size(14))
     .overlay(alignment: .topTrailing) {
       if let icon = item.icon {
-        Image(systemName: icon).font(.system(size: context.size(17))).foregroundStyle(.secondary)
+        IconSymbol(name: icon, size: context.size(17))
           .padding(.top, context.size(12)).padding(.trailing, context.size(14))
       }
     }

@@ -107,11 +107,7 @@ func saveProviders(_ ids: [Configuration.ProviderEntry], in root: URL) throws {
   var config = Configuration()
   config.providers =
     ids
-    + (Configuration.builtins + [
-      "extension:calculator", "extension:units", "extension:window", "extension:shell",
-      "extension:links-search", "extension:weather", "extension:caffeinate", "extension:calendar",
-      "extension:system",
-    ])
+    + (Configuration.builtins + officialSources.map { "extension:" + $0.lastPathComponent })
     .filter {
       id in
       !ids.contains { $0.id == id }

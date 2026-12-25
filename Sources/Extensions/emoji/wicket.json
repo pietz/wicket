@@ -1,0 +1,28 @@
+{
+  "contract": 3,
+  "version": "1.0.0",
+  "name": "Emoji",
+  "description": "Find an emoji by name or meaning, then paste or copy it",
+  "keyword": "emoji",
+  "icon": "face.smiling",
+  "color": "#FFCC00",
+  "command": ["./main"],
+  "mode": "live",
+  "recentItems": true,
+  "fields": [
+    {"name": "query", "type": "text", "description": "Emoji", "placeholder": "Search emoji"}
+  ],
+  "settings": [
+    {
+      "name": "returnAction",
+      "type": "choice",
+      "placeholder": "Return",
+      "description": "What Return does with the selected emoji. The other action stays in ⌘K. Copy works without Accessibility access.",
+      "default": "paste",
+      "options": [
+        {"value": "paste", "label": "Paste into previous app"},
+        {"value": "copy", "label": "Copy to clipboard"}
+      ]
+    }
+  ]
+}

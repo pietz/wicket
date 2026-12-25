@@ -417,7 +417,7 @@ func legacyFlatAgentOptionsMoveUnderTheirAgentOnTheNextWrite(switching: Bool) th
     FileManager.default.fileExists(atPath: root.appending(path: "examples/canvas-controls/main.py").path))
   #expect(
     try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "examples").path).sorted()
-      == ["agenda", "canvas-controls", "saved-items"])
+      == ["agenda", "canvas-controls", "live-progress", "saved-items"])
   let savedItems = try Data(contentsOf: root.appending(path: "examples/saved-items/wicket.json"))
   #expect(try JSONDecoder().decode(ExtensionManifest.self, from: savedItems).name == "Work Orders")
   let license = root.appending(path: "LICENSE-MIT.txt")

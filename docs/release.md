@@ -54,7 +54,7 @@ If notarization fails, `appcast.xml` and `Casks/wicket.rb` stay untouched; rever
 
 Commit the extension changes and start from current `main` with its release tags fetched. Give each changed extension a `version` in `wicket.json` with higher SemVer precedence than the published version. The catalog build checks the shipped manifest, README, Swift sources and license against the tag that supplied the currently pinned zip, including shared Swift sources.
 
-When an extension needs a newer host feature, put the earliest compatible Wicket version on one line in `Sources/Extensions/<id>/.minimum-app-version`. The catalog records it as `minimumApp`. Without this file, the entry has no minimum app version. A change to this file alone updates the signed index and keeps the existing zip.
+When an extension needs a newer host feature, put the earliest compatible Wicket version on one line in `Sources/Extensions/<id>/.minimum-app-version`. The published catalog records it as `minimumApp`. The local dev catalog builds from the same checkout as the host and omits the version gate. Without this file, the entry has no minimum app version. A change to this file alone updates the signed index and keeps the existing zip.
 
 ```sh
 Scripts/build-catalog.sh

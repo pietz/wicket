@@ -10,7 +10,10 @@ Record per question, without query text: CLI startup, time to first token, total
 
 ## 2. Convenience features
 
-Clipboard on by default, Emoji, ⌘K actions, Snippets, and Processes & Ports. [System actions that need Automation](docs/extensions/system.md#deferred) remain pending.
+- **Pinning and app aliases.** Add Pin and Unpin to ⌘K for apps, commands and saved items. Show pins first only when search is empty. Extend Set Alias and Edit Alias to apps, keeping exact alias matching.
+  - Share target identifiers between pins and aliases. Keep `wicket://` addresses for commands and saved items and use `app:<bundle-id>` for apps. Resolve app identifiers during the existing scan, with a consistent choice for duplicate installations. Keep missing targets saved but inactive until they return.
+- **Snippets.** Optional extension for named multiline text. Reuse scoped and global search, copy, paste, aliases and hotkeys. Address multiline editing and accidental disclosure before shipping. Storage remains [undecided](#to-decide).
+- Other ⌘K actions.
 
 ## 3. Extension catalog
 
@@ -81,8 +84,10 @@ UI cleanup leftovers, done only when a change already touches that code and only
 
 ## To decide
 
+- **Snippet storage.** Compare a separate list in the existing extension data directory with a list in `config.json`. Keep bodies out of routine settings output, search results and automatic agent context in either design. Decide before shipping user data.
+
 - **Timers.** Revisit once background activities have a home. A timer extension could handle a spoken request such as “set a timer for two minutes” through the agent and show the remaining time alongside other activities.
 - **Agent-generated workflows.** Revisit after trying real requests as ordinary extensions. For example, the agent could build a command to preview and rename downloaded invoices. If running it by hand proves limiting, explore a schedule or folder trigger with explicit opt-in. Defer a separate workflow editor.
 - **macOS 26:** whether to support macOS 26 as well as 27, and what that costs in older APIs.
 - **Detailed permission prompts:** show what an agent's request will do (the command, file or change) before Allow.
-- **Root ranking.** Should a single close app match rank above Ask agent for typos and abbreviations such as `sfari` and `act mon`? Should learned usage apply before file search trims to eight results, so an often-opened file can still rank when eight newer files share its name?
+- **File ranking.** Should learned usage apply before file search trims to eight results, so an often-opened file can still rank when eight newer files share its name?

@@ -80,7 +80,7 @@ Give a command or saved item a shortcut in search with **⌘K › Set Alias…**
 
 ## Extensions
 
-Install official extensions from **Settings › Extensions › Get Extensions…**, including Calculator, Convert, Weather, Calendar, Windows, Quicklinks, Shell, Caffeinate, and [System](docs/extensions/system.md), which adds searchable actions like Mute Audio and Eject Disks.
+Install official extensions from **Settings › Extensions › Get Extensions…**, including Calculator, Convert, Weather, Calendar, Windows, Quicklinks, [Emoji](docs/extensions/emoji.md), Shell, Caffeinate, and [System](docs/extensions/system.md), which adds searchable actions like Mute Audio and Eject Disks.
 
 Your extensions live in `~/.config/wicket/extensions/`, one folder each. Usually you just ask the agent to write one; to write it yourself, see the [extension contract](Sources/WicketApp/Resources/extension-contract.md), which covers manifests, pages, actions, the bundled `wicket-js` runner, and headless testing.
 

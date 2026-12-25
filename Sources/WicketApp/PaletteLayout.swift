@@ -25,6 +25,12 @@ enum PaletteLayout {
   static let listInset: CGFloat = 10
   /// A selection nests in the card's corner: the card's radius less the margin between them.
   static let rowRadius = cardRadius - listInset
+  /// A grid's square cells fill the card's width, whatever the text size.
+  static let gridColumns = 12
+  static let gridSpacing: CGFloat = 4
+  static let gridCell =
+    (pageWidth - 2 * listInset - CGFloat(gridColumns - 1) * gridSpacing) / CGFloat(gridColumns)
+  static let sectionHeading: CGFloat = 28
   static let error: CGFloat = 220, permission: CGFloat = 114
   static let answerMin: Double = 80, answerMax: Double = 500
   static func panelHeight(card: CGFloat, hidesSearch: Bool = false) -> CGFloat {
@@ -49,11 +55,17 @@ enum PaletteLayout {
 extension PaletteLayout {
   /// The list's height: as tall as its rows, or beside a detail always eight rows, so that arrowing
   /// through details of different lengths never changes it; a longer detail scrolls.
+  /// A collection grows to the same eight rows with its headings.
   static func listHeight(_ screens: PalettePresentation) -> CGFloat {
-    rowsHeight(
+    let limit = rowsHeight(8, rowHeight: screens.rowHeight)
+    if let grid = screens.collection, grid.isGrid, !grid.lines.isEmpty {
+      return grid.gridHeight(upTo: limit)
+    }
+    let rows = rowsHeight(
       screens.preview != nil ? 8 : screens.sizedRows,
       prominentFirst: screens.preview == nil && screens.rows.first?.row.prominent == true,
       rowHeight: screens.rowHeight)
+    return max(rows, min(rows + (screens.collection?.headingsHeight ?? 0), limit))
   }
   /// `answer` is the renderer's measured page height, `cap` the most a command's page may take.
   static func cardHeight(_ screens: PalettePresentation, answer: CGFloat, cap: Double) -> CGFloat {
@@ -70,6 +82,6 @@ extension PaletteLayout {
     if let page = screens.page {
       return (page.confirmation == nil ? header : 0) + min(answer, CGFloat(cap)) + footer
     }
-    return list
+    return list + (screens.collectionChoice == nil ? 0 : header)
   }
 }

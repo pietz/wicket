@@ -129,7 +129,8 @@ enum CommandOutcome {
     values[name] = Value(text: text)
   }
   mutating func clearArguments() { values = values.filter { $0.value.canvas } }
-  enum Cause { case rerun, address, submission }
+  /// `refresh`: the view shown asked to be read again (`nextRead`), and the user did nothing.
+  enum Cause { case rerun, address, submission, refresh }
   /// A view with the input and fields of the request it answered.
   struct Shown {
     var view = ProviderView()
@@ -144,8 +145,39 @@ enum CommandOutcome {
   /// command that is not `submit` sends the view it was asked about, not the rerun for its own text. Nil
   /// until such a request is answered, and after one fails.
   private(set) var context: Shown?
+  /// Whether the view shown became the context, which a refresh of it then does too.
+  private(set) var remembersShown = false
+  /// The read the view shown asked for (`refreshAfterMs`), until another answer replaces that view.
+  struct Read {
+    let id = UUID()
+    let delay: Duration
+  }
+  private(set) var nextRead: Read?
+  /// The view shown came from such a read, so its list stays where the user scrolled it.
+  private(set) var refreshed = false
   /// The view's body as a page, with its items after it; nil for a list.
   private var document: Page?
+  /// The choice field above a collection (`ProviderView.layout`), whose items stay a list.
+  private var collectionField: Page.Control?
+  /// It with the value picked last; nil on a page, which has its own fields.
+  var collectionChoice: Page.Control? {
+    guard problem == nil, var choice = collectionField else { return nil }
+    if let value = values[choice.name], value.canvas { choice.value = value.text }
+    return choice
+  }
+  /// The choice as the keys select it, above the items.
+  var choiceRow: Result? {
+    collectionChoice.map { choice in
+      Result(
+        provider: id,
+        row: Row(
+          id: choice.id, title: choice.label,
+          actions: [RowAction(.field(choice.name), title: choice.returnLabel)]))
+    }
+  }
+  private var controls: [String: Page.Control] {
+    collectionField.map { [$0.name: $0] } ?? document?.fields ?? [:]
+  }
   /// In a form every control is a draft until its Return.
   private var hasDraftControls: Bool { shown.view.form != nil }
   var page: Page? {
@@ -165,6 +197,8 @@ enum CommandOutcome {
   /// The action of the running request.
   private(set) var runningAction: String?
   var runningSubmission: Bool { runningCause == .submission }
+  /// The running request is a refresh, which works quietly and never holds up a key.
+  var refreshing: Bool { runningCause == .refresh }
   private(set) var turn = UUID().uuidString
   private var submissions: [CommandScreenRequest] = []
   private var pendingChange: Page.Control.Change?
@@ -191,7 +225,7 @@ enum CommandOutcome {
     if submitting, !replacingFields, let invalid = invalidDraft(overriddenBy: overrides) { return invalid }
     if submitting, !replacingFields,
       let invalid = overrides.first(where: { name, value in
-        guard let field = document?.fields[name] else { return false }
+        guard let field = controls[name] else { return false }
         return field.canonical(value) == nil
       })
     {
@@ -203,7 +237,7 @@ enum CommandOutcome {
     action = next == .submission ? address.action : nil
     if replacingFields { values.removeAll() }
     for (name, text) in overrides where name != inputName {
-      if submitting, !replacingFields, let value = document?.fields[name]?.canonical(text) {
+      if submitting, !replacingFields, let value = controls[name]?.canonical(text) {
         values[name] = Value(text: value, canvas: true)
       } else {
         fill(name, with: text)
@@ -236,7 +270,8 @@ enum CommandOutcome {
   mutating func startFilter() { turn = UUID().uuidString }
 
   func keepsTurn(for request: CommandScreenRequest) -> Bool {
-    request.fieldChange != nil
+    // Another choice above a collection lists other items, as typing does.
+    request.fieldChange != nil && collectionField == nil || request.cause == .refresh
       || request.cause == .rerun && (shown.view.keepsTurnOnRefresh || document != nil)
   }
 
@@ -254,6 +289,21 @@ enum CommandOutcome {
       trigger: trigger)
   }
 
+  /// Reads the view again with the current input and fields. Never an action, whatever led to the view.
+  func readRequest() -> CommandScreenRequest {
+    var request = request(includeDrafts: false)
+    request.action = nil
+    request.cause = .refresh
+    return request
+  }
+  /// The input or a slot holds something Return has not sent yet.
+  var hasUnsentInput: Bool {
+    guard submits else { return false }
+    guard promptedRun == nil, query == shown.input else { return true }
+    let fields = request().fields
+    return descriptor?.fields.contains { fields[$0.name] ?? "" != shown.fields[$0.name] ?? "" } == true
+  }
+
   enum EditResult {
     case ignored
     case changed
@@ -262,7 +312,7 @@ enum CommandOutcome {
 
   /// Keeps the latest local edit visible and stages only the work this control calls for.
   mutating func edit(_ change: Page.Control.Change) -> EditResult {
-    guard let field = document?.fields[change.name], !field.busy, let value = field.canonical(change.value)
+    guard let field = controls[change.name], !field.busy, let value = field.canonical(change.value)
     else {
       return .ignored
     }
@@ -311,7 +361,7 @@ enum CommandOutcome {
       var request = submissions.removeFirst()
       if let change = request.fieldChange {
         // It sends the page's values as they are when it runs.
-        for name in (document?.fields ?? [:]).keys {
+        for name in controls.keys {
           request.fields[name] = values[name]?.text
         }
         request.fields[change.name] = change.value
@@ -374,7 +424,7 @@ enum CommandOutcome {
   }
 
   func makePage(_ view: ProviderView) -> Page? {
-    let controls = view.pageControls(reservedFields: descriptor?.fields ?? [])
+    let controls = view.layout == nil ? view.pageControls(reservedFields: descriptor?.fields ?? []) : []
     guard view.nativePage != nil || view.body != nil || !controls.isEmpty else { return nil }
     var page =
       view.nativePage
@@ -395,10 +445,15 @@ enum CommandOutcome {
     self.turn = turn
     shown = Shown(view: view, input: request.input, fields: request.fields)
     if remembered { context = shown }
+    remembersShown = remembered
+    nextRead = view.refreshDelay.map { Read(delay: $0) }
+    refreshed = request.cause == .refresh
     document = page
+    collectionField =
+      view.layout == nil ? nil : view.pageControls(reservedFields: descriptor?.fields ?? []).first
     let previous = values
     values = values.filter { !$0.value.canvas }
-    for (name, field) in page?.fields ?? [:] {
+    for (name, field) in controls {
       let old = wasForm == (view.form != nil) ? previous[name] : nil
       let edit =
         (wasForm && view.form != nil || old?.dirty == true)
@@ -409,7 +464,16 @@ enum CommandOutcome {
     }
     problem = nil
     stop()
-    screen.rows = page == nil ? Ranking.order(view.items, provider: id, query: request.input) : []
+    // Ranking would scatter a grid's cells and take items out from under their headings.
+    let keepsOrder =
+      view.layout == .grid || view.layout != nil && view.items.contains { $0.section != nil }
+    screen.rows =
+      page != nil
+      ? []
+      : keepsOrder
+        ? view.items.map { Result(provider: id, row: $0) }
+        : Ranking.order(view.items, provider: id, query: request.input)
+    if refreshed, !sameTurn { screen.startSelectionOver() }
     // A rerun, an edit, going back to a parent and a form that stays open keep the user's selection.
     let keepsSelection = sameTurn || request.cause == .rerun || wasForm && view.form != nil
     let focus = pendingFocus ?? (keepsSelection ? nil : view.focus)
@@ -441,8 +505,10 @@ enum CommandOutcome {
   /// Its request failed: why, instead of a view.
   mutating func fail(_ problem: String, remembered: Bool) {
     pendingFocus = nil
+    nextRead = nil
     if remembered { context = nil }
     if document?.fields.isEmpty == false { document = nil }
+    collectionField = nil
     self.problem = problem
     stop()
     screen.rows = []

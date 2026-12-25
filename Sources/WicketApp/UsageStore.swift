@@ -34,6 +34,11 @@ struct UsageStore: Sendable {
     return picks[digest(item + Self.normalized(query))]?.decayed(at: now) ?? 0
   }
 
+  func lastUsed(_ id: String) -> Date? {
+    guard !entries.isEmpty else { return nil }
+    return entries[digest(id)]?.values.map(\.at).max()
+  }
+
   mutating func record(_ id: String, query: String = "", now: Date) {
     let item = digest(id)
     let pair = digest(item + Self.normalized(query))

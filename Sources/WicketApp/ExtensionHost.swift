@@ -514,7 +514,7 @@ final class ExtensionHost {
       at: extensions.resolvingSymlinksInPath(), includingPropertiesForKeys: nil
     ).map { $0.resolvingSymlinksInPath().pathComponents }
     // An example can be a manifest on its own or include a program and assets.
-    for name in ["agenda", "canvas-controls", "saved-items"] {
+    for name in ["agenda", "canvas-controls", "live-progress", "saved-items"] {
       let target = examples.appending(path: name)
       let targetPath = target.resolvingSymlinksInPath().pathComponents
       guard !installedPaths.contains(where: { $0.starts(with: targetPath) }) else { continue }

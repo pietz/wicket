@@ -85,7 +85,8 @@ for manifest in Sources/Extensions/*/wicket.json(N); do
       echo "$declaration must contain a semantic version." >&2
       exit 1
     fi
-    minimum_app[$name]=$minimum
+    # Local dev builds pair these sources with the matching host before its release version is set.
+    if [[ $mode != --dev ]]; then minimum_app[$name]=$minimum; fi
   fi
   old=${previous[$name]:-}
   if [[ -n $old ]]; then

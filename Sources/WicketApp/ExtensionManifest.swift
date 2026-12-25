@@ -20,6 +20,8 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
   /// A pattern takes the place of a named command page unless the manifest also declares a keyword.
   var hasCommandPage: Bool { match == nil || keyword != nil }
   let fallback: Bool
+  /// Offer recently used grid items first when browsing without a query.
+  let recentItems: Bool
   /// A known list read once for name matches at the root and static command views.
   let items: [Row]?
   enum Mode: String, Decodable, Sendable { case live, submit, items }
@@ -59,7 +61,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
 
   private enum CodingKeys: String, CodingKey, CaseIterable {
     case name, description, keyword, command, icon, color, match, fallback, items, mode, fields, features,
-      settings, permissions, contract, version
+      settings, permissions, contract, version, recentItems
   }
   enum ContractError: Error, CustomStringConvertible {
     case newer(Int)
@@ -107,6 +109,7 @@ struct ExtensionManifest: Decodable, Sendable, Equatable {
     }
     let pattern = try c.decodeIfPresent(String.self, forKey: .match)
     fallback = try c.decodeIfPresent(Bool.self, forKey: .fallback) ?? false
+    recentItems = try c.decodeIfPresent(Bool.self, forKey: .recentItems) ?? false
     items = try c.decodeIfPresent([Row].self, forKey: .items)
     fields = try c.decodeIfPresent([Field].self, forKey: .fields) ?? []
     mode = try c.decodeIfPresent(Mode.self, forKey: .mode) ?? (command == nil ? .items : .live)

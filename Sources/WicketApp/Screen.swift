@@ -9,6 +9,8 @@ struct Selection {
   var touched = false
   /// On the row that took the place of a chosen one that went away: the user did not choose it.
   var moved = false
+  /// An automatic refresh changed what Return would do (`Navigator.holdReturn`): it waits for a new choice.
+  var held = false
   var reset = true
   var previous: [String] = []
   /// Follows the rows shown now. Untouched, it is on the first row, or on none while the input has the
@@ -16,7 +18,10 @@ struct Selection {
   /// where it goes with its target, so Return never moves to a neighbor, and while sources are still
   /// `pending`, when the row may come back.
   mutating func follow(_ rows: [String], waits: Bool, onPage: Bool, pending: Bool) {
-    if reset { touched = false }
+    if reset {
+      touched = false
+      held = false
+    }
     if !touched {
       moved = false
       id = waits ? nil : rows.first
@@ -39,11 +44,12 @@ struct Selection {
     previous = rows
   }
   /// The user chose the row it is on.
-  var picked: Bool { touched && !moved }
+  var picked: Bool { touched && !moved && !held }
   mutating func pick(_ id: String?) {
     self.id = id
     touched = true
     moved = false
+    held = false
   }
 }
 

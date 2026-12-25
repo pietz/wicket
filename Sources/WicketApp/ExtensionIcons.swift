@@ -98,17 +98,23 @@ import UniformTypeIdentifiers
     pending[version] = nil
   }
 
-  /// An image request, if any, and the first usable symbol after it.
+  /// An image request, if any, and the first usable symbol or emoji after it.
   nonisolated static func choices(_ item: String?, manifest: String?) -> (paths: [String], symbol: String) {
     var paths: [String] = []
     for choice in (item == manifest ? [item] : [item, manifest]).compactMap({ $0 }) {
       if fileType(choice) != nil {
         paths.append(choice)
-      } else if NSImage(systemSymbolName: choice, accessibilityDescription: nil) != nil {
+      } else if isEmoji(choice) || NSImage(systemSymbolName: choice, accessibilityDescription: nil) != nil {
         return (paths, choice)
       }
     }
     return (paths, "app")
+  }
+
+  /// One emoji, drawn as the text it is. Digits and signs are emoji only with what makes them one ("1️⃣").
+  nonisolated static func isEmoji(_ value: String) -> Bool {
+    guard value.dropFirst().isEmpty, let first = value.unicodeScalars.first else { return false }
+    return first.properties.isEmoji && (!first.isASCII || value.unicodeScalars.count > 1)
   }
 
   nonisolated static func nativeFile(for item: Row) -> URL? {

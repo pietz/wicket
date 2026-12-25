@@ -1,0 +1,1 @@
+{"contract":3,"name":"Live Progress","keyword":"progress","description":"Start a timed job and watch it finish","command":["/usr/bin/python3","main.py"],"icon":"timer"}

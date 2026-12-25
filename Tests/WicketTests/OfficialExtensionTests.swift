@@ -20,7 +20,7 @@ let testProducts: URL = {
 
 private let repository = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
   .deletingLastPathComponent()
-private let officialSources: [URL] = {
+let officialSources: [URL] = {
   let directories = try! FileManager.default.contentsOfDirectory(
     at: repository.appending(path: "Sources/Extensions"), includingPropertiesForKeys: nil)
   return directories.filter { directory in
