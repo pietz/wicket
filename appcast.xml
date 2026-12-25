@@ -6,6 +6,24 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.17.0</title>
+      <pubDate>Fri, 25 Dec 2026 14:17:11 +0000</pubDate>
+      <sparkle:version>82</sparkle:version>
+      <sparkle:shortVersionString>0.17.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[**Find and paste emoji**
+
+- Install Emoji from Settings → Extensions → Get Extensions. Type `emoji heart` or `emoji thumbs up`, then use the arrow keys to pick a match. Open Emoji without a search to browse by category and see your recent picks.
+- Return pastes into the previous app with Accessibility access. Prefer to copy? Change Return to Copy in Emoji’s settings. The other action is always available in ⌘K. Search works offline.
+
+**Build richer extensions**
+
+- Show the same items as a list or an icon grid, group them under headings and add a filter above the results. Wicket handles keyboard navigation and the actions menu.
+- Keep a system monitor or progress view up to date with `refreshAfterMs`. Wicket waits at least 100 ms between reads and stops when you leave. If a refresh removes your selection or changes its action, Return waits for you to choose again.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.17.0</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.17.0/Wicket-0.17.0.dmg" type="application/octet-stream" sparkle:edSignature="QIoyJvA+PYBO0Ci3StmTJoIq2ToEtL+4joT882Zqj1B6wP/CLOvMwpO8H180dZ25Qa5oDtg9ot4vvubvE1zcCw==" length="3688640"/>
+    </item>
+    <item>
       <title>Wicket 0.16.0</title>
       <pubDate>Thu, 17 Dec 2026 14:41:54 +0000</pubDate>
       <sparkle:version>81</sparkle:version>
