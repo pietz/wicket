@@ -252,8 +252,8 @@ final class Navigator {
     guard let page else {
       if conversing { return [] }
       if command == nil, input.isEmpty {
-        if let background, rootResultsHeld || !composedInput.isEmpty { return [background.result] }
-        let pinned = [background?.result, rootSetup, rootNotice].compactMap { $0 }
+        if let background, rootResultsHeld || !composedInput.isEmpty { return homeRows + [background.result] }
+        let pinned = homeRows + [background?.result, rootSetup, rootNotice].compactMap { $0 }
         // While apps answer we may still be holding the list for a typed query.
         if rootResultsHeld, !pinned.isEmpty { return pinned }
         let rows = composedInput.isEmpty ? listed : listed.filter { $0.id != OnboardingCommand.row.id }
@@ -362,7 +362,9 @@ final class Navigator {
   var rootResultsProblem: String? {
     rootResultsCanBeHidden ? rootListProblem : nil
   }
-  var showsCard: Bool { !rootResultsHeld || hasBackgroundTurn || rootNotice != nil || rootSetup != nil }
+  var showsCard: Bool {
+    !rootResultsHeld || !homeRows.isEmpty || hasBackgroundTurn || rootNotice != nil || rootSetup != nil
+  }
 
   /// The panel the screens show in (`PaletteSurface`).
   @ObservationIgnored weak var surface: (any PaletteSurface)?
@@ -724,6 +726,11 @@ final class Navigator {
         selected.entryList == hotkey.entryList
       else { return action }
     }
+    if row.rootExtensionRow == .command, address.action == nil,
+      extensions.commands[row.provider]?.manifest.submitFields == true
+    {
+      address.action = "submit"
+    }
     address.fields = draft.merging(address.fields ?? [:]) { _, fixed in fixed }
     var draftedAction = action
     draftedAction.kind = .run(address)
@@ -1046,6 +1053,7 @@ final class Navigator {
   /// The input the root's rows were composed for. Until the rows of an edit are there (normally after
   /// `RootCommand.patternHold`), the previous ones still show.
   private var composedInput = ""
+  private var homeRows: [Result] = []
   /// Keep the query on the result itself: a menu or a saved screen can outlive its list.
   private func stalePattern(_ row: Result?) -> Bool {
     guard let query = row?.patternInput else { return false }
@@ -1071,9 +1079,9 @@ final class Navigator {
     if permissionReturnBlocked, openDetails.last?.permissionID != nil { return .refuse }
     if current.held { return .refuse }
     guard !conversing, arriving == nil, overlay == nil else { return .run }
-    // A compact root hides its card as soon as the query is cleared; until the empty query's rows are
-    // there, the selection is a row nobody sees.
-    if command == nil, !showsCard, composedInput != input { return .refuse }
+    // A compact root hides its card as soon as the query is cleared. While home is still
+    // resolving, neither the previous selection nor a hidden suggestion may take Return.
+    if command == nil, !showsCard, composedInput != input || awaitsPattern { return .refuse }
     if command == nil, !replay, let row = selected, staleRun(row) != nil {
       return search.isSearching || search.runningPatterns.contains(row.provider) ? .wait : .refuse
     }
@@ -1325,8 +1333,15 @@ final class Navigator {
       publish()
       return
     }
+    searchRoot(input)
+  }
+
+  private func searchRoot(_ input: String, initial: (id: String, view: ProviderView)? = nil) {
     cancelWork()
-    search.search(input, speaking: speech?.speaking == true, allowsAgent: !blocksNewQuestion) { [weak self] in
+    search.search(
+      input, speaking: speech?.speaking == true, allowsAgent: !blocksNewQuestion,
+      initial: initial, sleep: input.isEmpty && surface?.isShown == true ? readSleep : nil
+    ) { [weak self] in
       self?.show($0)
     }
   }
@@ -1533,6 +1548,14 @@ final class Navigator {
       surface?.perform(.hide)
       return
     case .view(let view):
+      if request.cause == .submission, let id = target?.id, view.home, view.diagnostic == nil,
+        view.form == nil, view.save == nil
+      {
+        showArrival()
+        focusTarget = nil
+        showHome(initial: (id, view))
+        return
+      }
       if let save = view.save {
         showArrival()
         saveEntry(save.setting, values: save.values, from: command?.id)
@@ -1610,27 +1633,30 @@ final class Navigator {
   /// The root's list for what is typed.
   private func show(_ output: RootCommand.Output) {
     showArrival()
+    let bound = output.refreshed && overlay == nil ? returnBinding : nil
+    homeRows = output.home
     // Keep the draft visible without replacing any search results in the stored list.
     if !base.fields.isEmpty, let draft = listed.first(where: { $0.id == base.selection(over: "").id }),
       draft.rootExtensionRow == .command,
       draft.keywordArgument == nil || output.input == composedInput,
-      !output.results.contains(where: { $0.id == draft.id && $0.rootExtensionRow == .command }),
-      output.results.contains(where: { $0.provider == draft.provider && $0.patternInput != nil })
+      !output.rows.contains(where: { $0.id == draft.id && $0.rootExtensionRow == .command }),
+      output.rows.contains(where: { $0.provider == draft.provider && $0.patternInput != nil })
     {
       base.draftRow = draft
     } else {
       base.draftRow = nil
     }
     // A slow match can outlast the list hold. Keep its preview available for Return across an empty list.
-    if output.results.isEmpty, let row = selected, staleRun(row) != nil,
+    if output.rows.isEmpty, let row = selected, staleRun(row) != nil,
       search.runningPatterns.contains(row.provider)
     {
       base.rows = [row]
     } else {
-      base.rows = output.results
+      base.rows = output.rows
     }
     composedInput = output.input
     rootListProblem = output.firstProblem
+    if let bound { holdReturn(unlessStill: bound) }
     publish(resizing: true)
     if let pending = pendingReturn, !search.runningPatterns.contains(pending.row.provider) {
       replayReturn()
@@ -2019,7 +2045,7 @@ final class Navigator {
     cancelWork()
     if conversing || keepingCommand || keepsDraft { return }
     // A previous selection or cancellation prompt must not take Return on the next visit.
-    if hasBackgroundTurn { return showBackgroundTurnAtHome() }
+    if hasBackgroundTurn { return showHome() }
     backSteps.removeAll()
     command = nil
     stopReading()
@@ -2183,20 +2209,25 @@ final class Navigator {
     agent.hidden()
     background = (conversation, AgentActivity(agent).result(for: agent))
     self.conversation = nil
-    showBackgroundTurnAtHome()
+    showHome()
   }
 
   /// Start from home even when the turn came from an extension. Never replay that command.
-  private func showBackgroundTurnAtHome() {
+  private func showHome(initial: (id: String, view: ProviderView)? = nil) {
     command = nil
     backSteps.removeAll()
     base = Screen()
+    homeRows = []
+    if let initial, let row = initial.view.items.first {
+      homeRows = [Result(provider: initial.id, row: row, patternInput: "")]
+    }
+    if initial?.view.items.isEmpty == true { base.select(Selection(touched: true, reset: false)) }
     composedInput = ""
     rootListProblem = nil
     revealedRootList = false
     actionProblem = nil
     publish(resizing: true)
-    refresh()
+    searchRoot("", initial: initial)
   }
 
   private func resumeTurn() {

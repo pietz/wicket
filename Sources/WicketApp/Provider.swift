@@ -90,6 +90,7 @@ struct ProviderView: Codable, Sendable, Equatable {
   var diagnostic: Diagnostic?
   /// Asks for one more `view` request this long after the response, while the view is on screen.
   var refreshAfterMs: Int?
+  var home = false
   /// Wait at least 100 ms between refreshes. The upper bound keeps any number a safe timer.
   var refreshDelay: Duration? {
     guard form == nil else { return nil }
@@ -136,7 +137,7 @@ struct ProviderView: Codable, Sendable, Equatable {
 
   struct Empty: Error {}
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case body, items, actions, fields, title, form, save, focus, diagnostic, refreshAfterMs, layout
+    case body, items, actions, fields, title, form, save, focus, diagnostic, refreshAfterMs, layout, home
   }
   init(from decoder: any Decoder) throws {
     ExtensionWarnings.check(decoder, CodingKeys.self)
@@ -166,6 +167,7 @@ struct ProviderView: Codable, Sendable, Equatable {
       fields: fields,
       title: try c.decodeIfPresent(String.self, forKey: .title)
     )
+    home = try c.decodeIfPresent(Bool.self, forKey: .home) ?? false
     // Ignore unsupported codes. A diagnostic must never break an otherwise valid reply.
     diagnostic = try? c.decodeIfPresent(Diagnostic.self, forKey: .diagnostic)
     // A wrong delay costs the view its refresh, never its content.
@@ -200,6 +202,7 @@ struct ProviderView: Codable, Sendable, Equatable {
   func encode(to encoder: any Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     if let save { return try c.encode(save, forKey: .save) }
+    if home { try c.encode(true, forKey: .home) }
     try c.encodeIfPresent(diagnostic, forKey: .diagnostic)
     try c.encodeIfPresent(body, forKey: .body)
     try c.encode(items, forKey: .items)

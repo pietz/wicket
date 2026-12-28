@@ -87,7 +87,7 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   // Entering, typing and links only describe; a typed duration leads with what Return starts.
   var shown = try rows(answered(request()))
   #expect(shown.map(\.title) == ["Keep Awake"] && shown[0].subtitle == "Until you turn it off")
-  #expect(shown[0].actions.map(\.kind) == [.run(Address(action: "start", focus: "item:stop"))])
+  #expect(shown[0].actions.map(\.kind) == [.run(Address(action: "start"))])
   shown = try rows(answered(request(hours: "2", minutes: "30")))
   #expect(shown.map(\.title) == ["Keep Awake for 2 h 30 min"])
   #expect(shown[0].subtitle == "Until " + clock(now.wall + 9000, now: now.wall))
@@ -101,6 +101,9 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
   let first = try #require(running(in: folder.path))
   #expect(asked == [7200] && first.until == now.after(7200))
   #expect(getsid(first.pid) == first.pid && getpgid(first.pid) == first.pid)
+  #expect(confirmation.home && confirmation.refreshAfterMs == 60000)
+  let match = JSON.object(["event": .string("match")])
+  #expect(try rows(answered(match)) == confirmation.items)
   #expect(confirmation.body == nil && confirmation.items.map(\.id) == ["stop"])
   let active = try #require(confirmation.items.first)
   #expect(active.title == "Awake until " + clock(now.wall + 7200, now: now.wall))
@@ -130,8 +133,9 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
 
   // Turn Off stops it and forgets it.
   shown = try rows(answered(request(submitted: true, action: "stop")))
+  #expect(try rows(answered(match)).isEmpty)
   #expect(ended(second.pid) && running(in: folder.path) == nil)
-  #expect(shown.map(\.title) == ["Keep Awake"] && asked.count == 2)
+  #expect(shown.isEmpty && asked.count == 2)
   #expect(started.withLock { $0 } == [first.pid, second.pid])
 }
 
@@ -199,7 +203,7 @@ func durationsComeFromHoursMinutesAndSeconds(hours: String, minutes: String, exp
     to: folder.appending(path: "awake"), atomically: true, encoding: .utf8)
   #expect(running(in: folder.path) == nil)
   let shown = try rows(answer(request(submitted: true, action: "stop"), folder: folder.path))
-  #expect(shown.map(\.title) == ["Keep Awake"] && startTime(of: other) == start)
+  #expect(shown.isEmpty && startTime(of: other) == start)
 }
 
 @Test func withoutTheLockNothingStarts() throws {
@@ -233,6 +237,16 @@ func recordedCaffeinateViews() throws -> (preview: String, confirmation: String)
   defer { try? FileManager.default.removeItem(at: root) }
   let model = LauncherModel.testing(in: root, official: true)
   await model.extensions.reload()
+  model.navigator.input = "caff"
+  await model.navigator.settled()
+  #expect(model.navigator.moveFocus(1))
+  model.navigator.setField("hours", to: "1")
+  guard case .run(let submitted)? = model.navigator.returnAction?.kind else {
+    Issue.record("Expected a direct submission")
+    return
+  }
+  #expect(submitted.action == "submit" && submitted.fields == ["hours": "1"])
+  model.navigator.setField("hours", to: "")
   model.navigator.input = "caff 2"
   await model.navigator.settled()
   let row = try #require(model.navigator.selected)

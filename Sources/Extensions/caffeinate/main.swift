@@ -158,8 +158,7 @@ func row(_ id: String, _ title: String, _ subtitle: String, icon: String, action
   -> String
 {
   let name = action == "stop" ? "Turn Off" : "Keep Awake"
-  let focus = action == "start" ? ",\"focus\":\"item:stop\"" : ""
-  let run = "{\"type\":\"run\",\"title\":\(quoted(name)),\"action\":\(quoted(action))\(focus)}"
+  let run = "{\"type\":\"run\",\"title\":\(quoted(name)),\"action\":\(quoted(action))}"
   return "{\"id\":\(quoted(id)),\"title\":\(quoted(title)),\"subtitle\":\(quoted(subtitle)),"
     + "\"icon\":\(quoted(icon)),\"actions\":[\(action.isEmpty ? "" : run)]}"
 }
@@ -190,6 +189,16 @@ func start(_ draft: Draft, now: Now) -> String {
   }
 }
 
+/// Only an active keeper needs another check. Refresh when the displayed duration changes.
+func home(_ awake: Awake?, now: Now) -> String {
+  guard let awake else { return #"{"home":true,"items":[]}"# }
+  let state = status(awake, now: now)
+  let active = row("stop", state.title, state.subtitle, icon: "cup.and.saucer.fill", action: "stop")
+  let left = awake.until.map(now.left)
+  let delay = left.map { $0 <= 60 ? 1 : ($0 - 1) % 60 + 1 } ?? 60
+  return "{\"home\":true,\"refreshAfterMs\":\(delay * 1000),\"items\":[\(active)]}"
+}
+
 // MARK: - The request
 
 /// The answer to a request; a submitted Keep Awake or Turn Off acts first. `launch` starts the keeper for
@@ -216,7 +225,8 @@ func answer(
       "{\"diagnostic\":\"storage\",\"items\":[\(row("failed", "Could not keep your Mac awake", "Its state file is not writable", icon: "exclamationmark.triangle"))]}"
   }
   var diagnostic = ""
-  var awake = running(in: folder)
+  let awake = running(in: folder)
+  if request?["event"]?.string == "match" { return home(awake, now: now) }
   if submitted {
     // A row's Keep Awake, or the search bar submitted with a duration (`caff 2` at the root); entering
     // the command with nothing typed only shows the state.
@@ -234,19 +244,17 @@ func answer(
         if record(started, in: folder) {
           // The new keeper took over before the old one goes, so the Mac never sleeps in between.
           if let awake { stop(awake) }
-          let state = status(started, now: now)
-          let active = row("stop", state.title, state.subtitle, icon: "cup.and.saucer.fill", action: "stop")
-          return "{\"items\":[\(active)]}"
+          return home(started, now: now)
         }
         diagnostic = #""diagnostic":"storage","#
         kill(pid, SIGTERM)
       }
       rows.append(
         row("failed", "Could not keep your Mac awake", keepAwake(nil)[0], icon: "exclamationmark.triangle"))
-    } else if action == "stop", let current = awake {
-      stop(current)
+    } else if action == "stop" {
+      if let awake { stop(awake) }
       _ = record(nil, in: folder)
-      awake = nil
+      return home(nil, now: now)
     }
   }
   let preview = start(typed, now: now)

@@ -10,8 +10,11 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   struct Output {
     /// The input the list was composed for.
     let input: String
-    let results: [Result]
+    let rows: [Result]
     let firstProblem: String?
+    let home: [Result]
+    var results: [Result] { home.isEmpty ? rows : home + rows }
+    var refreshed = false
   }
   /// How long the list waits for pattern extensions whose regex matched: a few frames, more than the
   /// bundled calculator's few milliseconds and short enough that a slow pattern never delays typing.
@@ -30,6 +33,8 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   private var fileRows: [Row] = []
   private var fileMatches: [SearchIndex.Match] = []
   private var indexedNames: [Ranking.Names] = []
+  private var activities: [String: Row] = [:]
+  private var timers: [String: Task<Void, Never>] = [:]
   private var patterns: [String: Ranking.Pattern] = [:]
   /// The pattern extensions whose regex matched the input; their answers are `patterns`.
   private var matchedPatterns: Set<String> = []
@@ -60,8 +65,11 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
   var runningPatterns: Set<String> { matchedPatterns.filter { patterns[$0] == nil } }
   /// Searches for `input`, replacing any search before it. `speaking`: voice is writing the input, so
   /// pattern extensions wait a moment before running. `deliver` gets each list.
-  func search(_ input: String, speaking: Bool, allowsAgent: Bool = true, deliver: @escaping (Output) -> Void)
-  {
+  func search(
+    _ input: String, speaking: Bool, allowsAgent: Bool = true,
+    initial: (id: String, view: ProviderView)? = nil,
+    sleep: (@Sendable (Duration) async throws -> Void)? = nil, deliver: @escaping (Output) -> Void
+  ) {
     cancel()
     self.allowsAgent = allowsAgent
     isSearching = true
@@ -70,6 +78,7 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     let host = extensions
     let configuration = store.configuration
     appMatches = []
+    activities.removeAll()
     patterns.removeAll()
     let active = configuration.sources(extensions: extensions.ids).filter(\.enabled)
     let query = SearchQuery(input)
@@ -114,10 +123,16 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       guard let command = host.commands[entry.id], command.manifest.matches(input),
         case .program(let work) = host.dispatch(command, request: request)
       else { return nil }
+      // The action already answered with the state to show. Avoid a second process.
+      if input.isEmpty, let initial, initial.id == command.id {
+        updateActivity(command, view: initial.view, sleep: sleep, deliver: deliver)
+        return nil
+      }
       return (command, work)
     }
     matchedPatterns = Set(programs.map { $0.0.id })
-    var holding = !programs.isEmpty
+    // Back to home must be immediate even when an activity is checking its state.
+    var holding = !input.isEmpty && !programs.isEmpty
     let hold = Task { [weak self] in
       guard holding, (try? await Task.sleep(for: Self.patternHold)) != nil, let self, generation == current
       else { return }
@@ -145,16 +160,21 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
             // A match is never an action, so it always answers a view.
             let view = try await work() ?? ProviderView()
             guard let self, !Task.isCancelled, generation == current else { return }
-            // At the root a pattern result only contributes items; a body is entered like a detail.
-            patterns[id] =
-              view.pageBody(reservedFields: command.manifest.fields) == nil
-              ? .items(view.items)
-              : .items([
-                Row(
-                  id: "detail", title: command.manifest.name, subtitle: "Show details",
-                  icon: command.manifest.icon,
-                  actions: [.run(Address(id: id, input: input, link: true))])
-              ])
+            if input.isEmpty, view.home {
+              patterns[id] = .items([])
+              updateActivity(command, view: view, sleep: sleep, deliver: deliver)
+            } else {
+              // At the root a pattern result only contributes items; a body is entered like a detail.
+              patterns[id] =
+                view.pageBody(reservedFields: command.manifest.fields) == nil
+                ? .items(view.items)
+                : .items([
+                  Row(
+                    id: "detail", title: command.manifest.name, subtitle: "Show details",
+                    icon: command.manifest.icon,
+                    actions: [.run(Address(id: id, input: input, link: true))])
+                ])
+            }
           } catch {
             guard let self, !Task.isCancelled, generation == current else { return }
             patterns[id] = .failed(
@@ -197,9 +217,40 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
     if appsReady, !holding { compose() }
   }
 
+  /// Only the visible activity polls. Never keep a CLI search open or rerun unrelated sources.
+  private func updateActivity(
+    _ command: ExtensionCommand, view: ProviderView?,
+    sleep: (@Sendable (Duration) async throws -> Void)?, deliver: @escaping (Output) -> Void
+  ) {
+    let id = command.id
+    activities[id] = view?.home == true ? view?.items.first : nil
+    guard activities[id] != nil, let sleep, let delay = view?.refreshDelay else { return }
+    let current = generation
+    timers[id] = Task { [weak self] in
+      guard (try? await sleep(max(delay, .seconds(1)))) != nil, !Task.isCancelled,
+        let self, generation == current
+      else { return }
+      var next: ProviderView?
+      if case .program(let work) = extensions.dispatch(
+        command, request: ProviderRequest(input: "", event: .match))
+      {
+        next = try? await work()
+      }
+      guard !Task.isCancelled, generation == current else { return }
+      updateActivity(command, view: next, sleep: sleep, deliver: deliver)
+      if !isSearching {
+        var output = rank(SearchQuery(""))
+        output.refreshed = true
+        deliver(output)
+      }
+    }
+  }
+
   /// Stops the search: nothing it started is delivered any more.
   func cancel() {
     generation += 1
+    for timer in timers.values { timer.cancel() }
+    timers.removeAll()
     for task in tasks { task.cancel() }
     tasks.removeAll()
     isSearching = false
@@ -249,7 +300,10 @@ typealias AppSearch = @MainActor (String) async -> SearchIndex
       hosts: directory.rootRows(configuration), alias: alias(for: query.input, in: configuration),
       hostFields: { directory.availableFields($0, in: configuration) },
       usage: history.store, now: Date(), agentConnected: allowsAgent && store.agentConnected)
-    strongReason = ranked.strongReason
-    return Output(input: query.input, results: ranked.results, firstProblem: ranked.firstProblem)
+    let home = activities.keys.sorted().compactMap { id in
+      activities[id].map { Result(provider: id, row: $0, patternInput: "") }
+    }
+    strongReason = home.isEmpty ? ranked.strongReason : "home activity"
+    return Output(input: query.input, rows: ranked.results, firstProblem: ranked.firstProblem, home: home)
   }
 }

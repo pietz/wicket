@@ -680,9 +680,9 @@ private func reportedExtensions() throws -> URL {
       let script = """
         case "$(cat)" in
           *'"event":"action"'*'"action":"stop"'*|*'"action":"stop"'*'"event":"action"'*)
-            echo '{"items":[{"id":"stopped","title":"Timer stopped","actions":[]}]}'
+            echo '{"home":true,"items":[]}'
             ;;
-          *'"event":"action"'*) cat <<'CONFIRMATION'
+          *'"event":"action"'*|*'"event":"match"'*) cat <<'CONFIRMATION'
         \(views.confirmation)
         CONFIRMATION
             ;;
@@ -694,12 +694,15 @@ private func reportedExtensions() throws -> URL {
         """
       _ = try extensionFolder(folder, name: "caffeinate", script: script, fields: manifest)
       await model.extensions.reload()
-      // Opening the panel reruns the command unsubmitted and would replace the confirmation.
+      // Use the recorded keeper for both the submit and the empty home match.
       controller.show(orderFront: false, listen: false)
       if name == "caffeinate-refreshed" {
         model.navigator.go(Address(id: "extension:caffeinate", input: "2", link: true))
       } else {
-        model.navigator.input = "caff 2"
+        model.navigator.input = "caff"
+        await model.navigator.settled()
+        try #require(model.navigator.moveFocus(1))
+        model.navigator.setField("hours", to: "2")
       }
       await model.navigator.settled()
       if name == "caffeinate-refreshed" {
@@ -2445,21 +2448,22 @@ func scenariosSetUpTheirState(_ state: String) async throws {
   case "caffeinate-keyword":
     #expect(
       model.navigator.command == nil && model.navigator.fieldSlots.map(\.name) == ["minutes", "seconds"])
-  case "caffeinate-off", "caffeinate-draft", "caffeinate-on", "caffeinate-started", "caffeinate-refreshed":
+  case "caffeinate-off", "caffeinate-draft", "caffeinate-on":
     let titles = model.navigator.results.map(\.row.title)
     #expect(model.navigator.command?.id == "extension:caffeinate")
     if state == "caffeinate-off" { #expect(titles == ["Keep Awake"]) }
     if state == "caffeinate-draft" { #expect(titles == ["Keep Awake for 2 h 30 min"]) }
     if state == "caffeinate-on" { #expect(titles.count == 2 && titles[0].hasPrefix("Awake until")) }
-    if state == "caffeinate-started" || state == "caffeinate-refreshed" {
-      #expect(titles.count == 1 && titles[0].hasPrefix("Awake until"))
-      #expect(model.navigator.selected?.row.id == "stop")
-      #expect(model.navigator.returnAction?.title == "Turn Off")
-      #expect(model.navigator.returnAction?.kind == .run(Address(action: "stop")))
-      model.navigator.run()
-      await model.navigator.settled()
-      #expect(model.navigator.results.map(\.row.id) == ["stopped"])
-    }
+  case "caffeinate-started", "caffeinate-refreshed":
+    #expect(model.navigator.command == nil && model.navigator.input.isEmpty)
+    #expect(model.navigator.results.first?.row.title.hasPrefix("Awake until") == true)
+    #expect(model.navigator.selected?.row.id == "stop")
+    #expect(model.navigator.returnAction?.title == "Turn Off")
+    #expect(model.navigator.returnAction?.kind == .run(Address(action: "stop")))
+    model.navigator.run()
+    await model.navigator.settled()
+    #expect(model.navigator.command == nil && model.navigator.selection == nil)
+    #expect(!model.navigator.results.contains { $0.row.id == "stop" })
   case "weather-keyword":
     #expect(model.navigator.command == nil && model.navigator.fieldSlots.isEmpty)
     #expect(model.navigator.input == "weather " && model.navigator.hasFieldNavigation)

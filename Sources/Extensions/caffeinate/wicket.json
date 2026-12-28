@@ -1,6 +1,8 @@
 {
   "contract": 3,
-  "version": "1.0.5",
+  "version": "1.1.0",
+  "submitFields": true,
+  "match": "\\A\\z",
   "name": "Caffeinate",
   "description": "Keep your Mac and display awake",
   "keyword": "caff",

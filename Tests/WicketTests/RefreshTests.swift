@@ -790,3 +790,57 @@ func aCoveredOrEditedViewWaitsAndReadsOnceWhenFree(cover: Cover) async throws {
   #expect(monitor.actions == 0)
   await monitor.finish()
 }
+
+@MainActor @Test func aFilledRootCommandSubmitsOnceAndItsActivityLivesOnlyAtHome() async throws {
+  let active =
+    #"{"home":true,"refreshAfterMs":1000,"items":[{"id":"stop","title":"Awake COUNT","actions":[{"type":"run","action":"stop","title":"Turn Off"}]}]}"#
+  let idle = #"{"home":true,"items":[]}"#
+  let monitor = try await Monitor(
+    active,
+    manifest: [
+      "match": #"\A\z"#, "submitFields": true, "keyword": "caff",
+      "fields": [
+        ["name": "hours", "description": "Hours", "type": "text"],
+        ["name": "minutes", "description": "Minutes", "type": "number"],
+        ["name": "seconds", "description": "Seconds", "type": "number"],
+      ],
+    ])
+  let nav = monitor.navigator
+  nav.input = "caff"
+  await nav.settled()
+  #expect(nav.moveFocus(1))
+  nav.setField("hours", to: "1")
+  #expect(monitor.log.isEmpty)
+  nav.run()
+  await nav.settled()
+  #expect(monitor.log.first?.action == "submit" && monitor.log.first?.fields == ["hours": "1"])
+  #expect(monitor.actions == 1 && nav.command == nil && nav.input.isEmpty)
+  #expect(nav.results.first?.row.id == "stop" && nav.selected?.row.id == "stop")
+  #expect(await monitor.armed())
+  nav.input = "ca"
+  await nav.settled()
+  #expect(monitor.clock.sleeping == 0 && !nav.results.contains { $0.row.id == "stop" })
+  nav.input = ""
+  await nav.settled()
+  #expect(await monitor.armed())
+  let before = nav.selected?.row.title
+  monitor.clock.advance(.seconds(1))
+  #expect(await eventually { nav.selected?.row.title != before && monitor.clock.sleeping == 1 })
+  #expect(nav.selected?.row.id == "stop" && monitor.actions == 1)
+  try monitor.answer(idle)
+  nav.run()
+  await nav.settled()
+  #expect(monitor.log.filter(\.isAction).map(\.action) == ["submit", "stop"])
+  #expect(nav.command == nil && nav.selection == nil && monitor.clock.sleeping == 0)
+  try monitor.answer(active)
+  nav.input = "caff"
+  await nav.settled()
+  nav.input = ""
+  await nav.settled()
+  #expect(await monitor.armed())
+  try monitor.answer(idle)
+  monitor.clock.advance(.seconds(1))
+  #expect(await eventually { !nav.results.contains { $0.row.id == "stop" } })
+  #expect(nav.selection == nil && monitor.actions == 2)
+  await monitor.finish()
+}
