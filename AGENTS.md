@@ -5,6 +5,7 @@ Native macOS launcher built with Swift, AppKit and SwiftUI. See the [design map]
 ## Working here
 
 - Stage files by name. Never push, tag or release without explicit approval.
+- Never run Sparkle `sign_update` on release notes, even to test credentials. Use a disposable file for signing checks. Before publishing, verify that the appcast description and GitHub notes contain only user-facing Markdown, with no Sparkle signing warning.
 - Prefer modern Apple APIs and existing dependencies. Explain necessary workarounds. Introduce abstractions only for two real uses.
 - Remove what the change replaces. Keep tests, docs, examples and agent instructions in sync with behavior. Put extension authoring rules in the [contract](Sources/WicketApp/Resources/extension-contract.md).
 - Before committing, run `Scripts/check.sh` (warnings as errors, tests, strict formatting). Format changed files with `swift format format --in-place <paths>`.

@@ -14,6 +14,10 @@ version="${1:?usage: Scripts/release.sh <version, like 0.0.2> <notes.md>}"
 notes="${2:?usage: Scripts/release.sh <version> <notes.md>}"
 [[ -s $notes ]] || { echo "release notes file is missing or empty: $notes" >&2; exit 2; }
 grep -q ']]>' "$notes" && { echo "release notes must not contain ]]>" >&2; exit 2; }
+if grep -Eiq 'sparkle-sign-warning|this file was signed by sparkle' "$notes"; then
+  echo "Sparkle signing warning in release notes. Restore clean Markdown before releasing." >&2
+  exit 2
+fi
 notes=${notes:A}
 sparkle_bin=.build/artifacts/sparkle/Sparkle/bin
 repo=https://github.com/pietz/wicket
