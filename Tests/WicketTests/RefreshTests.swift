@@ -806,14 +806,19 @@ func aCoveredOrEditedViewWaitsAndReadsOnceWhenFree(cover: Cover) async throws {
       ],
     ])
   let nav = monitor.navigator
+  // Discovery can check the empty home before typing begins. Let that read finish first.
+  await nav.settled()
+  let opening = monitor.log
+  #expect(opening.allSatisfy { $0.event == .match && $0.input.isEmpty })
   nav.input = "caff"
   await nav.settled()
   #expect(nav.moveFocus(1))
   nav.setField("hours", to: "1")
-  #expect(monitor.log.isEmpty)
+  #expect(monitor.log == opening)
   nav.run()
   await nav.settled()
-  #expect(monitor.log.first?.action == "submit" && monitor.log.first?.fields == ["hours": "1"])
+  let submission = monitor.log.first(where: \.isAction)
+  #expect(submission?.action == "submit" && submission?.fields == ["hours": "1"])
   #expect(monitor.actions == 1 && nav.command == nil && nav.input.isEmpty)
   #expect(nav.results.first?.row.id == "stop" && nav.selected?.row.id == "stop")
   #expect(await monitor.armed())
