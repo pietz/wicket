@@ -1,47 +1,6 @@
 {
   "entries" : [
     {
-      "id" : "caffeinate",
-      "manifest" : {
-        "color" : "#A2845E",
-        "command" : [
-          ".\/main"
-        ],
-        "contract" : 3,
-        "description" : "Keep your Mac and display awake",
-        "fields" : [
-          {
-            "description" : "Hours",
-            "name" : "hours",
-            "placeholder" : "Hours",
-            "type" : "text"
-          },
-          {
-            "description" : "Minutes",
-            "min" : 0,
-            "name" : "minutes",
-            "placeholder" : "Minutes",
-            "type" : "number"
-          },
-          {
-            "description" : "Seconds",
-            "min" : 0,
-            "name" : "seconds",
-            "placeholder" : "Seconds",
-            "type" : "number"
-          }
-        ],
-        "icon" : "cup.and.saucer",
-        "keyword" : "caff",
-        "name" : "Caffeinate",
-        "version" : "1.0.5"
-      },
-      "minimumApp" : "0.13.0",
-      "order" : 3,
-      "sha256" : "c8cf85e9b29a123dd39c3d47fcbd76a524931a5e19281c656c6f9ed10de0c36d",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/caffeinate.zip"
-    },
-    {
       "id" : "calculator",
       "manifest" : {
         "color" : "#E8660A",
@@ -142,6 +101,54 @@
       "order" : null,
       "sha256" : "c824fafec3cf0e7cb938732c430cb1bf55ee045624b825e26f07f13763489869",
       "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/calendar.zip"
+    },
+    {
+      "id" : "emoji",
+      "manifest" : {
+        "color" : "#FFCC00",
+        "command" : [
+          ".\/main"
+        ],
+        "contract" : 3,
+        "description" : "Find an emoji by name or meaning, then paste or copy it",
+        "fields" : [
+          {
+            "description" : "Emoji",
+            "name" : "query",
+            "placeholder" : "Search emoji",
+            "type" : "text"
+          }
+        ],
+        "icon" : "face.smiling",
+        "keyword" : "emoji",
+        "mode" : "live",
+        "name" : "Emoji",
+        "recentItems" : true,
+        "settings" : [
+          {
+            "default" : "paste",
+            "description" : "What Return does with the selected emoji. The other action stays in ⌘K. Copy works without Accessibility access.",
+            "name" : "returnAction",
+            "options" : [
+              {
+                "label" : "Paste into previous app",
+                "value" : "paste"
+              },
+              {
+                "label" : "Copy to clipboard",
+                "value" : "copy"
+              }
+            ],
+            "placeholder" : "Return",
+            "type" : "choice"
+          }
+        ],
+        "version" : "1.0.0"
+      },
+      "minimumApp" : "0.17.0",
+      "order" : null,
+      "sha256" : "3468c2f59d716f096cd71a223dc10afceced59ba5d57f891edd70e6528cdd16d",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.17.0\/emoji.zip"
     },
     {
       "id" : "links-search",
@@ -1030,53 +1037,48 @@
       "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.15.0\/window.zip"
     },
     {
-      "id" : "emoji",
+      "id" : "caffeinate",
       "manifest" : {
-        "color" : "#FFCC00",
+        "color" : "#A2845E",
         "command" : [
           ".\/main"
         ],
         "contract" : 3,
-        "description" : "Find an emoji by name or meaning, then paste or copy it",
+        "description" : "Keep your Mac and display awake",
         "fields" : [
           {
-            "description" : "Emoji",
-            "name" : "query",
-            "placeholder" : "Search emoji",
+            "description" : "Hours",
+            "name" : "hours",
+            "placeholder" : "Hours",
             "type" : "text"
-          }
-        ],
-        "icon" : "face.smiling",
-        "keyword" : "emoji",
-        "mode" : "live",
-        "name" : "Emoji",
-        "recentItems" : true,
-        "settings" : [
+          },
           {
-            "default" : "paste",
-            "description" : "What Return does with the selected emoji. The other action stays in ⌘K. Copy works without Accessibility access.",
-            "name" : "returnAction",
-            "options" : [
-              {
-                "label" : "Paste into previous app",
-                "value" : "paste"
-              },
-              {
-                "label" : "Copy to clipboard",
-                "value" : "copy"
-              }
-            ],
-            "placeholder" : "Return",
-            "type" : "choice"
+            "description" : "Minutes",
+            "min" : 0,
+            "name" : "minutes",
+            "placeholder" : "Minutes",
+            "type" : "number"
+          },
+          {
+            "description" : "Seconds",
+            "min" : 0,
+            "name" : "seconds",
+            "placeholder" : "Seconds",
+            "type" : "number"
           }
         ],
-        "version" : "1.0.0"
+        "icon" : "cup.and.saucer",
+        "keyword" : "caff",
+        "match" : "\\A\\z",
+        "name" : "Caffeinate",
+        "submitFields" : true,
+        "version" : "1.1.0"
       },
-      "minimumApp" : "0.17.0",
-      "order" : null,
-      "sha256" : "3468c2f59d716f096cd71a223dc10afceced59ba5d57f891edd70e6528cdd16d",
-      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.17.0\/emoji.zip"
+      "minimumApp" : "0.17.1",
+      "order" : 3,
+      "sha256" : "3338429aee37c96591537da5e323f8de122c2825a238c225cd08b52431b5299d",
+      "url" : "https:\/\/github.com\/pietz\/wicket\/releases\/download\/v0.17.1\/caffeinate.zip"
     }
   ],
-  "serial" : 10
+  "serial" : 11
 }

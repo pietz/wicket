@@ -6,6 +6,23 @@
     <link>https://github.com/pietz/wicket</link>
     <!-- releases -->
     <item>
+      <title>Wicket 0.17.1</title>
+      <pubDate>Mon, 28 Dec 2026 19:22:53 +0000</pubDate>
+      <sparkle:version>83</sparkle:version>
+      <sparkle:shortVersionString>0.17.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[<!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires updating signatures in appcasts that reference this file! This will involve re-running generate_appcast or sign_update.
+-->
+**Start Caffeinate with one Return**
+
+Type `caff`, press Tab, enter the number of hours and press Return. Wicket starts the timer and takes you home, with the time remaining at the top of the list.
+
+Press Return on the timer to turn it off, or start typing to search. The timer disappears when it ends.]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/pietz/wicket/releases/tag/v0.17.1</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/pietz/wicket/releases/download/v0.17.1/Wicket-0.17.1.dmg" type="application/octet-stream" sparkle:edSignature="OAEVkEd+QlTqx7tfzEi5rrWlnYHrR30+DCTYb8qfb9jhSaFJaY4VjMfkB74ZKxfbNdmMKFnM8AnYPqd4saFwBw==" length="3691712"/>
+    </item>
+    <item>
       <title>Wicket 0.17.0</title>
       <pubDate>Fri, 25 Dec 2026 14:17:11 +0000</pubDate>
       <sparkle:version>82</sparkle:version>
